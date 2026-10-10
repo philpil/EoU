@@ -1,0 +1,5 @@
+# Diagram rendering checks and Python cache
+/output/
+__pycache__/
+*.pyc
+.venv/

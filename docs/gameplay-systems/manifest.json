@@ -1,0 +1,78 @@
+{
+  "title": "Echoes of Unity - Gameplay Systems",
+  "date": "2026-10-10",
+  "diagrams": [
+    {
+      "number": 1,
+      "title": "The connected gameplay loop",
+      "png": "01-gameplay-overview.png",
+      "svg": "01-gameplay-overview.svg"
+    },
+    {
+      "number": 2,
+      "title": "Encounters, bonding and the Unity Band",
+      "png": "02-encounters-and-unity-band.png",
+      "svg": "02-encounters-and-unity-band.svg"
+    },
+    {
+      "number": 3,
+      "title": "Three forms of Kinari growth",
+      "png": "03-kinari-progression.png",
+      "svg": "03-kinari-progression.svg"
+    },
+    {
+      "number": 4,
+      "title": "Real-time combat and move cooldowns",
+      "png": "04-real-time-combat.png",
+      "svg": "04-real-time-combat.svg"
+    },
+    {
+      "number": 5,
+      "title": "Companions, world talents and travel",
+      "png": "05-companions-and-travel.png",
+      "svg": "05-companions-and-travel.svg"
+    },
+    {
+      "number": 6,
+      "title": "Sanctuaries, jobs and ongoing care",
+      "png": "06-sanctuaries-jobs-and-care.png",
+      "svg": "06-sanctuaries-jobs-and-care.svg"
+    },
+    {
+      "number": 7,
+      "title": "Regional reconnection and player progress",
+      "png": "07-regions-quests-and-honour.png",
+      "svg": "07-regions-quests-and-honour.svg"
+    },
+    {
+      "number": 8,
+      "title": "Unity Trials, Severance and the first campaign",
+      "png": "08-trials-and-severance.png",
+      "svg": "08-trials-and-severance.svg"
+    },
+    {
+      "number": 9,
+      "title": "Later worlds, mixed Kinari and the Alphas",
+      "png": "09-later-worlds-and-kinari.png",
+      "svg": "09-later-worlds-and-kinari.svg"
+    },
+    {
+      "number": 10,
+      "title": "Ecology, Regional Mastery and the living world",
+      "png": "10-ecology-mastery-and-world.png",
+      "svg": "10-ecology-mastery-and-world.svg"
+    },
+    {
+      "number": 11,
+      "title": "Inventory, crafting, trade and investment",
+      "png": "11-inventory-crafting-and-economy.png",
+      "svg": "11-inventory-crafting-and-economy.svg"
+    },
+    {
+      "number": 12,
+      "title": "Saving, recovery, player tools and the app",
+      "png": "12-saving-recovery-tools-and-mobile.png",
+      "svg": "12-saving-recovery-tools-and-mobile.svg"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "echoes-of-unity-website",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "php tools/build-flat.php",
+    "icons": "node tools/build-icons.cjs",
+    "test": "php tests/validate-flat.php && php tests/theme-smoke.php && node tests/interactions.cjs"
+  },
+  "devDependencies": {
+    "lucide": "1.8.0"
+  }
+}

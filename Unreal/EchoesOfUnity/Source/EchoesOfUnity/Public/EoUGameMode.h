@@ -8,4 +8,5 @@ class ECHOESOFUNITY_API AEoUGameMode : public AGameModeBase
     GENERATED_BODY()
 public:
     AEoUGameMode();
+    virtual void StartPlay() override;
 };

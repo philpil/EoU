@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.8",
+  "Category": "Games",
+  "Description": "Echoes of Unity - milestone 1 foundation",
+  "Modules": [
+    {
+      "Name": "EchoesOfUnity",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}

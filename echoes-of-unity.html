@@ -53,8 +53,8 @@
   .btn.ghost{background:transparent}
   .save-note{margin:14px auto 0;max-width:340px;color:#cfe0cf;font-size:14px;line-height:1.5}
   .save-note:empty{display:none}
-  .saved-indicator{position:absolute;top:64px;left:50%;transform:translateX(-50%) translateY(-6px);background:rgba(10,24,19,.94);border:1px solid var(--good);color:#dff3df;padding:7px 16px;border-radius:999px;font-weight:700;font-size:14px;z-index:35;opacity:0;pointer-events:none;transition:opacity .3s, transform .3s}
-  .saved-indicator.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .saved-indicator{position:absolute;top:64px;left:50%;transform:translateX(-50%) translateY(-6px);background:rgba(10,24,19,.88);border:1px solid rgba(127,201,127,.55);color:#dff3df;padding:5px 13px;border-radius:999px;font-weight:700;font-size:12.5px;z-index:35;opacity:0;pointer-events:none;transition:opacity .6s ease, transform .6s ease}
+  .saved-indicator.show{opacity:.92;transform:translateX(-50%) translateY(0);transition:opacity .25s ease, transform .25s ease}
   .menu-foot{margin-top:26px;color:#8fa892;font-size:13px}
   .menu-foot b{color:var(--gold2)}
 
@@ -227,6 +227,48 @@
   @media (pointer:coarse){
     #joystick{width:132px;height:132px}
   }
+  /* ---------- Bars-only vitals (minimised) ---------- */
+  /* While playing the panel is just the two bars — red = health, blue = Unity.
+     Name, level, area, exact numbers and Band pips live in the Unity Band menu. */
+  .hud-topleft{width:138px !important;min-width:0 !important;padding:9px 11px 10px !important;border-radius:12px;background:rgba(13,28,24,.78)}
+  .hud-topleft .hud-name,.hud-topleft .hud-sub,.hud-topleft .bar-label,.hud-topleft .hud-band{display:none !important}
+  .hud-topleft .bar{height:11px;margin:0}
+  .hud-topleft .bar.hp{margin-bottom:7px}
+  .hud-topleft .bar.unity{margin-bottom:0}
+  @media(max-width:640px){.hud-topleft{width:118px !important;padding:8px 9px 9px !important}}
+  /* ---------- Minimap affordance ---------- */
+  #minimap{cursor:pointer}
+  .minimap-hint{margin-top:5px;background:rgba(13,28,24,.78);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;color:var(--gold2);text-align:center;pointer-events:none}
+  @media(max-width:640px){.minimap-hint{display:none}}
+  /* ---------- Full-screen map ---------- */
+  #fullMap{position:fixed;inset:0;z-index:58;display:none;flex-direction:column;background:rgba(5,14,11,.97);padding:14px 14px calc(14px + var(--bottom-pad))}
+  #fullMap.open{display:flex}
+  .fullmap-head{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:980px;width:100%;margin:0 auto}
+  .fullmap-head h2{color:var(--gold2);font-size:clamp(19px,3.4vw,27px)}
+  .fullmap-head p{margin:3px 0 0;color:var(--muted);font-size:13.5px}
+  #fullMapClose{flex:0 0 auto}
+  .fullmap-wrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:10px 0}
+  #fullMapCanvas{width:min(94vw,72vh,860px);height:min(94vw,72vh,860px);max-width:860px;max-height:860px;border:1px solid var(--line);border-radius:16px;background:#12241c;cursor:pointer}
+  .fullmap-legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;max-width:980px;margin:0 auto;color:#d7e4d7;font-size:13px;line-height:1.5;text-align:center}
+  .fullmap-legend b{color:#fff}
+  .fullmap-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .fullmap-hintline{text-align:center;color:var(--muted);font-size:12.5px;margin:8px auto 0}
+  /* ---------- Modern character editor ---------- */
+  .editor-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  .editor-tab{border:1px solid rgba(255,255,255,.2);background:#10241d;color:var(--ink);border-radius:999px;padding:10px 18px;font-weight:700;min-height:48px}
+  .editor-tab.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
+  .editor-panel{display:none}
+  .editor-panel.active{display:block}
+  input[type=range]{width:100%;min-height:44px;accent-color:var(--gold);cursor:pointer}
+  .range-val{color:var(--gold2);font-weight:700}
+  .range-scale{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:-4px}
+  #pv3dWrap{position:relative;border-radius:12px;overflow:hidden;background:radial-gradient(300px 200px at 50% 30%,rgba(217,164,65,.16),transparent),linear-gradient(180deg,#143329,#0a1c16)}
+  #pv3d{display:block;width:100%;height:300px;touch-action:none;cursor:grab}
+  #pv3d:active{cursor:grabbing}
+  .pv-anim-row{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:10px}
+  .pv-anim-row button{border:1px solid rgba(255,255,255,.2);background:#10241d;color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;min-height:40px}
+  .pv-anim-row button.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
+  .pv-drag-hint{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
 </style>
 </head>
 <body>
@@ -259,10 +301,18 @@
       </div>
       <button class="btn ghost" id="btnBackMenu">← Back to Menu</button>
     </div>
+    <nav class="editor-tabs" aria-label="Character editor sections">
+      <button type="button" class="editor-tab sel" data-tab="region">🌍 Region &amp; Name</button>
+      <button type="button" class="editor-tab" data-tab="body">🧍 Body</button>
+      <button type="button" class="editor-tab" data-tab="face">🙂 Face</button>
+      <button type="button" class="editor-tab" data-tab="hair">💇 Hair</button>
+      <button type="button" class="editor-tab" data-tab="outfit">👕 Outfit</button>
+      <button type="button" class="editor-tab" data-tab="bond">✦ Bond &amp; Gear</button>
+    </nav>
     <div class="create-grid">
       <div>
-        <div class="card">
-          <h3>1 · Name &amp; Home Region</h3>
+        <div class="card editor-panel active" data-panel="region">
+          <h3>Name &amp; Home Region</h3>
           <p class="hint">Your home region shapes who you are — and which Kinari first bonds with you. Every journey, whatever your home, begins on the Meadow Trail in Greenhollow.</p>
           <label class="field" for="charName">Explorer name</label>
           <input type="text" id="charName" maxlength="18" placeholder="e.g. Kael, Wren, Asha…" autocomplete="off">
@@ -271,37 +321,53 @@
           <div class="choice-grid" id="regionRow"></div>
         </div>
 
-        <div class="card">
-          <h3>2 · Explorer / Pathfinder</h3>
-          <p class="hint">You are an Explorer — a Pathfinder of the Unity Band. Your build shapes your strengths in the wilds.</p>
-          <label class="field">Body</label>
+        <div class="card editor-panel" data-panel="body">
+          <h3>Explorer / Pathfinder — Body</h3>
+          <p class="hint">You are an Explorer — a Pathfinder of the Unity Band. Your build shapes your strengths in the wilds, and the sliders fine-tune the model itself.</p>
+          <label class="field">Body type</label>
           <div class="choice-row" id="bodyRow"></div>
-          <label class="field" style="margin-top:14px">Face</label>
-          <div class="seg" id="faceRow"></div>
+          <label class="field" for="heightRange" style="margin-top:16px">Height — <span class="range-val" id="heightVal">Average · 100%</span></label>
+          <input type="range" id="heightRange" min="92" max="108" step="1" value="100" aria-label="Character height">
+          <div class="range-scale"><span>Shorter</span><span>Taller</span></div>
+          <label class="field" for="buildRange" style="margin-top:10px">Build — <span class="range-val" id="buildVal">Average · 100%</span></label>
+          <input type="range" id="buildRange" min="85" max="120" step="1" value="100" aria-label="Character build width">
+          <div class="range-scale"><span>Leaner</span><span>Broader</span></div>
         </div>
 
-        <div class="card">
-          <h3>3 · Appearance &amp; Outfit</h3>
-          <label class="field">Skin tone</label>
+        <div class="card editor-panel" data-panel="face">
+          <h3>Face &amp; Skin</h3>
+          <p class="hint">Expression and skin tone — both are built into the 3D model's face.</p>
+          <label class="field">Face</label>
+          <div class="seg" id="faceRow"></div>
+          <label class="field" style="margin-top:14px">Skin tone</label>
           <div class="swatches" id="skinRow"></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="hair">
+          <h3>Hair</h3>
           <label class="field">Hair style</label>
           <div class="seg" id="hairStyleRow" style="margin-bottom:14px"></div>
           <label class="field">Hair colour</label>
           <div class="swatches" id="hairColorRow"></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="outfit">
+          <h3>Outfit &amp; Accessory</h3>
           <label class="field">Outfit colour</label>
           <div class="swatches" id="tunicRow"></div>
           <label class="field">Accessory</label>
           <div class="seg" id="accessoryRow"></div>
+          <p class="hint" style="margin-top:12px">Whatever you wear, the Unity Band stays on your left wrist — its eight segments light as you attune each region's sanctuary.</p>
         </div>
 
-        <div class="card">
-          <h3>4 · Your First Kinari Bond</h3>
+        <div class="card editor-panel" data-panel="bond">
+          <h3>Your First Kinari Bond</h3>
           <p class="hint">A Kinari is not a pet — it is a partner who chooses you back. Your first bond answers the call of your home region, and it is for life.</p>
           <div id="kinariCard"></div>
         </div>
 
-        <div class="card">
-          <h3>5 · Starter Gear &amp; the Unity Band</h3>
+        <div class="card editor-panel" data-panel="bond">
+          <h3>Starter Gear &amp; the Unity Band</h3>
           <p class="hint">Every Explorer sets out with the same trusted kit — and the Unity Band on their wrist, its eight segments dark until each region's sanctuary rekindles them.</p>
           <ul class="gear-list" id="gearList"></ul>
         </div>
@@ -309,50 +375,17 @@
 
       <aside class="card preview-card">
         <div class="preview-stage">
-          <svg id="charPreview" width="190" height="230" viewBox="0 0 190 230" role="img" aria-label="Character preview">
-            <ellipse cx="95" cy="216" rx="46" ry="8" fill="rgba(0,0,0,.35)"/>
-            <rect x="76" y="168" width="15" height="42" rx="6" fill="#3a2f28"/>
-            <rect x="99" y="168" width="15" height="42" rx="6" fill="#3a2f28"/>
-            <path id="pvTunic" d="M62 92 Q95 78 128 92 L136 172 Q95 184 54 172 Z" fill="#2e6b4f"/>
-            <rect x="54" y="160" width="82" height="9" fill="#6b4a26"/>
-            <!-- Unity Band on the left wrist -->
-            <rect x="42" y="138" width="18" height="10" rx="4" fill="#d9a441"/>
-            <rect x="44" y="94" width="14" height="58" rx="7" id="pvArmL" fill="#c9976f"/>
-            <rect x="132" y="94" width="14" height="58" rx="7" id="pvArmR" fill="#c9976f"/>
-            <circle id="pvSkin" cx="95" cy="58" r="27" fill="#c9976f"/>
-            <path id="pvHairShort" d="M68 56 Q66 28 95 27 Q124 28 122 56 Q110 40 95 41 Q80 40 68 56Z" fill="#4a2f1d"/>
-            <path id="pvHairLong" d="M66 84 Q60 26 95 25 Q130 26 124 84 L132 128 Q118 132 114 104 L114 60 Q95 44 76 60 L76 104 Q72 132 58 128 Z" fill="#4a2f1d" style="display:none"/>
-            <g id="pvHairKnot" style="display:none">
-              <circle cx="95" cy="22" r="10" fill="#4a2f1d"/>
-              <path d="M68 56 Q66 28 95 27 Q124 28 122 56 Q110 40 95 41 Q80 40 68 56Z" fill="#4a2f1d"/>
-            </g>
-            <!-- face variants -->
-            <g id="pvFaceBright">
-              <circle cx="85" cy="58" r="3.2" fill="#1c1512"/><circle cx="105" cy="58" r="3.2" fill="#1c1512"/>
-              <path d="M86 70 Q95 77 104 70" stroke="#1c1512" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-            </g>
-            <g id="pvFaceCalm" style="display:none">
-              <path d="M80 58 Q85 55 90 58 M100 58 Q105 55 110 58" stroke="#1c1512" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-              <path d="M89 71 Q95 73 101 71" stroke="#1c1512" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-            </g>
-            <g id="pvFaceBold" style="display:none">
-              <path d="M79 52 L91 55 M99 55 L111 52" stroke="#1c1512" stroke-width="2.6" stroke-linecap="round"/>
-              <circle cx="85" cy="60" r="3" fill="#1c1512"/><circle cx="105" cy="60" r="3" fill="#1c1512"/>
-              <path d="M88 72 Q95 69 102 72" stroke="#1c1512" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-            </g>
-            <!-- accessory variants -->
-            <circle id="pvAccPendant" cx="95" cy="112" r="6" fill="#f2c96b" stroke="#8a6a2a" stroke-width="2" style="display:none"/>
-            <path id="pvAccScarf" d="M70 88 Q95 100 120 88 L122 102 Q95 114 68 102 Z" fill="#b8432c" style="display:none"/>
-            <path id="pvAccFeather" d="M122 34 Q138 22 136 40 Q134 54 124 50 Q118 42 122 34Z" fill="#63b3ed" style="display:none"/>
-            <path id="pvAccBandana" d="M68 50 Q66 26 95 25 Q124 26 122 50 L122 44 Q95 34 68 44 Z" fill="#7a2e2e" style="display:none"/>
-            <!-- kinari companion -->
-            <g id="pvKinari" transform="translate(138,168)">
-              <ellipse id="pvKinBody" cx="14" cy="26" rx="17" ry="12" fill="#7fc97f"/>
-              <circle id="pvKinHead" cx="30" cy="14" r="10" fill="#7fc97f"/>
-              <path id="pvKinEar" d="M24 6 L27 -4 L32 5 Z M33 5 L38 -3 L40 8 Z" fill="#4f9e57"/>
-              <circle cx="33" cy="13" r="2" fill="#14100e"/>
-            </g>
-          </svg>
+          <div id="pv3dWrap">
+            <canvas id="pv3d" width="340" height="300" aria-label="Live 3D preview of your explorer"></canvas>
+          </div>
+          <div class="pv-anim-row" role="group" aria-label="Preview animation">
+            <button type="button" data-pvanim="idle" class="sel">Idle</button>
+            <button type="button" data-pvanim="walk">Walk</button>
+            <button type="button" data-pvanim="strike">Strike</button>
+            <button type="button" data-pvanim="gather">Gather</button>
+            <button type="button" data-pvanim="bond">Bond</button>
+          </div>
+          <p class="pv-drag-hint">Live 3D model — drag to turn · this is the character you play</p>
           <div class="preview-name" id="pvName">Unnamed Explorer</div>
           <div class="preview-sub" id="pvSub">Explorer of Greenhollow · Bonded to Leafkit</div>
           <div class="band-pips" id="pvBand" aria-label="Unity Band segments"></div>
@@ -377,7 +410,7 @@
 <section id="gameScreen" class="screen" aria-label="Game world">
   <div id="gameCanvasWrap"></div>
 
-  <div class="hud hud-topleft">
+  <div class="hud hud-topleft" role="img" aria-label="Health and Unity bars. Red is health, blue is Unity. Exact numbers are in the Unity Band menu.">
     <div class="hud-name" id="hudName">Explorer</div>
     <div class="hud-sub" id="hudSub">Level 1</div>
     <div class="bar-label"><span>Health</span><span id="hpText">110 / 110</span></div>
@@ -390,7 +423,8 @@
   </div>
 
   <div class="hud hud-topright">
-    <canvas id="minimap" width="150" height="150" aria-label="Minimap"></canvas>
+    <canvas id="minimap" width="150" height="150" role="button" tabindex="0" title="Open the full Continent 1 map" aria-label="Minimap — tap to open the full Continent 1 map"></canvas>
+    <div class="minimap-hint" aria-hidden="true">Tap map for full view</div>
     <div class="quest-mini" id="questMini">Quest</div>
     <div class="quest-box">
       <h4 id="questTitle">Homeland</h4>
@@ -499,6 +533,28 @@
       <button class="btn primary" id="bmClose" type="button" style="width:100%;margin-top:14px">Close Menu</button>
     </div>
   </div>
+
+  <!-- Full-screen Continent 1 map — opened by tapping the minimap -->
+  <div id="fullMap" role="dialog" aria-modal="true" aria-label="Full map of Continent 1">
+    <div class="fullmap-head">
+      <div>
+        <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
+        <p>Roads, sanctuaries, landmarks and every named place. North is up — Frostmere at the top, Greenhollow at the bottom.</p>
+      </div>
+      <button class="btn primary" id="fullMapClose" type="button">✕ Close</button>
+    </div>
+    <div class="fullmap-wrap">
+      <canvas id="fullMapCanvas" width="900" height="900" aria-label="Full map of Continent 1 with labelled regions, sanctuaries, landmarks and your position"></canvas>
+    </div>
+    <div class="fullmap-legend" aria-hidden="true">
+      <span><span class="fullmap-dot" style="background:#fff;border:2px solid #d9a441"></span><b>You</b></span>
+      <span><span class="fullmap-dot" style="background:#8ad9c2"></span>Crosshaven</span>
+      <span><span class="fullmap-dot" style="background:#f2c96b"></span>Sanctuary — gold when attuned</span>
+      <span><span class="fullmap-dot" style="background:#ffe9a3"></span>Landmark</span>
+      <span><span class="fullmap-dot" style="background:#ffffff"></span>Named place</span>
+    </div>
+    <p class="fullmap-hintline">Tap the map, press Close or press Esc to return to the game.</p>
+  </div>
 </section>
 
 <!-- ================= WORLD CODEX ================= -->
@@ -527,6 +583,8 @@
       <dt>Moves (via Interact in combat)</dt><dd>Interact strikes first, then uses your Kinari skill and Bond Surge as they come off cooldown. Keys still work too: Space — Strike (0.5s), Q — Kinari Skill (5s), F — Bond Surge (11s, 25 Unity)</dd>
       <dt>Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open your menu — Mend, bag items, Kinari skills, quests, map &amp; travel and settings all live there. R also mends directly</dd>
       <dt>Sanctuary transport</dt><dd>T, or Unity Band menu → Sanctuary Travel — travel instantly between sanctuaries you have attuned</dd>
+      <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap the map again, use Close, or press Esc to return</dd>
+      <dt>Health &amp; Unity numbers</dt><dd>The two bars at the top left are all that stays on screen while you play — red is Health, blue is Unity. Exact numbers, level and XP are in the Unity Band menu (gold ✦ button)</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), tap-to-move, one big Interact button on the right, and the ✦ button in the centre for your menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
@@ -688,7 +746,7 @@ var HAIR_STYLES = [{id:'short',name:'Short'},{id:'long',name:'Long'},{id:'knot',
 
 // ---------- CHARACTER STATE ----------
 var draft = { name:'', homeRegion:'greenhollow', body:'standard', face:'bright', accessory:'pendant',
-              skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:TUNICS[0] };
+              skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:TUNICS[0], height:1, build:1 };
 var player = null;
 
 function getRegion(){ return regionById(draft.homeRegion); }
@@ -702,7 +760,7 @@ function computedStats(){
 
 // ---------- PERSISTENT SAVE (localStorage) ----------
 var SAVE_KEY = 'echoes-of-unity-save-v2';
-var pendingSpawn = null, lastSavedPos = null, lastSaveSig = null, saveTimer = null, savedIndicatorTimer = null;
+var pendingSpawn = null, lastSavedPos = null, lastSaveSig = null, saveTimer = null, savedIndicatorTimer = null, lastIndicatorAt = 0;
 
 function readSave(){
   try{
@@ -722,10 +780,15 @@ function saveSig(p){
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx].join('|');
 }
 function showSavedIndicator(){
+  // Throttled: at most one pill per 15 seconds, however often autosave runs.
+  // It fades in, rests briefly, then fades out — it never strobes.
+  var now = Date.now();
+  if(now - lastIndicatorAt < 15000) return;
+  lastIndicatorAt = now;
   var el = byId('savedIndicator'); if(!el) return;
   el.classList.add('show');
   clearTimeout(savedIndicatorTimer);
-  savedIndicatorTimer = setTimeout(function(){ el.classList.remove('show'); }, 1800);
+  savedIndicatorTimer = setTimeout(function(){ el.classList.remove('show'); }, 1600);
 }
 function refreshMenuSaveUI(){
   var s = readSave();
@@ -749,7 +812,8 @@ function saveGame(showIndicator){
     var data = {
       version: 2, savedAt: Date.now(),
       draft: { name: draft.name || player.name, homeRegion: draft.homeRegion, body: draft.body, face: draft.face,
-               accessory: draft.accessory, skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic },
+               accessory: draft.accessory, skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic,
+               height: draft.height || 1, build: draft.build || 1 },
       player: { name: player.name, level: player.level, xp: player.xp, hp: player.hp, maxHp: player.maxHp,
                 unity: player.unity, maxUnity: player.maxUnity, atk: player.atk, def: player.def, spd: player.spd,
                 wood: player.wood, stone: player.stone, essence: player.essence, gold: player.gold,
@@ -757,11 +821,16 @@ function saveGame(showIndicator){
                 shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {} },
       position: pos
     };
+    // Only a real change to progress (level, quest, items, band, codex…)
+    // counts as a save worth announcing. Pure position drift is written
+    // silently — walking around must never flash the pill.
+    var newSig = saveSig(player);
+    var meaningfulChange = (newSig !== lastSaveSig);
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     if(pos) lastSavedPos = {x: pos.x, z: pos.z};
-    lastSaveSig = saveSig(player);
+    lastSaveSig = newSig;
     refreshMenuSaveUI();
-    if(showIndicator !== false) showSavedIndicator();
+    if(showIndicator !== false && meaningfulChange) showSavedIndicator();
   }catch(e){}
 }
 function scheduleSave(){ if(!player || saveTimer) return; saveTimer = setTimeout(function(){ saveTimer = null; saveGame(true); }, 400); }
@@ -776,8 +845,10 @@ function continueJourney(){
   if(!s){ refreshMenuSaveUI(); return; }
   draft = { name: s.draft.name, homeRegion: s.draft.homeRegion, body: s.draft.body || 'standard', face: s.draft.face || 'bright',
             accessory: s.draft.accessory || 'pendant', skin: s.draft.skin, hairColor: s.draft.hairColor,
-            hairStyle: s.draft.hairStyle, tunic: s.draft.tunic };
+            hairStyle: s.draft.hairStyle, tunic: s.draft.tunic,
+            height: (typeof s.draft.height === 'number' ? s.draft.height : 1), build: (typeof s.draft.build === 'number' ? s.draft.build : 1) };
   byId('charName').value = draft.name;
+  syncSliders();
   buildAllChoices(); refreshPreview();
   var sp = s.player;
   player = { name: sp.name, level: sp.level, xp: sp.xp, hp: sp.hp, maxHp: sp.maxHp,
@@ -811,7 +882,7 @@ function byId(id){ return document.getElementById(id); }
 function showScreen(id){
   ['menuScreen','createScreen','gameScreen'].forEach(function(s){ byId(s).classList.toggle('active', s===id); });
   document.body.style.overflow = (id==='gameScreen') ? 'hidden' : '';
-  if(id==='createScreen'){ byId('createScreen').style.overflow='auto'; }
+  if(id==='createScreen'){ byId('createScreen').style.overflow='auto'; if(typeof initPreview3D==='function') initPreview3D(); }
 }
 function openModal(id){ byId(id).classList.add('open'); }
 function closeModals(){ document.querySelectorAll('.modal').forEach(function(m){ m.classList.remove('open'); }); }
@@ -888,23 +959,27 @@ function refreshPreview(){
   byId('stSpd').textContent=s.spd; byId('stUnity').textContent=s.unity;
   byId('bondNote').innerHTML='<b style="color:var(--gold2)">'+k.name+' — '+k.element+' Kinari.</b> '+k.bond;
   byId('pvBand').innerHTML = bandPipsHTML(null);
-  byId('pvSkin').setAttribute('fill', draft.skin);
-  byId('pvArmL').setAttribute('fill', draft.skin); byId('pvArmR').setAttribute('fill', draft.skin);
-  byId('pvTunic').setAttribute('fill', draft.tunic);
-  ['pvHairShort','pvHairLong','pvHairKnot'].forEach(function(id){ byId(id).style.display='none'; });
-  var hairEl = draft.hairStyle==='short' ? byId('pvHairShort') : draft.hairStyle==='long' ? byId('pvHairLong') : byId('pvHairKnot');
-  hairEl.style.display='';
-  hairEl.querySelectorAll('path,circle').forEach(function(n){ n.setAttribute('fill', draft.hairColor); });
-  if(hairEl.tagName==='path') hairEl.setAttribute('fill', draft.hairColor);
-  ['pvFaceBright','pvFaceCalm','pvFaceBold'].forEach(function(id){ byId(id).style.display='none'; });
-  byId(draft.face==='bright' ? 'pvFaceBright' : draft.face==='calm' ? 'pvFaceCalm' : 'pvFaceBold').style.display='';
-  ['pvAccPendant','pvAccScarf','pvAccFeather','pvAccBandana'].forEach(function(id){ byId(id).style.display='none'; });
-  if(draft.accessory==='pendant') byId('pvAccPendant').style.display='';
-  if(draft.accessory==='scarf') byId('pvAccScarf').style.display='';
-  if(draft.accessory==='feather') byId('pvAccFeather').style.display='';
-  if(draft.accessory==='bandana') byId('pvAccBandana').style.display='';
-  byId('pvKinBody').setAttribute('fill', k.css); byId('pvKinHead').setAttribute('fill', k.css); byId('pvKinEar').setAttribute('fill', k.dark);
+  if(typeof updatePreviewModel==='function') updatePreviewModel();
 }
+function heightLabel(v){ return (v<0.97?'Short':v>1.03?'Tall':'Average')+' · '+Math.round(v*100)+'%'; }
+function buildLabel(v){ return (v<0.95?'Lean':v>1.08?'Broad':'Average')+' · '+Math.round(v*100)+'%'; }
+function syncSliders(){
+  var hr=byId('heightRange'), br=byId('buildRange');
+  if(hr){ hr.value=Math.round((draft.height||1)*100); byId('heightVal').textContent=heightLabel(draft.height||1); }
+  if(br){ br.value=Math.round((draft.build||1)*100); byId('buildVal').textContent=buildLabel(draft.build||1); }
+}
+(function initEditorControls(){
+  var hr=byId('heightRange'), br=byId('buildRange');
+  if(hr) hr.addEventListener('input', function(){ draft.height=hr.value/100; byId('heightVal').textContent=heightLabel(draft.height); if(typeof updatePreviewModel==='function') updatePreviewModel(); });
+  if(br) br.addEventListener('input', function(){ draft.build=br.value/100; byId('buildVal').textContent=buildLabel(draft.build); if(typeof updatePreviewModel==='function') updatePreviewModel(); });
+  document.querySelectorAll('.editor-tab').forEach(function(tab){
+    tab.addEventListener('click', function(){
+      document.querySelectorAll('.editor-tab').forEach(function(t){ t.classList.toggle('sel', t===tab); });
+      document.querySelectorAll('.editor-panel').forEach(function(pn){ pn.classList.toggle('active', pn.getAttribute('data-panel')===tab.getAttribute('data-tab')); });
+    });
+  });
+  syncSliders();
+})();
 byId('charName').addEventListener('input', function(e){ draft.name=e.target.value; byId('pvName').textContent=draft.name.trim()||'Unnamed Explorer'; byId('nameErr').textContent=''; });
 
 // ---------- MENU WIRING ----------
@@ -1107,33 +1182,222 @@ function labelSprite(text, color, scale){
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
   var s = scale||7; sp.scale.set(s, s*0.1875, 1); return sp;
 }
-function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory){
+/* ============================================================
+   RIGGED HUMANOID — a jointed character built from pivots:
+   hips → torso → head, shoulders → elbows → hands (Unity Band
+   on the left wrist), hips → knees → boots. Every joint is a
+   THREE.Group so the animator can pose it; appearance (body,
+   face, hair, outfit, accessory, height, build) is baked in
+   from the same draft the editor edits.
+   ============================================================ */
+function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
+  opts = opts || {};
+  var face = opts.face || 'bright';
+  var height = (typeof opts.height === 'number') ? opts.height : 1;
+  var buildF = (typeof opts.build === 'number') ? opts.build : 1;
   var grp=new THREE.Group();
   var mat=function(hex){ return new THREE.MeshLambertMaterial({color:hex}); };
-  var bf = bodyId==='slim' ? .82 : bodyId==='sturdy' ? 1.22 : 1;
-  var body=new THREE.Mesh(new THREE.CylinderGeometry(.34*bf,.44*bf,1.05,10), mat(tunic)); body.position.y=1.05; grp.add(body);
-  var head=new THREE.Mesh(new THREE.SphereGeometry(.30,14,12), mat(skin)); head.position.y=1.86; grp.add(head);
-  var eyeMat=new THREE.MeshBasicMaterial({color:0x1c1512});
-  [-.1,.1].forEach(function(ex){ var eye=new THREE.Mesh(new THREE.SphereGeometry(.032,6,6), eyeMat); eye.position.set(ex,1.9,.27); grp.add(eye); });
-  var hair;
-  if(hairStyle==='long'){ hair=new THREE.Mesh(new THREE.CylinderGeometry(.33,.36,.75,10), mat(hairColor)); hair.position.y=1.78; }
-  else if(hairStyle==='knot'){ hair=new THREE.Group(); var cap=new THREE.Mesh(new THREE.SphereGeometry(.31,12,8,0,Math.PI*2,0,1.4), mat(hairColor)); cap.position.y=1.90; var bun=new THREE.Mesh(new THREE.SphereGeometry(.14,10,8), mat(hairColor)); bun.position.y=2.22; hair.add(cap); hair.add(bun); }
-  else { hair=new THREE.Mesh(new THREE.SphereGeometry(.31,12,8,0,Math.PI*2,0,1.35), mat(hairColor)); hair.position.y=1.90; }
-  grp.add(hair);
-  if(accessory==='bandana'){ var bd=new THREE.Mesh(new THREE.SphereGeometry(.325,12,8,0,Math.PI*2,0,1.15), mat(0x7a2e2e)); bd.position.y=1.93; grp.add(bd); }
-  if(accessory==='scarf'){ var sc=new THREE.Mesh(new THREE.TorusGeometry(.24,.07,8,14), mat(0xb8432c)); sc.rotation.x=Math.PI/2; sc.position.y=1.56; grp.add(sc); }
-  if(accessory==='pendant'){ var pd=new THREE.Mesh(new THREE.OctahedronGeometry(.09), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00})); pd.position.set(0,1.18,.4); grp.add(pd); }
-  if(accessory==='feather'){ var ft=new THREE.Mesh(new THREE.ConeGeometry(.06,.42,6), mat(0x63b3ed)); ft.position.set(.3,2.14,0); ft.rotation.z=-.5; grp.add(ft); }
-  var legL=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.55,8), mat(0x3a2f28)); legL.position.set(-.16,.28,0); grp.add(legL);
-  var legR=legL.clone(); legR.position.x=.16; grp.add(legR);
-  var armL=new THREE.Mesh(new THREE.CylinderGeometry(.09,.09,.8,8), mat(skin)); armL.position.set(-.48*bf,1.15,0); grp.add(armL);
-  var armR=armL.clone(); armR.position.x=.48*bf; grp.add(armR);
-  // The Unity Band — worn on the left wrist, gold with dark segments.
-  var band=new THREE.Mesh(new THREE.TorusGeometry(.11,.045,8,14), new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x4a3200}));
-  band.rotation.x=Math.PI/2; band.position.set(-.48*bf,.86,0); grp.add(band);
-  grp.userData.armL=armL; grp.userData.armR=armR; grp.userData.legL=legL; grp.userData.legR=legR;
+  var skinM=mat(skin), tunicM=mat(tunic), hairM=mat(hairColor);
+  var tunicDarkM=mat(new THREE.Color(tunic).multiplyScalar(.62).getHex());
+  var clothM=mat(0x3a2f28), clothDarkM=mat(0x2a211b), leatherM=mat(0x6b4a26), goldM=new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x6b4a00});
+  var bf = (bodyId==='slim' ? .84 : bodyId==='sturdy' ? 1.2 : 1) * buildF;
+  function part(mesh, p){ mesh.userData.part=p; return mesh; }
+  function box(w,h,d,m,x,y,z){ var ms=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); ms.position.set(x||0,y||0,z||0); return ms; }
+  function ball(r,m,x,y,z,sx,sy,sz){ var ms=new THREE.Mesh(new THREE.SphereGeometry(r,14,12), m); ms.position.set(x||0,y||0,z||0); if(sx) ms.scale.set(sx,sy,sz); return ms; }
+  function limb(r1,r2,len,m){ var ms=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len,10), m); ms.position.y=-len/2; return ms; }
+
+  // ---- Hips / pelvis (root of the body chain) ----
+  var hips=new THREE.Group(); hips.position.y=.98; grp.add(hips);
+  var pelvis=part(box(.46*bf,.24,.30,clothM,0,.02,0),'cloth'); hips.add(pelvis);
+  var belt=box(.50*bf,.09,.34,leatherM,0,.13,0); hips.add(belt);
+  var buckle=box(.12,.07,.03,goldM,0,.13,.18); hips.add(buckle);
+  var skirtL=box(.20*bf,.22,.30,tunicDarkM,-.13*bf,-.12,0); skirtL.rotation.z=.08; hips.add(skirtL);
+  var skirtR=box(.20*bf,.22,.30,tunicDarkM,.13*bf,-.12,0); skirtR.rotation.z=-.08; hips.add(skirtR);
+
+  // ---- Torso (breathes, leans, twists) ----
+  var torso=new THREE.Group(); torso.position.y=.10; hips.add(torso);
+  var chest=part(new THREE.Mesh(new THREE.CylinderGeometry(.27*bf,.34*bf,.58,12), tunicM),'tunic'); chest.position.y=.34; torso.add(chest);
+  var chestPanel=part(box(.30*bf,.34,.05,tunicDarkM,0,.38,.24*bf),'tunicDark'); torso.add(chestPanel);
+  var strap=box(.09,.56,.02,leatherM,.08,.34,.27*bf); strap.rotation.z=.5; torso.add(strap);
+  var collar=part(new THREE.Mesh(new THREE.TorusGeometry(.17*bf,.045,8,16), tunicDarkM),'tunicDark'); collar.rotation.x=Math.PI/2; collar.position.y=.64; torso.add(collar);
+  // Explorer pack + bedroll on the back
+  var pack=box(.40*bf,.46,.16,leatherM,0,.36,-.30); torso.add(pack);
+  var roll=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.44*bf,10), mat(0x8a6a4a)); roll.rotation.z=Math.PI/2; roll.position.set(0,.66,-.30); torso.add(roll);
+  var neck=part(new THREE.Mesh(new THREE.CylinderGeometry(.09,.10,.14,10), skinM),'skin'); neck.position.y=.72; torso.add(neck);
+
+  // ---- Head (distinct face per creation choice) ----
+  var head=new THREE.Group(); head.position.y=.78; torso.add(head);
+  var skull=part(ball(.285,skinM,0,.17,0,1,1.07,.95),'skin'); head.add(skull);
+  var jaw=part(ball(.20,skinM,0,.05,.05,1,.8,.9),'skin'); head.add(jaw);
+  var nose=part(ball(.045,skinM,0,.14,.285),'skin'); head.add(nose);
+  var earL=part(ball(.06,skinM,-.285,.17,0),'skin'); head.add(earL);
+  var earR=part(ball(.06,skinM,.285,.17,0),'skin'); head.add(earR);
+  var eyeM=new THREE.MeshBasicMaterial({color:0x1c1512});
+  function eye(x){ var e=new THREE.Mesh(new THREE.SphereGeometry(.034,8,8), eyeM); e.position.set(x,.20,.255); return e; }
+  var browM=mat(0x241a12);
+  function brow(x,ang){ var b=box(.11,.022,.02,browM,x,.285,.262); b.rotation.z=ang; return b; }
+  if(face==='calm'){
+    var lidL=box(.085,.016,.012,eyeM,-.10,.205,.262); head.add(lidL);
+    var lidR=box(.085,.016,.012,eyeM,.10,.205,.262); head.add(lidR);
+    head.add(brow(-.10,.05)); head.add(brow(.10,-.05));
+    var mouthC=box(.07,.014,.012,browM,0,.045,.245); head.add(mouthC);
+  } else if(face==='bold'){
+    head.add(eye(-.10)); head.add(eye(.10));
+    head.add(brow(-.10,-.38)); head.add(brow(.10,.38));
+    var mouthB=box(.08,.016,.012,browM,0,.04,.245); mouthB.rotation.z=-.06; head.add(mouthB);
+  } else { // bright
+    head.add(eye(-.10)); head.add(eye(.10));
+    var gl1=new THREE.Mesh(new THREE.SphereGeometry(.011,6,6), new THREE.MeshBasicMaterial({color:0xffffff})); gl1.position.set(-.088,.215,.282); head.add(gl1);
+    var gl2=gl1.clone(); gl2.position.x=.112; head.add(gl2);
+    head.add(brow(-.10,.14)); head.add(brow(.10,-.14));
+    var smile=new THREE.Mesh(new THREE.TorusGeometry(.055,.011,6,12,Math.PI), browM); smile.position.set(0,.075,.248); smile.rotation.x=0; smile.rotation.z=Math.PI; smile.rotation.y=0; smile.rotation.x=.15; head.add(smile);
+  }
+  // ---- Hair (style variants sit on the head so they follow it) ----
+  var hairG=new THREE.Group(); head.add(hairG);
+  if(hairStyle==='long'){
+    var capL=part(ball(.305,hairM,0,.21,-.02,1,1.02,.98),'hair'); hairG.add(capL);
+    var back=part(box(.46,.62,.14,hairM,0,-.18,-.20),'hair'); hairG.add(back);
+    var sideL=part(box(.09,.44,.16,hairM,-.27,-.08,.02),'hair'); hairG.add(sideL);
+    var sideR=part(box(.09,.44,.16,hairM,.27,-.08,.02),'hair'); hairG.add(sideR);
+    var fringeL=part(box(.40,.10,.06,hairM,0,.36,.24),'hair'); fringeL.rotation.x=.3; hairG.add(fringeL);
+  } else if(hairStyle==='knot'){
+    var capK=part(ball(.30,hairM,0,.22,-.01,1,1.0,.97),'hair'); hairG.add(capK);
+    var bun=part(ball(.13,hairM,0,.52,-.04),'hair'); hairG.add(bun);
+    var tie=new THREE.Mesh(new THREE.TorusGeometry(.085,.022,8,14), goldM); tie.position.set(0,.44,-.03); tie.rotation.x=.5; hairG.add(tie);
+    var fringeK=part(box(.38,.09,.06,hairM,0,.35,.24),'hair'); fringeK.rotation.x=.3; hairG.add(fringeK);
+  } else { // short
+    var capS=part(ball(.30,hairM,0,.225,-.015,1,1.0,.97),'hair'); hairG.add(capS);
+    var fringeS=part(box(.40,.11,.06,hairM,0,.345,.235),'hair'); fringeS.rotation.x=.32; hairG.add(fringeS);
+    var sideSL=part(box(.07,.18,.14,hairM,-.285,.16,.0),'hair'); hairG.add(sideSL);
+    var sideSR=part(box(.07,.18,.14,hairM,.285,.16,0),'hair'); hairG.add(sideSR);
+  }
+  // ---- Accessories ----
+  var bandMesh=null;
+  if(accessory==='bandana'){ var bd=part(ball(.315,hairM,0,.26,0,1,.82,.98),'hair'); bd.material=mat(0x7a2e2e); hairG.add(bd); var knot=box(.09,.12,.05,bd.material,.30,.18,-.10); hairG.add(knot); }
+  if(accessory==='feather'){ var ft=new THREE.Mesh(new THREE.ConeGeometry(.055,.46,7), mat(0x63b3ed)); ft.position.set(.30,.44,0); ft.rotation.z=-.55; hairG.add(ft); var ft2=new THREE.Mesh(new THREE.ConeGeometry(.04,.30,7), mat(0x8ad9c2)); ft2.position.set(.36,.38,-.03); ft2.rotation.z=-.8; hairG.add(ft2); }
+  if(accessory==='scarf'){ var sc=new THREE.Mesh(new THREE.TorusGeometry(.20,.065,10,18), mat(0xb8432c)); sc.rotation.x=Math.PI/2; sc.position.y=.66; torso.add(sc); var tail=box(.12,.26,.04,sc.material,.14,.44,.26); tail.rotation.x=.15; torso.add(tail); }
+  if(accessory==='pendant'){ var cord=new THREE.Mesh(new THREE.TorusGeometry(.15,.014,6,18), leatherM); cord.position.set(0,.52,.20); cord.rotation.x=.35; torso.add(cord); var pd=new THREE.Mesh(new THREE.OctahedronGeometry(.075), goldM); pd.position.set(0,.38,.30); torso.add(pd); }
+
+  // ---- Arms: shoulder → elbow → hand ----
+  function makeArm(side){ // side: -1 left, +1 right
+    var sh=new THREE.Group(); sh.position.set(side*.40*bf,.58,0); torso.add(sh);
+    var pad=part(ball(.115,tunicM,0,.02,0),'tunic'); sh.add(pad);
+    var upper=part(limb(.082,.072,.36,tunicM),'tunic'); sh.add(upper);
+    var el=new THREE.Group(); el.position.y=-.36; sh.add(el);
+    var fore=part(limb(.068,.06,.34,skinM),'skin'); el.add(fore);
+    var cuff=part(new THREE.Mesh(new THREE.TorusGeometry(.072,.02,8,14), tunicDarkM),'tunicDark'); cuff.rotation.x=Math.PI/2; cuff.position.y=-.05; el.add(cuff);
+    var hand=part(ball(.082,skinM,0,-.40,0),'skin'); el.add(hand);
+    if(side<0){ // Unity Band on the left wrist, with a gem that pulses on bond/scan
+      bandMesh=new THREE.Mesh(new THREE.TorusGeometry(.088,.028,10,18), goldM); bandMesh.rotation.x=Math.PI/2; bandMesh.position.y=-.29; el.add(bandMesh);
+      var gem=new THREE.Mesh(new THREE.OctahedronGeometry(.045), new THREE.MeshLambertMaterial({color:0x8ad9c2, emissive:0x2c7a64})); gem.position.set(0,-.29,.085); el.add(gem);
+      bandMesh.userData.gem=gem;
+    }
+    return {sh:sh, el:el};
+  }
+  var armL=makeArm(-1), armR=makeArm(1);
+
+  // ---- Legs: hip → knee → boot ----
+  function makeLeg(side){
+    var hip=new THREE.Group(); hip.position.set(side*.17*bf,-.06,0); hips.add(hip);
+    var thigh=part(limb(.115,.095,.42,clothM),'cloth'); hip.add(thigh);
+    var knee=new THREE.Group(); knee.position.y=-.42; hip.add(knee);
+    var shin=part(limb(.088,.075,.38,clothDarkM),'cloth'); knee.add(shin);
+    var boot=box(.17,.11,.30,leatherM,0,-.42,.05); knee.add(boot);
+    var toe=box(.17,.07,.10,leatherM,0,-.445,.19); knee.add(toe);
+    return {hip:hip, knee:knee};
+  }
+  var legL=makeLeg(-1), legR=makeLeg(1);
+
+  grp.scale.set(1, height, 1);
+  grp.userData.rig={ hips:hips, torso:torso, head:head,
+    shoulderL:armL.sh, elbowL:armL.el, shoulderR:armR.sh, elbowR:armR.el,
+    hipL:legL.hip, kneeL:legL.knee, hipR:legR.hip, kneeR:legR.knee,
+    band:bandMesh, hipsBaseY:.98 };
+  // Legacy handles (older code rotated these directly)
+  grp.userData.armL=armL.sh; grp.userData.armR=armR.sh; grp.userData.legL=legL.hip; grp.userData.legR=legR.hip;
   return grp;
 }
+
+/* ---------- Character animation ----------
+   One pose solver for the player, NPCs and the editor preview.
+   Locomotion (idle breathing / walk / run) is blended with a
+   timed action overlay (strike, skill, surge, gather, bond,
+   scan, mend, talk); every joint is damped toward its target
+   so transitions are smooth, never snapping. */
+var CHAR_ACTIONS = { strike:.45, skill:.7, surge:.9, gather:.55, bond:1.15, scan:.85, mend:.85, talk:1.0 };
+var charAction = { name:null, t:0, dur:0 };
+function triggerCharAction(name){
+  if(!CHAR_ACTIONS[name]) return;
+  charAction.name=name; charAction.t=0; charAction.dur=CHAR_ACTIONS[name];
+}
+function dampAngle(cur, target, lambda, dt){ return cur + (target-cur)*Math.min(1, lambda*dt); }
+function animateHumanoid(mesh, dt, o){
+  var rig = mesh && mesh.userData && mesh.userData.rig; if(!rig) return;
+  o = o || {};
+  var t = o.time || 0, move = o.move || 0, ph = o.phase || 0;
+  var amp = Math.min(1, Math.abs(move));
+  var run = Math.max(0, Math.min(1, Math.abs(move)-.85));
+  var sw = Math.sin(ph), cw = Math.cos(ph);
+  var breath = Math.sin(t*1.7 + (o.seed||0));
+  // Locomotion targets
+  var T = {
+    hipL: sw*.62*amp*(1+run*.25), hipR: -sw*.62*amp*(1+run*.25),
+    kneeL: Math.max(0, Math.sin(ph-1.1))*.85*amp + .04, kneeR: Math.max(0, Math.sin(ph+Math.PI-1.1))*.85*amp + .04,
+    shL: -sw*.55*amp, shR: sw*.55*amp,
+    elL: -.28 - .25*amp - Math.max(0,-sw)*.3*amp, elR: -.28 - .25*amp - Math.max(0,sw)*.3*amp,
+    shLz: .10 + .05*amp, shRz: -.10 - .05*amp,
+    torsoX: .05*amp + run*.10 + breath*.012*(1-amp), torsoY: sw*.07*amp, torsoZ: 0,
+    headX: -.03*amp + breath*.01, headY: -sw*.05*amp,
+    hipsY: rig.hipsBaseY - Math.abs(Math.sin(ph))*.055*amp + breath*.008*(1-amp),
+    rootY: 0
+  };
+  // Action overlay — weight follows a smooth in/out envelope
+  var act = o.action, w = 0, p = 0;
+  if(act && act.name && act.dur>0){ p = Math.max(0, Math.min(1, act.t/act.dur)); w = Math.sin(Math.PI*p); }
+  if(w>0){
+    var chop = Math.sin(Math.PI*Math.min(1, p*1.15));
+    if(act.name==='strike'){
+      T.shR = T.shR*(1-w) + (-2.35)*w; T.elR = T.elR*(1-w) + (-.35)*w;
+      T.torsoY += -.55*w; T.torsoX += .28*w; T.shL += -.4*w;
+    } else if(act.name==='skill'){
+      T.shL = T.shL*(1-w) + (-1.7)*w; T.shR = T.shR*(1-w) + (-1.7)*w;
+      T.elL = T.elL*(1-w) + (-.3)*w; T.elR = T.elR*(1-w) + (-.3)*w; T.headX += -.12*w;
+    } else if(act.name==='surge'){
+      T.shLz += 1.15*w; T.shRz += -1.15*w; T.shL += -.5*w; T.shR += -.5*w; T.torsoX += -.08*w;
+    } else if(act.name==='gather'){
+      T.torsoX += .55*chop; T.shR = T.shR*(1-chop) + (-1.95)*chop; T.shL = T.shL*(1-chop) + (-1.35)*chop;
+      T.elR += -.25*chop; T.hipsY -= .06*chop;
+    } else if(act.name==='bond' || act.name==='scan'){
+      T.shL = T.shL*(1-w) + (-1.35)*w; T.elL = T.elL*(1-w) + (-.12)*w;
+      T.shR = T.shR*(1-w) + (-.45)*w; T.elR = T.elR*(1-w) + (-.5)*w; T.headX += -.07*w;
+      if(rig.band){ var bs = 1 + .35*w; rig.band.scale.set(bs,bs,bs); if(rig.band.userData.gem) rig.band.userData.gem.scale.set(bs,bs,bs); }
+    } else if(act.name==='mend'){
+      T.shL = T.shL*(1-w) + (-.55)*w; T.shR = T.shR*(1-w) + (-.55)*w;
+      T.elL = T.elL*(1-w) + (-2.05)*w; T.elR = T.elR*(1-w) + (-2.05)*w; T.headX += .14*w;
+    } else if(act.name==='talk'){
+      T.shR = T.shR*(1-w) + (-.65)*w; T.elR = T.elR*(1-w) + (-.95 + Math.sin(p*22)*.18)*w;
+    }
+  } else if(rig.band){ rig.band.scale.set(1,1,1); if(rig.band.userData.gem) rig.band.userData.gem.scale.set(1,1,1); }
+  // Damp every joint toward its target — the smoothing layer
+  var L = 16;
+  rig.hipL.rotation.x = dampAngle(rig.hipL.rotation.x, T.hipL, L, dt);
+  rig.hipR.rotation.x = dampAngle(rig.hipR.rotation.x, T.hipR, L, dt);
+  rig.kneeL.rotation.x = dampAngle(rig.kneeL.rotation.x, T.kneeL, L, dt);
+  rig.kneeR.rotation.x = dampAngle(rig.kneeR.rotation.x, T.kneeR, L, dt);
+  rig.shoulderL.rotation.x = dampAngle(rig.shoulderL.rotation.x, T.shL, L, dt);
+  rig.shoulderR.rotation.x = dampAngle(rig.shoulderR.rotation.x, T.shR, L, dt);
+  rig.shoulderL.rotation.z = dampAngle(rig.shoulderL.rotation.z, T.shLz, L, dt);
+  rig.shoulderR.rotation.z = dampAngle(rig.shoulderR.rotation.z, T.shRz, L, dt);
+  rig.elbowL.rotation.x = dampAngle(rig.elbowL.rotation.x, T.elL, L, dt);
+  rig.elbowR.rotation.x = dampAngle(rig.elbowR.rotation.x, T.elR, L, dt);
+  rig.torso.rotation.x = dampAngle(rig.torso.rotation.x, T.torsoX, 10, dt);
+  rig.torso.rotation.y = dampAngle(rig.torso.rotation.y, T.torsoY, 10, dt);
+  rig.head.rotation.x = dampAngle(rig.head.rotation.x, T.headX, 10, dt);
+  rig.head.rotation.y = dampAngle(rig.head.rotation.y, T.headY, 10, dt);
+  rig.hips.position.y = dampAngle(rig.hips.position.y, T.hipsY, 12, dt);
+  rig.torso.scale.y = 1 + .018*breath*(1-amp);
+}
+
 function makeKinariMesh(k){
   var grp=new THREE.Group();
   var mat=new THREE.MeshLambertMaterial({color:k.color});
@@ -1191,7 +1455,7 @@ function initWorld(){
   if(worldBuilt){
     if(playerMesh){ scene.remove(playerMesh); }
     if(kinariMesh){ scene.remove(kinariMesh); }
-    playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory);
+    playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
     playerMesh.position.set(0,0,268); scene.add(playerMesh);
     kinariMesh=makeKinariMesh(getKinari()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
     shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
@@ -1434,7 +1698,7 @@ function initWorld(){
   });
 
   // Player + Kinari spawn on the Meadow Trail, Greenhollow
-  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory);
+  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
   playerMesh.position.set(0,0,268); scene.add(playerMesh);
   kinariMesh=makeKinariMesh(getKinari()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
 
@@ -1627,6 +1891,7 @@ function openKinariPanel(w){
   } else {
     byId('kinText').textContent = 'A wild '+k.name+' — '+k.species+' of the '+regionById(w.region).name+' road. '+k.desc+' Your Unity Band hums: scan it first to learn its behaviour before you approach. Bonding is never by combat alone.';
     addBtn('Scan with the Unity Band', function(){
+      triggerCharAction('scan');
       player.codex[w.species]='scanned'; tone(920,.25); gainXP(10);
       toast('Scanned '+k.name+' — its behaviour is recorded in your World Codex. +10 XP', 3200);
       updateHUD(); openKinariPanel(w);
@@ -1650,6 +1915,7 @@ function bondWild(method){
   if(method==='help'){
     if(nearestShade(8)){ toast('A Hollow shade is troubling '+k.name+' nearby — drive it off first, then help.'); return; }
   }
+  triggerCharAction('bond');
   player.codex[w.species]='bonded';
   if(w.ring) w.ring.visible=true;
   player.gold+=10; closeModals(); tone(720,.3);
@@ -1720,6 +1986,7 @@ function doInteract(){ doContextInteract(); }
 function collectShard(sh){
   if(player.quest<4){ toast('An Ember Shard, warm to the touch. Elder Kaen at the Ashen Plateau will want to know of this — speak to him first.'); return; }
   if(player.quest>4){ return; }
+  triggerCharAction('bond');
   sh.mesh.visible=false; if(sh.label) sh.label.visible=false;
   player.shards++;
   tone(980,.25);
@@ -1729,6 +1996,7 @@ function collectShard(sh){
   updateHUD();
 }
 function gather(res){
+  triggerCharAction('gather');
   res.hp--;
   tone(res.type==='tree'?300:180,.08);
   var k=getKinari();
@@ -1752,6 +2020,7 @@ function checkQuestGather(){
   updateHUD();
 }
 function talkTo(npc){
+  triggerCharAction('talk');
   tone(440,.1);
   var k=getKinari();
   if(npc.role==='kaen'){
@@ -1811,11 +2080,10 @@ function damageShade(sh, dmg, label){
   } else { toast(label+' — shade at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
   updateHUD();
 }
-var swingT=0;
-function swingArms(){ swingT=1; }
+function swingArms(){ triggerCharAction('strike'); }
 function doAttack(){
   if(!playerMesh||!player||cds.strike>0) return;
-  cds.strike=.5; swingArms();
+  cds.strike=.5; triggerCharAction('strike');
   var sh=nearestShade(2.9);
   if(sh){ tone(220,.08); damageShade(sh, player.atk + Math.floor(Math.random()*5), 'Strike hits'); }
 }
@@ -1823,7 +2091,7 @@ function doSkill(){
   if(!playerMesh||!player||cds.skill>0) return;
   var sh=nearestShade(4.4);
   if(!sh){ toast(getKinari().name+' looks around — no shade in range for '+getKinari().skill+'.'); return; }
-  cds.skill=5; tone(880,.22); swingArms();
+  cds.skill=5; tone(880,.22); triggerCharAction('skill');
   damageShade(sh, Math.round(player.atk*1.8), getKinari().name+' uses '+getKinari().skill+'!');
 }
 function doSurge(){
@@ -1832,7 +2100,7 @@ function doSurge(){
   var hit=[];
   shades.forEach(function(s){ if(!s.userData.dead && Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z)<5.6) hit.push(s); });
   if(!hit.length){ toast('No shades near enough for '+getKinari().surge+'.'); return; }
-  cds.surge=11; player.unity-=25; tone(660,.35); swingArms();
+  cds.surge=11; player.unity-=25; tone(660,.35); triggerCharAction('surge');
   hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6), getKinari().surge+' tears through'); });
   updateHUD();
 }
@@ -1840,6 +2108,7 @@ function doMend(){
   var cost = getKinari().id==='ripplekin' ? 10 : 15;
   if(!player || player.unity<cost){ toast('Mend needs '+cost+' Unity.'); return; }
   if(player.hp>=player.maxHp){ toast('You are already at full health.'); return; }
+  triggerCharAction('mend');
   player.unity-=cost; player.hp=Math.min(player.maxHp, player.hp+30);
   toast('You mend your wounds. +30 Health'); tone(540,.18); updateHUD();
 }
@@ -1847,7 +2116,7 @@ function doMend(){
 // ---------- GAME LOOP ----------
 function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
 function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
-var walkPhase=0, miniT=0, posSaveT=0, attuneT=0, cdUiT=0;
+var walkPhase=0, miniT=0, posSaveT=0, attuneT=0, cdUiT=0, animMove=0;
 function loop(){
   animId=requestAnimationFrame(loop);
   var dt=Math.min(clock.getDelta(), .05);
@@ -1897,12 +2166,15 @@ function loop(){
     var dx=playerMesh.position.x-c.x, dz=playerMesh.position.z-c.z, d=Math.hypot(dx,dz);
     if(d<c.r && d>0.001){ playerMesh.position.x=c.x+dx/d*c.r; playerMesh.position.z=c.z+dz/d*c.r; }
   });
-  if(moving){ walkPhase+=dt*10*sprint; }
-  var sw=moving? Math.sin(walkPhase)*.5 : 0;
-  if(swingT>0){ swingT-=dt*4; sw=-Math.sin(Math.max(0,swingT)*Math.PI)*1.1; }
-  playerMesh.userData.armL.rotation.x=sw; playerMesh.userData.armR.rotation.x=(swingT>0? sw : -sw);
-  playerMesh.userData.legL.rotation.x=-sw*.7; playerMesh.userData.legR.rotation.x=sw*.7;
-  playerMesh.position.y=moving? Math.abs(Math.sin(walkPhase))*.06 : 0;
+  // Character animation — damped locomotion blend + timed action overlay
+  var moveTargetBlend = moving ? (sprint>1 ? 1.3 : .8) : 0;
+  animMove += (moveTargetBlend-animMove)*Math.min(1, dt*9);
+  if(Math.abs(animMove)<.01 && !moving) animMove=0;
+  if(moving){ walkPhase+=dt*9*(sprint>1?1.35:1); }
+  if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
+  animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, action: charAction.name? charAction : null});
+  playerMesh.position.y=0;
+  npcs.forEach(function(n, ni){ animateHumanoid(n.mesh, dt, {time:t, move:0, phase:0, seed:ni*1.7+1}); });
 
   // Kinari follows
   var kx=playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
@@ -1968,11 +2240,13 @@ function loop(){
   // Unity regen
   if(player && player.unity<player.maxUnity){ player.unity=Math.min(player.maxUnity, player.unity+dt*1.6); if(Math.floor(t*2)!==Math.floor((t-dt)*2)) updateHUD(); }
 
-  // Position autosave (throttled)
+  // Position autosave — silent and infrequent. Position is only persisted
+  // so Continue resumes roughly where you stopped; it is never announced.
+  // Progress changes save (and may show the pill, throttled) via updateHUD.
   posSaveT-=dt;
   if(posSaveT<=0){
-    posSaveT=2;
-    if(player && playerMesh && lastSavedPos && Math.hypot(playerMesh.position.x-lastSavedPos.x, playerMesh.position.z-lastSavedPos.z)>0.75){ saveGame(true); }
+    posSaveT=10;
+    if(player && playerMesh && lastSavedPos && Math.hypot(playerMesh.position.x-lastSavedPos.x, playerMesh.position.z-lastSavedPos.z)>6){ saveGame(false); }
     else if(player && playerMesh && !lastSavedPos){ saveGame(false); }
   }
 
@@ -2028,6 +2302,184 @@ function drawMinimap(){
   shades.forEach(function(s){ if(!s.userData.dead) dot(s.position.x,s.position.z,'#ff5544',2); });
   dot(playerMesh.position.x, playerMesh.position.z, '#ffffff', 4);
   g.strokeStyle='#d9a441'; g.lineWidth=1; g.beginPath(); g.arc(C,C,C-2,0,7); g.stroke();
+}
+
+
+// ---------- FULL-SCREEN MAP (tap the minimap) ----------
+var fullMapTimer=null;
+function isFullMapOpen(){ var m=byId('fullMap'); return !!(m && m.classList.contains('open')); }
+function drawFullMap(){
+  var cv=byId('fullMapCanvas'); if(!cv) return;
+  var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=W/(2*(WORLD_R+30));
+  function X(x){ return C + x*scale; } function Y(z){ return C + z*scale; }
+  function css(hex){ return '#'+('000000'+hex.toString(16)).slice(-6); }
+  g.clearRect(0,0,W,W);
+  g.fillStyle='#0d2019'; g.fillRect(0,0,W,W);
+  // Continent disc + region biomes
+  g.fillStyle='#223d2a'; g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.fill();
+  REGIONS.forEach(function(r){
+    g.fillStyle=css(r.ground); g.globalAlpha=.85;
+    g.beginPath(); g.arc(X(r.x), Y(r.z), 98*scale, 0, 7); g.fill(); g.globalAlpha=1;
+  });
+  // Roads — Crosshaven to every region
+  g.strokeStyle='#6e5c3e'; g.lineWidth=13; g.lineCap='round';
+  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(C,C); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  g.strokeStyle='#b39b6d'; g.lineWidth=8;
+  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(C,C); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  function label(text, x, z, size, color, dy, align){
+    g.font='700 '+size+'px "Source Sans 3", sans-serif'; g.textAlign=align||'center';
+    g.shadowColor='rgba(0,0,0,.85)'; g.shadowBlur=6;
+    g.fillStyle=color; g.fillText(text, X(x), Y(z)+(dy||0));
+    g.shadowBlur=0;
+  }
+  function dot(x, z, color, r){ g.fillStyle=color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); }
+  function diamond(x, z, color, r){
+    g.fillStyle=color; g.beginPath();
+    g.moveTo(X(x), Y(z)-r); g.lineTo(X(x)+r, Y(z)); g.lineTo(X(x), Y(z)+r); g.lineTo(X(x)-r, Y(z)); g.closePath(); g.fill();
+    g.strokeStyle='rgba(0,0,0,.5)'; g.lineWidth=1.5; g.stroke();
+  }
+  // Sub-locations
+  REGIONS.forEach(function(r){
+    r.subs.forEach(function(sb){
+      var sx=r.x+sb[1], sz=r.z+sb[2];
+      dot(sx, sz, '#ffffff', 4);
+      label(sb[0], sx, sz, 19, '#eef3ec', -10);
+    });
+  });
+  // Landmarks (one per road)
+  landmarks.forEach(function(l){
+    diamond(l.x, l.z, '#ffe9a3', 7);
+    label(l.name, l.x, l.z, 19, '#ffe9a3', 26);
+  });
+  // Sanctuaries + region names
+  REGIONS.forEach(function(r){
+    var attuned = player && player.band && player.band[r.id];
+    diamond(r.x, r.z, attuned ? '#f2c96b' : '#9aa39c', 10);
+    label(r.name, r.x, r.z, 31, '#ffffff', 38);
+    label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 18, attuned ? '#f2c96b' : '#c8d4c8', 62);
+  });
+  // Crosshaven
+  dot(0, 0, '#8ad9c2', 11);
+  g.strokeStyle='#ffffff'; g.lineWidth=2; g.beginPath(); g.arc(C, C, 15, 0, 7); g.stroke();
+  label('Crosshaven', 0, 0, 32, '#bff0dd', 42);
+  label('Great Sanctuary', 0, 0, 18, '#bff0dd', 66);
+  // Player position
+  if(playerMesh){
+    var px=playerMesh.position.x, pz=playerMesh.position.z;
+    g.strokeStyle='#d9a441'; g.lineWidth=4; g.beginPath(); g.arc(X(px), Y(pz), 13, 0, 7); g.stroke();
+    dot(px, pz, '#ffffff', 8);
+    label('You', px, pz, 21, '#ffffff', -20);
+  }
+  // North marker + rim
+  g.fillStyle='#f2c96b'; g.font='900 30px Cinzel, serif'; g.textAlign='center'; g.fillText('N', C, 38);
+  g.beginPath(); g.moveTo(C, 46); g.lineTo(C-8, 62); g.lineTo(C+8, 62); g.closePath(); g.fill();
+  g.strokeStyle='#d9a441'; g.lineWidth=3; g.beginPath(); g.arc(C, C, WORLD_R*scale+4, 0, 7); g.stroke();
+}
+function openFullMap(){
+  if(!playerMesh) return;
+  if(typeof closeBandMenu==='function') closeBandMenu();
+  closeModals();
+  var m=byId('fullMap'); if(!m) return;
+  m.classList.add('open'); drawFullMap();
+  if(fullMapTimer) clearInterval(fullMapTimer);
+  fullMapTimer=setInterval(drawFullMap, 450);
+}
+function closeFullMap(){
+  var m=byId('fullMap'); if(m) m.classList.remove('open');
+  if(fullMapTimer){ clearInterval(fullMapTimer); fullMapTimer=null; }
+}
+(function initFullMap(){
+  var mm=byId('minimap');
+  if(mm){
+    mm.addEventListener('click', function(){ openFullMap(); });
+    mm.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); openFullMap(); } });
+  }
+  var fc=byId('fullMapClose'); if(fc) fc.addEventListener('click', function(e){ e.stopPropagation(); closeFullMap(); });
+  var cv=byId('fullMapCanvas'); if(cv) cv.addEventListener('click', function(){ closeFullMap(); });
+  addEventListener('keydown', function(e){
+    if(!byId('gameScreen').classList.contains('active')) return;
+    if(e.key==='Escape' && isFullMapOpen()){ closeFullMap(); }
+    else if((e.key==='m' || e.key==='M') && !isFullMapOpen()){ openFullMap(); }
+  });
+})();
+
+// ---------- LIVE 3D EDITOR PREVIEW ----------
+// A second, tiny Three.js stage that renders the same rigged
+// humanoid the game uses, rebuilt from the live draft — so what
+// you see in the editor is exactly who walks the continent.
+var pvRenderer=null, pvScene=null, pvCamera=null, pvModel=null, pvClock2=null, pvAnimId=null;
+var pvMode='idle', pvPhase=0, pvRotY=.5, pvDrag=false, pvAction={name:null,t:0,dur:0}, pvRebuildT=null;
+function initPreview3D(){
+  var cv=byId('pv3d'); if(!cv) return;
+  if(pvRenderer){ updatePreviewModel(); startPvLoop(); return; }
+  try{
+    pvRenderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
+    pvRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    pvRenderer.setSize(cv.clientWidth||340, 300, false);
+    pvScene=new THREE.Scene();
+    pvCamera=new THREE.PerspectiveCamera(38, (cv.clientWidth||340)/300, .1, 50);
+    pvCamera.position.set(0, 1.75, 4.6); pvCamera.lookAt(0, 1.05, 0);
+    pvScene.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.15));
+    var key=new THREE.DirectionalLight(0xfff2cf, 1.1); key.position.set(3,5,4); pvScene.add(key);
+    var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); pvScene.add(rim);
+    var disc=new THREE.Mesh(new THREE.CircleGeometry(1.5, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+    disc.rotation.x=-Math.PI/2; pvScene.add(disc);
+    var ringP=new THREE.Mesh(new THREE.TorusGeometry(1.5,.03,8,40), new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x4a3200}));
+    ringP.rotation.x=Math.PI/2; ringP.position.y=.01; pvScene.add(ringP);
+    var lastX=0;
+    cv.addEventListener('pointerdown', function(e){ pvDrag=true; lastX=e.clientX; try{ cv.setPointerCapture(e.pointerId); }catch(err){} });
+    cv.addEventListener('pointermove', function(e){ if(pvDrag){ pvRotY += (e.clientX-lastX)*.012; lastX=e.clientX; } });
+    ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){ cv.addEventListener(ev, function(){ pvDrag=false; }); });
+    document.querySelectorAll('[data-pvanim]').forEach(function(b){
+      b.addEventListener('click', function(){
+        document.querySelectorAll('[data-pvanim]').forEach(function(x){ x.classList.toggle('sel', x===b); });
+        var m=b.getAttribute('data-pvanim');
+        if(m==='walk'){ pvMode='walk'; pvAction.name=null; }
+        else { pvMode='idle'; if(m!=='idle') pvAction={name:m, t:0, dur:CHAR_ACTIONS[m]||.6}; }
+      });
+    });
+    buildPvModel();
+    startPvLoop();
+  }catch(e){
+    var w=byId('pv3dWrap');
+    if(w) w.innerHTML='<p style="padding:24px;color:var(--muted);line-height:1.5">The 3D preview is unavailable on this device — your choices still shape the in-game character exactly the same way.</p>';
+  }
+}
+function updatePreviewModel(){
+  if(!pvScene || pvRebuildT) return;
+  pvRebuildT=setTimeout(function(){ pvRebuildT=null; buildPvModel(); }, 40);
+}
+function buildPvModel(){
+  if(!pvScene) return;
+  if(pvModel) pvScene.remove(pvModel);
+  pvModel=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  pvModel.rotation.y=pvRotY;
+  pvScene.add(pvModel);
+}
+function startPvLoop(){
+  if(pvAnimId || !pvRenderer) return;
+  if(!pvClock2) pvClock2=new THREE.Clock();
+  pvClock2.getDelta();
+  function tick(){
+    pvAnimId=requestAnimationFrame(tick);
+    if(!byId('createScreen').classList.contains('active')){ pvAnimId=null; return; }
+    var dt=Math.min(pvClock2.getDelta(), .05), t=pvClock2.elapsedTime;
+    if(pvModel){
+      if(pvMode==='walk') pvPhase+=dt*8;
+      if(pvAction.name){
+        pvAction.t+=dt;
+        if(pvAction.t>=pvAction.dur){
+          pvAction.name=null; pvAction.t=0; pvAction.dur=0;
+          document.querySelectorAll('[data-pvanim]').forEach(function(x){ x.classList.toggle('sel', x.getAttribute('data-pvanim')==='idle'); });
+        }
+      }
+      if(!pvDrag) pvRotY+=dt*.35;
+      pvModel.rotation.y=pvRotY;
+      animateHumanoid(pvModel, dt, {time:t, move: pvMode==='walk' ? .85 : 0, phase:pvPhase, action: pvAction.name ? pvAction : null, seed:2.3});
+    }
+    pvRenderer.render(pvScene, pvCamera);
+  }
+  tick();
 }
 
 // ---------- INIT ----------

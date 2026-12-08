@@ -170,30 +170,62 @@
   .game-btns button{background:var(--panel);color:#fff;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:8px 16px;font-weight:700}
   .touch{position:absolute;z-index:18;display:none}
   @media (pointer:coarse){.touch{display:block}}
-  #joystick{left:18px;bottom:calc(120px + var(--bottom-pad));width:118px;height:118px;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.25)}
-  #stick{position:absolute;left:34px;top:34px;width:50px;height:50px;border-radius:50%;background:rgba(217,164,65,.75)}
-  .touch-actions{right:18px;bottom:calc(120px + var(--bottom-pad));display:none;flex-direction:column;gap:10px}
-  @media (pointer:coarse){.touch-actions{display:flex}}
-  .touch-actions button{width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(13,28,24,.85);color:#fff;font-weight:700;font-size:13px}
-  @media(max-width:640px){.hud-topleft{min-width:0;width:48vw}.quest-box{display:none}#minimap{width:96px;height:96px}.hotbar button{width:62px}}
+  #joystick{left:16px;bottom:calc(18px + var(--bottom-pad));width:124px;height:124px;border-radius:50%;background:rgba(255,255,255,.07);border:1.5px solid rgba(255,255,255,.28);touch-action:none;user-select:none;-webkit-user-select:none}
+  #joystick:active{border-color:var(--gold)}
+  #stick{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(217,164,65,.88);border:2px solid rgba(255,255,255,.35);pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+  /* Legacy multi-button clusters are retired — single Interact + Band menu replace them */
+  .touch-actions{display:none !important}
+  .hud-bottom{display:none !important}
+  .game-btns{display:none !important}
+  @media(max-width:640px){.hud-topleft{min-width:0;width:46vw}.quest-box{display:none}#minimap{width:92px;height:92px}}
   .quest-mini{display:none}
   .inv-row.inv-hidden{display:none}
   .kin-btns{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+  .prompt{bottom:calc(118px + var(--bottom-pad)) !important}
+  .dialogue{bottom:calc(118px + var(--bottom-pad)) !important}
+  /* Minimal HUD — compact top-left */
+  .hud-topleft{min-width:0;width:210px;padding:10px 12px}
+  .hud-topleft .bar.xp{display:none}
+  .hud-topleft .bar-label.xp-label{display:none}
+  /* Single contextual Interact button */
+  #interactBtn{position:absolute;right:16px;bottom:calc(18px + var(--bottom-pad));z-index:22;width:88px;height:88px;border-radius:50%;border:2px solid var(--gold);background:radial-gradient(circle at 35% 30%, #2a5a46, #122b23 72%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 8px 24px rgba(0,0,0,.55);touch-action:manipulation;padding:6px}
+  #interactBtn:active{transform:scale(.96)}
+  #interactBtn .interact-icon{font-size:26px;line-height:1}
+  #interactBtn .interact-label{font-size:12.5px;font-weight:800;letter-spacing:.02em;line-height:1.1;text-align:center}
+  #interactBtn .interact-sub{font-size:10px;color:var(--gold2);font-weight:700;line-height:1;text-align:center;min-height:12px}
+  #interactBtn.ready{border-color:#fff;box-shadow:0 0 0 2px rgba(217,164,65,.45),0 8px 24px rgba(0,0,0,.55)}
+  /* Unity Band menu button — Pokemon Go style centre button */
+  #bandMenuBtn{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(18px + var(--bottom-pad));z-index:22;width:64px;height:64px;border-radius:50%;border:2px solid var(--gold);background:radial-gradient(circle at 35% 30%, #f2c96b, #b9822a 58%, #7a5516);color:#231806;display:grid;place-items:center;box-shadow:0 8px 22px rgba(0,0,0,.6);font-size:28px;line-height:1;touch-action:manipulation}
+  #bandMenuBtn:active{transform:translateX(-50%) scale(.95)}
+  #bandMenuBtn .band-star{filter:drop-shadow(0 1px 0 rgba(255,255,255,.5))}
+  /* Band menu sheet */
+  #bandMenu{position:fixed;inset:0;z-index:55;display:none}
+  #bandMenu.open{display:block}
+  #bandMenuBackdrop{position:absolute;inset:0;background:rgba(3,10,8,.62)}
+  #bandMenuSheet{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(560px,100vw);max-height:82vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-bottom:none;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + var(--bottom-pad));box-shadow:0 -12px 40px rgba(0,0,0,.5)}
+  #bandMenuSheet h2{color:var(--gold2);font-size:22px;text-align:center}
+  #bandMenuSheet h3{color:#fff;font-size:15px;margin:16px 0 8px;letter-spacing:.02em}
+  .band-menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media(max-width:480px){.band-menu-grid{grid-template-columns:1fr 1fr}}
+  .bag-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .bag-item{background:var(--panel2);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+  .bag-item b{color:var(--gold2)}
+  .band-menu-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .band-menu-actions button{min-height:48px}
+  .mend-row{display:flex;gap:8px;align-items:stretch}
+  .mend-row .btn{flex:1}
   @media(max-width:640px){
     .quest-mini{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 9px;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold2);text-align:left;max-width:150px;line-height:1.35}
-    .game-btns{top:8px;gap:6px;max-width:96vw;flex-wrap:wrap;justify-content:center}
-    .game-btns button{padding:7px 11px;font-size:13px;min-height:40px}
-    .hud-topleft{top:8px;left:8px;padding:9px 11px}
+    .hud-topleft{top:8px;left:8px;padding:9px 11px;width:48vw}
     .hud-topright{top:8px;right:8px}
-    .dialogue{bottom:calc(246px + var(--bottom-pad))}
+    .dialogue{bottom:calc(118px + var(--bottom-pad))}
+    .prompt{bottom:calc(118px + var(--bottom-pad))}
     .modal-card{padding:20px 16px}
+    #joystick{width:128px;height:128px}
+    #interactBtn{width:84px;height:84px}
   }
   @media (pointer:coarse){
-    .hotbar button{width:86px;min-height:72px;font-size:13px}
-    .touch-actions button{width:78px;height:78px;font-size:13px}
-    #joystick{width:134px;height:134px;bottom:calc(150px + var(--bottom-pad))}
-    #stick{width:56px;height:56px;left:39px;top:39px}
-    .touch-actions{bottom:calc(150px + var(--bottom-pad))}
+    #joystick{width:132px;height:132px}
   }
 </style>
 </head>
@@ -352,7 +384,7 @@
     <div class="bar hp"><i id="hpBar" style="width:100%"></i></div>
     <div class="bar-label"><span>Unity</span><span id="unityText">60 / 60</span></div>
     <div class="bar unity"><i id="unityBar" style="width:100%"></i></div>
-    <div class="bar-label"><span>Experience</span><span id="xpText">0 XP</span></div>
+    <div class="bar-label xp-label"><span>Experience</span><span id="xpText">0 XP</span></div>
     <div class="bar xp"><i id="xpBar" style="width:0%"></i></div>
     <div class="hud-band" id="hudBand" aria-label="Unity Band segments"></div>
   </div>
@@ -402,10 +434,70 @@
   </div>
 
   <div class="touch" id="joystick"><div id="stick"></div></div>
-  <div class="touch touch-actions">
+  <div class="touch touch-actions" aria-hidden="true">
     <button id="tInteract">Interact</button>
     <button id="tSkill">Kinari Skill</button>
     <button id="tAttack">Strike</button>
+  </div>
+
+  <!-- Single contextual Interact — talk / gather / scan / strike, by what's nearest -->
+  <button id="interactBtn" type="button" aria-label="Interact">
+    <span class="interact-icon" id="interactIcon">✦</span>
+    <span class="interact-label" id="interactLabel">Interact</span>
+    <span class="interact-sub" id="interactSub"></span>
+  </button>
+
+  <!-- Unity Band menu button — compass-star, like the Poké Ball button in Pokémon Go -->
+  <button id="bandMenuBtn" type="button" aria-label="Open Unity Band menu" aria-haspopup="true"><span class="band-star">✦</span></button>
+
+  <!-- Unity Band menu sheet — bag, mend, Kinari, quests, map & settings -->
+  <div id="bandMenu" role="dialog" aria-label="Unity Band menu">
+    <div id="bandMenuBackdrop"></div>
+    <div id="bandMenuSheet">
+      <h2>✦ Unity Band</h2>
+      <p id="bandMenuSub" style="text-align:center;color:var(--muted);margin:4px 0 0;font-size:14px">Your bag, your Kinari, and the road ahead.</p>
+
+      <h3>✚ Mend &amp; Use</h3>
+      <div class="mend-row">
+        <button class="btn primary" id="bmMend" type="button">✚ Mend — Restore 30 Health</button>
+        <button class="btn" id="bmMendInfo" type="button">Costs Unity</button>
+      </div>
+      <p id="bmHealthLine" style="color:var(--muted);font-size:13.5px;margin:8px 0 0;line-height:1.5"></p>
+
+      <h3>▣ Bag — Items</h3>
+      <div class="bag-grid">
+        <div class="bag-item"><span>🪵 Wood</span><b id="bmWood">0</b></div>
+        <div class="bag-item"><span>🪨 Stone</span><b id="bmStone">0</b></div>
+        <div class="bag-item"><span>✦ Essence</span><b id="bmEssence">0</b></div>
+        <div class="bag-item"><span>◉ Coins</span><b id="bmCoins">25</b></div>
+        <div class="bag-item" id="bmShardRow" style="display:none"><span>◆ Ember Shards</span><b><span id="bmShards">0</span> / 3</b></div>
+        <div class="bag-item" id="bmCharmRow" style="display:none"><span>♨ Flame Charm</span><b>Kept</b></div>
+        <div class="bag-item"><span>🎒 Ration Pack</span><b>Trail treats</b></div>
+        <div class="bag-item"><span>🧴 Healing Salve</span><b>Use Mend</b></div>
+      </div>
+
+      <h3>◈ Kinari</h3>
+      <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
+      <div class="band-menu-actions">
+        <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
+        <button class="btn" id="bmSurge" type="button">Bond Surge</button>
+      </div>
+
+      <h3>✦ Quests</h3>
+      <div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
+        <div id="bmQuestTitle" style="font-weight:800;color:var(--gold2)">Homeland</div>
+        <div id="bmQuestText" style="color:#d7e4d7;font-size:14px;line-height:1.5;margin-top:4px">Gather provisions in Greenhollow.</div>
+      </div>
+
+      <h3>◎ Map, Travel &amp; More</h3>
+      <div class="band-menu-actions">
+        <button class="btn" id="bmTravel" type="button">◈ Sanctuary Travel</button>
+        <button class="btn" id="bmWorld" type="button">World &amp; Codex</button>
+        <button class="btn" id="bmHow" type="button">How to Play</button>
+        <button class="btn" id="bmPause" type="button">☰ Pause &amp; Settings</button>
+      </div>
+      <button class="btn primary" id="bmClose" type="button" style="width:100%;margin-top:14px">Close Menu</button>
+    </div>
   </div>
 </section>
 
@@ -431,14 +523,12 @@
     <dl class="controls-grid">
       <dt>Move</dt><dd>W A S D or arrow keys — or click / tap the ground to walk there. Hold Shift to sprint — the continent is big.</dd>
       <dt>Camera</dt><dd>Drag with the mouse to look around · Mouse wheel to zoom</dd>
-      <dt>Interact / Gather</dt><dd>E — talk to people, gather from trees, rocks and roadside nodes, collect quest items, and meet wild Kinari. On touch screens the big Interact button does all of this — no precise tapping needed</dd>
-      <dt>Move 1 · Strike</dt><dd>Space — fast basic attack, 0.5s cooldown</dd>
-      <dt>Move 2 · Kinari Skill</dt><dd>Q — your Kinari's elemental move, its own 5s cooldown</dd>
-      <dt>Move 3 · Bond Surge</dt><dd>F — a heavy burst that hits every shade around you, 11s cooldown, costs 25 Unity</dd>
-      <dt>Mend</dt><dd>R — spend Unity to restore health</dd>
-      <dt>Sanctuary transport</dt><dd>T or the Unity Band button — travel instantly between sanctuaries you have attuned</dd>
-      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and press E: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone</dd>
-      <dt>On mobile</dt><dd>Left thumbstick or tap-to-move, and the big buttons on the right to interact, strike and use your Kinari skill. The Pack button hides the inventory row; your quest objective stays under the minimap</dd>
+      <dt>Interact</dt><dd>One button does it all — E on keyboard, or the big Interact button. It talks to people, gathers from trees, rocks and roadside nodes, collects quest items, scans &amp; meets wild Kinari, and strikes the nearest shade in combat — whatever is nearest and in range</dd>
+      <dt>Moves (via Interact in combat)</dt><dd>Interact strikes first, then uses your Kinari skill and Bond Surge as they come off cooldown. Keys still work too: Space — Strike (0.5s), Q — Kinari Skill (5s), F — Bond Surge (11s, 25 Unity)</dd>
+      <dt>Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open your menu — Mend, bag items, Kinari skills, quests, map &amp; travel and settings all live there. R also mends directly</dd>
+      <dt>Sanctuary transport</dt><dd>T, or Unity Band menu → Sanctuary Travel — travel instantly between sanctuaries you have attuned</dd>
+      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone</dd>
+      <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), tap-to-move, one big Interact button on the right, and the ✦ button in the centre for your menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
     <button class="btn primary" data-close style="width:100%">Close</button>
@@ -957,6 +1047,14 @@ function updateHUD(){
   var q = questInfo();
   byId('questTitle').textContent=q[0]; byId('questText').textContent=q[1];
   var qm=byId('questMini'); if(qm) qm.textContent='Quest — '+q[0];
+  // Keep the Band menu bag in sync whenever it is open
+  if(typeof isBandMenuOpen==='function' && isBandMenuOpen()) renderBandMenu();
+  else {
+    var bw=byId('bmWood'); if(bw) bw.textContent=player.wood;
+    var bs=byId('bmStone'); if(bs) bs.textContent=player.stone;
+    var be=byId('bmEssence'); if(be) be.textContent=player.essence;
+    var bc2=byId('bmCoins'); if(bc2) bc2.textContent=player.gold;
+  }
   if(saveSig(player)!==lastSaveSig) scheduleSave();
 }
 function currentAreaName(){
@@ -1388,7 +1486,7 @@ function bindWorldInput(){
       if(lk==='f') doSurge();
       if(lk==='r') doMend();
       if(lk==='t') openBandModal();
-      if(e.key==='Escape') closeModals();
+      if(e.key==='Escape'){ closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); }
     }
   });
   addEventListener('keyup', function(e){ keys[e.key.toLowerCase()]=false; });
@@ -1414,25 +1512,79 @@ function bindWorldInput(){
   });
   renderer.domElement.addEventListener('wheel', function(e){ camDist=Math.min(22,Math.max(6,camDist+e.deltaY*.02)); }, {passive:true});
 
-  var joy=byId('joystick'), stick=byId('stick'), joyId=null;
-  joy.addEventListener('pointerdown', function(e){ joyId=e.pointerId; joy.setPointerCapture(e.pointerId); moveJoy(e); });
-  joy.addEventListener('pointermove', function(e){ if(e.pointerId===joyId) moveJoy(e); });
-  joy.addEventListener('pointerup', function(){ joyId=null; joyVec={x:0,y:0}; stick.style.left='39px'; stick.style.top='39px'; });
+  // ---- Joystick: robust release — never gets stuck ----
+  // Every end path (pointerup, pointercancel, lost capture, touch end/cancel,
+  // finger leaving, window blur, page hidden) funnels into resetJoystick(),
+  // which zeroes movement and re-centres the stick immediately.
+  var joy=byId('joystick'), stick=byId('stick'), joyId=null, joyActive=false;
+  function centerStick(){
+    if(!stick) return;
+    stick.style.transform='translate(0px,0px)';
+  }
+  function resetJoystick(){
+    joyId=null; joyActive=false; joyVec={x:0,y:0};
+    if(typeof moveTarget!=='undefined'){ /* keep tap-to-move target; only stick input stops */ }
+    centerStick();
+  }
+  // Exposed for testing / debugging the touch-end handling.
+  window.__resetJoystick = resetJoystick;
+  window.__getJoyVec = function(){ return {x:joyVec.x, y:joyVec.y, active:joyActive, id:joyId}; };
   function moveJoy(e){
     var r=joy.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
-    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=42;
-    if(len>max){ dx*=max/len; dy*=max/len; }
-    stick.style.left=(39+dx)+'px'; stick.style.top=(39+dy)+'px';
+    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=(r.width/2)-14;
+    if(len>max && len>0){ dx*=max/len; dy*=max/len; }
+    // Dead zone so a resting thumb doesn't drift
+    if(Math.hypot(dx,dy)<6){ dx=0; dy=0; }
+    stick.style.transform='translate('+dx+'px,'+dy+'px)';
     joyVec={x:dx/max, y:dy/max};
   }
+  function joyEnd(e){
+    if(e && e.pointerId!=null && joyId!==null && e.pointerId!==joyId) return;
+    resetJoystick();
+  }
+  joy.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    joyId=e.pointerId; joyActive=true;
+    try{ joy.setPointerCapture(e.pointerId); }catch(err){}
+    moveJoy(e);
+  });
+  joy.addEventListener('pointermove', function(e){ if(joyActive && e.pointerId===joyId) moveJoy(e); });
+  joy.addEventListener('pointerup', joyEnd);
+  joy.addEventListener('pointercancel', joyEnd);
+  joy.addEventListener('lostpointercapture', function(){ resetJoystick(); });
+  // Finger leaving the joystick area with no button held ends the input too;
+  // while held, movement stays clamped to the disc edge (standard stick behaviour)
+  joy.addEventListener('pointerleave', function(e){ if(joyActive && !e.buttons) resetJoystick(); });
+  joy.addEventListener('pointerout', function(e){ if(joyActive && !e.buttons) resetJoystick(); });
+  // Touch fallbacks (older webviews that don't fire pointercancel reliably)
+  joy.addEventListener('touchend', function(){ resetJoystick(); }, {passive:true});
+  joy.addEventListener('touchcancel', function(){ resetJoystick(); }, {passive:true});
+  // Global safety nets: an end anywhere, blur, or hiding the page stops movement
+  addEventListener('pointerup', joyEnd);
+  addEventListener('pointercancel', joyEnd);
+  addEventListener('blur', function(){ resetJoystick(); });
+  document.addEventListener('visibilitychange', function(){ if(document.hidden) resetJoystick(); });
+  centerStick();
   byId('tAttack').addEventListener('click', doAttack);
   byId('tSkill').addEventListener('click', doSkill);
-  byId('tInteract').addEventListener('click', doInteract);
+  byId('tInteract').addEventListener('click', doContextInteract);
   byId('abAttack').addEventListener('click', doAttack);
   byId('abSkill').addEventListener('click', doSkill);
   byId('abSurge').addEventListener('click', doSurge);
-  byId('abGather').addEventListener('click', doInteract);
+  byId('abGather').addEventListener('click', doContextInteract);
   byId('abHeal').addEventListener('click', doMend);
+  var ib=byId('interactBtn'); if(ib) ib.addEventListener('click', doContextInteract);
+  var bb=byId('bandMenuBtn'); if(bb) bb.addEventListener('click', function(e){ e.stopPropagation(); toggleBandMenu(); });
+  var bd=byId('bandMenuBackdrop'); if(bd) bd.addEventListener('click', closeBandMenu);
+  var bc=byId('bmClose'); if(bc) bc.addEventListener('click', closeBandMenu);
+  var bm=byId('bmMend'); if(bm) bm.addEventListener('click', function(){ doMend(); renderBandMenu(); });
+  var bmi=byId('bmMendInfo'); if(bmi) bmi.addEventListener('click', function(){ toast('Mend costs '+(getKinari().id==='ripplekin'?10:15)+' Unity and restores 30 Health. Unity refills as you explore.'); });
+  var bks=byId('bmKinariSkill'); if(bks) bks.addEventListener('click', function(){ closeBandMenu(); doSkill(); });
+  var bsg=byId('bmSurge'); if(bsg) bsg.addEventListener('click', function(){ closeBandMenu(); doSurge(); });
+  var btr=byId('bmTravel'); if(btr) btr.addEventListener('click', function(){ closeBandMenu(); openBandModal(); });
+  var bwo=byId('bmWorld'); if(bwo) bwo.addEventListener('click', function(){ closeBandMenu(); renderCodexKinari(); openModal('worldModal'); });
+  var bho=byId('bmHow'); if(bho) bho.addEventListener('click', function(){ closeBandMenu(); openModal('howModal'); });
+  var bpa=byId('bmPause'); if(bpa) bpa.addEventListener('click', function(){ closeBandMenu(); byId('btnPause').click(); });
 }
 
 // ---------- ACTIONS ----------
@@ -1509,17 +1661,62 @@ function bondWild(method){
   showDialogue(k.name+' — Bonded', how+' This '+k.species+' now counts you as kin, and its blessing travels with you.');
   updateHUD();
 }
-function doInteract(){
-  if(!playerMesh || !player) return;
-  var npc=nearest(npcs, 3.8);
-  if(npc){ talkTo(npc); return; }
-  var wk=nearestWild(3.8);
-  if(wk){ openKinariPanel(wk); return; }
-  var sh=nearestShard(3.2);
-  if(sh){ collectShard(sh); return; }
-  var res=nearest(gatherNodes, 3.8);
-  if(res) gather(res);
+// ---------- Unity Band menu ----------
+function isBandMenuOpen(){ var m=byId('bandMenu'); return !!(m && m.classList.contains('open')); }
+function renderBandMenu(){
+  if(!player) return;
+  var k=getKinari();
+  var set=function(id,v){ var el=byId(id); if(el) el.textContent=v; };
+  set('bmWood', player.wood); set('bmStone', player.stone); set('bmEssence', player.essence); set('bmCoins', player.gold);
+  set('bmShards', player.shards);
+  var sr=byId('bmShardRow'); if(sr) sr.style.display=(player.quest>=3 && player.quest<=5)?'':'none';
+  var cr=byId('bmCharmRow'); if(cr) cr.style.display=player.flameCharm?'':'none';
+  set('bmKinariLine', k.name+' the '+k.species+' · '+k.skill+' / '+k.surge);
+  set('bmHealthLine', 'Health '+Math.ceil(player.hp)+' / '+player.maxHp+' · Unity '+Math.floor(player.unity)+' / '+player.maxUnity+' · Level '+player.level+' · '+player.xp+' / '+xpForLevel(player.level)+' XP · Unity Band '+bandCount()+'/8 lit');
+  var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
+  var sub=byId('bandMenuSub'); if(sub) sub.textContent=player.name+' · Level '+player.level+' Explorer of '+getRegion().name+' · '+currentAreaName();
+  var ks=byId('bmKinariSkill'); if(ks) ks.textContent=k.skill+(cds.skill>0?' ('+cds.skill.toFixed(1)+'s)':'');
+  var sg=byId('bmSurge'); if(sg) sg.textContent=k.surge+(cds.surge>0?' ('+cds.surge.toFixed(1)+'s)':' · 25 Unity');
 }
+function openBandMenu(){ renderBandMenu(); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
+function closeBandMenu(){ var m=byId('bandMenu'); if(m) m.classList.remove('open'); }
+function toggleBandMenu(){ if(isBandMenuOpen()) closeBandMenu(); else openBandMenu(); }
+// ---------- Single contextual Interact ----------
+// Works out what Interact should do right now, nearest first.
+// Returns {icon,label,sub,action} — used by both the button face and the press.
+function contextAction(){
+  if(!playerMesh || !player) return {icon:'✦', label:'Interact', sub:'', kind:'none'};
+  var npc=nearest(npcs, 3.8);
+  if(npc) return {icon:'»', label:'Talk', sub:npc.name, kind:'talk', target:npc};
+  var wk=nearestWild(3.8);
+  if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
+  var shard=nearestShard(3.2);
+  if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
+  var shade=nearestShade(4.4);
+  if(shade){
+    if(cds.strike<=0) return {icon:'⚔', label:'Strike', sub:'Hollow Shade', kind:'strike', target:shade};
+    if(cds.skill<=0) return {icon:'◈', label:getKinari().skill, sub:'Hollow Shade', kind:'skill', target:shade};
+    if(cds.surge<=0 && player.unity>=25) return {icon:'✦', label:getKinari().surge, sub:'Hollow Shade', kind:'surge', target:shade};
+    return {icon:'⚔', label:'Strike', sub: cds.strike>0 ? cds.strike.toFixed(1)+'s' : 'Hollow Shade', kind:'strike', target:shade};
+  }
+  var res=nearest(gatherNodes, 3.8);
+  if(res) return {icon:'⛏', label: res.type==='tree'?'Chop':'Mine', sub: res.label||(res.type==='tree'?'Tree':'Stone'), kind:'gather', target:res};
+  return {icon:'✦', label:'Interact', sub:'', kind:'none'};
+}
+function doContextInteract(){
+  if(!playerMesh || !player) return;
+  // If the Band menu is open, Interact closes it first (tap-outside behaviour)
+  if(isBandMenuOpen()){ closeBandMenu(); return; }
+  var ctx=contextAction();
+  if(ctx.kind==='talk'){ talkTo(ctx.target); return; }
+  if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
+  if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
+  if(ctx.kind==='strike'){ doAttack(); return; }
+  if(ctx.kind==='skill'){ doSkill(); return; }
+  if(ctx.kind==='surge'){ doSurge(); return; }
+  if(ctx.kind==='gather'){ gather(ctx.target); return; }
+}
+function doInteract(){ doContextInteract(); }
 function collectShard(sh){
   if(player.quest<4){ toast('An Ember Shard, warm to the touch. Elder Kaen at the Ashen Plateau will want to know of this — speak to him first.'); return; }
   if(player.quest>4){ return; }
@@ -1779,14 +1976,20 @@ function loop(){
     else if(player && playerMesh && !lastSavedPos){ saveGame(false); }
   }
 
-  // Interaction prompt
+  // Interaction prompt + single Interact button face (contextual)
   var promptEl=byId('prompt');
-  var npc=nearest(npcs,3.8), shardN=nearestShard(3.2), res=nearest(gatherNodes,3.8), sh2=nearestShade(2.9), wk2=nearestWild(3.8);
-  if(npc){ promptEl.textContent='E — Talk to '+npc.name; promptEl.classList.add('show'); }
-  else if(wk2){ var wst=wildState(wk2); promptEl.textContent = wst==='bonded' ? ('E — Greet '+KINARI[wk2.species].name+' (bonded)') : wst==='scanned' ? ('E — Bond with '+KINARI[wk2.species].name) : ('E — Scan wild '+KINARI[wk2.species].name); promptEl.classList.add('show'); }
-  else if(shardN){ promptEl.textContent='E — Ember Shard'; promptEl.classList.add('show'); }
-  else if(res){ promptEl.textContent='E — '+(res.type==='tree'?'Chop ':'Mine ')+(res.label||(res.type==='tree'?'tree':'stone')); promptEl.classList.add('show'); }
-  else if(sh2){ promptEl.textContent='Space / Q / F — Fight the shade'; promptEl.classList.add('show'); }
+  var ctxNow=contextAction();
+  var ibEl=byId('interactBtn'), icEl=byId('interactIcon'), ilEl=byId('interactLabel'), isEl=byId('interactSub');
+  if(ibEl && icEl && ilEl){
+    icEl.textContent=ctxNow.icon; ilEl.textContent=ctxNow.label;
+    if(isEl) isEl.textContent=ctxNow.sub||'';
+    ibEl.classList.toggle('ready', ctxNow.kind!=='none');
+  }
+  if(ctxNow.kind==='talk'){ promptEl.textContent='Interact — Talk to '+ctxNow.target.name; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='wild'){ promptEl.textContent='Interact — '+ctxNow.label+' '+KINARI[ctxNow.target.species].name; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='shard'){ promptEl.textContent='Interact — Ember Shard'; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='gather'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='strike'||ctxNow.kind==='skill'||ctxNow.kind==='surge'){ promptEl.textContent='Interact — '+ctxNow.label+' the shade'; promptEl.classList.add('show'); }
   else promptEl.classList.remove('show');
 
   // Camera follow

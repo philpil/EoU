@@ -176,6 +176,25 @@
   @media (pointer:coarse){.touch-actions{display:flex}}
   .touch-actions button{width:64px;height:64px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(13,28,24,.85);color:#fff;font-weight:700;font-size:13px}
   @media(max-width:640px){.hud-topleft{min-width:0;width:48vw}.quest-box{display:none}#minimap{width:96px;height:96px}.hotbar button{width:62px}}
+  .quest-mini{display:none}
+  .inv-row.inv-hidden{display:none}
+  .kin-btns{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+  @media(max-width:640px){
+    .quest-mini{display:block;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 9px;margin-top:8px;font-size:12.5px;font-weight:700;color:var(--gold2);text-align:left;max-width:150px;line-height:1.35}
+    .game-btns{top:8px;gap:6px;max-width:96vw;flex-wrap:wrap;justify-content:center}
+    .game-btns button{padding:7px 11px;font-size:13px;min-height:40px}
+    .hud-topleft{top:8px;left:8px;padding:9px 11px}
+    .hud-topright{top:8px;right:8px}
+    .dialogue{bottom:calc(246px + var(--bottom-pad))}
+    .modal-card{padding:20px 16px}
+  }
+  @media (pointer:coarse){
+    .hotbar button{width:86px;min-height:72px;font-size:13px}
+    .touch-actions button{width:78px;height:78px;font-size:13px}
+    #joystick{width:134px;height:134px;bottom:calc(150px + var(--bottom-pad))}
+    #stick{width:56px;height:56px;left:39px;top:39px}
+    .touch-actions{bottom:calc(150px + var(--bottom-pad))}
+  }
 </style>
 </head>
 <body>
@@ -340,6 +359,7 @@
 
   <div class="hud hud-topright">
     <canvas id="minimap" width="150" height="150" aria-label="Minimap"></canvas>
+    <div class="quest-mini" id="questMini">Quest</div>
     <div class="quest-box">
       <h4 id="questTitle">Homeland</h4>
       <p id="questText">Gather provisions in Greenhollow.</p>
@@ -350,6 +370,7 @@
     <button id="btnPause">☰ Menu</button>
     <button id="btnBand">◈ Unity Band</button>
     <button id="btnCodex2">World</button>
+    <button id="btnPack">▣ Pack</button>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -363,7 +384,7 @@
   </div>
 
   <div class="hud hud-bottom">
-    <div class="inv-row">
+    <div class="inv-row" id="invRow">
       <div class="inv">🪵 Wood <span id="invWood">0</span></div>
       <div class="inv">🪨 Stone <span id="invStone">0</span></div>
       <div class="inv">✦ Essence <span id="invEssence">0</span></div>
@@ -382,7 +403,8 @@
 
   <div class="touch" id="joystick"><div id="stick"></div></div>
   <div class="touch touch-actions">
-    <button id="tInteract">Talk / Gather</button>
+    <button id="tInteract">Interact</button>
+    <button id="tSkill">Kinari Skill</button>
     <button id="tAttack">Strike</button>
   </div>
 </section>
@@ -393,6 +415,9 @@
     <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
     <p>Long ago the Unity Band bound the continent together: eight regions around Crosshaven, each with its own culture, its own Kinari, and a sanctuary whose essence crystal lights one segment of the Band. Severance fractured those links. Reconnecting the land does not mean making the regions the same — each keeps its own way of life. Your journey begins in your Greenhollow homeland, in the south.</p>
     <div id="codexRegions"></div>
+    <h3 style="color:var(--gold2);font-family:Cinzel,serif;margin:18px 0 4px">Kinari Codex — Wild Kinari of the Roads</h3>
+    <p style="margin:0 0 6px">Every road out of Crosshaven has its wild Kinari. Scan one with the Unity Band to record its behaviour here, then bond by care and food, by a friendly challenge, or by helping it.</p>
+    <div id="codexKinari"></div>
     <div class="region"><span class="lock">Central hub</span><h3>Crosshaven</h3><p>The hub at the continent's heart, under the compass-star emblem. Roads run from its plaza to all eight regions, and its great sanctuary holds all eight crystals.</p></div>
     <div class="region"><span class="lock">Antagonists</span><h3>Severance</h3><p>Those who would keep the regions apart. Their shades stalk the wilds between sanctuaries — drive them off wherever you find them.</p></div>
     <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
@@ -406,13 +431,14 @@
     <dl class="controls-grid">
       <dt>Move</dt><dd>W A S D or arrow keys — or click / tap the ground to walk there. Hold Shift to sprint — the continent is big.</dd>
       <dt>Camera</dt><dd>Drag with the mouse to look around · Mouse wheel to zoom</dd>
-      <dt>Interact / Gather</dt><dd>E — talk to people, chop trees, mine stone, collect quest items</dd>
+      <dt>Interact / Gather</dt><dd>E — talk to people, gather from trees, rocks and roadside nodes, collect quest items, and meet wild Kinari. On touch screens the big Interact button does all of this — no precise tapping needed</dd>
       <dt>Move 1 · Strike</dt><dd>Space — fast basic attack, 0.5s cooldown</dd>
       <dt>Move 2 · Kinari Skill</dt><dd>Q — your Kinari's elemental move, its own 5s cooldown</dd>
       <dt>Move 3 · Bond Surge</dt><dd>F — a heavy burst that hits every shade around you, 11s cooldown, costs 25 Unity</dd>
       <dt>Mend</dt><dd>R — spend Unity to restore health</dd>
       <dt>Sanctuary transport</dt><dd>T or the Unity Band button — travel instantly between sanctuaries you have attuned</dd>
-      <dt>On mobile</dt><dd>Left thumbstick to move, buttons on the right to talk, gather and strike</dd>
+      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and press E: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone</dd>
+      <dt>On mobile</dt><dd>Left thumbstick or tap-to-move, and the big buttons on the right to interact, strike and use your Kinari skill. The Pack button hides the inventory row; your quest objective stays under the minimap</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
     <button class="btn primary" data-close style="width:100%">Close</button>
@@ -427,6 +453,15 @@
     <div class="band-pips" id="bandModalPips"></div>
     <div class="travel-list" id="travelList"></div>
     <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= KINARI SCAN & BOND ================= -->
+<div class="modal" id="kinariModal" role="dialog" aria-label="Wild Kinari">
+  <div class="modal-card" style="max-width:480px">
+    <h2 id="kinName">Wild Kinari</h2>
+    <p id="kinText"></p>
+    <div class="kin-btns" id="kinBtns"></div>
   </div>
 </div>
 
@@ -495,6 +530,22 @@ var KINARI = {
               desc:'A quiet bog-kin that glows faintly in Duskmire\u2019s gloom and fears nothing in the dark.',
               bond:'Bond gift: +20 Unity. The bond runs deep where the light runs thin.', skill:'Shadow Splash', surge:'Gloom Burst', unity:20}
 };
+
+// Wild Kinari behaviour — revealed by scanning; one recommended approach each.
+var WILD_INFO = {
+  leafkit:   {approach:'care',      behaviour:'Shy and still as a sapling — it startles at sudden movement and watches you from behind the bracken.', clue:'It keeps sniffing toward your ration pack. A quiet offering of food, given with care, is the way in.'},
+  cinderpup: {approach:'challenge', behaviour:'Bold and sparking — it paws the ground, tail high, daring you to a contest.', clue:'It respects strength shown fairly. A friendly challenge is the way in.'},
+  ripplekin: {approach:'help',      behaviour:'Calm and unhurried — it circles its pool, glancing at you, then back at the driftwood choking it.', clue:'It wants its pool clear and its road safe. Help it — drive off any shade troubling this stretch first, then lend a hand.'},
+  cragkid:   {approach:'challenge', behaviour:'Sure-footed and stubborn — it lowers its stone horns and holds its ground.', clue:'It yields only to someone who stands firm. A friendly challenge is the way in.'},
+  breezebeak:{approach:'help',      behaviour:'Bright-eyed and restless — it keeps hopping to a fallen nest at the roadside and calling out.', clue:'Its nest is down. Help set things right — make sure no shade is lurking near, then lend a hand.'},
+  flurrynx:  {approach:'help',      behaviour:'Silent and watchful — it keeps its distance, ears turning toward every sound on the road.', clue:'Something nearby troubles it. Drive off any shade on this road, then help it feel safe.'},
+  rumblecalf:{approach:'challenge', behaviour:'Playful thunder — it stamps and snorts, inviting a game of push-and-shove.', clue:'It bonds through play-fighting. A friendly challenge is the way in.'},
+  mirekip:   {approach:'care',      behaviour:'Timid and faintly glowing — it hides in the mist, one eye on your lantern-light.', clue:'Gentle care wins it over. Offer food slowly, and let it come to you.'}
+};
+// One named landmark per road, and roadside gathering flavours per region.
+var LANDMARKS = {greenhollow:'Mossgate Arch', duskmire:'The Lantern Keeper’s Post', azure:'Tidebell Waystone', stonefall:'The Milestone Cairn', stormvale:'The Lightning Spire', embercrag:'Cinderwatch Tower', skyridge:'The Windrose Pylon', frostmere:'The Aurora Beacon'};
+var TREE_NAMES = {greenhollow:'Meadow Oak', duskmire:'Bog Willow', azure:'Driftwood Palm', stonefall:'Highland Pine', stormvale:'Storm Pine', embercrag:'Cinder Pine', skyridge:'Wind Pine', frostmere:'Snow Pine'};
+var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral Rock', stonefall:'Quarry Stone', stormvale:'Copper Ore', embercrag:'Ember Ore', skyridge:'Sky Crystal', frostmere:'Ice Stone'};
 
 // Region centres sit on a ring of radius 250 around Crosshaven (0,0).
 var REGIONS = [
@@ -577,7 +628,8 @@ function saveSig(p){
   if(!p) return '';
   var g = p.gathered || {wood:0, stone:0};
   var band = 0; for(var k in p.band) if(p.band[k]) band++;
-  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone].join('|');
+  var cx = 0; if(p.codex) for(var c in p.codex) cx++;
+  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx].join('|');
 }
 function showSavedIndicator(){
   var el = byId('savedIndicator'); if(!el) return;
@@ -612,7 +664,7 @@ function saveGame(showIndicator){
                 unity: player.unity, maxUnity: player.maxUnity, atk: player.atk, def: player.def, spd: player.spd,
                 wood: player.wood, stone: player.stone, essence: player.essence, gold: player.gold,
                 quest: player.quest, gathered: player.gathered, kills: player.kills,
-                shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered },
+                shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {} },
       position: pos
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -644,7 +696,7 @@ function continueJourney(){
              gold: (sp.gold != null ? sp.gold : 25), quest: sp.quest || 0,
              gathered: sp.gathered || {wood: 0, stone: 0}, kills: sp.kills || 0,
              shards: sp.shards || 0, flameCharm: !!sp.flameCharm,
-             band: sp.band || defaultBand(), discovered: sp.discovered || {} };
+             band: sp.band || defaultBand(), discovered: sp.discovered || {}, codex: sp.codex || {} };
   lastSaveSig = saveSig(player);
   if(s.position && typeof s.position.x === 'number' && typeof s.position.z === 'number'){
     pendingSpawn = {x: s.position.x, z: s.position.z};
@@ -772,8 +824,24 @@ byId('btnConfirmNewJourney').addEventListener('click', function(){
   clearSave(); player = null; closeModals(); stopGameLoop(); showScreen('createScreen');
 });
 byId('btnBackMenu').addEventListener('click', function(){ showScreen('menuScreen'); });
-byId('btnWorld').addEventListener('click', function(){ openModal('worldModal'); });
-byId('btnCodex2').addEventListener('click', function(){ openModal('worldModal'); });
+byId('btnWorld').addEventListener('click', function(){ renderCodexKinari(); openModal('worldModal'); });
+byId('btnCodex2').addEventListener('click', function(){ renderCodexKinari(); openModal('worldModal'); });
+byId('btnPack').addEventListener('click', function(){ byId('invRow').classList.toggle('inv-hidden'); });
+function renderCodexKinari(){
+  var el=byId('codexKinari'); if(!el) return;
+  el.innerHTML='';
+  Object.keys(KINARI).forEach(function(id){
+    var k=KINARI[id], info=WILD_INFO[id];
+    var st = (player && player.codex) ? (player.codex[id]||'') : '';
+    var road='';
+    REGIONS.forEach(function(r){ if(r.kinari===id) road=r.name; });
+    var d=document.createElement('div'); d.className='region';
+    d.innerHTML='<span class="lock">'+(st==='bonded'?'Bonded':st==='scanned'?'Scanned':'Not yet met')+'</span><h3 style="color:'+k.css+'">'+k.name+' — '+k.species+'</h3><p>'
+      + (st ? ('<b>Behaviour:</b> '+info.behaviour+'<br><i>'+info.clue+'</i>') : ('A wild '+k.name+' roams the road to '+road+'. Find it on the road and scan it with the Unity Band to learn its behaviour.'))
+      + '</p>';
+    el.appendChild(d);
+  });
+}
 byId('btnHow').addEventListener('click', function(){ openModal('howModal'); });
 byId('btnHow2').addEventListener('click', function(){ closeModals(); openModal('howModal'); });
 byId('btnContinue').addEventListener('click', function(){ closeModals(); continueJourney(); });
@@ -796,7 +864,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
   player = { name:name, level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
-             band:defaultBand(), discovered:{} };
+             band:defaultBand(), discovered:{}, codex:{} };
   draft.name = name;
   pendingSpawn = null; lastSavedPos = null; lastSaveSig = null;
   showScreen('gameScreen');
@@ -888,6 +956,7 @@ function updateHUD(){
   byId('abSurgeName').textContent = k.surge;
   var q = questInfo();
   byId('questTitle').textContent=q[0]; byId('questText').textContent=q[1];
+  var qm=byId('questMini'); if(qm) qm.textContent='Quest — '+q[0];
   if(saveSig(player)!==lastSaveSig) scheduleSave();
 }
 function currentAreaName(){
@@ -896,7 +965,13 @@ function currentAreaName(){
   if(Math.hypot(x,z) < 40) return 'Crosshaven';
   var best=null, bd=1e9;
   REGIONS.forEach(function(r){ var d=Math.hypot(x-r.x, z-r.z); if(d<bd){bd=d;best=r;} });
-  if(bd > 95) return 'The Wilds Between';
+  if(bd > 95){
+    if(distToRoad(x,z) < 12){
+      var bl=null; landmarks.forEach(function(l){ if(Math.hypot(x-l.x,z-l.z)<16) bl=l; });
+      return 'The '+best.name+' Road'+(bl ? (' — '+bl.name) : '');
+    }
+    return 'The Wilds Between';
+  }
   var sub=best.subs[0][0], sd=1e9;
   best.subs.forEach(function(s){ var d=Math.hypot(x-(best.x+s[1]), z-(best.z+s[2])); if(d<sd){sd=d;sub=s[0];} });
   return best.name+' — '+sub;
@@ -921,7 +996,7 @@ function gainXP(n){
    nodes, shards and shades are individual objects.
    ============================================================ */
 var scene, camera, renderer, clock, animId=null, worldBuilt=false;
-var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[];
+var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
 var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.42, camDist=13;
 var joyVec={x:0,y:0};
 var cds={strike:0, skill:0, surge:0};
@@ -1161,6 +1236,58 @@ function initWorld(){
     }
   });
 
+  // ---- Road content: a named landmark, roadside gathering, wild Kinari and roaming shades on every road ----
+  REGIONS.forEach(function(r){
+    var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
+    function rp(t, off){ return [ux*len*t + px*off, uz*len*t + pz*off]; }
+    // Named landmark beside the road's midpoint
+    var lp=rp(.52, 10);
+    var lg=new THREE.Group();
+    var pilGeo=new THREE.BoxGeometry(.9,4.6,.9), pilMat=new THREE.MeshLambertMaterial({color:0x8a7a5c});
+    var p1=new THREE.Mesh(pilGeo, pilMat); p1.position.set(-1.8,2.3,0); lg.add(p1);
+    var p2=new THREE.Mesh(pilGeo, pilMat); p2.position.set(1.8,2.3,0); lg.add(p2);
+    var lintel=new THREE.Mesh(new THREE.BoxGeometry(4.6,.8,.9), pilMat); lintel.position.y=4.9; lg.add(lintel);
+    var lc=new THREE.Mesh(new THREE.OctahedronGeometry(.5), new THREE.MeshLambertMaterial({color:KINARI[r.kinari].color, emissive:KINARI[r.kinari].color}));
+    lc.position.y=3.4; lc.userData.baseY=3.4; lg.add(lc); sanctuaryCrystals.push(lc);
+    var llab=labelSprite(LANDMARKS[r.id], '#ffe9a3', 10); llab.position.y=6.6; lg.add(llab);
+    lg.position.set(lp[0],0,lp[1]); lg.rotation.y=Math.atan2(ux,uz);
+    scene.add(lg); landmarks.push({x:lp[0], z:lp[1], name:LANDMARKS[r.id], region:r.id});
+    colliders.push({x:lp[0], z:lp[1], r:2.6});
+    // Roadside gather nodes, flavoured for the region
+    [[.28,-6.5,'tree'],[.46,6.5,'rock'],[.63,-7,'rock'],[.82,6.5,'tree']].forEach(function(spec){
+      var gp=rp(spec[0], spec[1]);
+      if(spec[2]==='tree'){
+        var gt=new THREE.Group();
+        var gtr=new THREE.Mesh(trunkGeo, trunkMat); gtr.position.y=1.2; gt.add(gtr);
+        var gcr=new THREE.Mesh(crownGeo, leafMats[Math.floor(Math.random()*3)]); gcr.position.y=4.2; gt.add(gcr);
+        gt.position.set(gp[0],0,gp[1]); scene.add(gt);
+        gatherNodes.push({mesh:gt, x:gp[0], z:gp[1], hp:3, type:'tree', road:true, label:TREE_NAMES[r.id]});
+        colliders.push({x:gp[0], z:gp[1], r:.7});
+      } else {
+        var grk=new THREE.Mesh(rockGeo, rockMat); grk.position.set(gp[0],.5,gp[1]); scene.add(grk);
+        gatherNodes.push({mesh:grk, x:gp[0], z:gp[1], hp:3, type:'rock', road:true, label:ROCK_NAMES[r.id], bonus:((r.id==='embercrag'||r.id==='skyridge')?'essence':null)});
+        colliders.push({x:gp[0], z:gp[1], r:1});
+      }
+    });
+    // Wild Kinari roaming the road — scan, then bond
+    [[.37,7],[.71,-7]].forEach(function(spec){
+      var wp=rp(spec[0], spec[1]);
+      var wm=makeKinariMesh(KINARI[r.kinari]); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
+      var wl=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl.position.y=1.9; wm.add(wl);
+      var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
+      ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; wm.add(ring);
+      scene.add(wm);
+      wildKinari.push({mesh:wm, ring:ring, species:r.kinari, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6});
+    });
+    // Roaming Hollow shades on the road
+    [[.56,3],[.87,-3]].forEach(function(spec){
+      var sp=rp(spec[0], spec[1]);
+      var rsh=makeShade(r); rsh.position.set(sp[0],0,sp[1]);
+      rsh.userData.anchor={x:sp[0], z:sp[1]}; rsh.userData.road=true;
+      scene.add(rsh); shades.push(rsh);
+    });
+  });
+
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
   for(var j=0;j<300;j++){ pos.push((Math.random()-.5)*640, 1+Math.random()*7, (Math.random()-.5)*640); }
@@ -1228,6 +1355,12 @@ function makeShade(homeRegion){
   return grp;
 }
 function respawnShade(sh){
+  if(sh.userData.anchor){
+    var aa=Math.random()*Math.PI*2, ar=2+Math.random()*5;
+    sh.position.set(sh.userData.anchor.x+Math.cos(aa)*ar, 0, sh.userData.anchor.z+Math.sin(aa)*ar);
+    sh.userData.hp=sh.userData.maxHp; sh.userData.dead=false; sh.visible=true;
+    return;
+  }
   var r=sh.userData.home || regionById('greenhollow');
   var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
   sh.position.set(r.x+Math.cos(a)*rr, 0, r.z+Math.sin(a)*rr);
@@ -1265,7 +1398,7 @@ function bindWorldInput(){
   var dragging=false, lastX=0, lastY=0, downX=0, downY=0;
   renderer.domElement.addEventListener('pointerdown', function(e){ dragging=true; lastX=downX=e.clientX; lastY=downY=e.clientY; });
   addEventListener('pointerup', function(e){
-    if(dragging && Math.hypot(e.clientX-downX, e.clientY-downY)<6 && e.target===renderer.domElement){
+    if(dragging && Math.hypot(e.clientX-downX, e.clientY-downY)<14 && e.target===renderer.domElement){
       var rect=renderer.domElement.getBoundingClientRect();
       var mouse=new THREE.Vector2(((e.clientX-rect.left)/rect.width)*2-1, -((e.clientY-rect.top)/rect.height)*2+1);
       var rc=new THREE.Raycaster(); rc.setFromCamera(mouse, camera);
@@ -1284,15 +1417,16 @@ function bindWorldInput(){
   var joy=byId('joystick'), stick=byId('stick'), joyId=null;
   joy.addEventListener('pointerdown', function(e){ joyId=e.pointerId; joy.setPointerCapture(e.pointerId); moveJoy(e); });
   joy.addEventListener('pointermove', function(e){ if(e.pointerId===joyId) moveJoy(e); });
-  joy.addEventListener('pointerup', function(){ joyId=null; joyVec={x:0,y:0}; stick.style.left='34px'; stick.style.top='34px'; });
+  joy.addEventListener('pointerup', function(){ joyId=null; joyVec={x:0,y:0}; stick.style.left='39px'; stick.style.top='39px'; });
   function moveJoy(e){
     var r=joy.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
-    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=36;
+    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=42;
     if(len>max){ dx*=max/len; dy*=max/len; }
-    stick.style.left=(34+dx)+'px'; stick.style.top=(34+dy)+'px';
+    stick.style.left=(39+dx)+'px'; stick.style.top=(39+dy)+'px';
     joyVec={x:dx/max, y:dy/max};
   }
   byId('tAttack').addEventListener('click', doAttack);
+  byId('tSkill').addEventListener('click', doSkill);
   byId('tInteract').addEventListener('click', doInteract);
   byId('abAttack').addEventListener('click', doAttack);
   byId('abSkill').addEventListener('click', doSkill);
@@ -1312,13 +1446,78 @@ function nearestShard(maxD){
   shardMeshes.forEach(function(s){ if(!s.mesh.visible) return; var d=Math.hypot(playerMesh.position.x-s.x, playerMesh.position.z-s.z); if(d<bd){bd=d;best=s;} });
   return best;
 }
+var currentWild=null;
+function nearestWild(maxD){
+  var best=null, bd=maxD;
+  wildKinari.forEach(function(w){ var d=Math.hypot(playerMesh.position.x-w.mesh.position.x, playerMesh.position.z-w.mesh.position.z); if(d<bd){bd=d;best=w;} });
+  return best;
+}
+function wildState(w){ if(!player||!player.codex) return ''; return player.codex[w.species]==='bonded' ? 'bonded' : (player.codex[w.species]==='scanned' ? 'scanned' : ''); }
+function openKinariPanel(w){
+  if(!player.codex) player.codex={};
+  currentWild=w;
+  var k=KINARI[w.species], info=WILD_INFO[w.species], st=wildState(w);
+  byId('kinName').textContent = st==='bonded' ? (k.name+' — Bonded Kinari') : ('Wild '+k.name+' · The '+regionById(w.region).name+' Road');
+  var btns=byId('kinBtns'); btns.innerHTML='';
+  function addBtn(label, fn, primary){
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label;
+    b.addEventListener('click', fn); btns.appendChild(b); return b;
+  }
+  if(st==='bonded'){
+    byId('kinText').textContent = k.name+' greets you with a happy cry — a road-friend for life, recorded in your Codex. It keeps to its road, watching over travellers, and its blessing travels with you.';
+    addBtn('Travel On', function(){ closeModals(); }, true);
+  } else if(st==='scanned'){
+    byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>';
+    addBtn((info.approach==='care'?'★ ':'')+'Care — Offer trail treats (1 Essence)', function(){ bondWild('care'); });
+    addBtn((info.approach==='challenge'?'★ ':'')+'Challenge — A friendly trial (15 Unity)', function(){ bondWild('challenge'); });
+    addBtn((info.approach==='help'?'★ ':'')+'Help — Lend a hand on its road', function(){ bondWild('help'); });
+    addBtn('Leave It Be', function(){ closeModals(); });
+  } else {
+    byId('kinText').textContent = 'A wild '+k.name+' — '+k.species+' of the '+regionById(w.region).name+' road. '+k.desc+' Your Unity Band hums: scan it first to learn its behaviour before you approach. Bonding is never by combat alone.';
+    addBtn('Scan with the Unity Band', function(){
+      player.codex[w.species]='scanned'; tone(920,.25); gainXP(10);
+      toast('Scanned '+k.name+' — its behaviour is recorded in your World Codex. +10 XP', 3200);
+      updateHUD(); openKinariPanel(w);
+    }, true);
+    addBtn('Step Back', function(){ closeModals(); });
+  }
+  openModal('kinariModal');
+}
+function bondWild(method){
+  var w=currentWild; if(!w||!player) return;
+  if(!player.codex) player.codex={};
+  var k=KINARI[w.species], info=WILD_INFO[w.species];
+  if(method==='care'){
+    if(player.essence<1){ toast('Care needs 1 Essence for trail treats — gather from trees, rocks and shades first.'); return; }
+    player.essence-=1;
+  }
+  if(method==='challenge'){
+    if(player.unity<15){ toast('A fair challenge needs 15 Unity — let your bond energy recover first.'); return; }
+    player.unity-=15;
+  }
+  if(method==='help'){
+    if(nearestShade(8)){ toast('A Hollow shade is troubling '+k.name+' nearby — drive it off first, then help.'); return; }
+  }
+  player.codex[w.species]='bonded';
+  if(w.ring) w.ring.visible=true;
+  player.gold+=10; closeModals(); tone(720,.3);
+  gainXP(method===info.approach ? 40 : 30);
+  var how = method==='care' ? 'You kneel, offer the treats slowly, and let '+k.name+' come to you. It does — nose first, then trust.'
+    : method==='challenge' ? 'The trial is fair and joyful — a contest of nerve, not harm. '+k.name+' yields with a delighted cry, and chooses you.'
+    : 'You set its road to rights together, side by side. By the end, '+k.name+' is walking in step with you.';
+  toast('Bonded! +10 Coins · Codex updated.', 4200);
+  showDialogue(k.name+' — Bonded', how+' This '+k.species+' now counts you as kin, and its blessing travels with you.');
+  updateHUD();
+}
 function doInteract(){
   if(!playerMesh || !player) return;
-  var npc=nearest(npcs, 3.4);
+  var npc=nearest(npcs, 3.8);
   if(npc){ talkTo(npc); return; }
+  var wk=nearestWild(3.8);
+  if(wk){ openKinariPanel(wk); return; }
   var sh=nearestShard(3.2);
   if(sh){ collectShard(sh); return; }
-  var res=nearest(gatherNodes, 2.9);
+  var res=nearest(gatherNodes, 3.8);
   if(res) gather(res);
 }
 function collectShard(sh){
@@ -1338,8 +1537,8 @@ function gather(res){
   var k=getKinari();
   if(res.hp<=0){
     res.mesh.visible=false;
-    if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled a tree. +1 Wood · +12 XP'); }
-    else { player.stone++; player.gathered.stone++; gainXP(12); toast('You split the rock. +1 Stone · +12 XP'); }
+    if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled '+(res.label?('a '+res.label):'a tree')+'. +1 Wood · +12 XP'); }
+    else { player.stone++; player.gathered.stone++; gainXP(12); if(res.bonus==='essence'){ player.essence+=1; toast('You split the '+(res.label||'rock')+'. +1 Stone · +1 Essence · +12 XP'); } else { toast('You split the '+(res.label||'rock')+'. +1 Stone · +12 XP'); } }
     if(Math.random()<.6 || k.gather){ player.essence+= (k.gather?2:1); }
     setTimeout(function(){ res.hp=3; res.mesh.visible=true; }, k.gather?9000:16000);
     checkQuestGather();
@@ -1517,6 +1716,18 @@ function loop(){
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2 + Math.PI;
   if(getKinari().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
 
+  // Wild Kinari wander their stretch of road; bonded ones hop with joy
+  wildKinari.forEach(function(w){
+    var bonded = player && player.codex && player.codex[w.species]==='bonded';
+    if(w.ring) w.ring.visible=!!bonded;
+    var tx=w.ax+Math.sin(t*.25+w.phase)*3.2, tz=w.az+Math.cos(t*.2+w.phase)*3.2;
+    var dx=tx-w.mesh.position.x, dz=tz-w.mesh.position.z;
+    w.mesh.position.x+=dx*Math.min(1,dt*.5); w.mesh.position.z+=dz*Math.min(1,dt*.5);
+    if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2+Math.PI;
+    w.mesh.position.y = bonded ? Math.abs(Math.sin(t*6+w.phase))*.16 : .05+Math.abs(Math.sin(t*3+w.phase))*.06;
+    w.x=w.mesh.position.x; w.z=w.mesh.position.z;
+  });
+
   // Sanctuary crystals idle animation + shard spin
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
   shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
@@ -1570,10 +1781,11 @@ function loop(){
 
   // Interaction prompt
   var promptEl=byId('prompt');
-  var npc=nearest(npcs,3.4), shardN=nearestShard(3.2), res=nearest(gatherNodes,2.9), sh2=nearestShade(2.9);
+  var npc=nearest(npcs,3.8), shardN=nearestShard(3.2), res=nearest(gatherNodes,3.8), sh2=nearestShade(2.9), wk2=nearestWild(3.8);
   if(npc){ promptEl.textContent='E — Talk to '+npc.name; promptEl.classList.add('show'); }
+  else if(wk2){ var wst=wildState(wk2); promptEl.textContent = wst==='bonded' ? ('E — Greet '+KINARI[wk2.species].name+' (bonded)') : wst==='scanned' ? ('E — Bond with '+KINARI[wk2.species].name) : ('E — Scan wild '+KINARI[wk2.species].name); promptEl.classList.add('show'); }
   else if(shardN){ promptEl.textContent='E — Ember Shard'; promptEl.classList.add('show'); }
-  else if(res){ promptEl.textContent='E — '+(res.type==='tree'?'Chop tree':'Mine stone'); promptEl.classList.add('show'); }
+  else if(res){ promptEl.textContent='E — '+(res.type==='tree'?'Chop ':'Mine ')+(res.label||(res.type==='tree'?'tree':'stone')); promptEl.classList.add('show'); }
   else if(sh2){ promptEl.textContent='Space / Q / F — Fight the shade'; promptEl.classList.add('show'); }
   else promptEl.classList.remove('show');
 
@@ -1606,6 +1818,9 @@ function drawMinimap(){
     var ec=regionById('embercrag'); dot(ec.x+3, ec.z+10, '#ff8a3c', 3.5);
     if(player.quest===4) shardMeshes.forEach(function(s){ if(s.mesh.visible) dot(s.x, s.z, '#ffb27a', 2.5); });
   }
+  landmarks.forEach(function(l){ dot(l.x,l.z,'#f2c96b',3); });
+  wildKinari.forEach(function(w){ dot(w.mesh.position.x, w.mesh.position.z, KINARI[w.species].css, 2.5); });
+  gatherNodes.forEach(function(n2){ if(n2.road && n2.mesh.visible) dot(n2.x,n2.z,'#aebfae',1.6); });
   npcs.forEach(function(n){ dot(n.x,n.z,'#ffe9a3',2); });
   shades.forEach(function(s){ if(!s.userData.dead) dot(s.position.x,s.position.z,'#ff5544',2); });
   dot(playerMesh.position.x, playerMesh.position.z, '#ffffff', 4);
@@ -1616,6 +1831,7 @@ function drawMinimap(){
 buildAllChoices();
 refreshPreview();
 refreshMenuSaveUI();
+if(window.innerWidth<=900){ var ir0=byId('invRow'); if(ir0) ir0.classList.add('inv-hidden'); }
 </script>
 </body>
 </html>

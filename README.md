@@ -4,6 +4,12 @@
 
 Game design and development material for Echoes of Unity, featuring the Kinari.
 
+## Playable WebGL prototype
+
+Play the first prototype in your browser: [echoes-of-unity.html](echoes-of-unity.html) — main menu, character creation (origin, path, appearance and Kinari bond), and an explorable 3D world around Aelara village and the Whisperwood, with NPCs, gathering, combat and the first quest from Elder Mira.
+
+To play on a PC: download/clone the repo, open `echoes-of-unity.html` in a browser. No build step and no install needed.
+
 ## Gameplay system diagrams
 
 The [diagram guide](docs/gameplay-systems/README.md) explains the current working directions, earlier plans and open decisions. This is a review draft dated 10 October 2026, not a fully locked balance specification.

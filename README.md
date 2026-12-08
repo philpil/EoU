@@ -10,6 +10,8 @@ Play the first prototype in your browser, no download needed: [Play Echoes of Un
 
 The game file is also in this repo as [`echoes-of-unity.html`](echoes-of-unity.html) — download it and open it in a browser on a PC if you prefer. No build step and no install needed.
 
+Also in this repo: [Kinari Field Guide](https://philpil.github.io/EoU/kinari-field-guide.html) — a browsable reference for the eight canonical starter Kinari, how bonding works, and the Unity Band tracker.
+
 ## Gameplay system diagrams
 
 The [diagram guide](docs/gameplay-systems/README.md) explains the current working directions, earlier plans and open decisions. This is a review draft dated 10 October 2026, not a fully locked balance specification.

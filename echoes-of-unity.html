@@ -51,6 +51,10 @@
   .btn.primary:hover{background:linear-gradient(180deg,#f2c96b,#c99334)}
   .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
   .btn.ghost{background:transparent}
+  .save-note{margin:14px auto 0;max-width:340px;color:#cfe0cf;font-size:14px;line-height:1.5}
+  .save-note:empty{display:none}
+  .saved-indicator{position:absolute;top:64px;left:50%;transform:translateX(-50%) translateY(-6px);background:rgba(10,24,19,.94);border:1px solid var(--good);color:#dff3df;padding:7px 16px;border-radius:999px;font-weight:700;font-size:14px;z-index:35;opacity:0;pointer-events:none;transition:opacity .3s, transform .3s}
+  .saved-indicator.show{opacity:1;transform:translateX(-50%) translateY(0)}
   .menu-foot{margin-top:26px;color:#8fa892;font-size:13px}
   .menu-foot b{color:var(--gold2)}
 
@@ -168,10 +172,11 @@
     <p class="menu-sub">The Kinari — spirit companions bound to the people of Aelara — are falling silent. Forge your bond, explore the Whisperwood, and find out why the echoes are fading.</p>
     <div class="menu-btns">
       <button class="btn primary" id="btnNewGame">Begin Your Journey</button>
-      <button class="btn" id="btnContinue" disabled>Continue — No Traveller Yet</button>
+      <button class="btn" id="btnContinue" disabled>Continue</button>
       <button class="btn ghost" id="btnWorld">World of Kinari — Regions &amp; Lore</button>
       <button class="btn ghost" id="btnHow">How to Play</button>
     </div>
+    <p class="save-note" id="saveNote">No saved journey yet</p>
     <p class="menu-foot">Prototype build · Starting region: <b>Aelara &amp; the Whisperwood</b><br>Runs in the browser with WebGL — no install needed.</p>
   </div>
 </section>
@@ -302,6 +307,7 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <div class="saved-indicator" id="savedIndicator" role="status" aria-live="polite">✓ Saved</div>
   <div class="prompt" id="prompt"></div>
 
   <div class="dialogue" id="dialogue">
@@ -375,7 +381,19 @@
       <button class="btn" id="btnEditChar">Re-create Character</button>
       <button class="btn ghost" id="btnQuitMenu">Save &amp; Return to Main Menu</button>
     </div>
-    <p style="font-size:13px;color:var(--muted);margin-top:14px">Progress is kept while this page stays open. A full account save system arrives with the multiplayer chapter.</p>
+    <p style="font-size:13px;color:var(--muted);margin-top:14px">Your journey autosaves to this browser as you play — close the page and Continue from the main menu to pick up where you left off.</p>
+  </div>
+</div>
+
+<!-- ================= NEW JOURNEY CONFIRM ================= -->
+<div class="modal" id="newJourneyModal" role="dialog" aria-label="Start a new journey">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Start a New Journey?</h2>
+    <p id="newJourneyText">You already have a saved journey. Starting a new journey will clear that save — your traveller, level, quest progress, inventory and position will be lost. This cannot be undone.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <button class="btn primary" id="btnConfirmNewJourney">Clear Save &amp; Start New Journey</button>
+      <button class="btn ghost" id="btnCancelNewJourney">Keep My Saved Journey</button>
+    </div>
   </div>
 </div>
 
@@ -421,6 +439,120 @@ var HAIR_STYLES = [{id:'short',name:'Short'},{id:'long',name:'Long'},{id:'knot',
 // ---------- CHARACTER STATE ----------
 var draft = { name:'', origin:'wood', path:'wayfinder', kinari:'ember', skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:TUNICS[0] };
 var player = null; // filled on entering world
+
+// ---------- PERSISTENT SAVE (localStorage) ----------
+var SAVE_KEY = 'echoes-of-unity-save-v1';
+var pendingSpawn = null;      // position restored from a save, applied after the world builds
+var lastSavedPos = null;      // last position written to the save
+var lastSaveSig = null;       // signature of XP / quest / inventory state last saved
+var saveTimer = null;
+var savedIndicatorTimer = null;
+
+function readSave(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return null;
+    var d = JSON.parse(raw);
+    if(!d || !d.player || !d.draft || !d.player.name) return null;
+    return d;
+  }catch(e){ return null; }
+}
+function hasSave(){ return !!readSave(); }
+function saveSig(p){
+  if(!p) return '';
+  var g = p.gathered || {wood:0, stone:0};
+  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, g.wood, g.stone].join('|');
+}
+function showSavedIndicator(){
+  var el = byId('savedIndicator');
+  if(!el) return;
+  el.classList.add('show');
+  clearTimeout(savedIndicatorTimer);
+  savedIndicatorTimer = setTimeout(function(){ el.classList.remove('show'); }, 1800);
+}
+function refreshMenuSaveUI(){
+  var s = readSave();
+  var cont = byId('btnContinue');
+  var note = byId('saveNote');
+  if(s){
+    cont.disabled = false;
+    cont.textContent = 'Continue — ' + s.player.name + ', Level ' + s.player.level;
+    if(note) note.textContent = 'Saved journey: ' + s.player.name + ' · Level ' + s.player.level + '. Continue resumes where you left off. Starting a new journey will replace this save.';
+  } else {
+    cont.disabled = true;
+    cont.textContent = 'Continue';
+    if(note) note.textContent = 'No saved journey yet';
+  }
+}
+function saveGame(showIndicator){
+  if(!player) return;
+  try{
+    var pos = null;
+    if(typeof playerMesh !== 'undefined' && playerMesh){ pos = {x: playerMesh.position.x, z: playerMesh.position.z}; }
+    else if(pendingSpawn){ pos = {x: pendingSpawn.x, z: pendingSpawn.z}; }
+    else if(lastSavedPos){ pos = lastSavedPos; }
+    var data = {
+      version: 1,
+      savedAt: Date.now(),
+      draft: { name: draft.name || player.name, origin: draft.origin, path: draft.path, kinari: draft.kinari,
+               skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic },
+      player: { name: player.name, level: player.level, xp: player.xp, hp: player.hp, maxHp: player.maxHp,
+                unity: player.unity, maxUnity: player.maxUnity, atk: player.atk, def: player.def, spd: player.spd,
+                wood: player.wood, stone: player.stone, essence: player.essence, gold: player.gold,
+                quest: player.quest, gathered: player.gathered, kills: player.kills },
+      position: pos
+    };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    if(pos) lastSavedPos = {x: pos.x, z: pos.z};
+    lastSaveSig = saveSig(player);
+    refreshMenuSaveUI();
+    if(showIndicator !== false) showSavedIndicator();
+  }catch(e){}
+}
+function scheduleSave(){
+  if(!player || saveTimer) return;
+  saveTimer = setTimeout(function(){ saveTimer = null; saveGame(true); }, 400);
+}
+function clearSave(){
+  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
+  lastSavedPos = null; lastSaveSig = null; pendingSpawn = null;
+  refreshMenuSaveUI();
+}
+function continueJourney(){
+  var s = readSave();
+  if(!s) { refreshMenuSaveUI(); return; }
+  draft = { name: s.draft.name, origin: s.draft.origin, path: s.draft.path, kinari: s.draft.kinari,
+            skin: s.draft.skin, hairColor: s.draft.hairColor, hairStyle: s.draft.hairStyle, tunic: s.draft.tunic };
+  byId('charName').value = draft.name;
+  buildAllChoices();
+  refreshPreview();
+  var sp = s.player;
+  player = { name: sp.name, level: sp.level, xp: sp.xp, hp: sp.hp, maxHp: sp.maxHp,
+             unity: sp.unity, maxUnity: sp.maxUnity, atk: sp.atk, def: sp.def, spd: sp.spd,
+             wood: sp.wood || 0, stone: sp.stone || 0, essence: sp.essence || 0,
+             gold: (sp.gold != null ? sp.gold : 25), quest: sp.quest || 0,
+             gathered: sp.gathered || {wood: 0, stone: 0}, kills: sp.kills || 0 };
+  lastSaveSig = saveSig(player);
+  if(s.position && typeof s.position.x === 'number' && typeof s.position.z === 'number'){
+    pendingSpawn = {x: s.position.x, z: s.position.z};
+    lastSavedPos = {x: s.position.x, z: s.position.z};
+  } else { pendingSpawn = null; lastSavedPos = null; }
+  showScreen('gameScreen');
+  initWorld();
+  if(pendingSpawn && playerMesh){
+    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
+    if(kinariMesh) kinariMesh.position.set(pendingSpawn.x - 1.4, 0, pendingSpawn.z + 1);
+    pendingSpawn = null;
+  }
+  updateHUD();
+  toast('Welcome back, ' + player.name + '. Your journey resumes where you left off.');
+}
+function requestNewJourney(){
+  if(hasSave()){ openModal('newJourneyModal'); }
+  else { showScreen('createScreen'); }
+}
+window.addEventListener('beforeunload', function(){ if(player) saveGame(false); });
+document.addEventListener('visibilitychange', function(){ if(document.hidden && player) saveGame(false); });
 
 function byId(id){ return document.getElementById(id); }
 function showScreen(id){
@@ -497,29 +629,43 @@ function refreshPreview(){
 byId('charName').addEventListener('input', function(e){ draft.name=e.target.value; byId('pvName').textContent=draft.name.trim()||'Unnamed Traveller'; byId('nameErr').textContent=''; });
 
 // ---------- MENU WIRING ----------
-byId('btnNewGame').addEventListener('click', function(){ closeModals(); showScreen('createScreen'); });
+byId('btnNewGame').addEventListener('click', function(){ closeModals(); requestNewJourney(); });
+byId('btnCancelNewJourney').addEventListener('click', function(){ closeModals(); });
+byId('btnConfirmNewJourney').addEventListener('click', function(){
+  clearSave();
+  player = null;
+  closeModals();
+  stopGameLoop();
+  showScreen('createScreen');
+});
 byId('btnBackMenu').addEventListener('click', function(){ showScreen('menuScreen'); });
 byId('btnWorld').addEventListener('click', function(){ openModal('worldModal'); });
 byId('btnCodex2').addEventListener('click', function(){ openModal('worldModal'); });
 byId('btnHow').addEventListener('click', function(){ openModal('howModal'); });
 byId('btnHow2').addEventListener('click', function(){ closeModals(); openModal('howModal'); });
-byId('btnContinue').addEventListener('click', function(){ if(player){ showScreen('gameScreen'); startGameLoop(); } });
+byId('btnContinue').addEventListener('click', function(){ closeModals(); continueJourney(); });
 byId('btnPause').addEventListener('click', function(){
   byId('pauseChar').textContent = player ? (player.name+' · Level '+player.level+' · Bonded to '+getKinari().name) : '';
   openModal('pauseModal');
 });
-byId('btnEditChar').addEventListener('click', function(){ closeModals(); stopGameLoop(); showScreen('createScreen'); });
-byId('btnQuitMenu').addEventListener('click', function(){ closeModals(); stopGameLoop(); showScreen('menuScreen'); });
+byId('btnEditChar').addEventListener('click', function(){
+  closeModals();
+  if(hasSave()){ openModal('newJourneyModal'); }
+  else { stopGameLoop(); showScreen('createScreen'); }
+});
+byId('btnQuitMenu').addEventListener('click', function(){ if(player) saveGame(false); closeModals(); stopGameLoop(); refreshMenuSaveUI(); showScreen('menuScreen'); });
 byId('btnEnterWorld').addEventListener('click', function(){
   var name=draft.name.trim();
   if(name.length<2){ byId('nameErr').textContent='Give your traveller a name of at least 2 characters.'; byId('createErr').textContent=''; byId('charName').focus(); return; }
   var s=computedStats();
   player = { name:name, level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0, gathered:{wood:0,stone:0}, kills:0 };
-  var cont=byId('btnContinue'); cont.disabled=false; cont.textContent='Continue — '+name+', Level 1';
+  draft.name = name;
+  pendingSpawn = null; lastSavedPos = null; lastSaveSig = null;
   showScreen('gameScreen');
   initWorld();
   updateHUD();
+  saveGame(true);
   toast('Welcome to Aelara, '+name+'. '+getKinari().name+' walks beside you now.');
 });
 
@@ -570,6 +716,8 @@ function updateHUD(){
   ][player.quest];
   byId('questTitle').textContent=q[0]; byId('questText').textContent=q[1];
   byId('btnContinue').textContent='Continue — '+player.name+', Level '+player.level;
+  // Autosave whenever XP, quest state or inventory/gathered counts change.
+  if(saveSig(player)!==lastSaveSig) scheduleSave();
 }
 function gainXP(n){
   player.xp+=n;
@@ -943,7 +1091,7 @@ function swingArms(){ swingT=1; }
 // ---------- GAME LOOP ----------
 function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
 function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
-var walkPhase=0, miniT=0;
+var walkPhase=0, miniT=0, posSaveT=0;
 function loop(){
   animId=requestAnimationFrame(loop);
   var dt=Math.min(clock.getDelta(), .05);
@@ -1025,6 +1173,14 @@ function loop(){
   // Unity regen
   if(player && player.unity<player.maxUnity){ player.unity=Math.min(player.maxUnity, player.unity+dt*1.6); if(Math.floor(t*2)!==Math.floor((t-dt)*2)) updateHUD(); }
 
+  // Position autosave (throttled): save when the player has moved on from the last saved spot
+  posSaveT-=dt;
+  if(posSaveT<=0){
+    posSaveT=2;
+    if(player && playerMesh && lastSavedPos && Math.hypot(playerMesh.position.x-lastSavedPos.x, playerMesh.position.z-lastSavedPos.z)>0.75){ saveGame(true); }
+    else if(player && playerMesh && !lastSavedPos){ saveGame(false); }
+  }
+
   // Interaction prompt
   var promptEl=byId('prompt');
   var npc=nearest(npcs,3.2), res=nearest(trees.concat(rocks),2.8), sh2=nearestShade(2.9);
@@ -1063,6 +1219,7 @@ function drawMinimap(){
 // ---------- INIT ----------
 buildAllChoices();
 refreshPreview();
+refreshMenuSaveUI();
 </script>
 </body>
 </html>

@@ -128,6 +128,13 @@
   #gameScreen{flex-direction:column;background:#000}
   #gameCanvasWrap{position:absolute;inset:0}
   #gameCanvasWrap canvas{display:block}
+  #worldLoading{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:linear-gradient(180deg,#0d2018,#122b20)}
+  #worldLoading.on{display:flex}
+  .wl-card{width:min(420px,86vw);text-align:center;padding:26px 24px;background:rgba(10,24,18,.72);border:1px solid rgba(217,164,65,.45);border-radius:18px}
+  .wl-title{font-family:Cinzel,serif;font-weight:700;font-size:21px;color:#f2e3bb;margin-bottom:16px}
+  .wl-bar{height:12px;border-radius:7px;background:rgba(255,255,255,.14);overflow:hidden}
+  .wl-bar i{display:block;height:100%;width:0%;border-radius:7px;background:linear-gradient(90deg,#b9822a,#f2c96b);transition:width .25s ease}
+  .wl-label{color:#cfe0d2;font-size:14px;margin:12px 0 0;min-height:20px}
   .hud{position:absolute;pointer-events:none;z-index:10}
   .hud *{pointer-events:auto}
   .hud-topleft{top:14px;left:14px;background:var(--panel);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px 14px;min-width:250px}
@@ -448,6 +455,17 @@
 <!-- ================= GAME ================= -->
 <section id="gameScreen" class="screen" aria-label="Game world">
   <div id="gameCanvasWrap"></div>
+
+  <!-- World-building overlay: the continent is built in streamed
+       stages (see initWorld), and this shows honest progress while
+       they run instead of a frozen page. -->
+  <div id="worldLoading" role="status" aria-live="polite">
+    <div class="wl-card">
+      <div class="wl-title">Building the world…</div>
+      <div class="wl-bar"><i id="wlFill"></i></div>
+      <p class="wl-label" id="wlLabel">Waking the continent…</p>
+    </div>
+  </div>
 
   <div class="hud hud-topleft" role="img" aria-label="Health and Unity bars. Red is health, blue is Unity. Exact numbers are in the Unity Band menu.">
     <div class="hud-name" id="hudName">Explorer</div>
@@ -1381,6 +1399,21 @@ window.__labelInfo=function(){
    face, hair, outfit, accessory, height, build) is baked in
    from the same draft the editor edits.
    ============================================================ */
+var _blobTex=null;
+function makeBlobShadow(size){
+  if(!_blobTex){
+    var bc=document.createElement('canvas'); bc.width=bc.height=128;
+    var bg=bc.getContext('2d');
+    var gr=bg.createRadialGradient(64,64,4, 64,64,62);
+    gr.addColorStop(0,'rgba(10,16,10,0.55)'); gr.addColorStop(.55,'rgba(10,16,10,0.32)'); gr.addColorStop(1,'rgba(10,16,10,0)');
+    bg.fillStyle=gr; bg.fillRect(0,0,128,128);
+    _blobTex=new THREE.CanvasTexture(bc);
+  }
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),
+    new THREE.MeshBasicMaterial({map:_blobTex, transparent:true, depthWrite:false}));
+  m.rotation.x=-Math.PI/2; m.name='blobshadow'; m.userData.noCast=true; m.renderOrder=3;
+  return m;
+}
 function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   opts = opts || {};
   var face = opts.face || 'bright';
@@ -1514,25 +1547,36 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   }
   var armL=makeArm(-1), armR=makeArm(1);
 
-  // ---- Legs: hip → knee → boot ----
+  // ---- Legs: hip → knee → ankle → boot ----
+  // The boot, toe, sole and heel hang off their own ankle pivot so
+  // the foot can pitch through the gait — toe up at heel strike,
+  // flat in mid-stance, toes driving down at push-off.
   function makeLeg(side){
     var hip=new THREE.Group(); hip.position.set(side*.17*bf,-.06,0); hips.add(hip);
     var thigh=part(limb(.115,.095,.42,clothM),'cloth'); hip.add(thigh);
     var knee=new THREE.Group(); knee.position.y=-.42; hip.add(knee);
     var shin=part(limb(.088,.075,.38,clothDarkM),'cloth'); knee.add(shin);
-    var boot=box(.17,.11,.30,leatherM,0,-.42,.05); knee.add(boot);
-    var toe=box(.17,.07,.10,leatherM,0,-.445,.19); knee.add(toe);
     var cuffB=new THREE.Mesh(new THREE.TorusGeometry(.105,.028,8,14), leatherM); cuffB.rotation.x=Math.PI/2; cuffB.position.y=-.355; knee.add(cuffB);
-    var sole=box(.19,.035,.35,clothDarkM,0,-.49,.06); knee.add(sole);
-    var heel=box(.17,.05,.08,clothDarkM,0,-.475,-.10); knee.add(heel);
-    return {hip:hip, knee:knee};
+    var ankle=new THREE.Group(); ankle.position.y=-.40; knee.add(ankle);
+    var boot=box(.17,.11,.30,leatherM,0,-.02,.05); ankle.add(boot);
+    var toe=box(.17,.07,.10,leatherM,0,-.045,.19); ankle.add(toe);
+    var sole=box(.19,.035,.35,clothDarkM,0,-.09,.06); ankle.add(sole);
+    var heel=box(.17,.05,.08,clothDarkM,0,-.075,-.10); ankle.add(heel);
+    return {hip:hip, knee:knee, foot:ankle};
   }
   var legL=makeLeg(-1), legR=makeLeg(1);
 
+  // Soft contact shadow — a radial-gradient blob at the feet that
+  // travels with the character (bridges included, via standY) so it
+  // always reads as standing ON the ground, never floating above it.
+  // It sits alongside the real sun shadow, which can wash out at
+  // glancing angles; the blob keeps the contact point grounded.
+  var blob=makeBlobShadow(1.3); blob.position.y=.045; grp.add(blob);
   grp.scale.set(1, height, 1);
   grp.userData.rig={ hips:hips, torso:torso, head:head, cloak:cloakG, hair:hairG,
     shoulderL:armL.sh, elbowL:armL.el, shoulderR:armR.sh, elbowR:armR.el,
     hipL:legL.hip, kneeL:legL.knee, hipR:legR.hip, kneeR:legR.knee,
+    footL:legL.foot, footR:legR.foot,
     band:bandMesh, hipsBaseY:.98 };
   // Legacy handles (older code rotated these directly)
   grp.userData.armL=armL.sh; grp.userData.armR=armR.sh; grp.userData.legL=legL.hip; grp.userData.legR=legR.hip;
@@ -1552,24 +1596,93 @@ function triggerCharAction(name){
   charAction.name=name; charAction.t=0; charAction.dur=CHAR_ACTIONS[name];
 }
 function dampAngle(cur, target, lambda, dt){ return cur + (target-cur)*Math.min(1, lambda*dt); }
+/* ---------- Speed-matched gait ----------
+   The gait is driven by how fast the character is ACTUALLY moving
+   over the ground, not by a fixed metronome. Stride amplitude grows
+   with speed (a stroll swings the legs a little, a sprint a lot),
+   and the phase advances by DISTANCE travelled: one step (half a
+   cycle, π of phase) covers exactly one stride length on the
+   ground, so a planted foot travels backwards under the body at
+   the same speed the ground passes beneath it — no foot sliding,
+   and steps per second rise and fall with travel speed. */
+var LEG_LEN=.92; // hip pivot height above the ground
+function gaitParams(speed){
+  var run=Math.max(0, Math.min(1, (speed-6.4)/3.6));       // 0 at walk pace, 1 at full sprint
+  var amp=Math.max(.38, Math.min(1.08, .34 + speed*.075)); // hip swing amplitude, radians
+  return { run:run, amp:amp, stride:2*LEG_LEN*Math.sin(amp) };
+}
+function phaseForDistance(dist, speed){
+  if(!(dist>0)) return 0;
+  var g=gaitParams(Math.max(speed,.8));
+  return dist*Math.PI/g.stride;
+}
+function angWrap(d){ while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2; return d; }
+function gBump(u, centre, width){ var d=angWrap(u-centre); return Math.exp(-(d*d)/(width*width)); }
+/* Pose for one leg at leg-phase u, where the hip angle is
+   A·sin(u) (positive = leg swung back). Heel strike lands at
+   u = 3π/2 (leg at its front extreme), toe-off at u = π/2 (leg at
+   its back extreme); stance is the half-cycle between them going
+   forward through 2π, swing the other half. Returns hip swing,
+   knee flexion and ankle pitch built from the real phases of a
+   stride: heel strike → loading dip → mid-stance extension →
+   push-off bend, then a high swing-through flexion that clears
+   the ground and reaches forward for the next strike. */
+function legPose(u, A, runF, envF){
+  var cyc=((u%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
+  var HS=Math.PI*1.5, TO=Math.PI*.5, HALF=Math.PI;
+  var inStance = (cyc>=HS || cyc<=TO);
+  var sf = inStance ? ((cyc>=HS ? cyc-HS : cyc+Math.PI*2-HS)/HALF) : 0;   // 0 heel strike → 1 toe-off
+  var wf = inStance ? 0 : ((cyc-TO)/HALF);                                 // 0 toe-off → 1 heel strike
+  var knee=.035;
+  if(inStance){
+    knee += (.20+.10*runF)*Math.exp(-Math.pow((sf-.16)/.14,2));           // loading response: knee softens as weight lands
+    knee += (.34+.26*runF)*Math.pow(Math.max(0,(sf-.58)/.42),2);          // pre-swing: knee bends into push-off
+  } else {
+    knee += (.95+.45*runF)*Math.pow(Math.max(0, Math.sin(Math.PI*Math.pow(wf,.85))), 1.2); // swing-through flexion
+  }
+  knee *= envF;
+  var foot=.02*envF;
+  foot += -.20*envF*gBump(u, HS, .30);                                    // toe up into heel strike
+  if(inStance) foot += (.50+.32*runF)*envF*Math.pow(Math.min(1, Math.max(0,(sf-.52)/.48)), 1.6); // heel rise → toe drive
+  foot += (.20+.13*runF)*envF*gBump(u, TO+.34, .36);                      // plantarflexion carried out of toe-off
+  foot += -.13*envF*gBump(u, TO+1.15, .55);                               // dorsiflex to clear the ground mid-swing
+  return { hip:A*Math.sin(u), knee:knee, foot:foot };
+}
 function animateHumanoid(mesh, dt, o){
   var rig = mesh && mesh.userData && mesh.userData.rig; if(!rig) return;
   o = o || {};
   var t = o.time || 0, move = o.move || 0, ph = o.phase || 0;
   var amp = Math.min(1, Math.abs(move));
-  var run = Math.max(0, Math.min(1, Math.abs(move)-.85));
+  // Travel speed (units/sec) drives the stride: callers pass their
+  // measured ground speed; fall back to the move blend for callers
+  // that only know how hard they are trying to move.
+  var spd = (typeof o.speed==='number') ? Math.abs(o.speed) : Math.abs(move)*6.4;
+  var gait = gaitParams(spd);
+  var envF = Math.min(1, amp*1.35);              // stride envelope — reaches full swing quickly, eases out at a stop
+  var runF = gait.run * envF;
+  var A = gait.amp * envF;                        // hip swing amplitude for this stride
   var sw = Math.sin(ph), cw = Math.cos(ph);
   var breath = Math.sin(t*1.7 + (o.seed||0));
-  // Locomotion targets
+  var legL = legPose(ph, A, runF, envF), legR = legPose(ph+Math.PI, A, runF, envF);
+  var bobAmp = (.045 + .04*runF) * envF;
+  // Locomotion targets — legs from the gait solver above; arms
+  // counter-swing against the same-side leg, elbows pumping more
+  // and holding a runner's bend as speed builds; pelvis rolls and
+  // rotates with the stride while the torso counter-rotates and
+  // leans into the run.
   var T = {
-    hipL: sw*.62*amp*(1+run*.25), hipR: -sw*.62*amp*(1+run*.25),
-    kneeL: Math.max(0, Math.sin(ph-1.1))*.85*amp + .04, kneeR: Math.max(0, Math.sin(ph+Math.PI-1.1))*.85*amp + .04,
-    shL: -sw*.55*amp, shR: sw*.55*amp,
-    elL: -.28 - .25*amp - Math.max(0,-sw)*.3*amp, elR: -.28 - .25*amp - Math.max(0,sw)*.3*amp,
-    shLz: .10 + .05*amp, shRz: -.10 - .05*amp,
-    torsoX: .05*amp + run*.10 + breath*.012*(1-amp), torsoY: sw*.07*amp, torsoZ: Math.sin(t*.45+(o.seed||0))*.028*(1-amp) + sw*.02*amp,
-    headX: -.03*amp + breath*.01, headY: -sw*.05*amp,
-    hipsY: rig.hipsBaseY - Math.abs(Math.sin(ph))*.055*amp + breath*.008*(1-amp),
+    hipL: legL.hip, hipR: legR.hip,
+    kneeL: legL.knee + .04, kneeR: legR.knee + .04,
+    footL: legL.foot, footR: legR.foot,
+    shL: -sw*(.50+.38*runF)*envF, shR: sw*(.50+.38*runF)*envF,
+    elL: -.30 - .18*envF - .52*runF - Math.max(0,-sw)*(.28+.25*runF)*envF,
+    elR: -.30 - .18*envF - .52*runF - Math.max(0, sw)*(.28+.25*runF)*envF,
+    shLz: .10 + .05*envF, shRz: -.10 - .05*envF,
+    torsoX: .04*envF + runF*.13 + .02*Math.sin(ph*2)*envF + breath*.012*(1-amp),
+    torsoY: sw*.06*envF, torsoZ: Math.sin(t*.45+(o.seed||0))*.028*(1-amp) + cw*.03*envF,
+    headX: -.03*envF - runF*.05 + breath*.01, headY: -sw*.05*envF,
+    hipsY: rig.hipsBaseY - bobAmp*Math.abs(sw) - .05*runF + breath*.008*(1-amp),
+    hipsRotY: -.09*sw*envF, hipsRotZ: .05*Math.sin(ph+.6)*envF,
     rootY: 0
   };
   // Action overlay — weight follows a smooth in/out envelope
@@ -1603,11 +1716,17 @@ function animateHumanoid(mesh, dt, o){
   // Limbs ease a touch slower than before so strides roll through the
   // joints instead of snapping; cloak and hair lag behind as
   // secondary motion.
-  var L = 13;
+  // Damping stiffens with cadence: at a sprint the phase spins
+  // several times a second, and lazy joints would lag behind it and
+  // smear the foot plants the speed-matching works to keep clean.
+  var omega = spd>0 ? Math.PI*spd/gait.stride : 0;
+  var L = Math.max(12, Math.min(30, 11 + omega*.6));
   rig.hipL.rotation.x = dampAngle(rig.hipL.rotation.x, T.hipL, L, dt);
   rig.hipR.rotation.x = dampAngle(rig.hipR.rotation.x, T.hipR, L, dt);
   rig.kneeL.rotation.x = dampAngle(rig.kneeL.rotation.x, T.kneeL, L, dt);
   rig.kneeR.rotation.x = dampAngle(rig.kneeR.rotation.x, T.kneeR, L, dt);
+  if(rig.footL) rig.footL.rotation.x = dampAngle(rig.footL.rotation.x, T.footL, L, dt);
+  if(rig.footR) rig.footR.rotation.x = dampAngle(rig.footR.rotation.x, T.footR, L, dt);
   rig.shoulderL.rotation.x = dampAngle(rig.shoulderL.rotation.x, T.shL, L, dt);
   rig.shoulderR.rotation.x = dampAngle(rig.shoulderR.rotation.x, T.shR, L, dt);
   rig.shoulderL.rotation.z = dampAngle(rig.shoulderL.rotation.z, T.shLz, L, dt);
@@ -1619,28 +1738,97 @@ function animateHumanoid(mesh, dt, o){
   rig.head.rotation.x = dampAngle(rig.head.rotation.x, T.headX, 10, dt);
   rig.head.rotation.y = dampAngle(rig.head.rotation.y, T.headY, 10, dt);
   rig.hips.position.y = dampAngle(rig.hips.position.y, T.hipsY, 12, dt);
+  rig.hips.rotation.y = dampAngle(rig.hips.rotation.y, T.hipsRotY, 10, dt);
+  rig.hips.rotation.z = dampAngle(rig.hips.rotation.z, T.hipsRotZ, 10, dt);
   if(rig.cloak) rig.cloak.rotation.x = dampAngle(rig.cloak.rotation.x, .05 + amp*.20 + Math.sin(t*2.1+ph*.5)*.035*(1+amp), 6, dt);
   if(rig.hair){ rig.hair.rotation.x = dampAngle(rig.hair.rotation.x, Math.sin(t*1.9+(o.seed||0))*.02 + amp*Math.sin(ph)*.035, 6, dt); rig.hair.rotation.z = dampAngle(rig.hair.rotation.z, Math.sin(t*.7+(o.seed||0))*.016, 6, dt); }
   rig.torso.rotation.z = dampAngle(rig.torso.rotation.z, T.torsoZ, 8, dt);
   rig.torso.scale.y = 1 + .018*breath*(1-amp);
 }
 
-function makeKinariMesh(k){
+/* ---------- KINARI — quadruped body ----------
+   Kinari run on all fours: a horizontal body on four jointed legs
+   (hip → knee → paw), a neck and head with muzzle and ears, and a
+   tail that wags. The gait solver below drives the legs from the
+   distance the Kinari actually travels — a diagonal trot at a
+   stroll blending into a gallop (front pair together, back pair
+   together, spine pitching) as it speeds up to keep pace with the
+   player — so feet plant instead of gliding. Forward is +X. */
+function makeKinariMesh(k, noGlow){
   var grp=new THREE.Group();
   var mat=new THREE.MeshLambertMaterial({color:k.color});
   var dark=new THREE.MeshLambertMaterial({color:new THREE.Color(k.color).multiplyScalar(.6)});
-  var body=new THREE.Mesh(new THREE.SphereGeometry(.34,12,10), mat); body.scale.set(1.25,.85,.85); body.position.y=.42; grp.add(body);
-  var head=new THREE.Mesh(new THREE.SphereGeometry(.24,12,10), mat); head.position.set(.42,.62,0); grp.add(head);
-  var earGeo=new THREE.ConeGeometry(.08,.26,6);
-  var e1=new THREE.Mesh(earGeo, dark); e1.position.set(.36,.86,.10); grp.add(e1);
-  var e2=new THREE.Mesh(earGeo, dark); e2.position.set(.36,.86,-.10); grp.add(e2);
-  if(k.id==='leafkit'){ var ant=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.42,6), new THREE.MeshLambertMaterial({color:0x8a5a2b})); ant.position.set(.36,1.02,0); ant.rotation.z=.5; grp.add(ant); }
-  if(k.id==='breezebeak'){ var beak=new THREE.Mesh(new THREE.ConeGeometry(.07,.24,6), new THREE.MeshLambertMaterial({color:0xf2c96b})); beak.rotation.z=-Math.PI/2; beak.position.set(.68,.6,0); grp.add(beak); }
-  if(k.id==='ripplekin'){ var fin=new THREE.Mesh(new THREE.ConeGeometry(.09,.3,6), dark); fin.position.set(.05,.82,0); grp.add(fin); }
-  if(k.id==='cragkid'){ var h1=new THREE.Mesh(new THREE.ConeGeometry(.06,.24,6), dark); h1.position.set(.3,.86,.14); h1.rotation.x=.5; grp.add(h1); var h2=h1.clone(); h2.position.z=-.14; h2.rotation.x=-.5; grp.add(h2); }
-  var tail=new THREE.Mesh(new THREE.ConeGeometry(.09,.5,6), dark); tail.position.set(-.48,.55,0); tail.rotation.z=1.1; grp.add(tail);
-  var glow=new THREE.PointLight(k.color, .7, 5); glow.position.y=.6; grp.add(glow);
+  var bodyG=new THREE.Group(); grp.add(bodyG);
+  var body=new THREE.Mesh(new THREE.SphereGeometry(.34,14,11), mat); body.scale.set(1.3,.88,.88); body.position.set(0,.55,0); bodyG.add(body);
+  var chest=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10), mat); chest.position.set(.27,.55,0); bodyG.add(chest);
+  var neck=new THREE.Mesh(new THREE.CylinderGeometry(.11,.15,.3,8), mat); neck.position.set(.40,.62,0); neck.rotation.z=-.7; bodyG.add(neck);
+  // Head — skull, muzzle, nose, eyes, ears, species features
+  var head=new THREE.Group(); head.position.set(.50,.70,0); bodyG.add(head);
+  var skull=new THREE.Mesh(new THREE.SphereGeometry(.21,12,10), mat); skull.scale.set(1.05,.95,.92); head.add(skull);
+  var muzzle=new THREE.Mesh(new THREE.SphereGeometry(.11,10,8), mat); muzzle.scale.set(1.25,.8,.9); muzzle.position.set(.17,-.06,0); head.add(muzzle);
+  var nose=new THREE.Mesh(new THREE.SphereGeometry(.045,8,7), dark); nose.position.set(.29,-.03,0); head.add(nose);
+  var eyeM=new THREE.MeshBasicMaterial({color:0x1c1512});
+  var eyeL=new THREE.Mesh(new THREE.SphereGeometry(.034,8,8), eyeM); eyeL.position.set(.135,.045,.125); head.add(eyeL);
+  var eyeR=eyeL.clone(); eyeR.position.z=-.125; head.add(eyeR);
+  var earGeo=new THREE.ConeGeometry(.075,.26,6);
+  var e1=new THREE.Mesh(earGeo, dark); e1.position.set(-.04,.21,.10); e1.rotation.x=.15; head.add(e1);
+  var e2=new THREE.Mesh(earGeo, dark); e2.position.set(-.04,.21,-.10); e2.rotation.x=-.15; head.add(e2);
+  if(k.id==='leafkit'){ var ant=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.42,6), new THREE.MeshLambertMaterial({color:0x8a5a2b})); ant.position.set(-.05,.42,0); ant.rotation.z=.5; head.add(ant); }
+  if(k.id==='breezebeak'){ var beak=new THREE.Mesh(new THREE.ConeGeometry(.07,.24,6), new THREE.MeshLambertMaterial({color:0xf2c96b})); beak.rotation.z=-Math.PI/2; beak.position.set(.28,-.02,0); head.add(beak); }
+  if(k.id==='ripplekin'){ var fin=new THREE.Mesh(new THREE.ConeGeometry(.09,.3,6), dark); fin.position.set(.02,.90,0); bodyG.add(fin); }
+  if(k.id==='cragkid'){ var h1=new THREE.Mesh(new THREE.ConeGeometry(.06,.24,6), dark); h1.position.set(-.10,.22,.13); h1.rotation.x=.5; head.add(h1); var h2=h1.clone(); h2.position.z=-.13; h2.rotation.x=-.5; head.add(h2); }
+  var tailG=new THREE.Group(); tailG.position.set(-.44,.63,0); bodyG.add(tailG);
+  var tail=new THREE.Mesh(new THREE.ConeGeometry(.085,.5,6), dark); tail.position.set(-.10,.03,0); tail.rotation.z=1.15; tailG.add(tail);
+  // Four jointed legs — hip pivot at the body, knee pivot halfway down
+  function quadLeg(fx, side){
+    var hip=new THREE.Group(); hip.position.set(fx,.50,side*.17); grp.add(hip);
+    var upper=new THREE.Mesh(new THREE.CylinderGeometry(.052,.043,.27,7), mat); upper.position.y=-.135; hip.add(upper);
+    var knee=new THREE.Group(); knee.position.y=-.27; hip.add(knee);
+    var lower=new THREE.Mesh(new THREE.CylinderGeometry(.040,.033,.25,7), dark); lower.position.y=-.125; knee.add(lower);
+    var paw=new THREE.Mesh(new THREE.BoxGeometry(.14,.05,.095), dark); paw.position.set(.025,-.265,0); knee.add(paw);
+    return {hip:hip, knee:knee};
+  }
+  var legFL=quadLeg(.27,-1), legFR=quadLeg(.27,1), legBL=quadLeg(-.27,-1), legBR=quadLeg(-.27,1);
+  if(!noGlow){ var glow=new THREE.PointLight(k.color, .7, 5); glow.position.y=.6; grp.add(glow); }
+  grp.userData.rig={ bodyG:bodyG, head:head, tail:tailG, legFL:legFL, legFR:legFR, legBL:legBL, legBR:legBR };
+  grp.userData.gSeed=Math.random()*10;
   return grp;
+}
+/* Drives one Kinari's legs/body from its real travel: measures the
+   distance the mesh covered since the last call, advances the gait
+   phase by that distance (one step = one stride on the ground, so
+   no gliding), and poses trot → gallop by speed. */
+function updateKinariGait(mesh, dt, t){
+  var rig=mesh.userData.rig; if(!rig || !mesh.visible) return;
+  var u=mesh.userData;
+  if(u.gLx===undefined){ u.gLx=mesh.position.x; u.gLz=mesh.position.z; u.gPh=Math.random()*6; u.gSpd=0; u.gEnv=0; }
+  var dx=mesh.position.x-u.gLx, dz=mesh.position.z-u.gLz; u.gLx=mesh.position.x; u.gLz=mesh.position.z;
+  var dist=Math.min(Math.hypot(dx,dz), Math.max(8*dt,.002));
+  var inst=dt>0?dist/dt:0;
+  u.gSpd += (inst-u.gSpd)*Math.min(1,dt*8);
+  var spd=u.gSpd;
+  var runF=Math.max(0, Math.min(1, (spd-2.2)/2.4));
+  var amp=Math.max(.3, Math.min(.95, .3+spd*.16));
+  var stride=2*.5*Math.sin(amp)*(1+.9*runF); // gallop stride lengthens as the spine extends
+  if(dist>0.0001) u.gPh += dist*Math.PI/stride;
+  var envT=Math.min(1, spd/1.1);
+  u.gEnv += (envT-u.gEnv)*Math.min(1,dt*7);
+  var env=u.gEnv, ph=u.gPh, A=amp*env;
+  function qleg(leg, uu){
+    leg.hip.rotation.z = A*Math.sin(uu);
+    var fold=Math.pow(Math.max(0,-Math.cos(uu)), 1.5); // lower leg folds back through the swing
+    leg.knee.rotation.z = -((.12+.88*fold)*(.3+.7*env)*(1+.25*runF) + .03);
+  }
+  qleg(rig.legFL, ph);
+  qleg(rig.legFR, ph + Math.PI*(1-runF) + .35*runF);
+  qleg(rig.legBL, ph + Math.PI);
+  qleg(rig.legBR, ph + (Math.PI+.35)*runF);
+  rig.bodyG.position.y = env*(-.028*Math.abs(Math.sin(ph))*(1-runF) + .05*runF*Math.sin(ph+.6));
+  rig.bodyG.rotation.z = env*(.03*Math.sin(ph*2)*(1-runF) + .10*runF*Math.sin(ph+.9));
+  rig.bodyG.scale.y = 1 + .02*Math.sin(t*2.1+(u.gSeed||0))*(1-env);
+  rig.head.rotation.z = -rig.bodyG.rotation.z*.6 + .03*Math.sin(t*1.4+(u.gSeed||0))*(1-env);
+  rig.tail.rotation.y = .35*Math.sin(t*2.3+(u.gSeed||0))*(1-env*.6) + .18*Math.sin(ph)*env;
+  rig.tail.rotation.z = .25*runF*env;
 }
 /* ---------- SANCTUARY BUILDINGS ----------
    One per hometown/region, plus Crosshaven's Great Sanctuary: a round
@@ -1885,6 +2073,12 @@ function groundY(x, z){
   // Ashen Crown — Embercrag's volcano cone stands on a broad rise
   // south-east of Cinderhold (the cone mesh itself sits on top).
   h+=7*smoothstep(170, 60, Math.hypot(x-705, z-669));
+  // Horizon curvature — past the region hearts the land falls away
+  // in a long, gentle arc, the shoulder of a round world: the rim
+  // dips below the sightline into haze, so the continent's edge is
+  // never a flat line ruled against the sky. Everything that stands
+  // on the ground reads groundY(), so the whole world curves as one.
+  var droopT=smoothstep(760, 1030, r); h-=6.0*droopT*droopT;
   return h;
 }
 window.__groundY=groundY;
@@ -2048,7 +2242,7 @@ window.__dryAudit=function(){
   (window.__housePts||[]).forEach(function(p){ chk('house',p[0],p[1]); });
   return {checked:tot, wet:bad.length, bad:bad.slice(0,24)};
 };
-function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh){ o.castShadow=true; } }); }
+function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh && !o.userData.noCast){ o.castShadow=true; } }); }
 function scatterPos(minR, maxR){
   for(var tries=0; tries<26; tries++){
     var a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR);
@@ -2064,7 +2258,21 @@ function scatterPos(minR, maxR){
   }
   return null;
 }
-function initWorld(){
+/* ---------- Streamed world building ----------
+   The continent (radius 1,020, thousands of instanced trees, grass
+   and props) is far too much to build in one synchronous block —
+   that froze the page solid on load. initWorld is therefore async:
+   between stages it yields to the browser (buildStep), so the page
+   keeps painting and the loading overlay can show real progress,
+   stage by stage, while the world streams in around the spawn. */
+function setBuildProgress(pct, label){
+  var f=byId('wlFill'), l=byId('wlLabel');
+  if(f) f.style.width=Math.max(0, Math.min(100, pct))+'%';
+  if(l && label) l.textContent=label;
+}
+function buildYield(){ return new Promise(function(res){ requestAnimationFrame(function(){ setTimeout(res, 0); }); }); }
+async function buildStep(pct, label){ setBuildProgress(pct, label); await buildYield(); }
+async function initWorld(){
   if(worldBuilt){
     if(playerMesh){ scene.remove(playerMesh); }
     if(kinariMesh){ scene.remove(kinariMesh); }
@@ -2078,14 +2286,17 @@ function initWorld(){
     startGameLoop(); return;
   }
   worldBuilt=true;
+  var wlEl=byId('worldLoading'); if(wlEl) wlEl.classList.add('on');
+  setBuildProgress(2, 'Waking the continent…');
+  await buildYield();
   var wrap=byId('gameCanvasWrap'); wrap.innerHTML='';
   scene=new THREE.Scene();
-  scene.background=new THREE.Color(0xaed9bd);
-  scene.fog=new THREE.Fog(0xb7dec2, 260, 1500);
+  scene.background=new THREE.Color(0x9fc8e8);
+  scene.fog=new THREE.Fog(0xcfe4d2, 280, 1400);
   camera=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 3600);
   renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth<820 ? 1.6 : 2)); // phones render fewer pixels per frame — the biggest single frame-rate win there
   // Richer rendering: sRGB output, filmic tone mapping, soft shadows
   if('outputEncoding' in renderer) renderer.outputEncoding=THREE.sRGBEncoding;
   if('toneMapping' in renderer){ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12; }
@@ -2107,12 +2318,60 @@ function initWorld(){
   window.__sun=sun;
   var fill=new THREE.DirectionalLight(0xbfe0ff, .28); fill.position.set(-90,60,-120); scene.add(fill);
 
+  // ---- Sky — a real sky, not a flat backdrop: a gradient dome
+  // (deep zenith blue melting through soft mid-sky to a warm, hazy
+  // horizon), the sun drawn into it as a disc with a warm glow, and
+  // a layer of soft cloud puffs drifting far overhead. The dome and
+  // clouds follow the player (see the game loop), so the horizon
+  // stays a horizon wherever you stand. ----
+  var skyMat=new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false,
+    uniforms:{ sunDir:{ value:new THREE.Vector3(120,180,80).normalize() } },
+    vertexShader:'varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader:[
+      'varying vec3 vDir; uniform vec3 sunDir;',
+      'void main(){',
+      ' float h=clamp(vDir.y,-1.0,1.0);',
+      ' vec3 zen=vec3(0.19,0.40,0.74);',
+      ' vec3 mid=vec3(0.50,0.72,0.91);',
+      ' vec3 hor=vec3(0.90,0.96,0.88);',
+      ' vec3 col=mix(hor, mid, smoothstep(0.0,0.22,h));',
+      ' col=mix(col, zen, smoothstep(0.18,0.65,h));',
+      ' col=mix(vec3(0.62,0.68,0.62), col, smoothstep(-0.10,0.01,h));',
+      ' float s=max(dot(normalize(vDir), normalize(sunDir)), 0.0);',
+      ' col+=vec3(1.0,0.86,0.56)*pow(s,240.0)*1.25;',
+      ' col+=vec3(1.0,0.80,0.50)*pow(s,8.0)*0.15;',
+      ' gl_FragColor=vec4(col,1.0); }'
+    ].join('\n')
+  });
+  var skyDome=new THREE.Mesh(new THREE.SphereGeometry(3100, 28, 14), skyMat);
+  skyDome.name='sky'; skyDome.frustumCulled=false; skyDome.userData.noCast=true; scene.add(skyDome);
+  window.__sky=skyDome;
+  var cloudGroup=new THREE.Group(); cloudGroup.name='clouds';
+  var cloudMat=new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:.9});
+  var cloudShadeM=new THREE.MeshLambertMaterial({color:0xdfe9f2, transparent:true, opacity:.85});
+  for(var ci=0; ci<24; ci++){
+    var cg=new THREE.Group();
+    var puffs=3+Math.floor(Math.random()*3);
+    for(var cp=0; cp<puffs; cp++){
+      var pr=14+Math.random()*20;
+      var pm=new THREE.Mesh(new THREE.SphereGeometry(pr,10,7), cp%2?cloudShadeM:cloudMat);
+      pm.position.set((cp-(puffs-1)/2)*pr*1.05, (Math.random()-.5)*4, (Math.random()-.5)*16);
+      pm.scale.y=.42; pm.userData.noCast=true; cg.add(pm);
+    }
+    var ca=Math.random()*Math.PI*2, cr2=200+Math.random()*1150;
+    cg.position.set(Math.cos(ca)*cr2, 125+Math.random()*85, Math.sin(ca)*cr2);
+    cloudGroup.add(cg);
+  }
+  scene.add(cloudGroup); window.__clouds=cloudGroup;
+
   // Sea beyond the continent, then the continent itself — a subdivided
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
   var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshPhongMaterial({color:0x2e6f96, shininess:90, specular:0x99ccee, transparent:true, opacity:.96}));
   sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
+  await buildStep(9, 'Shaping the continent…');
   var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
   gGeo.rotateX(-Math.PI/2);
   (function paintTerrain(){
@@ -2152,6 +2411,7 @@ function initWorld(){
   var ground=new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({vertexColors:true}));
   ground.receiveShadow=true; ground.name='ground'; scene.add(ground);
 
+  await buildStep(20, 'Raising landmarks and waters…');
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
@@ -2359,6 +2619,7 @@ function initWorld(){
     });
   })();
 
+  await buildStep(32, 'Building Crosshaven…');
   // Crosshaven plaza
   var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), new THREE.MeshLambertMaterial({color:0x8a7a5c}));
   plaza.rotation.x=-Math.PI/2; plaza.position.y=.035; plaza.name='ground'; scene.add(plaza);
@@ -2377,6 +2638,7 @@ function initWorld(){
     road.name='ground'; scene.add(road);
   });
 
+  await buildStep(42, 'Raising the sanctuaries…');
   // Sanctuaries — Crosshaven's great sanctuary + one per region
   makeSanctuary(0, 0, 0x8ad9c2, true, 'Crosshaven', 'crosshaven');
   var hubLight=new THREE.PointLight(0x8ad9c2, 1.1, 26); hubLight.position.set(0,3,0); scene.add(hubLight);
@@ -2459,9 +2721,14 @@ function initWorld(){
     }
   });
 
-  // Decorative forest & rocks — instanced for performance
+  await buildStep(52, 'Planting the forests…');
+  // Decorative forest & rocks — instanced for performance. The
+  // forest is deliberately dense (2,500 trees): with the continent
+  // 3× bigger, thick woodland belts break up the long sightlines so
+  // you can never see clear across the map — there is always a
+  // treeline, a hill or haze between you and the far side.
   var dummy=new THREE.Object3D();
-  var NT=1500;
+  var NT=2500;
   var trunkIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.28,.42,2.4,6), new THREE.MeshLambertMaterial({color:0x5c422a}), NT);
   var crownIM=new THREE.InstancedMesh(new THREE.ConeGeometry(1.9,4.4,7), new THREE.MeshLambertMaterial({color:0xffffff}), NT);
   var placed=0, guard=0;
@@ -2532,6 +2799,7 @@ function initWorld(){
   }
   scene.add(flowerIM);
 
+  await buildStep(64, 'Marking gather groves…');
   // Interactive gather nodes. The decorative forest is instanced and
   // inert, so every gatherable tree/rock is MARKED — a gold ring at its
   // base and a floating name ("Meadow Oak · Chop") — so players can
@@ -2595,6 +2863,7 @@ function initWorld(){
   makeRockNode(-390, 93, 'Field Stone', false, null);
   makeRockNode(-459, 90, 'Field Stone', false, null);
 
+  await buildStep(74, 'Stocking the roads…');
   // ---- Road content: a named landmark, roadside gathering, wild Kinari and roaming shades on every road ----
   REGIONS.forEach(function(r){
     var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
@@ -2632,7 +2901,7 @@ function initWorld(){
       if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
       wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
       if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]);
-      var wm=makeKinariMesh(KINARI[r.kinari]); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
+      var wm=makeKinariMesh(KINARI[r.kinari], true); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
       var wl=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl.position.y=1.9; wm.add(wl);
       var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
       ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; wm.add(ring);
@@ -2643,7 +2912,7 @@ function initWorld(){
     [[102,.7],[132,2.6]].forEach(function(spec){
       var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
       if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
-      var wm2=makeKinariMesh(KINARI[r.kinari]); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
+      var wm2=makeKinariMesh(KINARI[r.kinari], true); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
       var wl2=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl2.position.y=1.9; wm2.add(wl2);
       var ring2=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
       ring2.rotation.x=Math.PI/2; ring2.position.y=.12; ring2.visible=false; wm2.add(ring2);
@@ -2660,6 +2929,7 @@ function initWorld(){
     });
   });
 
+  await buildStep(84, 'Dressing the wilds…');
   // ---- Set dressing: fences, road lanterns, bushes, wildflower
   // meadows and per-region props. Every placement is dry-checked —
   // nothing decorative stands in water either. ----
@@ -2869,6 +3139,7 @@ function initWorld(){
   // Test hook: the wandering population, for verifying they exist & roam.
   window.__wanderers=function(){ return npcs.filter(function(n){ return n.wander; }).map(function(n){ return {name:n.name, x:Math.round(n.x), z:Math.round(n.z), state:n.state}; }); };
 
+  await buildStep(92, 'Waking the shades…');
   // Shades — three trouble each region (never in water)
   REGIONS.forEach(function(r){
     for(var si=0; si<3; si++){
@@ -2886,7 +3157,7 @@ function initWorld(){
   });
 
   // Soft shadows on everything solid built so far (ground & water excluded)
-  scene.traverse(function(o){ if(o.isMesh && o.name!=='ground' && o.name!=='sea') o.castShadow=true; });
+  scene.traverse(function(o){ if(o.isMesh && o.name!=='ground' && o.name!=='sea' && !o.userData.noCast) o.castShadow=true; });
 
   // Player + Kinari spawn on the Meadow Trail, Greenhollow
   if(player) ensureCollection();
@@ -2896,7 +3167,18 @@ function initWorld(){
   enableShadows(playerMesh); enableShadows(kinariMesh);
 
   refreshSanctuaryVisuals(); syncResidents();
+  // A returning explorer's saved position is applied here, at the
+  // end of the streamed build — the caller set pendingSpawn before
+  // calling initWorld(), when the player mesh did not exist yet.
+  if(pendingSpawn && playerMesh){
+    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
+    if(kinariMesh) kinariMesh.position.set(pendingSpawn.x-1.4, 0, pendingSpawn.z+1);
+    pendingSpawn=null;
+    syncShardVisibility();
+  }
   bindWorldInput();
+  setBuildProgress(100, 'Welcome to Continent 1');
+  if(wlEl) wlEl.classList.remove('on');
   startGameLoop();
 }
 function makeShade(homeRegion){
@@ -3615,6 +3897,7 @@ function doMend(){
 function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
 function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
 var walkPhase=0, miniT=0, posSaveT=0, cdUiT=0, animMove=0;
+var prevPX=null, prevPZ=0, speedSm=0; // measured ground speed, for the speed-matched gait
 // Wandering NPCs: stroll to a point near home, pause, stroll on.
 // They face their heading, keep their feet on the ground (standY, so
 // they cross bridges on the deck too), stay out of the water, and stop
@@ -3647,7 +3930,7 @@ function updateWanderer(n, dt){
         var targetYaw=Math.atan2(dx, dz), cur=m.rotation.y, diff=targetYaw-cur;
         while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2;
         m.rotation.y=cur+diff*Math.min(1, dt*6);
-        n.walkPhase+=dt*7.5;
+        n.walkPhase+=phaseForDistance(step, n.speed);
         n.moveBlend+=(0.75-n.moveBlend)*Math.min(1,dt*6);
       }
     }
@@ -3704,17 +3987,27 @@ function loop(){
     var dx=playerMesh.position.x-c.x, dz=playerMesh.position.z-c.z, d=Math.hypot(dx,dz);
     if(d<c.r && d>0.001){ playerMesh.position.x=c.x+dx/d*c.r; playerMesh.position.z=c.z+dz/d*c.r; }
   });
-  // Character animation — damped locomotion blend + timed action overlay
+  // Character animation — damped locomotion blend + timed action overlay.
+  // The gait phase advances by the distance the character ACTUALLY
+  // covered this frame (after collisions and click-to-move), so the
+  // stride rate always matches the ground passing underneath: slow
+  // steps for a slow walk, a fast turnover at a sprint, and planted
+  // feet that do not slide.
   var moveTargetBlend = moving ? (sprint>1 ? 1.3 : .8) : 0;
   animMove += (moveTargetBlend-animMove)*Math.min(1, dt*9);
   if(Math.abs(animMove)<.01 && !moving) animMove=0;
-  if(moving){ walkPhase+=dt*9*(sprint>1?1.35:1); }
+  if(prevPX===null){ prevPX=playerMesh.position.x; prevPZ=playerMesh.position.z; }
+  var distF=Math.min(Math.hypot(playerMesh.position.x-prevPX, playerMesh.position.z-prevPZ), 16*dt);
+  prevPX=playerMesh.position.x; prevPZ=playerMesh.position.z;
+  var instS = dt>0 ? distF/dt : 0;
+  speedSm += (instS-speedSm)*Math.min(1, dt*10);
+  if(distF>0.0001) walkPhase += phaseForDistance(distF, Math.max(speedSm,.8));
   if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
-  animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, action: charAction.name? charAction : null});
+  animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, action: charAction.name? charAction : null});
   playerMesh.position.y=standY(playerMesh.position.x, playerMesh.position.z);
   npcs.forEach(function(n, ni){
     if(n.wander) updateWanderer(n, dt);
-    animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, seed:ni*1.7+1});
+    animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, speed:n.wander? n.speed : 0, seed:ni*1.7+1});
   });
 
   // Kinari follows — but never through water. The follow lerp cuts
@@ -3730,14 +4023,22 @@ function loop(){
     knx=kDry[0]; knz=kDry[1];
   }
   kinariMesh.position.x=knx; kinariMesh.position.z=knz;
-  kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.08+Math.abs(Math.sin(t*5))*.09;
+  kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.02;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2 + Math.PI;
+  updateKinariGait(kinariMesh, dt, t);
   if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
   // Sun + shadow frustum follow the player so soft shadows stay crisp
   if(window.__sun && playerMesh){
     window.__sun.position.set(playerMesh.position.x+55, 85, playerMesh.position.z+38);
     window.__sun.target.position.set(playerMesh.position.x, 0, playerMesh.position.z);
     window.__sun.target.updateMatrixWorld();
+  }
+  // Sky dome and clouds ride along with the player, and the clouds
+  // drift slowly overhead — the horizon never gets closer.
+  if(window.__sky && playerMesh) window.__sky.position.set(playerMesh.position.x, 0, playerMesh.position.z);
+  if(window.__clouds && playerMesh){
+    window.__clouds.position.x=playerMesh.position.x; window.__clouds.position.z=playerMesh.position.z;
+    window.__clouds.rotation.y += dt*.0016;
   }
 
   // Wild Kinari wander their stretch of road; a bonded slot respawns a
@@ -3771,7 +4072,8 @@ function loop(){
       w.mesh.position.x+=(w.ax-w.mesh.position.x)*.3; w.mesh.position.z+=(w.az-w.mesh.position.z)*.3;
     }
     if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2+Math.PI;
-    w.mesh.position.y = standY(w.mesh.position.x, w.mesh.position.z) + (bonded ? Math.abs(Math.sin(t*6+w.phase))*.16 : .05+Math.abs(Math.sin(t*3+w.phase))*.06);
+    w.mesh.position.y = standY(w.mesh.position.x, w.mesh.position.z) + .02;
+    updateKinariGait(w.mesh, dt, t);
     w.x=w.mesh.position.x; w.z=w.mesh.position.z;
   });
 
@@ -3819,7 +4121,8 @@ function loop(){
       rs.mesh.position.x+=(rs.ax-rs.mesh.position.x)*.3; rs.mesh.position.z+=(rs.az-rs.mesh.position.z)*.3;
     }
     if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2+Math.PI;
-    rs.mesh.position.y=standY(rs.mesh.position.x, rs.mesh.position.z)+.05+Math.abs(Math.sin(t*3+rs.phase))*.06;
+    rs.mesh.position.y=standY(rs.mesh.position.x, rs.mesh.position.z)+.02;
+    updateKinariGait(rs.mesh, dt, t);
     rs.x=rs.mesh.position.x; rs.z=rs.mesh.position.z;
   });
 
@@ -4259,7 +4562,7 @@ function startPvLoop(){
     if(!byId('createScreen').classList.contains('active')){ pvAnimId=null; return; }
     var dt=Math.min(pvClock2.getDelta(), .05), t=pvClock2.elapsedTime;
     if(pvModel){
-      if(pvMode==='walk') pvPhase+=dt*8;
+      if(pvMode==='walk') pvPhase+=phaseForDistance(5.2*dt, 5.2);
       if(pvAction.name){
         pvAction.t+=dt;
         if(pvAction.t>=pvAction.dur){
@@ -4269,7 +4572,7 @@ function startPvLoop(){
       }
       if(!pvDrag) pvRotY+=dt*.35;
       pvModel.rotation.y=pvRotY;
-      animateHumanoid(pvModel, dt, {time:t, move: pvMode==='walk' ? .85 : 0, phase:pvPhase, action: pvAction.name ? pvAction : null, seed:2.3});
+      animateHumanoid(pvModel, dt, {time:t, move: pvMode==='walk' ? .85 : 0, phase:pvPhase, speed: pvMode==='walk' ? 5.2 : 0, action: pvAction.name ? pvAction : null, seed:2.3});
     }
     pvRenderer.render(pvScene, pvCamera);
   }

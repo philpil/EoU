@@ -728,7 +728,7 @@
 <div class="modal" id="worldModal" role="dialog" aria-label="World of Kinari">
   <div class="modal-card">
     <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
-    <p>Long ago the Unity Band bound the continent together: eight regions around Crosshaven, each with its own culture, its own Kinari, and a sanctuary whose essence crystal lights one segment of the Band. Severance fractured those links. Reconnecting the land does not mean making the regions the same — each keeps its own way of life. Your journey begins in your Greenhollow homeland, in the south.</p>
+    <p>Long ago the Unity Band bound the continent together: eight regions around Crosshaven, each with its own culture, its own Kinari, and a sanctuary whose essence crystal lights one segment of the Band. Severance fractured those links. Reconnecting the land does not mean making the regions the same — each keeps its own way of life. Your journey begins in your Greenhollow homeland, in the west.</p>
     <div id="codexRegions"></div>
     <h3 style="color:var(--gold2);font-family:Cinzel,serif;margin:18px 0 4px">Kinari Codex — Wild Kinari of the Roads</h3>
     <p style="margin:0 0 6px">Every road out of Crosshaven has its wild Kinari. Scan one with the Unity Band to record its behaviour here, then bond by care and food, by a friendly challenge, or by helping it.</p>
@@ -1373,8 +1373,8 @@ function questInfo(){
   switch(p.quest){
     case 0: return ['Homeland — Provisions','Gather 3 Wood and 2 Stone in Greenhollow — chop the gold-ringed Meadow Oaks and mine the gold-ringed Field Stone around the Meadow Trail (Interact / E beside one, 3 hits each). Wood '+Math.min(3,p.gathered.wood)+'/3 · Stone '+Math.min(2,p.gathered.stone)+'/2'];
     case 1: return ['Homeland — Shades on the Trail','Defeat 2 Hollow shades troubling Greenhollow. Three moves, three cooldowns: Strike (Space), '+getKinari().skill+' (Q), '+getKinari().surge+' (F) — Shades '+Math.min(2,p.kills)+'/2'];
-    case 2: return ['The Road to Crosshaven','Follow the north road from Greenhollow to Crosshaven, the hub at the continent\u2019s centre. Speak with the Crosshaven Keeper.'];
-    case 3: return ['Rekindle the Ember — Seek Elder Kaen','Travel north-west to Embercrag and speak with Elder Kaen at the Ashen Plateau.'];
+    case 2: return ['The Road to Crosshaven','Follow the east road from Greenhollow to Crosshaven, the hub at the continent\u2019s centre. Speak with the Crosshaven Keeper.'];
+    case 3: return ['Rekindle the Ember — Seek Elder Kaen','Travel south-east to Embercrag and speak with Elder Kaen at the Ashen Plateau.'];
     case 4: return ['Rekindle the Ember — The Shards','Find 3 Ember Shards scattered around the Ashen Plateau and Cinder Fields. (E to collect) — Shards '+p.shards+'/3'];
     case 5: return ['Rekindle the Ember — Report Back','Return to Elder Kaen at the Ashen Plateau with the 3 Ember Shards.'];
     default: return ['The Reconnecting','Chapter complete — the Ember segment burns bright. Attune all 8 sanctuaries to light your Unity Band: '+bandCount()+'/8 lit. Explore, gather, and grow your bond.'];
@@ -4597,7 +4597,7 @@ function talkTo(npc){
   } else if(npc.role==='keeper'){
     if(player.quest===2){
       player.quest=3; player.gold+=30; gainXP(30);
-      showDialogue('Crosshaven Keeper','Welcome to Crosshaven, heart of the continent — every road you will ever walk starts at this plaza. Word of your homeland deed reached us. Take 30 coins, and a charge: Elder Kaen of Embercrag, far to the north-west, guards a sanctuary gone dark. Seek him at the Ashen Plateau. And remember — every sanctuary you attune lights your Band and opens its transport link. Press T to travel between them.');
+      showDialogue('Crosshaven Keeper','Welcome to Crosshaven, heart of the continent — every road you will ever walk starts at this plaza. Word of your homeland deed reached us. Take 30 coins, and a charge: Elder Kaen of Embercrag, far to the south-east, guards a sanctuary gone dark. Seek him at the Ashen Plateau. And remember — every sanctuary you attune lights your Band and opens its transport link. Press T to travel between them.');
       toast('Crosshaven reached! +30 Coins · New quest: Rekindle the Ember', 4600);
     } else if(player.quest<2){
       showDialogue('Crosshaven Keeper','You have come far ahead of your charge, Explorer — but Crosshaven welcomes you. Finish your homeland\u2019s business in Greenhollow, then return and I will set you on the road properly.');
@@ -4609,7 +4609,7 @@ function talkTo(npc){
   } else if(npc.role==='warden'){
     if(player.quest===0) showDialogue('Warden Tila','There you are — and '+k.name+' chose well, I think. Our homeland needs shoring up before you walk the long roads: gather 3 wood and 2 stone from the gold-ringed Meadow Oaks and Field Stones around the Meadow Trail — the ring and the name mark the ones you can use; the plain forest trees are just forest. Press E beside one, three chops each.');
     else if(player.quest===1) showDialogue('Warden Tila','Provisions are in. Now the shades — they creep down the Forest Path at dusk. Strike (Space), '+k.skill+' (Q), '+k.surge+' (F): three moves, each ready in its own time. Drive off two of them.');
-    else showDialogue('Warden Tila','Greenhollow breathes easier because of you, '+player.name+'. The Ancient Grove is quiet again. Walk the north road when you are ready — Crosshaven waits.');
+    else showDialogue('Warden Tila','Greenhollow breathes easier because of you, '+player.name+'. The Ancient Grove is quiet again. Walk the east road when you are ready — Crosshaven waits.');
   } else if(npc.role==='sella'){
     showDialogue('Sella the Herbalist','Your '+k.species+' looks bright-eyed — a good sign. If you are hurt, Mend with R; it draws on your Unity. And remember how bonding truly works out there: scan a wild Kinari, learn its ways, then bond by care and food, by challenge, or by helping it — never by combat alone.');
   } else if(npc.role==='guide'){
@@ -4633,7 +4633,7 @@ function damageShade(sh, dmg, label){
     toast('Shade dispersed! +2 Essence · +25 XP', 2600); tone(760,.2);
     gainBondXP(getActiveInstance(), 10);
     setTimeout(function(){ respawnShade(sh); }, 12000);
-    if(player.quest===1 && player.kills>=2){ player.quest=2; toast('Greenhollow is safe. Walk the north road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
+    if(player.quest===1 && player.kills>=2){ player.quest=2; toast('Greenhollow is safe. Walk the east road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
   } else { toast(label+' — shade at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
   updateHUD();
 }
@@ -4805,7 +4805,7 @@ function loop(){
   }
   kinariMesh.position.x=knx; kinariMesh.position.z=knz;
   kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.02;
-  kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2 + Math.PI;
+  kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2;
   updateKinariGait(kinariMesh, dt, t);
   if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
   // Sun + shadow frustum follow the player so soft shadows stay crisp
@@ -4852,7 +4852,7 @@ function loop(){
     if(isWet(w.mesh.position.x, w.mesh.position.z, .5)){
       w.mesh.position.x+=(w.ax-w.mesh.position.x)*.3; w.mesh.position.z+=(w.az-w.mesh.position.z)*.3;
     }
-    if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2+Math.PI;
+    if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2;
     w.mesh.position.y = standY(w.mesh.position.x, w.mesh.position.z) + .02;
     updateKinariGait(w.mesh, dt, t);
     w.x=w.mesh.position.x; w.z=w.mesh.position.z;
@@ -4901,7 +4901,7 @@ function loop(){
     if(isWet(rs.mesh.position.x, rs.mesh.position.z, .5)){
       rs.mesh.position.x+=(rs.ax-rs.mesh.position.x)*.3; rs.mesh.position.z+=(rs.az-rs.mesh.position.z)*.3;
     }
-    if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2+Math.PI;
+    if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2;
     rs.mesh.position.y=standY(rs.mesh.position.x, rs.mesh.position.z)+.02;
     updateKinariGait(rs.mesh, dt, t);
     rs.x=rs.mesh.position.x; rs.z=rs.mesh.position.z;

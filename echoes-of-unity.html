@@ -269,6 +269,22 @@
   .pv-anim-row button{border:1px solid rgba(255,255,255,.2);background:#10241d;color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;min-height:40px}
   .pv-anim-row button.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
   .pv-drag-hint{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+  /* ---------- Kinari Collection (remote bag) ---------- */
+  .coll-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+  .coll-card{background:var(--panel2);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:13px 14px}
+  .coll-card.active-comp{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+  .coll-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+  .coll-head b{font-size:17px;color:#fff}
+  .coll-head small{display:block;color:var(--muted);margin-top:2px;line-height:1.4}
+  .coll-badge{flex:0 0 auto;font-size:11.5px;font-weight:800;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--gold2);white-space:nowrap}
+  .coll-badge.live{background:var(--gold);color:#231806;border-color:var(--gold)}
+  .coll-meta{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:13.5px;color:#d7e4d7;margin:8px 0 6px;line-height:1.45}
+  .coll-hpbar{height:10px;background:#08120e;border-radius:999px;overflow:hidden;border:1px solid rgba(255,255,255,.15)}
+  .coll-hpbar i{display:block;height:100%;background:linear-gradient(90deg,#3f9e57,#7fc97f);transition:width .25s}
+  .coll-hpbar i.low{background:linear-gradient(90deg,#c8452c,#e0654f)}
+  .coll-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .coll-actions button{flex:1;min-width:100px;min-height:46px}
+  .coll-empty{background:var(--panel2);border:1px dashed rgba(255,255,255,.25);border-radius:12px;padding:16px;text-align:center;color:var(--muted);line-height:1.55}
 </style>
 </head>
 <body>
@@ -513,6 +529,9 @@
       <h3>◈ Kinari</h3>
       <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
       <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
+      <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
+      <p style="color:var(--muted);font-size:13.5px;margin:0 0 8px;line-height:1.5">View every Kinari you have bonded — from anywhere. Duplicates count separately. Heal them, transfer them, or choose your one active companion.</p>
+      <button class="btn primary" id="bmCollection" type="button" style="width:100%;margin-bottom:8px">🎒 View Kinari Collection</button>
       <div class="band-menu-actions">
         <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
         <button class="btn" id="bmSurge" type="button">Bond Surge</button>
@@ -587,7 +606,9 @@
       <dt>Sanctuary transport</dt><dd>T, or Unity Band menu → Sanctuary Travel — travel instantly between sanctuaries you have attuned</dd>
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap the map again, use Close, or press Esc to return</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two bars at the top left are all that stays on screen while you play — red is Health, blue is Unity. Exact numbers, level and XP are in the Unity Band menu (gold ✦ button)</dd>
-      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — visit the sanctuary to greet it, and find all your bonded Kinari gathered there</dd>
+      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
+      <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
+      <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its species, affinity, home region, Bond level, health and where it lives. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), tap-to-move, one big Interact button on the right, and the ✦ button in the centre for your menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
@@ -603,6 +624,29 @@
     <div class="band-pips" id="bandModalPips"></div>
     <div class="travel-list" id="travelList"></div>
     <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= KINARI COLLECTION (remote bag) ================= -->
+<div class="modal" id="collectionModal" role="dialog" aria-label="Kinari collection">
+  <div class="modal-card">
+    <h2>🎒 Kinari Collection</h2>
+    <p id="collectionSub" style="margin:0">Every Kinari you have bonded, wherever you are. Only one travels with you as your active companion — the rest live at your home sanctuary.</p>
+    <div class="coll-list" id="collectionList"></div>
+    <p id="collectionNote" style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:12px 0 0"></p>
+    <button class="btn primary" data-close style="margin-top:14px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= TRANSFER CONFIRM ================= -->
+<div class="modal" id="transferModal" role="dialog" aria-label="Confirm Kinari transfer">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Transfer Kinari?</h2>
+    <p id="transferText">This Kinari will leave your collection for good.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <button class="btn primary" id="btnConfirmTransfer">Yes — Transfer</button>
+      <button class="btn ghost" id="btnCancelTransfer">Keep This Kinari</button>
+    </div>
   </div>
 </div>
 
@@ -760,6 +804,73 @@ function computedStats(){
            spd: b.spd + (k.spd||0), unity: 60 + (k.unity||0) };
 }
 
+// ---------- KINARI COLLECTION (the remote "bag") ----------
+// Every bonded Kinari is its own individual in player.collection —
+// duplicates included. Exactly one is the active companion
+// (player.activeKinariId); the rest live at the home sanctuary.
+var instanceSeq = 1;
+function kinariMaxHp(species){ var k=KINARI[species]; return 50 + (k && k.hp ? k.hp : 0); }
+function makeKinariInstance(species, opts){
+  opts = opts || {};
+  var mh = kinariMaxHp(species);
+  return { id:'k'+(instanceSeq++)+'_'+species, species:species, bondLevel:opts.bondLevel||1, bondXP:opts.bondXP||0,
+           hp:(typeof opts.hp==='number'? opts.hp : mh), maxHp:mh,
+           homeRegion: opts.homeRegion || draft.homeRegion, originRegion: opts.originRegion || null,
+           starter: !!opts.starter };
+}
+function getCollection(){ if(!player) return []; if(!player.collection) ensureCollection(); return player.collection; }
+function findInstance(id){ var c=getCollection(); for(var i=0;i<c.length;i++) if(c[i].id===id) return c[i]; return null; }
+function getActiveInstance(){
+  if(!player) return null;
+  var c=getCollection();
+  for(var i=0;i<c.length;i++) if(c[i].id===player.activeKinariId) return c[i];
+  return c[0] || null;
+}
+function getCompanionDef(){ var a=getActiveInstance(); return a ? KINARI[a.species] : getKinari(); }
+function instanceHomeLabel(inst){
+  var home=regionById(inst.homeRegion || draft.homeRegion);
+  if(player && inst.id===player.activeKinariId) return 'Travelling with you';
+  return 'At your '+home.name+' Sanctuary';
+}
+function gainBondXP(inst, n){
+  if(!inst) return;
+  inst.bondXP=(inst.bondXP||0)+n;
+  while(inst.bondXP>=50){ inst.bondXP-=50; inst.bondLevel=(inst.bondLevel||1)+1; inst.maxHp+=6; inst.hp=Math.min(inst.maxHp, inst.hp+6); toast(KINARI[inst.species].name+'\u2019s Bond grows — Bond Level '+inst.bondLevel+'!', 3000); tone(700,.2); }
+}
+function ensureCollection(){
+  if(!player) return;
+  if(player.collection && player.collection.length){
+    // keep the id sequence ahead of any restored ids
+    player.collection.forEach(function(inst){ var m=/^k(\d+)_/.exec(inst.id||''); if(m) instanceSeq=Math.max(instanceSeq, parseInt(m[1],10)+1); });
+    if(!player.activeKinariId || !findInstance(player.activeKinariId)) player.activeKinariId=player.collection[0].id;
+    syncResidentsListFromCollection();
+    return;
+  }
+  // Migrate older saves: starter bond + one individual per sanctuary resident
+  var starterSpecies=getRegion().kinari;
+  var coll=[makeKinariInstance(starterSpecies, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
+  var seen={}; seen[starterSpecies]=1;
+  (player.sanctuaryResidents||[]).forEach(function(sp){
+    if(!KINARI[sp]) return;
+    var org=null; REGIONS.forEach(function(r){ if(r.kinari===sp) org=r.id; });
+    coll.push(makeKinariInstance(sp, {homeRegion:draft.homeRegion, originRegion:org}));
+  });
+  if(player.codex){ Object.keys(player.codex).forEach(function(sp){
+    if(player.codex[sp]==='bonded' && !seen[sp] && KINARI[sp]){
+      var org2=null; REGIONS.forEach(function(r){ if(r.kinari===sp) org2=r.id; });
+      coll.push(makeKinariInstance(sp, {homeRegion:draft.homeRegion, originRegion:org2}));
+    }
+  }); }
+  player.collection=coll;
+  player.activeKinariId=coll[0].id;
+  syncResidentsListFromCollection();
+}
+function syncResidentsListFromCollection(){
+  if(!player || !player.collection) return;
+  // Legacy/display list: one entry per sanctuary-living individual (duplicates kept)
+  player.sanctuaryResidents=player.collection.filter(function(inst){ return inst.id!==player.activeKinariId; }).map(function(inst){ return inst.species; });
+}
+
 // ---------- PERSISTENT SAVE (localStorage) ----------
 var SAVE_KEY = 'echoes-of-unity-save-v2';
 var pendingSpawn = null, lastSavedPos = null, lastSaveSig = null, saveTimer = null, savedIndicatorTimer = null, lastIndicatorAt = 0;
@@ -779,7 +890,8 @@ function saveSig(p){
   var g = p.gathered || {wood:0, stone:0};
   var band = 0; for(var k in p.band) if(p.band[k]) band++;
   var cx = 0; if(p.codex) for(var c in p.codex) cx++;
-  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0)].join('|');
+  var collSig=''; if(p.collection) collSig=p.collection.map(function(i){ return i.species+':'+i.bondLevel+':'+Math.ceil(i.hp); }).join(',');
+  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig].join('|');
 }
 function showSavedIndicator(){
   // Throttled: at most one pill per 15 seconds, however often autosave runs.
@@ -821,7 +933,7 @@ function saveGame(showIndicator){
                 wood: player.wood, stone: player.stone, essence: player.essence, gold: player.gold,
                 quest: player.quest, gathered: player.gathered, kills: player.kills,
                 shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {},
-                sanctuaryResidents: player.sanctuaryResidents || [] },
+                sanctuaryResidents: player.sanctuaryResidents || [], collection: player.collection || [], activeKinariId: player.activeKinariId || null },
       position: pos
     };
     // Only a real change to progress (level, quest, items, band, codex…)
@@ -861,7 +973,9 @@ function continueJourney(){
              gathered: sp.gathered || {wood: 0, stone: 0}, kills: sp.kills || 0,
              shards: sp.shards || 0, flameCharm: !!sp.flameCharm,
              band: sp.band || defaultBand(), discovered: sp.discovered || {}, codex: sp.codex || {},
-             sanctuaryResidents: sp.sanctuaryResidents || Object.keys(sp.codex || {}).filter(function(kk){ return sp.codex[kk]==='bonded'; }) };
+             sanctuaryResidents: sp.sanctuaryResidents || Object.keys(sp.codex || {}).filter(function(kk){ return sp.codex[kk]==='bonded'; }),
+             collection: sp.collection || null, activeKinariId: sp.activeKinariId || null };
+  ensureCollection();
   lastSaveSig = saveSig(player);
   if(s.position && typeof s.position.x === 'number' && typeof s.position.z === 'number'){
     pendingSpawn = {x: s.position.x, z: s.position.z};
@@ -1036,7 +1150,10 @@ byId('btnEnterWorld').addEventListener('click', function(){
   player = { name:name, level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
-             band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[] };
+             band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null };
+  player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
+  player.activeKinariId=player.collection[0].id;
+  syncResidentsListFromCollection();
   draft.name = name;
   pendingSpawn = null; lastSavedPos = null; lastSaveSig = null;
   showScreen('gameScreen');
@@ -1109,7 +1226,7 @@ function questInfo(){
 }
 function updateHUD(){
   if(!player) return;
-  var k = getKinari();
+  var k = getCompanionDef();
   byId('hudName').textContent=player.name+'  ·  '+k.name+' the '+k.species;
   byId('hudSub').textContent='Level '+player.level+' Explorer · '+getRegion().name+' · '+currentAreaName();
   byId('hpBar').style.width=Math.max(0,player.hp/player.maxHp*100)+'%';
@@ -1518,42 +1635,30 @@ function spawnPortal(x, z, colorHex, dur){
    Bonded wild Kinari live at the player's home-region sanctuary.
    They wander its grounds, wear a "· Sanctuary" label, and can be
    greeted with Interact. */
-function spawnResident(species){
-  if(!scene) return null;
-  for(var i=0;i<residents.length;i++) if(residents[i].species===species) return residents[i];
-  var home=regionById(draft.homeRegion), k=KINARI[species];
+function spawnResident(inst){
+  if(!scene || !inst) return null;
+  for(var i=0;i<residents.length;i++) if(residents[i].instanceId===inst.id) return residents[i];
+  var home=regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
   var a=Math.random()*Math.PI*2;
   var m=makeKinariMesh(k); m.scale.set(.85,.85,.85);
-  var x=home.x+Math.cos(a)*3.2, z=home.z+Math.sin(a)*3.2;
+  var spot=findDry(home.x+Math.cos(a)*3.4, home.z+Math.sin(a)*3.4, home.x, home.z);
+  var x=spot[0], z=spot[1];
   m.position.set(x, groundY(x,z), z);
   var lab=labelSprite(k.name+' · Sanctuary', k.css, 5.5); lab.position.y=1.9; m.add(lab);
   scene.add(m);
-  var res={mesh:m, species:species, ax:home.x, az:home.z, x:x, z:z, phase:Math.random()*6};
+  var res={mesh:m, species:inst.species, instanceId:inst.id, ax:home.x, az:home.z, x:x, z:z, phase:Math.random()*6};
   residents.push(res); return res;
 }
 function syncResidents(){
   if(!player || !scene) return;
-  var list=player.sanctuaryResidents||[];
-  // Drop residents from a previous character (re-create flow)
+  ensureCollection();
+  var want={};
+  getCollection().forEach(function(inst){ if(inst.id!==player.activeKinariId) want[inst.id]=inst; });
   for(var ri=residents.length-1; ri>=0; ri--){
-    if(list.indexOf(residents[ri].species)<0){ scene.remove(residents[ri].mesh); residents.splice(ri,1); }
+    if(!want[residents[ri].instanceId]){ scene.remove(residents[ri].mesh); residents.splice(ri,1); }
   }
-  list.forEach(function(sp){ spawnResident(sp); });
-  // The first wild individual of each home-sent species has gone through
-  // the portal — it no longer roams its road. Its kin still do.
-  var goneDone={};
-  wildKinari.forEach(function(w){
-    if(list.indexOf(w.species)>=0){
-      if(w.departing){ goneDone[w.species]=true; return; }
-      if(!goneDone[w.species]){
-        goneDone[w.species]=true;
-        if(!w.goneHome){ w.goneHome=true; w.mesh.visible=false; }
-      }
-    } else if(w.goneHome){
-      w.goneHome=false; w.mesh.visible=true; w.mesh.scale.set(.85,.85,.85);
-      w.mesh.position.set(w.ax, groundY(w.ax,w.az), w.az);
-    }
-  });
+  Object.keys(want).forEach(function(id){ spawnResident(want[id]); });
+  syncResidentsListFromCollection();
 }
 function distToRoad(x, z){
   var best=1e9;
@@ -1605,8 +1710,50 @@ function groundY(x, z){
   return h;
 }
 window.__groundY=groundY;
+/* ---------- WATER — nothing spawns in it ----------
+   Every water body in the world: the sea rim, Azure Reach's lagoon,
+   Frostmere's frozen lake, Greenhollow's pond and stream corridor,
+   and Duskmire's bog pools. Any placement (trees, rocks, Kinari,
+   gather nodes, shades, landmarks, fences, flowers, dressing) must
+   pass isWet() first; findDry() nudges a wet spot to dry land. */
+var WATER_SPOTS=[
+  {x:183, z:153, r:43},   // Azure Reach lagoon (disc mesh, r40)
+  {x:-4,  z:-280, r:28},  // Frostmere frozen lake (disc mesh, r26)
+  {x:-24, z:206, r:15},   // Greenhollow grove pond (disc mesh, r13)
+  {x:-191, z:187, r:11},  // Duskmire bog pools
+  {x:-159, z:161, r:9.5},
+  {x:-179, z:149, r:10.5}
+];
+var STREAM_PTS=[[-24,206],[-17,220],[-9,235],[-3,249],[2,261]];
+function isWet(x, z, pad){
+  pad = pad||0;
+  if(Math.hypot(x,z) > 312-pad) return true; // shoreline & sea
+  if(groundY(x,z) < -0.45) return true;       // carved basins sit below this
+  for(var i=0;i<WATER_SPOTS.length;i++){ if(Math.hypot(x-WATER_SPOTS[i].x, z-WATER_SPOTS[i].z) < WATER_SPOTS[i].r+pad) return true; }
+  for(var s2=0;s2<STREAM_PTS.length-1;s2++){
+    var ax=STREAM_PTS[s2][0], az=STREAM_PTS[s2][1], bx=STREAM_PTS[s2+1][0], bz=STREAM_PTS[s2+1][1];
+    var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
+    var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
+    if(Math.hypot(wx-vx*tt, wz-vz*tt) < 3.2+pad) return true;
+  }
+  return false;
+}
+function findDry(x, z, towardX, towardZ){
+  if(!isWet(x,z,1.5)) return [x,z];
+  // Walk toward a known-dry anchor (road centre / region heart) until dry
+  var tx=(typeof towardX==='number'? towardX : 0), tz=(typeof towardZ==='number'? towardZ : 0);
+  for(var s=1;s<=12;s++){
+    var f=s/12, nx=x+(tx-x)*f, nz=z+(tz-z)*f;
+    if(!isWet(nx,nz,1.5)) return [nx,nz];
+  }
+  // Spiral search as a last resort
+  for(var rr=3; rr<26; rr+=3){ for(var aa=0; aa<8; aa++){ var px=x+Math.cos(aa/8*6.283)*rr, pz=z+Math.sin(aa/8*6.283)*rr; if(!isWet(px,pz,1.5)) return [px,pz]; } }
+  return [tx,tz];
+}
+window.__isWet=isWet;
+function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh){ o.castShadow=true; } }); }
 function scatterPos(minR, maxR){
-  for(var tries=0; tries<20; tries++){
+  for(var tries=0; tries<26; tries++){
     var a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR);
     var x=Math.cos(a)*r, z=Math.sin(a)*r;
     if(Math.hypot(x,z)<34) continue;
@@ -1614,6 +1761,7 @@ function scatterPos(minR, maxR){
     REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<15) nearCentre=true; });
     if(nearCentre) continue;
     if(distToRoad(x,z)<6) continue;
+    if(isWet(x,z,2)) continue;
     return [x,z];
   }
   return null;
@@ -1624,7 +1772,9 @@ function initWorld(){
     if(kinariMesh){ scene.remove(kinariMesh); }
     playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
     playerMesh.position.set(0,0,268); scene.add(playerMesh);
-    kinariMesh=makeKinariMesh(getKinari()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
+    if(player) ensureCollection();
+    kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
+    enableShadows(playerMesh); enableShadows(kinariMesh);
     shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
     refreshSanctuaryVisuals(); syncResidents();
     startGameLoop(); return;
@@ -1632,25 +1782,39 @@ function initWorld(){
   worldBuilt=true;
   var wrap=byId('gameCanvasWrap'); wrap.innerHTML='';
   scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x9fc7ae);
-  scene.fog=new THREE.Fog(0x9fc7ae, 95, 430);
+  scene.background=new THREE.Color(0xaed9bd);
+  scene.fog=new THREE.Fog(0xb7dec2, 110, 460);
   camera=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 1200);
   renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  // Richer rendering: sRGB output, filmic tone mapping, soft shadows
+  if('outputEncoding' in renderer) renderer.outputEncoding=THREE.sRGBEncoding;
+  if('toneMapping' in renderer){ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12; }
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   wrap.appendChild(renderer.domElement);
   clock=new THREE.Clock();
 
-  scene.add(new THREE.HemisphereLight(0xdff5e0, 0x2c4a34, 1.0));
-  var sun=new THREE.DirectionalLight(0xfff2cf, 1.05);
-  sun.position.set(120,180,80); scene.add(sun);
+  // Warmer sun, softer sky/ground ambient, gentle warm fill
+  scene.add(new THREE.HemisphereLight(0xfff3d6, 0x3a5c40, .95));
+  scene.add(new THREE.AmbientLight(0xffe9c4, .22));
+  var sun=new THREE.DirectionalLight(0xffdf9e, 1.3);
+  sun.position.set(120,180,80);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-70; sun.shadow.camera.right=70; sun.shadow.camera.top=70; sun.shadow.camera.bottom=-70;
+  sun.shadow.camera.near=10; sun.shadow.camera.far=420; sun.shadow.bias=-0.0006; sun.shadow.radius=4;
+  scene.add(sun); scene.add(sun.target);
+  window.__sun=sun;
+  var fill=new THREE.DirectionalLight(0xbfe0ff, .28); fill.position.set(-90,60,-120); scene.add(fill);
 
   // Sea beyond the continent, then the continent itself — a subdivided
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.CircleGeometry(900, 40), new THREE.MeshLambertMaterial({color:0x2e6f96, transparent:true, opacity:.96}));
-  sea.rotation.x=-Math.PI/2; sea.position.y=-.35; scene.add(sea);
+  var sea=new THREE.Mesh(new THREE.CircleGeometry(900, 40), new THREE.MeshPhongMaterial({color:0x2e6f96, shininess:90, specular:0x99ccee, transparent:true, opacity:.96}));
+  sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
   var gGeo=new THREE.PlaneGeometry(780, 780, 118, 118);
   gGeo.rotateX(-Math.PI/2);
   (function paintTerrain(){
@@ -1679,7 +1843,7 @@ function initWorld(){
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
-    if(r.id==='azure'){ var w=new THREE.Mesh(new THREE.CircleGeometry(40, 28), new THREE.MeshLambertMaterial({color:0x3f8fc4, transparent:true, opacity:.82})); w.rotation.x=-Math.PI/2; w.position.set(r.x+6,.03,r.z-24); w.name='ground'; scene.add(w); }
+    if(r.id==='azure'){ var w=new THREE.Mesh(new THREE.CircleGeometry(40, 28), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.85})); w.rotation.x=-Math.PI/2; w.position.set(r.x+6,.03,r.z-24); w.name='ground'; scene.add(w); }
     if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(22, 24), new THREE.MeshLambertMaterial({color:0xd96a2c, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+4,.06,r.z-42); scene.add(lv); }
     if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(26, 24), new THREE.MeshLambertMaterial({color:0xd8ecf5})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x-4,.06,r.z-30); lk.name='ground'; scene.add(lk); }
     // sub-location labels
@@ -1691,10 +1855,10 @@ function initWorld(){
   // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
   // runs from the pond down past the Meadow Trail — all sitting in the
   // basins groundY() carves for them, so the water meets a real shore.
-  var pond=new THREE.Mesh(new THREE.CircleGeometry(13, 22), new THREE.MeshLambertMaterial({color:0x3f8fc4, transparent:true, opacity:.85}));
+  var pond=new THREE.Mesh(new THREE.CircleGeometry(13, 22), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.87}));
   pond.rotation.x=-Math.PI/2; pond.position.set(-24, .03, 206); pond.name='ground'; scene.add(pond);
   [[-191,187,9],[-159,161,7.5],[-179,149,8.5]].forEach(function(p){
-    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 18), new THREE.MeshLambertMaterial({color:0x51628c, transparent:true, opacity:.85}));
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 18), new THREE.MeshPhongMaterial({color:0x51628c, shininess:80, specular:0x9fb6e8, transparent:true, opacity:.87}));
     pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
   });
   (function(){
@@ -1710,7 +1874,7 @@ function initWorld(){
     var sg=new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     sg.setIndex(idx); sg.computeVertexNormals();
-    var stream=new THREE.Mesh(sg, new THREE.MeshLambertMaterial({color:0x4aa3c7, transparent:true, opacity:.8, side:THREE.DoubleSide}));
+    var stream=new THREE.Mesh(sg, new THREE.MeshPhongMaterial({color:0x4aa3c7, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.84, side:THREE.DoubleSide}));
     stream.name='ground'; scene.add(stream);
   })();
 
@@ -1778,6 +1942,7 @@ function initWorld(){
     placed++;
   }
   trunkIM.count=placed; crownIM.count=placed;
+  trunkIM.castShadow=true; crownIM.castShadow=true;
   scene.add(trunkIM); scene.add(crownIM);
   var NR=200;
   var rockIM=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshLambertMaterial({color:0x8b8f8c}), NR);
@@ -1819,6 +1984,7 @@ function initWorld(){
     var fa=Math.random()*Math.PI*2, fr2=Math.sqrt(Math.random())*78;
     var fx=Math.cos(fa)*fr2, fz=250+Math.sin(fa)*fr2;
     if(distToRoad(fx,fz)<4) fx+=6;
+    if(isWet(fx,fz,1.5)){ fx+=14; if(isWet(fx,fz,1.5)) fz-=16; }
     var fs=.7+Math.random()*.9;
     dummy.position.set(fx, groundY(fx,fz)+.34*fs, fz); dummy.scale.set(fs,fs,fs); dummy.rotation.set(0,0,0); dummy.updateMatrix();
     flowerIM.setMatrixAt(fi, dummy.matrix);
@@ -1870,6 +2036,7 @@ function initWorld(){
       var a=Math.random()*Math.PI*2, rr=18+Math.random()*44;
       var x=r.x+Math.cos(a)*rr, z=r.z+Math.sin(a)*rr;
       if(distToRoad(x,z)<5) continue;
+      if(isWet(x,z,2)) continue;
       if(placedN<6) makeTreeNode(x, z, TREE_NAMES[r.id], false);
       else makeRockNode(x, z, ROCK_NAMES[r.id], false, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
       placedN++;
@@ -1889,8 +2056,9 @@ function initWorld(){
   REGIONS.forEach(function(r){
     var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
     function rp(t, off){ return [ux*len*t + px*off, uz*len*t + pz*off]; }
-    // Named landmark beside the road's midpoint
+    // Named landmark beside the road's midpoint (never in water)
     var lp=rp(.52, 10);
+    if(isWet(lp[0], lp[1], 3)){ var lp2=rp(.52, -10); if(!isWet(lp2[0], lp2[1], 3)) lp=lp2; else lp=findDry(lp[0], lp[1], ux*len*.52, uz*len*.52); }
     var lg=new THREE.Group();
     var pilGeo=new THREE.BoxGeometry(.9,4.6,.9), pilMat=new THREE.MeshLambertMaterial({color:0x8a7a5c});
     var p1=new THREE.Mesh(pilGeo, pilMat); p1.position.set(-1.8,2.3,0); lg.add(p1);
@@ -1902,30 +2070,154 @@ function initWorld(){
     lg.position.set(lp[0],groundY(lp[0],lp[1]),lp[1]); lg.rotation.y=Math.atan2(ux,uz);
     scene.add(lg); landmarks.push({x:lp[0], z:lp[1], name:LANDMARKS[r.id], region:r.id});
     colliders.push({x:lp[0], z:lp[1], r:2.6});
-    // Roadside gather nodes, flavoured for the region
+    // Roadside gather nodes, flavoured for the region (kept out of water)
     [[.28,-6.5,'tree'],[.46,6.5,'rock'],[.63,-7,'rock'],[.82,6.5,'tree']].forEach(function(spec){
       var gp=rp(spec[0], spec[1]);
+      if(isWet(gp[0], gp[1], 2)){ var alt=rp(spec[0], -spec[1]); gp = isWet(alt[0], alt[1], 2) ? findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]) : alt; }
       if(spec[2]==='tree') makeTreeNode(gp[0], gp[1], TREE_NAMES[r.id], true);
       else makeRockNode(gp[0], gp[1], ROCK_NAMES[r.id], true, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
     });
-    // Wild Kinari roaming the road — scan, then bond
-    [[.37,7],[.71,-7]].forEach(function(spec){
+    // Wild Kinari roaming the road — FOUR per road now, so every stretch
+    // holds several of the region's species and duplicates are there to
+    // be bonded. Each one respawns ~20s after it leaves through a portal.
+    [[.24,7],[.44,-7],[.64,7],[.84,-7]].forEach(function(spec){
       var wp=rp(spec[0], spec[1]);
+      if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
       var wm=makeKinariMesh(KINARI[r.kinari]); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
       var wl=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl.position.y=1.9; wm.add(wl);
       var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
       ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; wm.add(ring);
       scene.add(wm);
-      wildKinari.push({mesh:wm, ring:ring, species:r.kinari, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6});
+      wildKinari.push({mesh:wm, ring:ring, species:r.kinari, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
     });
-    // Roaming Hollow shades on the road
+    // Wild Kinari roaming the region itself — two more per region
+    [[34,.7],[44,2.6]].forEach(function(spec){
+      var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
+      if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
+      var wm2=makeKinariMesh(KINARI[r.kinari]); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
+      var wl2=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl2.position.y=1.9; wm2.add(wl2);
+      var ring2=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
+      ring2.rotation.x=Math.PI/2; ring2.position.y=.12; ring2.visible=false; wm2.add(ring2);
+      scene.add(wm2);
+      wildKinari.push({mesh:wm2, ring:ring2, species:r.kinari, region:r.id, ax:wx, az:wz, x:wx, z:wz, phase:Math.random()*6, respawnAt:0});
+    });
+    // Roaming Hollow shades on the road (kept on dry road)
     [[.56,3],[.87,-3]].forEach(function(spec){
       var sp=rp(spec[0], spec[1]);
+      if(isWet(sp[0], sp[1], 1)){ var dsp=findDry(sp[0], sp[1], ux*len*spec[0], uz*len*spec[0]); sp=dsp; }
       var rsh=makeShade(r); rsh.position.set(sp[0],0,sp[1]);
       rsh.userData.anchor={x:sp[0], z:sp[1]}; rsh.userData.road=true;
       scene.add(rsh); shades.push(rsh);
     });
   });
+
+  // ---- Set dressing: fences, road lanterns, bushes, wildflower
+  // meadows and per-region props. Every placement is dry-checked —
+  // nothing decorative stands in water either. ----
+  (function buildDressing(){
+    var dummy2=new THREE.Object3D();
+    // Fences: post-and-rail runs edging Crosshaven's fields and each
+    // region heart — instanced posts + rails, angled per run.
+    var runs=[];
+    for(var fi2=0; fi2<10; fi2++){ var fa2=fi2/10*Math.PI*2+.3; runs.push({x:Math.cos(fa2)*31, z:Math.sin(fa2)*31, ang:-fa2, len:11}); }
+    REGIONS.forEach(function(r, ri2){
+      runs.push({x:r.x+15, z:r.z+13, ang:ri2*.8, len:13});
+      runs.push({x:r.x-16, z:r.z+10, ang:ri2*.8+1.1, len:10});
+      runs.push({x:r.x+4, z:r.z-19, ang:ri2*.5+.4, len:12});
+    });
+    var dryRuns=[];
+    runs.forEach(function(rn){
+      var mx2=rn.x+Math.cos(rn.ang)*rn.len/2, mz2=rn.z-Math.sin(rn.ang)*rn.len/2;
+      if(isWet(rn.x, rn.z, 1) || isWet(mx2, mz2, 1)) return;
+      if(Math.hypot(rn.x, rn.z)>318) return;
+      dryRuns.push(rn);
+    });
+    var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), new THREE.MeshLambertMaterial({color:0x6e5133}), Math.max(1,dryRuns.length*6));
+    var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), new THREE.MeshLambertMaterial({color:0x86643c}), Math.max(1,dryRuns.length*10));
+    var pi2=0, rai=0;
+    dryRuns.forEach(function(rn){
+      var dx2=Math.cos(rn.ang), dz2=-Math.sin(rn.ang), n=Math.floor(rn.len/2.2);
+      for(var s3=0; s3<=n; s3++){
+        var px3=rn.x+dx2*s3*2.2, pz3=rn.z+dz2*s3*2.2;
+        if(isWet(px3,pz3,1)) continue;
+        dummy2.position.set(px3, groundY(px3,pz3)+.55, pz3); dummy2.rotation.set(0, rn.ang, 0); dummy2.scale.set(1,1,1); dummy2.updateMatrix();
+        if(pi2<postIM.count) postIM.setMatrixAt(pi2++, dummy2.matrix);
+        if(s3<n){ for(var lvl=0; lvl<2; lvl++){
+          var rx3=px3+dx2*1.1, rz3=pz3+dz2*1.1;
+          dummy2.position.set(rx3, groundY(rx3,rz3)+(.42+lvl*.42), rz3); dummy2.updateMatrix();
+          if(rai<railIM.count) railIM.setMatrixAt(rai++, dummy2.matrix);
+        } }
+      }
+    });
+    postIM.count=pi2; railIM.count=rai; postIM.castShadow=true; railIM.castShadow=true;
+    scene.add(postIM); scene.add(railIM);
+    window.__fenceCount=pi2;
+    // Road lanterns: a post + warm glowing orb every ~55 units along
+    // each road, alternating sides, flipped if a side is wet.
+    var lampIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.09,.12,2.6,6), new THREE.MeshLambertMaterial({color:0x3d3227}), 40);
+    var orbIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.26,10,8), new THREE.MeshLambertMaterial({color:0xffd98a, emissive:0xa86f14}), 40);
+    var li2=0;
+    REGIONS.forEach(function(r){
+      var len2=Math.hypot(r.x, r.z), ux2=r.x/len2, uz2=r.z/len2, px4=-uz2, pz4=ux2;
+      [.18,.4,.62,.84].forEach(function(tt, idx){
+        var side=(idx%2===0? 5.4 : -5.4);
+        var lx=ux2*len2*tt+px4*side, lz=uz2*len2*tt+pz4*side;
+        if(isWet(lx,lz,1.5)){ lx=ux2*len2*tt-px4*side; lz=uz2*len2*tt-pz4*side; }
+        if(isWet(lx,lz,1.5) || li2>=40) return;
+        dummy2.rotation.set(0,0,0); dummy2.scale.set(1,1,1);
+        dummy2.position.set(lx, groundY(lx,lz)+1.3, lz); dummy2.updateMatrix(); lampIM.setMatrixAt(li2, dummy2.matrix);
+        dummy2.position.set(lx, groundY(lx,lz)+2.75, lz); dummy2.updateMatrix(); orbIM.setMatrixAt(li2, dummy2.matrix);
+        li2++;
+      });
+    });
+    lampIM.count=li2; orbIM.count=li2; scene.add(lampIM); scene.add(orbIM);
+    // Bushes — soft green mounds scattered on dry wild land
+    var bushIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.8,9,7), new THREE.MeshLambertMaterial({color:0xffffff}), 260);
+    var bi2=0, bg2=0, bA=new THREE.Color(0x4d8a44), bB=new THREE.Color(0x2f6b35), tmpB=new THREE.Color();
+    while(bi2<260 && bg2<260*24){
+      bg2++;
+      var bp=scatterPos(38, WORLD_R-12); if(!bp) continue;
+      var bs2=.7+Math.random()*1.2;
+      dummy2.position.set(bp[0], groundY(bp[0],bp[1])+.32*bs2, bp[1]); dummy2.scale.set(bs2, bs2*.72, bs2); dummy2.rotation.set(0, Math.random()*3, 0); dummy2.updateMatrix();
+      bushIM.setMatrixAt(bi2, dummy2.matrix);
+      tmpB.copy(bB).lerp(bA, Math.random()); bushIM.setColorAt(bi2, tmpB);
+      bi2++;
+    }
+    bushIM.count=bi2; bushIM.castShadow=true; scene.add(bushIM);
+    // Wildflower meadows continent-wide — region-tinted drifts
+    var wfIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.11,6,5), new THREE.MeshLambertMaterial({color:0xffffff}), 520);
+    var wi2=0, wg2=0;
+    var wfCols=[0xffffff,0xf2c96b,0xc99ae0,0xf29ac0,0xff9a6a,0x9fd8e8].map(function(c){ return new THREE.Color(c); });
+    while(wi2<520 && wg2<520*24){
+      wg2++;
+      var wp2=scatterPos(38, WORLD_R-12); if(!wp2) continue;
+      var ws2=.7+Math.random()*1.1;
+      dummy2.position.set(wp2[0], groundY(wp2[0],wp2[1])+.3*ws2, wp2[1]); dummy2.scale.set(ws2,ws2,ws2); dummy2.rotation.set(0,0,0); dummy2.updateMatrix();
+      wfIM.setMatrixAt(wi2, dummy2.matrix);
+      var nr2=REGIONS[0], nd2=1e9;
+      REGIONS.forEach(function(rg){ var d2=Math.hypot(wp2[0]-rg.x, wp2[1]-rg.z); if(d2<nd2){ nd2=d2; nr2=rg; } });
+      wfIM.setColorAt(wi2, wfCols[(REGIONS.indexOf(nr2)+wi2)%wfCols.length]);
+      wi2++;
+    }
+    wfIM.count=wi2; scene.add(wfIM);
+    window.__flowerCount=170+wi2;
+    // Per-region props, each on dry ground near the region heart
+    function prop(mesh, r, ang, dist){
+      var px5=r.x+Math.cos(ang)*dist, pz5=r.z+Math.sin(ang)*dist;
+      if(isWet(px5,pz5,2)){ var dd=findDry(px5,pz5,r.x,r.z); px5=dd[0]; pz5=dd[1]; }
+      mesh.position.set(px5, groundY(px5,pz5), pz5); mesh.castShadow=true; scene.add(mesh);
+    }
+    REGIONS.forEach(function(r, ri3){
+      var a3=ri3*1.13+.6;
+      if(r.id==='embercrag'){ for(var ci=0;ci<3;ci++){ var coal=new THREE.Mesh(new THREE.DodecahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x3a2a22, emissive:0xd9541e})); coal.position.y=.4; var cg=new THREE.Group(); cg.add(coal); prop(cg, r, a3+ci*.5, 20+ci*3); } }
+      else if(r.id==='frostmere' || r.id==='skyridge'){ for(var ii2=0;ii2<3;ii2++){ var cry=new THREE.Mesh(new THREE.ConeGeometry(.5,1.9,6), new THREE.MeshPhongMaterial({color:KINARI[r.kinari].color, shininess:120, specular:0xffffff, transparent:true, opacity:.85})); cry.position.y=.95; var cg2=new THREE.Group(); cg2.add(cry); prop(cg2, r, a3+ii2*.55, 19+ii2*3); } }
+      else if(r.id==='azure'){ for(var ai2=0;ai2<3;ai2++){ var coral=new THREE.Mesh(new THREE.ConeGeometry(.45,1.3,7), new THREE.MeshLambertMaterial({color:0xf29ac0})); coral.position.y=.65; var cg3=new THREE.Group(); cg3.add(coral); prop(cg3, r, a3+ai2*.5, 21+ai2*3); } }
+      else if(r.id==='duskmire'){ for(var mi2=0;mi2<4;mi2++){ var mush=new THREE.Group(); var stem=new THREE.Mesh(new THREE.CylinderGeometry(.14,.2,.5,7), new THREE.MeshLambertMaterial({color:0xe8dcc2})); stem.position.y=.25; mush.add(stem); var cap=new THREE.Mesh(new THREE.SphereGeometry(.42,10,6,0,Math.PI*2,0,Math.PI/2), new THREE.MeshLambertMaterial({color:0x8a6fc9, emissive:0x2c1c5c})); cap.position.y=.48; mush.add(cap); prop(mush, r, a3+mi2*.45, 18+mi2*2.5); } }
+      else if(r.id==='stonefall'){ for(var hi2=0;hi2<2;hi2++){ var bale=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,1.2,12), new THREE.MeshLambertMaterial({color:0xc9a86a})); bale.rotation.z=Math.PI/2; bale.position.y=.8; var bg3=new THREE.Group(); bg3.add(bale); prop(bg3, r, a3+hi2*.7, 20+hi2*4); } }
+      else if(r.id==='stormvale'){ for(var si3=0;si3<2;si3++){ var pole=new THREE.Group(); var pm=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.4,7), new THREE.MeshLambertMaterial({color:0x8a5a2b})); pm.position.y=1.7; pole.add(pm); var tip=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8), new THREE.MeshLambertMaterial({color:0xf2d13c, emissive:0xa8860e})); tip.position.y=3.5; pole.add(tip); prop(pole, r, a3+si3*.7, 20+si3*4); } }
+      else { for(var gi2=0;gi2<3;gi2++){ var tuft=new THREE.Mesh(new THREE.ConeGeometry(.7,1.5,7), new THREE.MeshLambertMaterial({color:0x69b455})); tuft.position.y=.7; var gg2=new THREE.Group(); gg2.add(tuft); prop(gg2, r, a3+gi2*.5, 19+gi2*3); } }
+    });
+  })();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
@@ -1964,20 +2256,31 @@ function initWorld(){
     colliders.push({x:n.x, z:n.z, r:.8});
   });
 
-  // Shades — three trouble each region
+  // Shades — three trouble each region (never in water)
   REGIONS.forEach(function(r){
     for(var si=0; si<3; si++){
       var sh=makeShade(r);
-      var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
-      sh.position.set(r.x+Math.cos(a)*rr, 0, r.z+Math.sin(a)*rr);
+      var sx2=0, sz2=0, okS=false;
+      for(var tr2=0; tr2<14 && !okS; tr2++){
+        var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
+        sx2=r.x+Math.cos(a)*rr; sz2=r.z+Math.sin(a)*rr;
+        okS=!isWet(sx2, sz2, 2);
+      }
+      if(!okS){ var ds2=findDry(sx2, sz2, r.x, r.z); sx2=ds2[0]; sz2=ds2[1]; }
+      sh.position.set(sx2, 0, sz2);
       scene.add(sh); shades.push(sh);
     }
   });
 
+  // Soft shadows on everything solid built so far (ground & water excluded)
+  scene.traverse(function(o){ if(o.isMesh && o.name!=='ground' && o.name!=='sea') o.castShadow=true; });
+
   // Player + Kinari spawn on the Meadow Trail, Greenhollow
+  if(player) ensureCollection();
   playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
   playerMesh.position.set(0,0,268); scene.add(playerMesh);
-  kinariMesh=makeKinariMesh(getKinari()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
+  kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
+  enableShadows(playerMesh); enableShadows(kinariMesh);
 
   refreshSanctuaryVisuals(); syncResidents();
   bindWorldInput();
@@ -1997,13 +2300,20 @@ function makeShade(homeRegion){
 function respawnShade(sh){
   if(sh.userData.anchor){
     var aa=Math.random()*Math.PI*2, ar=2+Math.random()*5;
-    sh.position.set(sh.userData.anchor.x+Math.cos(aa)*ar, 0, sh.userData.anchor.z+Math.sin(aa)*ar);
+    var ax2=sh.userData.anchor.x+Math.cos(aa)*ar, az2=sh.userData.anchor.z+Math.sin(aa)*ar;
+    if(isWet(ax2, az2, 1)){ var dd2=findDry(ax2, az2, sh.userData.anchor.x, sh.userData.anchor.z); ax2=dd2[0]; az2=dd2[1]; }
+    sh.position.set(ax2, 0, az2);
     sh.userData.hp=sh.userData.maxHp; sh.userData.dead=false; sh.visible=true;
     return;
   }
   var r=sh.userData.home || regionById('greenhollow');
-  var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
-  sh.position.set(r.x+Math.cos(a)*rr, 0, r.z+Math.sin(a)*rr);
+  var nx=0, nz=0, okR=false;
+  for(var tr3=0; tr3<14 && !okR; tr3++){
+    var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
+    nx=r.x+Math.cos(a)*rr; nz=r.z+Math.sin(a)*rr; okR=!isWet(nx, nz, 2);
+  }
+  if(!okR){ var dd3=findDry(nx, nz, r.x, r.z); nx=dd3[0]; nz=dd3[1]; }
+  sh.position.set(nx, 0, nz);
   sh.userData.hp=sh.userData.maxHp; sh.userData.dead=false; sh.visible=true;
 }
 function syncShardVisibility(){
@@ -2127,6 +2437,9 @@ function bindWorldInput(){
   var bwo=byId('bmWorld'); if(bwo) bwo.addEventListener('click', function(){ closeBandMenu(); renderCodexKinari(); openModal('worldModal'); });
   var bho=byId('bmHow'); if(bho) bho.addEventListener('click', function(){ closeBandMenu(); openModal('howModal'); });
   var bpa=byId('bmPause'); if(bpa) bpa.addEventListener('click', function(){ closeBandMenu(); byId('btnPause').click(); });
+  var bcol=byId('bmCollection'); if(bcol) bcol.addEventListener('click', function(){ openCollection(); });
+  var bct=byId('btnConfirmTransfer'); if(bct) bct.addEventListener('click', doTransfer);
+  var bxt=byId('btnCancelTransfer'); if(bxt) bxt.addEventListener('click', function(){ pendingTransferId=null; closeModals(); openCollection(); });
 }
 
 // ---------- ACTIONS ----------
@@ -2146,21 +2459,22 @@ function nearestWild(maxD){
   wildKinari.forEach(function(w){ var d=Math.hypot(playerMesh.position.x-w.mesh.position.x, playerMesh.position.z-w.mesh.position.z); if(d<bd){bd=d;best=w;} });
   return best;
 }
-function wildState(w){ if(!player||!player.codex) return ''; return player.codex[w.species]==='bonded' ? 'bonded' : (player.codex[w.species]==='scanned' ? 'scanned' : ''); }
+function wildState(w){ if(!player||!player.codex) return ''; return (player.codex[w.species]==='scanned' || player.codex[w.species]==='bonded') ? 'scanned' : ''; }
+function countSpecies(species){ return getCollection().filter(function(i){ return i.species===species; }).length; }
 function openKinariPanel(w){
   if(!player.codex) player.codex={};
   currentWild=w;
   var k=KINARI[w.species], info=WILD_INFO[w.species], st=wildState(w);
-  byId('kinName').textContent = st==='bonded' ? (k.name+' — Bonded Kinari') : ('Wild '+k.name+' · The '+regionById(w.region).name+' Road');
+  byId('kinName').textContent = 'Wild '+k.name+' · The '+regionById(w.region).name+' Road';
   var btns=byId('kinBtns'); btns.innerHTML='';
   function addBtn(label, fn, primary){
     var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label;
     b.addEventListener('click', fn); btns.appendChild(b); return b;
   }
-  if(st==='bonded'){
-    byId('kinText').textContent = k.name+' greets you with a happy cry — a road-friend for life, recorded in your Codex. The one you bonded lives at your '+regionById(draft.homeRegion).name+' sanctuary now, sent home through the Unity Band portal; this one keeps to its road, watching over travellers, and its blessing travels with you.';
-    addBtn('Travel On', function(){ closeModals(); }, true);
-  } else if(st==='scanned'){
+  if(st==='scanned'){
+    var owned=countSpecies(w.species);
+    byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>'
+      + (owned ? '<br><span style="color:var(--gold2)">You already have '+owned+' '+k.name+' in your collection — duplicates are welcome; each one is its own Kinari in your bag.</span>' : '');
     byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>';
     addBtn((info.approach==='care'?'★ ':'')+'Care — Offer trail treats (1 Essence)', function(){ bondWild('care'); });
     addBtn((info.approach==='challenge'?'★ ':'')+'Challenge — A friendly trial (15 Unity)', function(){ bondWild('challenge'); });
@@ -2202,23 +2516,28 @@ function bondWild(method){
     : 'You set its road to rights together, side by side. By the end, '+k.name+' is walking in step with you.';
   // The Unity Band opens a portal: the bonded Kinari steps through to
   // the player's home-region sanctuary, where it will live. The loop
-  // animates the departure and the arrival.
-  if(!player.sanctuaryResidents) player.sanctuaryResidents=[];
-  if(player.sanctuaryResidents.indexOf(w.species)<0) player.sanctuaryResidents.push(w.species);
+  // animates the departure and the arrival. Every bond adds a NEW
+  // individual to the collection — duplicates included.
+  ensureCollection();
+  var inst=makeKinariInstance(w.species, {homeRegion:draft.homeRegion, originRegion:w.region});
+  player.collection.push(inst);
+  w.bondedInstanceId=inst.id;
+  syncResidentsListFromCollection();
   var homeR=regionById(draft.homeRegion);
   spawnPortal(w.mesh.position.x, w.mesh.position.z, k.color, 1.9);
   w.departing=true;
-  departures.push({w:w, t:0, dur:1.5, species:w.species});
-  toast('Bonded! +10 Coins · Codex updated.', 4200);
-  showDialogue(k.name+' — Bonded', how+' Then your Unity Band flares — a portal of '+k.element+' light opens beside '+k.name+', and it steps through to your '+homeR.name+' sanctuary, where it will live. Visit it there any time: your bonded Kinari gather at your home sanctuary, and its blessing travels with you.');
+  departures.push({w:w, t:0, dur:1.5, species:w.species, instanceId:inst.id});
+  toast('Bonded! '+k.name+' joins your collection ('+player.collection.length+' Kinari) · +10 Coins', 4200);
+  showDialogue(k.name+' — Bonded', how+' Then your Unity Band flares — a portal of '+k.element+' light opens beside '+k.name+', and it steps through to your '+homeR.name+' sanctuary, where it will live. It is now in your Kinari Collection — open the Unity Band menu (gold ✦ button) and tap View Kinari Collection to see it, heal it, or make it your active companion, from anywhere.');
   updateHUD();
 }
 function openResidentPanel(rs){
   currentWild=null;
-  var k=KINARI[rs.species], home=regionById(draft.homeRegion);
-  var others=(player.sanctuaryResidents||[]).filter(function(sp){ return sp!==rs.species; }).map(function(sp){ return KINARI[sp].name; });
+  var k=KINARI[rs.species], inst=findInstance(rs.instanceId), home=regionById((inst&&inst.homeRegion)||draft.homeRegion);
+  var others=getCollection().filter(function(i){ return i.id!==rs.instanceId && i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
   byId('kinName').textContent = k.name+' — Your '+home.name+' Sanctuary';
   byId('kinText').textContent = k.name+' lives here at your '+home.name+' sanctuary — it came through the Unity Band portal the moment you bonded, and this is its home now. It wanders the sanctuary grounds, bright-eyed and glad to see you.'
+    + (inst ? ' Bond Level '+inst.bondLevel+' · Health '+Math.ceil(inst.hp)+' / '+inst.maxHp+'. You can heal it or make it your companion from the Kinari Collection in the Unity Band menu — no need to travel here.' : '')
     + (others.length ? ' Also living here: '+others.join(', ')+'.' : ' Bond more wild Kinari on the roads and they will come through the portal to join it here.');
   var btns=byId('kinBtns'); btns.innerHTML='';
   function addBtn(label, fn, primary){
@@ -2229,6 +2548,7 @@ function openResidentPanel(rs){
     triggerCharAction('bond'); tone(840,.2); closeModals();
     toast(k.name+' bounds over, delighted — the bond holds strong at your '+home.name+' sanctuary.', 3000);
   }, true);
+  addBtn('View in Kinari Collection', function(){ closeModals(); openCollection(); });
   addBtn('Travel On', function(){ closeModals(); });
   openModal('kinariModal');
 }
@@ -2236,17 +2556,21 @@ function openResidentPanel(rs){
 function isBandMenuOpen(){ var m=byId('bandMenu'); return !!(m && m.classList.contains('open')); }
 function renderBandMenu(){
   if(!player) return;
-  var k=getKinari();
+  ensureCollection();
+  var k=getCompanionDef();
   var set=function(id,v){ var el=byId(id); if(el) el.textContent=v; };
   set('bmWood', player.wood); set('bmStone', player.stone); set('bmEssence', player.essence); set('bmCoins', player.gold);
   set('bmShards', player.shards);
   var sr=byId('bmShardRow'); if(sr) sr.style.display=(player.quest>=3 && player.quest<=5)?'':'none';
   var cr=byId('bmCharmRow'); if(cr) cr.style.display=player.flameCharm?'':'none';
-  set('bmKinariLine', k.name+' the '+k.species+' · '+k.skill+' / '+k.surge);
+  var actI=getActiveInstance();
+  set('bmKinariLine', k.name+' the '+k.species+' · '+k.skill+' / '+k.surge+(actI ? ' · Bond Lv '+actI.bondLevel+' · HP '+Math.ceil(actI.hp)+'/'+actI.maxHp : ''));
+  set('bmKinariBond', 'Active companion');
   var homeR2=regionById(draft.homeRegion);
   set('bmResidentsLine', 'At your '+homeR2.name+' Sanctuary');
-  var rn=(player.sanctuaryResidents||[]).map(function(sp){ return KINARI[sp].name; });
+  var rn=getCollection().filter(function(i){ return i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
   set('bmResidents', rn.length ? rn.join(' · ') : 'None yet');
+  set('bmCollectionCount', player.collection.length+' Kinari');
   set('bmHealthLine', 'Health '+Math.ceil(player.hp)+' / '+player.maxHp+' · Unity '+Math.floor(player.unity)+' / '+player.maxUnity+' · Level '+player.level+' · '+player.xp+' / '+xpForLevel(player.level)+' XP · Unity Band '+bandCount()+'/8 lit');
   var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
   var sub=byId('bandMenuSub'); if(sub) sub.textContent=player.name+' · Level '+player.level+' Explorer of '+getRegion().name+' · '+currentAreaName();
@@ -2256,6 +2580,123 @@ function renderBandMenu(){
 function openBandMenu(){ renderBandMenu(); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
 function closeBandMenu(){ var m=byId('bandMenu'); if(m) m.classList.remove('open'); }
 function toggleBandMenu(){ if(isBandMenuOpen()) closeBandMenu(); else openBandMenu(); }
+// ---------- Kinari Collection — remote bag, heal, transfer, active ----------
+var HEAL_COST=12;
+var pendingTransferId=null;
+function openCollection(){ closeBandMenu(); renderCollection(); openModal('collectionModal'); }
+function renderCollection(){
+  if(!player) return;
+  ensureCollection();
+  var list=byId('collectionList'); if(!list) return;
+  list.innerHTML='';
+  var coll=getCollection().slice();
+  // Active companion first, then by species, then bond level
+  coll.sort(function(a,b){ if(a.id===player.activeKinariId) return -1; if(b.id===player.activeKinariId) return 1; if(a.species!==b.species) return a.species<b.species?-1:1; return (b.bondLevel||1)-(a.bondLevel||1); });
+  var sub=byId('collectionSub');
+  if(sub) sub.textContent='Every Kinari you have bonded, wherever you are — '+coll.length+' in total. Only one travels with you as your active companion; the rest live at your '+regionById(draft.homeRegion).name+' sanctuary. Duplicates are listed separately.';
+  if(!coll.length){
+    var e=document.createElement('div'); e.className='coll-empty';
+    e.textContent='No Kinari yet. Scan and bond wild Kinari on the roads and they will appear here.';
+    list.appendChild(e);
+  }
+  coll.forEach(function(inst, idx){
+    var k=KINARI[inst.species];
+    var origin=inst.originRegion ? regionById(inst.originRegion) : null;
+    var homeR=regionById(inst.homeRegion||draft.homeRegion);
+    var isActive=inst.id===player.activeKinariId;
+    var sameSpecies=coll.filter(function(i){ return i.species===inst.species; });
+    var dupNote = sameSpecies.length>1 ? ' · #'+(sameSpecies.indexOf(inst)+1)+' of '+sameSpecies.length+' '+k.name : '';
+    var card=document.createElement('div'); card.className='coll-card'+(isActive?' active-comp':'');
+    var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
+    card.innerHTML='<div class="coll-head"><div><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span>'
+      +'<small>'+k.element+' affinity · From '+(origin? origin.name+' ('+origin.affinity+')' : homeR.name)+dupNote+'</small></div>'
+      +'<span class="coll-badge'+(isActive?' live':'')+'">'+(isActive?'✦ Active companion':'At sanctuary')+'</span></div>'
+      +'<div class="coll-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>Home: '+homeR.name+' Sanctuary</span><span>Lives: '+instanceHomeLabel(inst)+'</span>'+(inst.starter?'<span>First bond</span>':'')+'</div>'
+      +'<div class="coll-hpbar"><i class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+      +'<div class="coll-actions"></div>';
+    var acts=card.querySelector('.coll-actions');
+    function abtn(label, fn, primary, disabled){
+      var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label; b.disabled=!!disabled;
+      b.addEventListener('click', fn); acts.appendChild(b); return b;
+    }
+    if(isActive) abtn('✦ Travelling With You', function(){}, true, true);
+    else abtn('Make Active Companion', function(){ setActiveCompanion(inst.id); });
+    var full=inst.hp>=inst.maxHp;
+    abtn(full ? '♥ Fully Healed' : '✚ Heal — '+HEAL_COST+' Coins', function(){ healInstance(inst.id); }, false, full);
+    abtn(inst.starter ? 'First Bond — Kept' : 'Transfer', function(){ askTransfer(inst.id); }, false, inst.starter);
+    list.appendChild(card);
+  });
+  var note=byId('collectionNote');
+  if(note) note.textContent='Healing costs '+HEAL_COST+' coins and restores a Kinari to full health (you have '+player.gold+' coins). Transferring releases a Kinari for good and the sanctuary thanks you with 8 coins and 2 Essence. Your first bond can never be transferred.';
+}
+function refreshCompanionMesh(){
+  if(!scene || !player) return;
+  var def=getCompanionDef();
+  var px=playerMesh? playerMesh.position.x : 0, pz=playerMesh? playerMesh.position.z : 268;
+  if(kinariMesh){ scene.remove(kinariMesh); }
+  kinariMesh=makeKinariMesh(def);
+  kinariMesh.position.set(px-1.4, 0, pz+1);
+  enableShadows(kinariMesh);
+  scene.add(kinariMesh);
+}
+function setActiveCompanion(id){
+  var inst=findInstance(id); if(!inst || !player || id===player.activeKinariId) return;
+  var prev=getActiveInstance();
+  player.activeKinariId=id;
+  if(playerMesh) spawnPortal(playerMesh.position.x, playerMesh.position.z, KINARI[inst.species].color, 1.4);
+  refreshCompanionMesh();
+  syncResidents();
+  triggerCharAction('bond'); tone(880,.25);
+  toast(KINARI[inst.species].name+' is now your active companion'+(prev? ' — '+KINARI[prev.species].name+' returns to your '+regionById(draft.homeRegion).name+' sanctuary through the portal.' : '.'), 4200);
+  renderCollection(); updateHUD();
+}
+function healInstance(id){
+  var inst=findInstance(id); if(!inst || !player) return;
+  if(inst.hp>=inst.maxHp){ toast(KINARI[inst.species].name+' is already at full health.'); return; }
+  if(player.gold<HEAL_COST){ toast('Healing costs '+HEAL_COST+' coins — you have '+player.gold+'. Earn coins from quests and bonding.'); return; }
+  player.gold-=HEAL_COST;
+  inst.hp=inst.maxHp;
+  triggerCharAction('mend'); tone(620,.25);
+  toast(KINARI[inst.species].name+' healed to full health ('+inst.maxHp+' HP) for '+HEAL_COST+' coins. ♥', 3600);
+  renderCollection(); updateHUD();
+}
+function askTransfer(id){
+  var inst=findInstance(id); if(!inst || !player) return;
+  if(inst.starter){ toast('Your first bond is for life — '+KINARI[inst.species].name+' can never be transferred.'); return; }
+  if(getCollection().length<=1){ toast('This is your only Kinari — bond another before transferring.'); return; }
+  pendingTransferId=id;
+  var k=KINARI[inst.species];
+  byId('transferText').textContent=k.name+' (Bond Level '+(inst.bondLevel||1)+', '+instanceHomeLabel(inst)+') will leave your collection for good and return to the wild roads. This cannot be undone. The sanctuary thanks you with 8 coins and 2 Essence.';
+  byId('btnConfirmTransfer').textContent='Yes — Transfer '+k.name;
+  openModal('transferModal');
+}
+function doTransfer(){
+  var inst=findInstance(pendingTransferId); pendingTransferId=null;
+  closeModals();
+  if(!inst || !player) return;
+  if(inst.id===player.activeKinariId){
+    // Never strand the player: promote the starter (or first remaining) first
+    var rest=getCollection().filter(function(i){ return i.id!==inst.id; });
+    if(!rest.length){ toast('This is your only Kinari — bond another before transferring.'); openCollection(); return; }
+    player.activeKinariId=(rest.filter(function(i){ return i.starter; })[0]||rest[0]).id;
+    refreshCompanionMesh();
+  }
+  player.collection=player.collection.filter(function(i){ return i.id!==inst.id; });
+  player.gold+=8; player.essence+=2;
+  syncResidents();
+  tone(420,.25);
+  toast(KINARI[inst.species].name+' transferred — it returns to the wild roads a friend. +8 Coins · +2 Essence · '+player.collection.length+' Kinari remain.', 4600);
+  openCollection(); updateHUD();
+}
+// Test hook: collection summary for automated checks
+window.__testCollection=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureCollection();
+  return {ok:true, count:getCollection().length, active:getActiveInstance()? getActiveInstance().species : null,
+          species:getCollection().map(function(i){ return i.species; }),
+          wildTotal:wildKinari.length, wildVisible:wildKinari.filter(function(w){ return w.mesh.visible && !w.goneHome; }).length,
+          fences:(window.__fenceCount||0), flowers:(window.__flowerCount||0)};
+};
 function doAttune(r){
   if(!player || player.band[r.id]) return;
   triggerCharAction('bond');
@@ -2296,8 +2737,8 @@ function contextAction(){
   }
   if(shade){
     if(cds.strike<=0) return {icon:'⚔', label:'Strike', sub:'Hollow Shade', kind:'strike', target:shade};
-    if(cds.skill<=0) return {icon:'◈', label:getKinari().skill, sub:'Hollow Shade', kind:'skill', target:shade};
-    if(cds.surge<=0 && player.unity>=25) return {icon:'✦', label:getKinari().surge, sub:'Hollow Shade', kind:'surge', target:shade};
+    if(cds.skill<=0) return {icon:'◈', label:getCompanionDef().skill, sub:'Hollow Shade', kind:'skill', target:shade};
+    if(cds.surge<=0 && player.unity>=25) return {icon:'✦', label:getCompanionDef().surge, sub:'Hollow Shade', kind:'surge', target:shade};
     return {icon:'⚔', label:'Strike', sub: cds.strike>0 ? cds.strike.toFixed(1)+'s' : 'Hollow Shade', kind:'strike', target:shade};
   }
   if(res) return {icon:'⛏', label: res.type==='tree'?'Chop':'Mine', sub: (res.label||(res.type==='tree'?'Tree':'Stone'))+' · '+res.hp+' hit'+(res.hp===1?'':'s'), kind:'gather', target:res};
@@ -2464,6 +2905,7 @@ function damageShade(sh, dmg, label){
     sh.userData.dead=true; sh.visible=false;
     player.kills++; player.essence+=2; gainXP(25);
     toast('Shade dispersed! +2 Essence · +25 XP', 2600); tone(760,.2);
+    gainBondXP(getActiveInstance(), 10);
     setTimeout(function(){ respawnShade(sh); }, 12000);
     if(player.quest===1 && player.kills>=2){ player.quest=2; toast('Greenhollow is safe. Walk the north road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
   } else { toast(label+' — shade at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
@@ -2478,23 +2920,27 @@ function doAttack(){
 }
 function doSkill(){
   if(!playerMesh||!player||cds.skill>0) return;
+  var act=getActiveInstance();
+  if(act && act.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
   var sh=nearestShade(4.4);
-  if(!sh){ toast(getKinari().name+' looks around — no shade in range for '+getKinari().skill+'.'); return; }
+  if(!sh){ toast(getCompanionDef().name+' looks around — no shade in range for '+getCompanionDef().skill+'.'); return; }
   cds.skill=5; tone(880,.22); triggerCharAction('skill');
-  damageShade(sh, Math.round(player.atk*1.8), getKinari().name+' uses '+getKinari().skill+'!');
+  damageShade(sh, Math.round(player.atk*1.8), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
 }
 function doSurge(){
   if(!playerMesh||!player||cds.surge>0) return;
+  var act2=getActiveInstance();
+  if(act2 && act2.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
   if(player.unity<25){ toast('Bond Surge needs 25 Unity.'); return; }
   var hit=[];
   shades.forEach(function(s){ if(!s.userData.dead && Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z)<5.6) hit.push(s); });
-  if(!hit.length){ toast('No shades near enough for '+getKinari().surge+'.'); return; }
+  if(!hit.length){ toast('No shades near enough for '+getCompanionDef().surge+'.'); return; }
   cds.surge=11; player.unity-=25; tone(660,.35); triggerCharAction('surge');
-  hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6), getKinari().surge+' tears through'); });
+  hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6), getCompanionDef().surge+' tears through'); });
   updateHUD();
 }
 function doMend(){
-  var cost = getKinari().id==='ripplekin' ? 10 : 15;
+  var cost = getCompanionDef().id==='ripplekin' ? 10 : 15;
   if(!player || player.unity<cost){ toast('Mend needs '+cost+' Unity.'); return; }
   if(player.hp>=player.maxHp){ toast('You are already at full health.'); return; }
   triggerCharAction('mend');
@@ -2572,14 +3018,32 @@ function loop(){
   kinariMesh.position.z += (kz-kinariMesh.position.z)*Math.min(1,dt*4);
   kinariMesh.position.y=groundY(kinariMesh.position.x, kinariMesh.position.z)+.08+Math.abs(Math.sin(t*5))*.09;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2 + Math.PI;
-  if(getKinari().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
+  if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
+  // Sun + shadow frustum follow the player so soft shadows stay crisp
+  if(window.__sun && playerMesh){
+    window.__sun.position.set(playerMesh.position.x+55, 85, playerMesh.position.z+38);
+    window.__sun.target.position.set(playerMesh.position.x, 0, playerMesh.position.z);
+    window.__sun.target.updateMatrixWorld();
+  }
 
-  // Wild Kinari wander their stretch of road; bonded ones hop with joy
+  // Wild Kinari wander their stretch of road; a bonded slot respawns a
+  // fresh wild Kinari ~20s later, so the world stays populated and
+  // duplicates of every species remain there to be bonded.
   wildKinari.forEach(function(w){
-    if(w.goneHome){ w.mesh.visible=false; return; }
-    if(w.departing) return; // the departure animation above owns this mesh
-    var bonded = player && player.codex && player.codex[w.species]==='bonded';
-    if(w.ring) w.ring.visible=!!bonded;
+    if(w.goneHome){
+      w.mesh.visible=false;
+      if(w.respawnAt && t>=w.respawnAt){
+        w.goneHome=false; w.respawnAt=0; w.departing=false;
+        w.mesh.scale.set(.85,.85,.85); w.mesh.rotation.y=0;
+        w.mesh.position.set(w.ax, groundY(w.ax,w.az), w.az);
+        w.mesh.visible=true;
+        spawnPortal(w.ax, w.az, KINARI[w.species].color, 1.1);
+      }
+      return;
+    }
+    if(w.departing) return; // the departure animation below owns this mesh
+    var bonded = false;
+    if(w.ring) w.ring.visible=false;
     var tx=w.ax+Math.sin(t*.25+w.phase)*3.2, tz=w.az+Math.cos(t*.2+w.phase)*3.2;
     var dx=tx-w.mesh.position.x, dz=tz-w.mesh.position.z;
     w.mesh.position.x+=dx*Math.min(1,dt*.5); w.mesh.position.z+=dz*Math.min(1,dt*.5);
@@ -2612,11 +3076,13 @@ function loop(){
     dm.rotation.y += dt*6;
     if(dpp>=1){
       dm.visible=false; dp.w.goneHome=true; dp.w.departing=false;
+      dp.w.respawnAt=t+20; // a fresh wild Kinari wanders in ~20s later
       departures.splice(di,1);
       var homeD=regionById(draft.homeRegion);
       spawnPortal(homeD.x+2.5, homeD.z+2.5, KINARI[dp.species].color, 1.7);
-      spawnResident(dp.species);
-      toast(KINARI[dp.species].name+' has gone through the portal to your '+homeD.name+' sanctuary.', 4600); tone(880,.25);
+      var arrived=findInstance(dp.instanceId);
+      if(arrived) spawnResident(arrived); else syncResidents();
+      toast(KINARI[dp.species].name+' has gone through the portal to your '+homeD.name+' sanctuary — find it any time in your Kinari Collection.', 4600); tone(880,.25);
       updateHUD();
     }
   }
@@ -2637,11 +3103,23 @@ function loop(){
     var dx=playerMesh.position.x-sh.position.x, dz=playerMesh.position.z-sh.position.z, d=Math.hypot(dx,dz);
     if(d<14 && d>1.7){ sh.position.x+=dx/d*dt*2.2; sh.position.z+=dz/d*dt*2.2; }
     else if(d>=14){ sh.position.x+=Math.sin(t*.6+sh.position.z)*dt*.5; sh.position.z+=Math.cos(t*.5+sh.position.x)*dt*.5; }
+    if(isWet(sh.position.x, sh.position.z, .5)){ // shades never drift into water
+      var anchorW=sh.userData.anchor || (sh.userData.home ? {x:sh.userData.home.x, z:sh.userData.home.z} : {x:0, z:250});
+      sh.position.x+=(anchorW.x-sh.position.x)*.25; sh.position.z+=(anchorW.z-sh.position.z)*.25;
+    }
     sh.userData.atkT-=dt;
     if(d<=1.9 && sh.userData.atkT<=0 && player){
       sh.userData.atkT=1.4;
       var dmg=Math.max(1, 9 - Math.floor(player.def*.6));
-      player.hp-=dmg; tone(140,.15); updateHUD();
+      player.hp-=dmg; tone(140,.15);
+      // Your active companion takes knocks alongside you — its health
+      // lives in the collection, and healing there restores it.
+      var actC=getActiveInstance();
+      if(actC && actC.hp>0){
+        actC.hp=Math.max(0, actC.hp-4);
+        if(actC.hp<=0) toast(getCompanionDef().name+' is exhausted! Heal it from the Kinari Collection in the Unity Band menu.', 4200);
+      }
+      updateHUD();
       toast('The shade strikes you for '+dmg+'!', 1300);
       if(player.hp<=0){
         player.hp=player.maxHp; player.unity=player.maxUnity;

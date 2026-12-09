@@ -1537,172 +1537,433 @@ function makeBlobShadow(size){
   m.rotation.x=-Math.PI/2; m.name='blobshadow'; m.userData.noCast=true; m.renderOrder=3;
   return m;
 }
+/* ============================================================
+   ART LIBRARY — Echoes of Unity asset art direction (v17)
+   ------------------------------------------------------------
+   One shared place for how every visible asset in the game is
+   surfaced, so characters, Kinari, buildings and props all read
+   as one stylised fantasy RPG instead of a pile of primitives:
+
+   • Procedural canvas textures (wood grain, bark, cut stone,
+     woven fabric, leather, plaster, shingles, foliage, skin) —
+     generated once, cached, and shared by every material, so
+     surfaces have grain and variation without any external
+     asset files and without extra draw calls.
+   • MeshStandardMaterial everywhere it matters, with per-
+     surface roughness / metalness: gold and metal fittings
+     actually shine, fabric and skin stay matte, crystals and
+     ice stay glossy.
+   • Sculpted-geometry helpers (smooth spheres, capsules,
+     lathe profiles) so bodies are built from rounded,
+     deliberate forms with smooth normals — never raw boxes
+     and spheres left to read as placeholders.
+   ============================================================ */
+var ART = (function(){
+  var texCache = {};
+  function canvasTex(key, size, draw, repeat){
+    if(texCache[key]) return texCache[key];
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var g = c.getContext('2d'); draw(g, size);
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if(repeat) t.repeat.set(repeat[0], repeat[1]);
+    if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    texCache[key] = t; return t;
+  }
+  // Deterministic little random so textures look the same every load
+  function rng(seed){ var s = seed; return function(){ s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+  function speckle(g, size, n, cols, seed, aMax){
+    var r = rng(seed);
+    for(var i = 0; i < n; i++){
+      g.fillStyle = cols[(r() * cols.length) | 0];
+      g.globalAlpha = .05 + r() * (aMax || .16);
+      var s = 1 + r() * 3;
+      g.fillRect(r() * size, r() * size, s, s * (0.6 + r()));
+    }
+    g.globalAlpha = 1;
+  }
+  var woodTex = canvasTex('wood', 256, function(g, S){
+    g.fillStyle = '#a87f52'; g.fillRect(0, 0, S, S);
+    var r = rng(41);
+    for(var x = 0; x < S; x += 2){ // long grain streaks
+      var w = Math.sin(x * .11) * 10 + Math.sin(x * .031 + 2) * 16;
+      g.fillStyle = (x % 14 < 7) ? '#966f42' : '#bb905c';
+      g.globalAlpha = .16 + .12 * Math.abs(Math.sin(x * .05));
+      g.fillRect(x + w * .12, 0, 2, S);
+    }
+    g.globalAlpha = 1;
+    for(var k = 0; k < 5; k++){ // knots
+      var kx = 20 + r() * (S - 40), ky = r() * S;
+      for(var rad = 9; rad > 1; rad -= 2){
+        g.strokeStyle = 'rgba(70,45,20,.35)'; g.lineWidth = 1.4;
+        g.beginPath(); g.ellipse(kx, ky, rad * 1.5, rad, .3, 0, 7); g.stroke();
+      }
+    }
+    speckle(g, S, 260, ['#7d5a33', '#c49a63', '#5f4126'], 42, .12);
+  }, [1, 1]);
+  var barkTex = canvasTex('bark', 256, function(g, S){
+    g.fillStyle = '#6d4e30'; g.fillRect(0, 0, S, S);
+    var r = rng(77);
+    for(var i = 0; i < 46; i++){ // deep vertical fissures
+      var x = r() * S, w = 2 + r() * 6;
+      g.fillStyle = r() < .5 ? 'rgba(38,24,12,.55)' : 'rgba(140,105,66,.4)';
+      g.fillRect(x, 0, w, S);
+      g.fillStyle = 'rgba(30,18,8,.5)';
+      g.fillRect(x + w * .4, 0, 1.4, S);
+    }
+    speckle(g, S, 380, ['#4a3319', '#8a6844', '#5d4126'], 78, .2);
+  }, [1, 2]);
+  var stoneTex = canvasTex('stone', 256, function(g, S){
+    g.fillStyle = '#b3aa9c'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 1500, ['#8f8678', '#c6bfae', '#7a7264', '#d2cbbc'], 99, .22);
+    var r = rng(100);
+    g.strokeStyle = 'rgba(90,82,68,.4)'; g.lineWidth = 1.2;
+    for(var i = 0; i < 7; i++){ // hairline cracks
+      var x = r() * S, y = r() * S; g.beginPath(); g.moveTo(x, y);
+      for(var s2 = 0; s2 < 5; s2++){ x += (r() - .5) * 34; y += r() * 22; g.lineTo(x, y); }
+      g.stroke();
+    }
+    // ashlar block joints — dressed stone, not rubble
+    g.strokeStyle = 'rgba(80,72,58,.5)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, S * .5); g.lineTo(S, S * .5); g.moveTo(S * .5, 0); g.lineTo(S * .5, S * .5); g.moveTo(S * .25, S * .5); g.lineTo(S * .25, S); g.moveTo(S * .75, S * .5); g.lineTo(S * .75, S); g.stroke();
+  }, [1, 1]);
+  var fabricTex = canvasTex('fabric', 128, function(g, S){
+    g.fillStyle = '#d8d5cf'; g.fillRect(0, 0, S, S);
+    for(var y = 0; y < S; y += 3){ g.fillStyle = (y % 6) ? 'rgba(120,115,105,.16)' : 'rgba(255,255,255,.13)'; g.fillRect(0, y, S, 1); }
+    for(var x = 0; x < S; x += 3){ g.fillStyle = (x % 6) ? 'rgba(120,115,105,.10)' : 'rgba(255,255,255,.08)'; g.fillRect(x, 0, 1, S); }
+    speckle(g, S, 130, ['#b9b4aa', '#e9e6df'], 7, .1);
+  }, [2, 2]);
+  var leatherTex = canvasTex('leather', 128, function(g, S){
+    g.fillStyle = '#c8a06b'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 900, ['#a87f4e', '#dbb57e', '#96703f'], 21, .18);
+    var r = rng(22);
+    g.strokeStyle = 'rgba(110,78,40,.35)'; g.lineWidth = 1;
+    for(var i = 0; i < 9; i++){ var y = r() * S; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(S * .3, y + 5, S * .7, y - 5, S, y); g.stroke(); }
+  }, [1, 1]);
+  var plasterTex = canvasTex('plaster', 128, function(g, S){
+    g.fillStyle = '#e9e1d2'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 700, ['#d5c9b2', '#f4eee0', '#c9bb9e'], 31, .14);
+  }, [1, 1]);
+  var roofTex = canvasTex('roof', 128, function(g, S){
+    g.fillStyle = '#cfc8bd'; g.fillRect(0, 0, S, S);
+    var row = 16;
+    for(var y = 0; y < S + row; y += row){
+      for(var x = 0; x < S; x += 16){
+        var ox = ((y / row) % 2) ? 8 : 0;
+        g.fillStyle = ((x + y) % 32) ? '#beb5a6' : '#d9d2c6';
+        g.fillRect(x + ox - 8, y, 15, row - 2);
+        g.fillStyle = 'rgba(90,80,66,.35)'; g.fillRect(x + ox - 8, y + row - 3, 15, 2);
+      }
+    }
+    speckle(g, S, 200, ['#a89d8a', '#e2dccf'], 55, .12);
+  }, [3, 2]);
+  var leafTex = canvasTex('leaf', 128, function(g, S){
+    g.fillStyle = '#d3dec9'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 800, ['#aebfa0', '#e6efdb', '#9db48d'], 61, .2);
+  }, [1, 1]);
+  var skinTex = canvasTex('skin', 128, function(g, S){
+    g.fillStyle = '#e8ddda'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 500, ['#d9c9c4', '#f2e9e4'], 71, .08);
+  }, [1, 1]);
+  function std(hex, o){
+    o = o || {};
+    var m = new THREE.MeshStandardMaterial({
+      color: hex, roughness: (typeof o.rough === 'number' ? o.rough : .85),
+      metalness: (typeof o.metal === 'number' ? o.metal : 0),
+      map: o.map || null
+    });
+    if(o.emissive) m.emissive.setHex(o.emissive);
+    if(typeof o.emissiveIntensity === 'number') m.emissiveIntensity = o.emissiveIntensity;
+    if(o.flat) m.flatShading = true;
+    if(o.transparent){ m.transparent = true; m.opacity = o.opacity; }
+    if(o.side) m.side = o.side;
+    return m;
+  }
+  function ball(r, w, h){ return new THREE.SphereGeometry(r, w || 20, h || 15); }
+  function capsule(r, len){ return new THREE.CapsuleGeometry(r, len, 5, 12); }
+  function sball(r, m, sx, sy, sz, x, y, z){
+    var ms = new THREE.Mesh(ball(r), m);
+    ms.scale.set(sx || 1, sy || 1, sz || 1);
+    ms.position.set(x || 0, y || 0, z || 0);
+    return ms;
+  }
+  return {
+    woodTex: woodTex, barkTex: barkTex, stoneTex: stoneTex, fabricTex: fabricTex,
+    leatherTex: leatherTex, plasterTex: plasterTex, roofTex: roofTex, leafTex: leafTex, skinTex: skinTex,
+    std: std, ball: ball, capsule: capsule, sball: sball,
+    woodMat: function(hex, rough){ return std(hex == null ? 0xffffff : hex, {rough: rough == null ? .78 : rough, map: woodTex}); },
+    stoneMat: function(hex, rough){ return std(hex == null ? 0xffffff : hex, {rough: rough == null ? .92 : rough, map: stoneTex}); }
+  };
+})();
 function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   opts = opts || {};
   var face = opts.face || 'bright';
   var height = (typeof opts.height === 'number') ? opts.height : 1;
   var buildF = (typeof opts.build === 'number') ? opts.build : 1;
-  var grp=new THREE.Group();
-  var mat=function(hex){ return new THREE.MeshLambertMaterial({color:hex}); };
-  var skinM=mat(skin), tunicM=mat(tunic), hairM=mat(hairColor);
-  var tunicDarkM=mat(new THREE.Color(tunic).multiplyScalar(.62).getHex());
-  var clothM=mat(0x3a2f28), clothDarkM=mat(0x2a211b), leatherM=mat(0x6b4a26), goldM=new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x6b4a00});
+  var grp = new THREE.Group();
+  /* ---- Materials: standard PBR surfaces, one per substance ----
+     Skin is satin (roughness .55) with a faint pore texture so it
+     never reads as plastic; cloth is woven fabric at .92; leather
+     carries grain; gold is real metal (.85 metalness, .3 rough). */
+  var skinM = ART.std(skin, {rough:.55, map:ART.skinTex});
+  var skinShadeM = ART.std(new THREE.Color(skin).multiplyScalar(.84).getHex(), {rough:.62, map:ART.skinTex});
+  var tunicM = ART.std(tunic, {rough:.92, map:ART.fabricTex});
+  var tunicDarkM = ART.std(new THREE.Color(tunic).multiplyScalar(.6).getHex(), {rough:.95, map:ART.fabricTex});
+  var clothM = ART.std(0x3f342a, {rough:.95, map:ART.fabricTex});
+  var clothDarkM = ART.std(0x2a211b, {rough:.95, map:ART.fabricTex});
+  var leatherM = ART.std(0x8a5f36, {rough:.66, map:ART.leatherTex});
+  var leatherDarkM = ART.std(0x5f4126, {rough:.72, map:ART.leatherTex});
+  var goldM = ART.std(0xd9a441, {rough:.3, metal:.85, emissive:0x2a1a00});
+  var hairM = ART.std(hairColor, {rough:.48});
+  var hairDarkM = ART.std(new THREE.Color(hairColor).multiplyScalar(.7).getHex(), {rough:.55});
   var bf = (bodyId==='slim' ? .84 : bodyId==='sturdy' ? 1.2 : 1) * buildF;
-  function part(mesh, p){ mesh.userData.part=p; return mesh; }
-  function box(w,h,d,m,x,y,z){ var ms=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), m); ms.position.set(x||0,y||0,z||0); return ms; }
-  function ball(r,m,x,y,z,sx,sy,sz){ var ms=new THREE.Mesh(new THREE.SphereGeometry(r,14,12), m); ms.position.set(x||0,y||0,z||0); if(sx) ms.scale.set(sx,sy,sz); return ms; }
-  function limb(r1,r2,len,m){ var ms=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,len,10), m); ms.position.y=-len/2; return ms; }
+  function part(mesh, p){ mesh.userData.part = p; return mesh; }
+  function box(w, h, d, m, x, y, z){ var ms = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); ms.position.set(x||0, y||0, z||0); return ms; }
+  function ball(r, m, x, y, z, sx, sy, sz){ return ART.sball(r, m, sx, sy, sz, x, y, z); }
+  function cap(r, len, m, x, y, z){ var ms = new THREE.Mesh(ART.capsule(r, len), m); ms.position.set(x||0, y||0, z||0); return ms; }
 
   // ---- Hips / pelvis (root of the body chain) ----
-  var hips=new THREE.Group(); hips.position.y=.98; grp.add(hips);
-  var pelvis=part(box(.46*bf,.24,.30,clothM,0,.02,0),'cloth'); hips.add(pelvis);
-  var belt=box(.50*bf,.09,.34,leatherM,0,.13,0); hips.add(belt);
-  var buckle=box(.12,.07,.03,goldM,0,.13,.18); hips.add(buckle);
-  var skirtL=box(.20*bf,.22,.30,tunicDarkM,-.13*bf,-.12,0); skirtL.rotation.z=.08; hips.add(skirtL);
-  var skirtR=box(.20*bf,.22,.30,tunicDarkM,.13*bf,-.12,0); skirtR.rotation.z=-.08; hips.add(skirtR);
+  var hips = new THREE.Group(); hips.position.y = .98; grp.add(hips);
+  var pelvis = part(ball(.295, clothM, 0, .0, 0, 1.12*bf, .74, .88), 'cloth'); hips.add(pelvis);
+  // Flared tunic skirt — an open lathed cone, not two flat slabs
+  var skirtPts = [];
+  [[.455,-.24],[.40,-.12],[.345,.02],[.30,.14]].forEach(function(p){ skirtPts.push(new THREE.Vector2(p[0]*bf, p[1])); });
+  var skirt = part(new THREE.Mesh(new THREE.LatheGeometry(skirtPts, 18), tunicDarkM), 'tunicDark');
+  skirt.scale.z = .86; hips.add(skirt);
+  // Belt: a proper band with a metal buckle and hanging pouches
+  var belt = new THREE.Mesh(new THREE.CylinderGeometry(.315*bf, .325*bf, .10, 18), leatherM);
+  belt.scale.z = .84; belt.position.y = .13; hips.add(belt);
+  var buckle = ball(.055, goldM, 0, .13, .265*bf+.02, 1.25, .8, .5); hips.add(buckle);
+  var pouchL = ball(.085, leatherDarkM, -.26*bf, .02, .15, .95, 1.15, .7); hips.add(pouchL);
+  var pouchR = ball(.085, leatherDarkM, .26*bf, .02, .15, .95, 1.15, .7); hips.add(pouchR);
+  var pouchFlapL = ball(.07, leatherM, -.26*bf, .09, .17, .95, .5, .6); hips.add(pouchFlapL);
+  var pouchFlapR = ball(.07, leatherM, .26*bf, .09, .17, .95, .5, .6); hips.add(pouchFlapR);
 
-  // ---- Torso (breathes, leans, twists) ----
-  var torso=new THREE.Group(); torso.position.y=.10; hips.add(torso);
-  var chest=part(new THREE.Mesh(new THREE.CylinderGeometry(.27*bf,.34*bf,.58,12), tunicM),'tunic'); chest.position.y=.34; torso.add(chest);
-  var chestPanel=part(box(.30*bf,.34,.05,tunicDarkM,0,.38,.24*bf),'tunicDark'); torso.add(chestPanel);
-  var strap=box(.09,.56,.02,leatherM,.08,.34,.27*bf); strap.rotation.z=.5; torso.add(strap);
-  var collar=part(new THREE.Mesh(new THREE.TorusGeometry(.17*bf,.045,8,16), tunicDarkM),'tunicDark'); collar.rotation.x=Math.PI/2; collar.position.y=.64; torso.add(collar);
-  // Explorer pack + bedroll on the back
-  var pack=box(.40*bf,.46,.16,leatherM,0,.36,-.30); torso.add(pack);
-  var roll=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,.44*bf,10), mat(0x8a6a4a)); roll.rotation.z=Math.PI/2; roll.position.set(0,.66,-.30); torso.add(roll);
-  var neck=part(new THREE.Mesh(new THREE.CylinderGeometry(.09,.10,.14,10), skinM),'skin'); neck.position.y=.72; torso.add(neck);
+  // ---- Torso: a lathed profile — waist, chest, shoulders in one
+  // smooth sculpted form, elliptical in cross-section ----
+  var torso = new THREE.Group(); torso.position.y = .10; hips.add(torso);
+  var prof = [[.02,0],[.285,.0],[.325,.15],[.35,.34],[.325,.50],[.235,.60],[.02,.635]];
+  var lathePts = prof.map(function(p){ return new THREE.Vector2(p[0]*bf, p[1]); });
+  var chest = part(new THREE.Mesh(new THREE.LatheGeometry(lathePts, 22), tunicM), 'tunic');
+  chest.scale.z = .8; chest.position.y = .02; torso.add(chest);
+  // Shoulder masses flow out of the torso silhouette
+  var shPadL = part(ball(.125, tunicM, -.315*bf, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadL);
+  var shPadR = part(ball(.125, tunicM, .315*bf, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadR);
+  // Front chest panel — a curved shell following the lathe, with a
+  // diagonal leather strap and gold buttons down its centre
+  var panel = part(new THREE.Mesh(new THREE.CylinderGeometry(.352*bf, .335*bf, .36, 14, 1, true, -.58, 1.16), tunicDarkM), 'tunicDark');
+  panel.scale.z = .8; panel.position.y = .36; panel.material.side = THREE.DoubleSide; torso.add(panel);
+  var strap = cap(.032, .44, leatherM, .07, .36, .245*bf); strap.rotation.z = .52; strap.rotation.x = .12; torso.add(strap);
+  [.50,.38,.26].forEach(function(by2){ var btn = new THREE.Mesh(ART.ball(.02, 10, 8), goldM); btn.position.set(-.045, by2, .272*bf+.008); torso.add(btn); });
+  var collar = part(new THREE.Mesh(new THREE.TorusGeometry(.155*bf, .042, 10, 20), tunicDarkM), 'tunicDark');
+  collar.rotation.x = Math.PI/2; collar.position.y = .625; collar.scale.y = 1; torso.add(collar);
+  // Explorer pack + bedroll on the back — rounded, strapped, worn
+  var pack = ball(.30, leatherM, 0, .34, -.31, .78*bf, .82, .34); torso.add(pack);
+  var packFlap = ball(.26, leatherDarkM, 0, .47, -.335, .72*bf, .4, .3); torso.add(packFlap);
+  var roll = cap(.075, .34*bf, ART.std(0x9a7a52, {rough:.9, map:ART.fabricTex}), 0, .665, -.30); roll.rotation.z = Math.PI/2; torso.add(roll);
+  [-.16,.16].forEach(function(sx2){ var pst = box(.05, .3, .02, leatherDarkM, sx2*bf, .34, -.415); torso.add(pst); });
+  // Neck: tapered, with a trapezius slope into the shoulders
+  var trap = ball(.16, skinM, 0, .655, 0, 1.35*bf, .55, .8); torso.add(trap);
+  var neck = part(new THREE.Mesh(new THREE.CylinderGeometry(.082, .105, .15, 14), skinM), 'skin'); neck.position.y = .72; torso.add(neck);
 
-  // ---- Head (distinct face per creation choice) ----
-  var head=new THREE.Group(); head.position.y=.78; torso.add(head);
-  var skull=part(ball(.285,skinM,0,.17,0,1,1.07,.95),'skin'); head.add(skull);
-  var jaw=part(ball(.20,skinM,0,.05,.05,1,.8,.9),'skin'); head.add(jaw);
-  var nose=part(ball(.045,skinM,0,.14,.285),'skin'); head.add(nose);
-  var earL=part(ball(.06,skinM,-.285,.17,0),'skin'); head.add(earL);
-  var earR=part(ball(.06,skinM,.285,.17,0),'skin'); head.add(earR);
-  var eyeM=new THREE.MeshBasicMaterial({color:0x1c1512});
-  function eye(x){ var e=new THREE.Mesh(new THREE.SphereGeometry(.034,8,8), eyeM); e.position.set(x,.20,.255); return e; }
-  var browM=mat(0x241a12);
-  function brow(x,ang){ var b=box(.11,.022,.02,browM,x,.285,.262); b.rotation.z=ang; return b; }
+  // ---- Head: a designed face — cranium, jaw, chin, cheekbones,
+  // brow ridge, lidded eyes with iris and glint, a bridged nose ----
+  var head = new THREE.Group(); head.position.y = .78; torso.add(head);
+  var skull = part(ball(.285, skinM, 0, .175, -.01, .96, 1.06, .94), 'skin'); head.add(skull);
+  var jaw = part(ball(.195, skinM, 0, .045, .045, .98, .78, .88), 'skin'); head.add(jaw);
+  var chin = ball(.055, skinM, 0, -.015, .155, 1, .68, .8); head.add(chin);
+  var cheekboneL = ball(.07, skinM, -.175, .115, .155, 1, .75, .8); head.add(cheekboneL);
+  var cheekboneR = ball(.07, skinM, .175, .115, .155, 1, .75, .8); head.add(cheekboneR);
+  var browRidge = ball(.16, skinM, 0, .245, .175, 1.25, .42, .6); head.add(browRidge);
+  // Nose: bridge + tip + wings, one continuous read from any angle
+  var noseBridge = cap(.017, .05, skinM, 0, .175, .262); noseBridge.rotation.x = .28; head.add(noseBridge);
+  var noseTip = part(ball(.034, skinM, 0, .122, .282), 'skin'); head.add(noseTip);
+  var wingL = ball(.015, skinShadeM, -.03, .104, .262); head.add(wingL);
+  var wingR = ball(.015, skinShadeM, .03, .104, .262); head.add(wingR);
+  // Ears with an inner ear, set into the skull sides
+  var earL = part(ball(.058, skinM, -.278, .165, 0, .42, 1, .68), 'skin'); head.add(earL);
+  var earR = part(ball(.058, skinM, .278, .165, 0, .42, 1, .68), 'skin'); head.add(earR);
+  var innerL = ball(.03, skinShadeM, -.292, .165, .008, .3, .7, .5); head.add(innerL);
+  var innerR = ball(.03, skinShadeM, .292, .165, .008, .3, .7, .5); head.add(innerR);
+  // Eyes: white, iris, pupil, glint — plus a skin eyelid shell whose
+  // drop carries the expression (calm = heavy-lidded)
+  var whiteM = ART.std(0xf6f1e7, {rough:.3});
+  var irisM = ART.std(0x4a3220, {rough:.25});
+  var pupilM = new THREE.MeshBasicMaterial({color:0x120d0a});
+  var glintM = new THREE.MeshBasicMaterial({color:0xffffff});
+  function eye(x){
+    var eg = new THREE.Group(); eg.position.set(x, .20, .242);
+    var w = new THREE.Mesh(ART.ball(.041, 12, 10), whiteM); w.scale.set(1, 1.05, .62); eg.add(w);
+    var ir = new THREE.Mesh(ART.ball(.021, 10, 8), irisM); ir.position.set(0, .002, .02); eg.add(ir);
+    var pu = new THREE.Mesh(ART.ball(.010, 8, 6), pupilM); pu.position.set(0, .002, .034); eg.add(pu);
+    var gl = new THREE.Mesh(ART.ball(.007, 6, 5), glintM); gl.position.set(.009, .013, .037); eg.add(gl);
+    var lid = ball(.046, skinShadeM, 0, 0, -.002, 1.08, 1, .7);
+    lid.position.y = (face==='calm') ? .016 : .027; lid.scale.y = (face==='calm') ? .62 : .42;
+    eg.add(lid);
+    return eg;
+  }
+  head.add(eye(-.10)); head.add(eye(.10));
+  var browM = ART.std(new THREE.Color(hairColor).multiplyScalar(.8).getHex(), {rough:.6});
+  function brow(x, ang){
+    var b = cap(.012, .062, browM, x, .288, .252); b.rotation.z = Math.PI/2 + ang; b.rotation.y = x < 0 ? .18 : -.18; return b;
+  }
+  var lipM = ART.std(0xa85a4c, {rough:.5});
   if(face==='calm'){
-    var lidL=box(.085,.016,.012,eyeM,-.10,.205,.262); head.add(lidL);
-    var lidR=box(.085,.016,.012,eyeM,.10,.205,.262); head.add(lidR);
-    head.add(brow(-.10,.05)); head.add(brow(.10,-.05));
-    var mouthC=box(.07,.014,.012,browM,0,.045,.245); head.add(mouthC);
+    head.add(brow(-.10, .06)); head.add(brow(.10, -.06));
+    var mouthC = cap(.009, .045, lipM, 0, .045, .243); mouthC.rotation.z = Math.PI/2; head.add(mouthC);
   } else if(face==='bold'){
-    head.add(eye(-.10)); head.add(eye(.10));
-    head.add(brow(-.10,-.38)); head.add(brow(.10,.38));
-    var mouthB=box(.08,.016,.012,browM,0,.04,.245); mouthB.rotation.z=-.06; head.add(mouthB);
+    head.add(brow(-.10, -.4)); head.add(brow(.10, .4));
+    var mouthB = cap(.009, .052, lipM, 0, .042, .243); mouthB.rotation.z = Math.PI/2 - .07; head.add(mouthB);
   } else { // bright
-    head.add(eye(-.10)); head.add(eye(.10));
-    var gl1=new THREE.Mesh(new THREE.SphereGeometry(.011,6,6), new THREE.MeshBasicMaterial({color:0xffffff})); gl1.position.set(-.088,.215,.282); head.add(gl1);
-    var gl2=gl1.clone(); gl2.position.x=.112; head.add(gl2);
-    head.add(brow(-.10,.14)); head.add(brow(.10,-.14));
-    var smile=new THREE.Mesh(new THREE.TorusGeometry(.055,.011,6,12,Math.PI), browM); smile.position.set(0,.075,.248); smile.rotation.x=0; smile.rotation.z=Math.PI; smile.rotation.y=0; smile.rotation.x=.15; head.add(smile);
+    head.add(brow(-.10, .16)); head.add(brow(.10, -.16));
+    var smile = new THREE.Mesh(new THREE.TorusGeometry(.052, .010, 8, 14, Math.PI), lipM);
+    smile.position.set(0, .072, .246); smile.rotation.z = Math.PI; smile.rotation.x = .15; head.add(smile);
   }
-  // Face finishing detail — soft cheeks, lashes and lips on every face
-  var cheekM=mat(0xe8907a);
-  var cheekL=ball(.055,cheekM,-.155,.085,.235); cheekL.scale.set(1,.7,.45); head.add(cheekL);
-  var cheekR=ball(.055,cheekM,.155,.085,.235); cheekR.scale.set(1,.7,.45); head.add(cheekR);
-  var lip=box(.072,.02,.014,mat(0xa85a4c),0,.048,.252); head.add(lip);
+  var cheekM = ART.std(0xe8907a, {rough:.7});
+  var cheekL = ball(.052, cheekM, -.15, .082, .228); cheekL.scale.set(1, .68, .42); head.add(cheekL);
+  var cheekR = ball(.052, cheekM, .15, .082, .228); cheekR.scale.set(1, .68, .42); head.add(cheekR);
+  var lip = ball(.036, lipM, 0, .05, .238, 1.05, .42, .5); head.add(lip);
   if(face!=='calm'){
-    var lashL=box(.095,.014,.01,eyeM,-.10,.243,.258); lashL.rotation.z=.12; head.add(lashL);
-    var lashR=box(.095,.014,.01,eyeM,.10,.243,.258); lashR.rotation.z=-.12; head.add(lashR);
+    var lashM = new THREE.MeshBasicMaterial({color:0x1c1512});
+    var lashL = box(.09, .013, .01, lashM, -.10, .246, .256); lashL.rotation.z = .12; head.add(lashL);
+    var lashR = box(.09, .013, .01, lashM, .10, .246, .256); lashR.rotation.z = -.12; head.add(lashR);
   }
-  // ---- Hair (style variants sit on the head so they follow it) ----
-  var hairG=new THREE.Group(); head.add(hairG);
+  // ---- Hair: a sculpted cap (a true partial sphere, not a ball
+  // sunk into the skull) plus style-specific strands and locks ----
+  var hairG = new THREE.Group(); head.add(hairG);
+  function hairCap(r, drop){
+    var geo = new THREE.SphereGeometry(r, 22, 16, 0, Math.PI*2, 0, Math.PI * (drop || .58));
+    var m = new THREE.Mesh(geo, hairM); m.position.set(0, .185, -.015); m.rotation.x = -.18;
+    m.scale.set(.99, 1.02, .97); return part(m, 'hair');
+  }
   if(hairStyle==='long'){
-    var capL=part(ball(.305,hairM,0,.21,-.02,1,1.02,.98),'hair'); hairG.add(capL);
-    var back=part(box(.46,.62,.14,hairM,0,-.18,-.20),'hair'); hairG.add(back);
-    var sideL=part(box(.09,.44,.16,hairM,-.27,-.08,.02),'hair'); hairG.add(sideL);
-    var sideR=part(box(.09,.44,.16,hairM,.27,-.08,.02),'hair'); hairG.add(sideR);
-    var fringeL=part(box(.40,.10,.06,hairM,0,.36,.24),'hair'); fringeL.rotation.x=.3; hairG.add(fringeL);
+    hairG.add(hairCap(.298, .62));
+    for(var li = -2; li <= 2; li++){ // back fall: five rounded locks
+      var lock = part(cap(.052, .34, li % 2 ? hairM : hairDarkM, li * .085, -.16, -.225 - Math.abs(li) * .012), 'hair');
+      lock.rotation.x = .1; hairG.add(lock);
+    }
+    var sideLockL = part(cap(.045, .3, hairM, -.272, -.06, .03), 'hair'); hairG.add(sideLockL);
+    var sideLockR = part(cap(.045, .3, hairM, .272, -.06, .03), 'hair'); hairG.add(sideLockR);
+    for(var bs2 = 0; bs2 < 4; bs2++){ var bseg = part(ball(.072, hairDarkM, .10, -.30 - bs2 * .115, -.235), 'hair'); bseg.scale.set(.85, .9, .85); hairG.add(bseg); }
+    var braidTie = new THREE.Mesh(new THREE.TorusGeometry(.058, .017, 8, 14), goldM); braidTie.position.set(.10, -.76, -.235); braidTie.rotation.x = .4; hairG.add(braidTie);
+    var fringeL2 = part(cap(.03, .3, hairM, 0, .33, .235), 'hair'); fringeL2.rotation.z = Math.PI/2; fringeL2.rotation.x = .3; hairG.add(fringeL2);
   } else if(hairStyle==='knot'){
-    var capK=part(ball(.30,hairM,0,.22,-.01,1,1.0,.97),'hair'); hairG.add(capK);
-    var bun=part(ball(.13,hairM,0,.52,-.04),'hair'); hairG.add(bun);
-    var tie=new THREE.Mesh(new THREE.TorusGeometry(.085,.022,8,14), goldM); tie.position.set(0,.44,-.03); tie.rotation.x=.5; hairG.add(tie);
-    var fringeK=part(box(.38,.09,.06,hairM,0,.35,.24),'hair'); fringeK.rotation.x=.3; hairG.add(fringeK);
-  } else { // short
-    var capS=part(ball(.30,hairM,0,.225,-.015,1,1.0,.97),'hair'); hairG.add(capS);
-    var fringeS=part(box(.40,.11,.06,hairM,0,.345,.235),'hair'); fringeS.rotation.x=.32; hairG.add(fringeS);
-    var sideSL=part(box(.07,.18,.14,hairM,-.285,.16,.0),'hair'); hairG.add(sideSL);
-    var sideSR=part(box(.07,.18,.14,hairM,.285,.16,0),'hair'); hairG.add(sideSR);
+    hairG.add(hairCap(.295, .56));
+    var bun = part(ball(.125, hairM, 0, .50, -.05, 1, .92, 1), 'hair'); hairG.add(bun);
+    var tie = new THREE.Mesh(new THREE.TorusGeometry(.082, .02, 8, 16), goldM); tie.position.set(0, .425, -.04); tie.rotation.x = .5; hairG.add(tie);
+    var stick = cap(.013, .26, goldM, .03, .54, -.04); stick.rotation.z = 1.05; hairG.add(stick);
+    var fringeK2 = part(cap(.03, .28, hairM, 0, .325, .235), 'hair'); fringeK2.rotation.z = Math.PI/2; fringeK2.rotation.x = .3; hairG.add(fringeK2);
+    var sideKL = part(cap(.035, .12, hairM, -.282, .15, .01), 'hair'); hairG.add(sideKL);
+    var sideKR = part(cap(.035, .12, hairM, .282, .15, .01), 'hair'); hairG.add(sideKR);
+  } else { // short — cropped cap with separated fringe strands
+    hairG.add(hairCap(.295, .55));
+    for(var st2 = 0; st2 < 4; st2++){
+      var str2 = part(cap(.026, .07, st2 % 2 ? hairM : hairDarkM, -.135 + st2 * .09, .315, .245), 'hair');
+      str2.rotation.x = .42; hairG.add(str2);
+    }
+    var sideSL = part(cap(.038, .1, hairM, -.283, .155, 0), 'hair'); hairG.add(sideSL);
+    var sideSR = part(cap(.038, .1, hairM, .283, .155, 0), 'hair'); hairG.add(sideSR);
+    var nape = part(cap(.04, .2, hairDarkM, 0, .06, -.245), 'hair'); nape.rotation.z = Math.PI/2; hairG.add(nape);
   }
-  // Hair finishing detail per style
-  if(hairStyle==='long'){ for(var bs2=0; bs2<4; bs2++){ var bseg=part(ball(.075,hairM,.10,-.30-bs2*.125,-.225),'hair'); bseg.scale.set(.85,.9,.85); hairG.add(bseg); } var braidTie=new THREE.Mesh(new THREE.TorusGeometry(.06,.018,6,12), goldM); braidTie.position.set(.10,-.78,-.225); braidTie.rotation.x=.4; hairG.add(braidTie); }
-  if(hairStyle==='knot'){ var stick=new THREE.Mesh(new THREE.CylinderGeometry(.014,.014,.32,6), goldM); stick.rotation.z=1.05; stick.position.set(.03,.54,-.04); hairG.add(stick); }
-  if(hairStyle==='short'){ for(var st2=0; st2<3; st2++){ var str2=part(box(.05,.15,.03,hairM,-.12+st2*.12,.295,.255),'hair'); str2.rotation.x=.38; hairG.add(str2); } }
   // ---- Accessories ----
-  var bandMesh=null;
-  if(accessory==='bandana'){ var bd=part(ball(.315,hairM,0,.26,0,1,.82,.98),'hair'); bd.material=mat(0x7a2e2e); hairG.add(bd); var knot=box(.09,.12,.05,bd.material,.30,.18,-.10); hairG.add(knot); }
-  if(accessory==='feather'){ var ft=new THREE.Mesh(new THREE.ConeGeometry(.055,.46,7), mat(0x63b3ed)); ft.position.set(.30,.44,0); ft.rotation.z=-.55; hairG.add(ft); var ft2=new THREE.Mesh(new THREE.ConeGeometry(.04,.30,7), mat(0x8ad9c2)); ft2.position.set(.36,.38,-.03); ft2.rotation.z=-.8; hairG.add(ft2); }
-  if(accessory==='scarf'){ var sc=new THREE.Mesh(new THREE.TorusGeometry(.20,.065,10,18), mat(0xb8432c)); sc.rotation.x=Math.PI/2; sc.position.y=.66; torso.add(sc); var tail=box(.12,.26,.04,sc.material,.14,.44,.26); tail.rotation.x=.15; torso.add(tail); }
-  if(accessory==='pendant'){ var cord=new THREE.Mesh(new THREE.TorusGeometry(.15,.014,6,18), leatherM); cord.position.set(0,.52,.20); cord.rotation.x=.35; torso.add(cord); var pd=new THREE.Mesh(new THREE.OctahedronGeometry(.075), goldM); pd.position.set(0,.38,.30); torso.add(pd); }
+  var bandMesh = null;
+  if(accessory==='bandana'){
+    var bdMat = ART.std(0x7a2e2e, {rough:.9, map:ART.fabricTex});
+    var bd = part(ball(.30, bdMat, 0, .235, -.01, .99, .8, .97), 'hair'); hairG.add(bd);
+    var knot = ball(.05, bdMat, .295, .16, -.09, 1, 1.3, .8); hairG.add(knot);
+    var tailB = cap(.028, .09, bdMat, .31, .05, -.1); tailB.rotation.z = .3; hairG.add(tailB);
+  }
+  if(accessory==='feather'){
+    var fMat = ART.std(0x63b3ed, {rough:.6});
+    var ft = ball(.16, fMat, .31, .44, 0, .28, 1.35, .1); ft.rotation.z = -.5; hairG.add(ft);
+    var ftShaft = cap(.008, .3, ART.std(0xe8e2d2, {rough:.6}), .285, .40, 0); ftShaft.rotation.z = -.5; hairG.add(ftShaft);
+    var ft2 = ball(.12, ART.std(0x8ad9c2, {rough:.6}), .365, .375, -.03, .26, 1.2, .09); ft2.rotation.z = -.75; hairG.add(ft2);
+  }
+  if(accessory==='scarf'){
+    var scMat = ART.std(0xb8432c, {rough:.92, map:ART.fabricTex});
+    var sc = new THREE.Mesh(new THREE.TorusGeometry(.195, .062, 12, 22), scMat); sc.rotation.x = Math.PI/2; sc.position.y = .655; torso.add(sc);
+    var tail = cap(.045, .16, scMat, .145, .47, .235); tail.rotation.x = .18; torso.add(tail);
+    var tail2 = cap(.038, .11, scMat, .20, .50, .22); tail2.rotation.x = .22; tail2.rotation.z = -.2; torso.add(tail2);
+  }
+  if(accessory==='pendant'){
+    var cord = new THREE.Mesh(new THREE.TorusGeometry(.148, .013, 8, 22), leatherDarkM); cord.position.set(0, .52, .195); cord.rotation.x = .35; torso.add(cord);
+    var pd = new THREE.Mesh(new THREE.OctahedronGeometry(.072), goldM); pd.position.set(0, .375, .295); torso.add(pd);
+  }
+  // Cloak: a curved sheet (bent plane, double-sided woven cloth with
+  // a gold clasp at each shoulder) that the animator sways
+  var cloakG = new THREE.Group(); cloakG.position.set(0, .60, -.27); torso.add(cloakG);
+  (function(){
+    var cg2 = new THREE.PlaneGeometry(.5*bf, .68, 6, 5);
+    var pos = cg2.attributes.position;
+    for(var vi = 0; vi < pos.count; vi++){
+      var vx = pos.getX(vi);
+      pos.setZ(vi, -(vx*vx) * 1.15 - .015);
+    }
+    cg2.computeVertexNormals();
+    var cloak = part(new THREE.Mesh(cg2, ART.std(new THREE.Color(tunic).multiplyScalar(.6).getHex(), {rough:.95, map:ART.fabricTex, side:THREE.DoubleSide})), 'tunicDark');
+    cloak.position.set(0, -.33, -.015); cloakG.add(cloak);
+    var hem2 = box(.5*bf, .035, .02, goldM, 0, -.655, -.045); cloakG.add(hem2);
+  })();
+  var claspL = ball(.032, goldM, -.20*bf, .585, -.245); torso.add(claspL);
+  var claspR = ball(.032, goldM, .20*bf, .585, -.245); torso.add(claspR);
 
-  // Outfit finishing detail — gold buttons down the chest panel, belt
-  // pouches, and a short explorer cloak that sways as you move
-  [.50,.38,.26].forEach(function(by2){ var btn=new THREE.Mesh(new THREE.SphereGeometry(.021,8,8), goldM); btn.position.set(0,by2,.272*bf+.012); torso.add(btn); });
-  var pouchL=box(.11,.13,.07,leatherM,-.25*bf,.09,.13); pouchL.rotation.y=.25; hips.add(pouchL);
-  var pouchR=box(.11,.13,.07,leatherM,.25*bf,.09,.13); pouchR.rotation.y=-.25; hips.add(pouchR);
-  var hem=new THREE.Mesh(new THREE.TorusGeometry(.30*bf,.026,8,18), tunicDarkM); hem.rotation.x=Math.PI/2; hem.position.y=.10; torso.add(hem);
-  var cloakG=new THREE.Group(); cloakG.position.set(0,.60,-.295); torso.add(cloakG);
-  var cloak=part(box(.46*bf,.64,.035,tunicDarkM,0,-.31,-.02),'tunicDark'); cloakG.add(cloak);
-  var cloakTrim=box(.46*bf,.05,.04,goldM,0,-.615,-.02); cloakG.add(cloakTrim);
-  // ---- Arms: shoulder → elbow → hand ----
-  function makeArm(side){ // side: -1 left, +1 right
-    var sh=new THREE.Group(); sh.position.set(side*.40*bf,.58,0); torso.add(sh);
-    var pad=part(ball(.115,tunicM,0,.02,0),'tunic'); sh.add(pad);
-    var upper=part(limb(.082,.072,.36,tunicM),'tunic'); sh.add(upper);
-    var el=new THREE.Group(); el.position.y=-.36; sh.add(el);
-    var fore=part(limb(.068,.06,.34,skinM),'skin'); el.add(fore);
-    var cuff=part(new THREE.Mesh(new THREE.TorusGeometry(.072,.02,8,14), tunicDarkM),'tunicDark'); cuff.rotation.x=Math.PI/2; cuff.position.y=-.05; el.add(cuff);
-    var hand=part(ball(.082,skinM,0,-.40,0),'skin'); el.add(hand);
-    var palm=box(.125,.05,.145,skinM,0,-.445,.012); el.add(palm);
-    for(var fgi=0; fgi<4; fgi++){ var fg2=box(.026,.088,.026,skinM,-.047+fgi*.031,-.505,.02); fg2.rotation.x=.12; el.add(fg2); }
-    var thb=box(.026,.072,.026,skinM,.078,-.465,.035); thb.rotation.z=-.5; el.add(thb);
-    var wrap=new THREE.Mesh(new THREE.TorusGeometry(.07,.02,8,14), leatherM); wrap.rotation.x=Math.PI/2; wrap.position.y=-.345; el.add(wrap);
-    if(side<0){ // Unity Band on the left wrist, with a gem that pulses on bond/scan
-      bandMesh=new THREE.Mesh(new THREE.TorusGeometry(.088,.028,10,18), goldM); bandMesh.rotation.x=Math.PI/2; bandMesh.position.y=-.29; el.add(bandMesh);
-      var gem=new THREE.Mesh(new THREE.OctahedronGeometry(.045), new THREE.MeshLambertMaterial({color:0x8ad9c2, emissive:0x2c7a64})); gem.position.set(0,-.29,.085); el.add(gem);
-      for(var sgm=0; sgm<8; sgm++){ var sang=sgm/8*Math.PI*2; var segm=new THREE.Mesh(new THREE.BoxGeometry(.03,.022,.03), sgm===0 ? gem.material : goldM); segm.position.set(Math.sin(sang)*.09, -.29, Math.cos(sang)*.09); el.add(segm); }
-      bandMesh.userData.gem=gem;
+  // ---- Arms: shoulder → elbow → hand. Rounded capsule limbs,
+  // a palm with four capsule fingers and a thumb ----
+  function makeArm(side){
+    var sh = new THREE.Group(); sh.position.set(side*.40*bf, .58, 0); torso.add(sh);
+    var pad = part(ball(.115, tunicM, 0, .01, 0, 1, .9, 1), 'tunic'); sh.add(pad);
+    var upper = part(cap(.082, .20, tunicM, 0, -.18, 0), 'tunic'); sh.add(upper);
+    var el = new THREE.Group(); el.position.y = -.36; sh.add(el);
+    var elbowBall = ball(.068, tunicDarkM, 0, 0, 0); el.add(elbowBall);
+    var fore = part(cap(.064, .20, skinM, 0, -.165, 0), 'skin'); el.add(fore);
+    var cuff = part(new THREE.Mesh(new THREE.TorusGeometry(.07, .02, 8, 16), tunicDarkM), 'tunicDark');
+    cuff.rotation.x = Math.PI/2; cuff.position.y = -.05; el.add(cuff);
+    var palm = part(ball(.078, skinM, 0, -.395, .008, .92, .6, 1.08), 'skin'); el.add(palm);
+    for(var fgi = 0; fgi < 4; fgi++){
+      var fg2 = cap(.0135, .042, skinM, -.047 + fgi * .031, -.475, .022); fg2.rotation.x = .14; el.add(fg2);
+      var tip = ball(.014, skinM, -.047 + fgi * .031, -.512, .03); el.add(tip);
+    }
+    var thb = cap(.014, .04, skinM, .075, -.44, .032); thb.rotation.z = -.55; thb.rotation.x = .2; el.add(thb);
+    var wrap = new THREE.Mesh(new THREE.TorusGeometry(.068, .019, 8, 16), leatherM); wrap.rotation.x = Math.PI/2; wrap.position.y = -.335; el.add(wrap);
+    if(side < 0){ // Unity Band on the left wrist — polished gold segments + a living gem
+      bandMesh = new THREE.Mesh(new THREE.TorusGeometry(.086, .027, 12, 22), goldM); bandMesh.rotation.x = Math.PI/2; bandMesh.position.y = -.29; el.add(bandMesh);
+      var gem = new THREE.Mesh(new THREE.OctahedronGeometry(.045), ART.std(0x8ad9c2, {rough:.2, emissive:0x2c7a64, emissiveIntensity:.9})); gem.position.set(0, -.29, .085); el.add(gem);
+      for(var sgm = 0; sgm < 8; sgm++){ var sang = sgm/8 * Math.PI*2; var segm = new THREE.Mesh(new THREE.BoxGeometry(.028, .02, .028), sgm===0 ? gem.material : goldM); segm.position.set(Math.sin(sang) * .088, -.29, Math.cos(sang) * .088); el.add(segm); }
+      bandMesh.userData.gem = gem;
     }
     return {sh:sh, el:el};
   }
-  var armL=makeArm(-1), armR=makeArm(1);
+  var armL = makeArm(-1), armR = makeArm(1);
 
-  // ---- Legs: hip → knee → ankle → boot ----
-  // The boot, toe, sole and heel hang off their own ankle pivot so
-  // the foot can pitch through the gait — toe up at heel strike,
-  // flat in mid-stance, toes driving down at push-off.
+  // ---- Legs: hip → knee → ankle → boot. Capsule thigh and shin;
+  // the boot is sculpted — rounded toe, heel and a dark sole ----
   function makeLeg(side){
-    var hip=new THREE.Group(); hip.position.set(side*.17*bf,-.06,0); hips.add(hip);
-    var thigh=part(limb(.115,.095,.42,clothM),'cloth'); hip.add(thigh);
-    var knee=new THREE.Group(); knee.position.y=-.42; hip.add(knee);
-    var shin=part(limb(.088,.075,.38,clothDarkM),'cloth'); knee.add(shin);
-    var cuffB=new THREE.Mesh(new THREE.TorusGeometry(.105,.028,8,14), leatherM); cuffB.rotation.x=Math.PI/2; cuffB.position.y=-.355; knee.add(cuffB);
-    var ankle=new THREE.Group(); ankle.position.y=-.40; knee.add(ankle);
-    var boot=box(.17,.11,.30,leatherM,0,-.02,.05); ankle.add(boot);
-    var toe=box(.17,.07,.10,leatherM,0,-.045,.19); ankle.add(toe);
-    var sole=box(.19,.035,.35,clothDarkM,0,-.09,.06); ankle.add(sole);
-    var heel=box(.17,.05,.08,clothDarkM,0,-.075,-.10); ankle.add(heel);
+    var hip = new THREE.Group(); hip.position.set(side*.17*bf, -.06, 0); hips.add(hip);
+    var thigh = part(cap(.112, .22, clothM, 0, -.20, 0), 'cloth'); hip.add(thigh);
+    var knee = new THREE.Group(); knee.position.y = -.42; hip.add(knee);
+    var kneeBall = ball(.082, clothDarkM, 0, 0, .01); knee.add(kneeBall);
+    var shin = part(cap(.084, .20, clothDarkM, 0, -.185, 0), 'cloth'); knee.add(shin);
+    var cuffB = new THREE.Mesh(new THREE.TorusGeometry(.10, .027, 8, 16), leatherM); cuffB.rotation.x = Math.PI/2; cuffB.position.y = -.345; knee.add(cuffB);
+    var ankle = new THREE.Group(); ankle.position.y = -.40; knee.add(ankle);
+    var bootMain = ball(.105, leatherM, 0, -.025, .03, .82, .52, 1.3); ankle.add(bootMain);
+    var toe = ball(.082, leatherM, 0, -.042, .165, .95, .5, 1.0); ankle.add(toe);
+    var heel = ball(.075, leatherDarkM, 0, -.05, -.095, .9, .55, .7); ankle.add(heel);
+    var sole = box(.185, .032, .36, clothDarkM, 0, -.092, .05); ankle.add(sole);
+    var bootStrap = new THREE.Mesh(new THREE.TorusGeometry(.088, .014, 8, 16), leatherDarkM); bootStrap.rotation.x = Math.PI/2; bootStrap.position.y = .01; ankle.add(bootStrap);
+    var bootBuckle = ball(.02, goldM, .085, .005, .03, 1, .8, .5); ankle.add(bootBuckle);
     return {hip:hip, knee:knee, foot:ankle};
   }
-  var legL=makeLeg(-1), legR=makeLeg(1);
+  var legL = makeLeg(-1), legR = makeLeg(1);
 
-  // Soft contact shadow — a radial-gradient blob at the feet that
-  // travels with the character (bridges included, via standY) so it
-  // always reads as standing ON the ground, never floating above it.
-  // It sits alongside the real sun shadow, which can wash out at
-  // glancing angles; the blob keeps the contact point grounded.
-  var blob=makeBlobShadow(1.3); blob.position.y=.045; grp.add(blob);
+  var blob = makeBlobShadow(1.3); blob.position.y = .045; grp.add(blob);
   grp.scale.set(1, height, 1);
-  grp.userData.rig={ hips:hips, torso:torso, head:head, cloak:cloakG, hair:hairG,
+  grp.userData.rig = { hips:hips, torso:torso, head:head, cloak:cloakG, hair:hairG,
     shoulderL:armL.sh, elbowL:armL.el, shoulderR:armR.sh, elbowR:armR.el,
     hipL:legL.hip, kneeL:legL.knee, hipR:legR.hip, kneeR:legR.knee,
     footL:legL.foot, footR:legR.foot,
     band:bandMesh, hipsBaseY:.98 };
-  // Legacy handles (older code rotated these directly)
-  grp.userData.armL=armL.sh; grp.userData.armR=armR.sh; grp.userData.legL=legL.hip; grp.userData.legR=legR.hip;
+  grp.userData.armL = armL.sh; grp.userData.armR = armR.sh; grp.userData.legL = legL.hip; grp.userData.legR = legR.hip;
   return grp;
 }
 
@@ -1878,45 +2139,274 @@ function animateHumanoid(mesh, dt, o){
    together, spine pitching) as it speeds up to keep pace with the
    player — so feet plant instead of gliding. Forward is +X. */
 function makeKinariMesh(k, noGlow){
-  var grp=new THREE.Group();
-  var mat=new THREE.MeshLambertMaterial({color:k.color});
-  var dark=new THREE.MeshLambertMaterial({color:new THREE.Color(k.color).multiplyScalar(.6)});
-  var bodyG=new THREE.Group(); grp.add(bodyG);
-  var body=new THREE.Mesh(new THREE.SphereGeometry(.34,14,11), mat); body.scale.set(1.3,.88,.88); body.position.set(0,.55,0); bodyG.add(body);
-  var chest=new THREE.Mesh(new THREE.SphereGeometry(.27,12,10), mat); chest.position.set(.27,.55,0); bodyG.add(chest);
-  var neck=new THREE.Mesh(new THREE.CylinderGeometry(.11,.15,.3,8), mat); neck.position.set(.40,.62,0); neck.rotation.z=-.7; bodyG.add(neck);
-  // Head — skull, muzzle, nose, eyes, ears, species features
-  var head=new THREE.Group(); head.position.set(.50,.70,0); bodyG.add(head);
-  var skull=new THREE.Mesh(new THREE.SphereGeometry(.21,12,10), mat); skull.scale.set(1.05,.95,.92); head.add(skull);
-  var muzzle=new THREE.Mesh(new THREE.SphereGeometry(.11,10,8), mat); muzzle.scale.set(1.25,.8,.9); muzzle.position.set(.17,-.06,0); head.add(muzzle);
-  var nose=new THREE.Mesh(new THREE.SphereGeometry(.045,8,7), dark); nose.position.set(.29,-.03,0); head.add(nose);
-  var eyeM=new THREE.MeshBasicMaterial({color:0x1c1512});
-  var eyeL=new THREE.Mesh(new THREE.SphereGeometry(.034,8,8), eyeM); eyeL.position.set(.135,.045,.125); head.add(eyeL);
-  var eyeR=eyeL.clone(); eyeR.position.z=-.125; head.add(eyeR);
-  var earGeo=new THREE.ConeGeometry(.075,.26,6);
-  var e1=new THREE.Mesh(earGeo, dark); e1.position.set(-.04,.21,.10); e1.rotation.x=.15; head.add(e1);
-  var e2=new THREE.Mesh(earGeo, dark); e2.position.set(-.04,.21,-.10); e2.rotation.x=-.15; head.add(e2);
-  if(k.id==='leafkit'){ var ant=new THREE.Mesh(new THREE.CylinderGeometry(.03,.03,.42,6), new THREE.MeshLambertMaterial({color:0x8a5a2b})); ant.position.set(-.05,.42,0); ant.rotation.z=.5; head.add(ant); }
-  if(k.id==='breezebeak'){ var beak=new THREE.Mesh(new THREE.ConeGeometry(.07,.24,6), new THREE.MeshLambertMaterial({color:0xf2c96b})); beak.rotation.z=-Math.PI/2; beak.position.set(.28,-.02,0); head.add(beak); }
-  if(k.id==='ripplekin'){ var fin=new THREE.Mesh(new THREE.ConeGeometry(.09,.3,6), dark); fin.position.set(.02,.90,0); bodyG.add(fin); }
-  if(k.id==='cragkid'){ var h1=new THREE.Mesh(new THREE.ConeGeometry(.06,.24,6), dark); h1.position.set(-.10,.22,.13); h1.rotation.x=.5; head.add(h1); var h2=h1.clone(); h2.position.z=-.13; h2.rotation.x=-.5; head.add(h2); }
-  var tailG=new THREE.Group(); tailG.position.set(-.44,.63,0); bodyG.add(tailG);
-  var tail=new THREE.Mesh(new THREE.ConeGeometry(.085,.5,6), dark); tail.position.set(-.10,.03,0); tail.rotation.z=1.15; tailG.add(tail);
-  // Four jointed legs — hip pivot at the body, knee pivot halfway down
+  /* ==========================================================
+     KINARI — eight species, eight body plans.
+     Every species starts from its own proportions (body length,
+     bulk, neck, head size, ear style, leg thickness) and then
+     grows signature anatomy for its affinity — antlers and leaf
+     mane for Leafkit, a flame tail and ember heart for
+     Cinderpup, fins and a fluke for Ripplekin, curved horns and
+     stone plates for Cragkid, wings and tail feathers for
+     Breezebeak, ice shards and a plumed tail for Flurrynx, a
+     nose ring and lightning brands for Rumblecalf, stalk eyes,
+     glow spots and a mushroom cap for Mirekip. No species is a
+     recoloured copy of another. The gait rig contract is
+     unchanged: bodyG / head / tail groups and four legs, each
+     {hip, knee}, forward +X.
+     ========================================================== */
+  var grp = new THREE.Group();
+  var base = new THREE.Color(k.color);
+  var bellyHex = base.clone().lerp(new THREE.Color(0xffffff), .42).getHex();
+  var darkHex = base.clone().multiplyScalar(.55).getHex();
+  var bodyM = ART.std(k.color, {rough:.82});
+  var bellyM = ART.std(bellyHex, {rough:.9});
+  var darkM = ART.std(darkHex, {rough:.85});
+  var whiteM = ART.std(0xf6f1e7, {rough:.35});
+  var features = [];
+  // Per-species body plan
+  var P = { len:1.22, r:.335, y:.55, hx:.50, hy:.70, headR:.21, headSX:1.05, headSY:.95, headSZ:.92,
+            neckTilt:-.7, legR:.052, pawW:1, ear:'point', muzzle:1 };
+  switch(k.id){
+    case 'leafkit':   P.len = 1.3;  P.r = .295; P.y = .575; P.hx = .54; P.hy = .76; P.headR = .185; P.legR = .044; P.ear = 'long'; break;
+    case 'cinderpup': P.len = 1.08; P.r = .35;  P.y = .53;  P.hx = .50; P.hy = .68; P.headR = .225; P.legR = .056; P.ear = 'point'; break;
+    case 'ripplekin': P.len = 1.62; P.r = .27;  P.y = .485; P.hx = .66; P.hy = .585; P.headR = .18;  P.legR = .042; P.pawW = 1.5; P.ear = 'fin'; P.neckTilt = -.95; break;
+    case 'cragkid':   P.len = 1.02; P.r = .365; P.y = .56;  P.hx = .48; P.hy = .70; P.headR = .215; P.legR = .063; P.pawW = 1.15; P.ear = 'side'; break;
+    case 'breezebeak':P.len = .98;  P.r = .295; P.y = .585; P.hx = .47; P.hy = .80; P.headR = .185; P.legR = .038; P.ear = 'none'; P.muzzle = .45; break;
+    case 'flurrynx':  P.len = 1.34; P.r = .31;  P.y = .55;  P.hx = .53; P.hy = .71; P.headR = .20;  P.legR = .05;  P.ear = 'tuft'; break;
+    case 'rumblecalf':P.len = 1.06; P.r = .385; P.y = .535; P.hx = .47; P.hy = .66; P.headR = .245; P.headSX = 1.0; P.headSZ = 1.12; P.legR = .066; P.pawW = 1.2; P.ear = 'cow'; P.muzzle = 1.3; break;
+    case 'mirekip':   P.len = .96;  P.r = .36;  P.y = .50;  P.hx = .46; P.hy = .63; P.headR = .235; P.headSZ = 1.28; P.headSY = .82; P.legR = .05;  P.ear = 'droop'; P.muzzle = 1.25; break;
+  }
+  function B(r, m, sx, sy, sz, x, y, z, parent){
+    var ms = ART.sball(r, m, sx, sy, sz, x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function cone(r, h, m, x, y, z, parent, seg){
+    var ms = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg || 8), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function capS(r, len, m, x, y, z, parent){
+    var ms = new THREE.Mesh(ART.capsule(r, len), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  var bodyG = new THREE.Group(); grp.add(bodyG);
+  // ---- Body: barrel, chest, hindquarters and a lighter belly ----
+  B(.34, bodyM, P.len, P.r/.34*.88, .88, 0, P.y, 0);
+  B(.265, bodyM, 1, .92, .92, P.len*.30, P.y+.005, 0);            // chest
+  B(.27, bodyM, 1, .9, .9, -P.len*.30, P.y+.01, 0);               // hindquarters
+  B(.30, bellyM, P.len*.92, .68, .78, .01, P.y-.085, 0);          // belly
+  var neck = capS(.105, .16, bodyM, P.hx-.09, P.y+.10, 0); neck.rotation.z = P.neckTilt;
+  // ---- Head ----
+  var head = new THREE.Group(); head.position.set(P.hx, P.hy, 0); bodyG.add(head);
+  B(P.headR, bodyM, P.headSX, P.headSY, P.headSZ, 0, 0, 0, head);
+  var muzzle = B(P.headR*.52, bellyM, 1.2*P.muzzle, .78, .88*P.muzzle, P.headR*.78, -P.headR*.3, 0, head);
+  var noseM = (k.id==='breezebeak') ? ART.std(0xf2c96b, {rough:.4}) : darkM;
+  B(P.headR*.21, noseM, 1, .8, .9, P.headR*1.28*P.muzzle, -P.headR*.16, 0, head); // nose / beak base
+  // Eyes — white, iris, glint; Mirekip's ride on stalks (added below)
+  var irisM = ART.std(0x2a1a10, {rough:.25});
+  function kinEye(x, y, z, r, parent){
+    var eg = new THREE.Group(); eg.position.set(x, y, z); (parent || head).add(eg);
+    var w = new THREE.Mesh(ART.ball(r, 12, 10), whiteM); w.scale.set(.62, 1, 1); eg.add(w);
+    var ir = new THREE.Mesh(ART.ball(r*.55, 10, 8), irisM); ir.position.x = r*.42; eg.add(ir);
+    var gl = new THREE.Mesh(ART.ball(r*.22, 6, 5), new THREE.MeshBasicMaterial({color:0xffffff})); gl.position.set(r*.5, r*.35, r*.3); eg.add(gl);
+    return eg;
+  }
+  if(k.id !== 'mirekip'){
+    kinEye(P.headR*.62, P.headR*.22, P.headR*.58, .036);
+    kinEye(P.headR*.62, P.headR*.22, -P.headR*.58, .036);
+    // brow tufts give each face its expression
+    var bt1 = capS(.012, .04, darkM, P.headR*.6, P.headR*.48, P.headR*.55, head); bt1.rotation.x = .5; bt1.rotation.z = -.4;
+    var bt2 = capS(.012, .04, darkM, P.headR*.6, P.headR*.48, -P.headR*.55, head); bt2.rotation.x = -.5; bt2.rotation.z = -.4;
+  }
+  // Ears by species style
+  if(P.ear === 'point'){
+    var e1 = cone(.072, .27, darkM, -P.headR*.18, P.headR*.95, P.headR*.48, head); e1.rotation.x = .18;
+    var e2 = cone(.072, .27, darkM, -P.headR*.18, P.headR*.95, -P.headR*.48, head); e2.rotation.x = -.18;
+    var ei1 = cone(.04, .16, bellyM, -P.headR*.14, P.headR*.88, P.headR*.52, head); ei1.rotation.x = .18;
+    var ei2 = cone(.04, .16, bellyM, -P.headR*.14, P.headR*.88, -P.headR*.52, head); ei2.rotation.x = -.18;
+  } else if(P.ear === 'long'){ // Leafkit's tall leaf-ears
+    var le1 = capS(.045, .22, bodyM, -P.headR*.1, P.headR*1.15, P.headR*.42, head); le1.rotation.x = .22;
+    var le2 = capS(.045, .22, bodyM, -P.headR*.1, P.headR*1.15, -P.headR*.42, head); le2.rotation.x = -.22;
+  } else if(P.ear === 'tuft'){ // Flurrynx ear tufts
+    var t1 = cone(.068, .22, bodyM, -P.headR*.15, P.headR*.9, P.headR*.5, head); t1.rotation.x = .15;
+    var t2 = cone(.068, .22, bodyM, -P.headR*.15, P.headR*.9, -P.headR*.5, head); t2.rotation.x = -.15;
+    var tf1 = cone(.02, .14, whiteM, -P.headR*.15, P.headR*1.2, P.headR*.5, head); tf1.rotation.x = .3;
+    var tf2 = cone(.02, .14, whiteM, -P.headR*.15, P.headR*1.2, -P.headR*.5, head); tf2.rotation.x = -.3;
+  } else if(P.ear === 'cow' || P.ear === 'side'){ // Rumblecalf / Cragkid sideways ears
+    var ce1 = B(.085, bodyM, .55, 1.15, .8, -P.headR*.3, P.headR*.42, P.headR*.95, head); ce1.rotation.x = .5;
+    var ce2 = B(.085, bodyM, .55, 1.15, .8, -P.headR*.3, P.headR*.42, -P.headR*.95, head); ce2.rotation.x = -.5;
+  } else if(P.ear === 'droop'){ // Mirekip's hanging bog ears
+    var d1 = capS(.038, .13, darkM, -P.headR*.35, P.headR*.35, P.headR*.8, head); d1.rotation.x = .35;
+    var d2 = capS(.038, .13, darkM, -P.headR*.35, P.headR*.35, -P.headR*.8, head); d2.rotation.x = -.35;
+  } else if(P.ear === 'fin'){ // Ripplekin gill-frills where ears would be
+    for(var gf = 0; gf < 3; gf++){
+      var g1 = cone(.028, .13, darkM, -P.headR*.3 - gf*.05, P.headR*.3 - gf*.12, P.headR*.72, head); g1.rotation.x = .7;
+      var g2 = cone(.028, .13, darkM, -P.headR*.3 - gf*.05, P.headR*.3 - gf*.12, -P.headR*.72, head); g2.rotation.x = -.7;
+    }
+  }
+  // ---- Tail (gait wags the group; species shape hangs off it) ----
+  var tailG = new THREE.Group(); tailG.position.set(-P.len*.40, P.y+.09, 0); bodyG.add(tailG);
+  // ---- Species signature anatomy ----
+  if(k.id === 'leafkit'){
+    features.push('twig antlers with living leaves', 'leaf mane', 'fawn spots', 'leaf-tipped tail');
+    var antM = ART.std(0x8a5a2b, {rough:.8, map:ART.woodTex});
+    var leafM = ART.std(0x4d9e4f, {rough:.85});
+    [.5, -.5].forEach(function(sz){
+      var a1 = capS(.02, .3, antM, -.02, .34, sz*.42, head); a1.rotation.z = .45; a1.rotation.x = sz*.5;
+      var a2 = capS(.014, .16, antM, .06, .44, sz*.55, head); a2.rotation.z = -.2; a2.rotation.x = sz*.8;
+      var lf = new THREE.Mesh(new THREE.IcosahedronGeometry(.055, 0), leafM); lf.position.set(.1, .52, sz*.62); lf.scale.set(1, .6, 1); head.add(lf);
+    });
+    for(var lm = 0; lm < 5; lm++){ // leaf mane around the neck
+      var la = lm/5 * Math.PI * 2;
+      var lc2 = cone(.05, .17, leafM, .30, P.y+.13 + Math.sin(la)*.1, Math.cos(la)*.14); lc2.rotation.z = -.5; lc2.rotation.x = Math.cos(la)*.7;
+    }
+    [[-.1,.2],[.08,.24],[.22,-.22],[-.24,-.2]].forEach(function(sp){ // fawn spots
+      B(.028, whiteM, .35, .8, .8, sp[0], P.y+.16, sp[1]*(P.r+.02), bodyG);
+    });
+    B(.085, darkM, 1.3, 1, 1, -.12, .02, 0, tailG); // bushy tail
+    var lt = cone(.06, .2, leafM, -.3, .08, 0, tailG); lt.rotation.z = 1.3;
+  }
+  if(k.id === 'cinderpup'){
+    features.push('flame tail', 'glowing ember heart', 'back spines with ember tips', 'ash-dark paws');
+    var embM = ART.std(0xff7a2c, {rough:.4, emissive:0xd9541e, emissiveIntensity:1.1});
+    var embY = ART.std(0xffc46b, {rough:.4, emissive:0xe89a1e, emissiveIntensity:1.2});
+    for(var bs = 0; bs < 4; bs++){ // back spines, ember-tipped
+      var bx = .18 - bs * .17;
+      var sp2 = cone(.045, .16, darkM, bx, P.y+.30, 0); sp2.rotation.z = -.25;
+      var tip = cone(.022, .07, embM, bx-.02, P.y+.40, 0); tip.rotation.z = -.25;
+    }
+    var heart = new THREE.Mesh(new THREE.OctahedronGeometry(.075), embM); heart.position.set(.40, P.y-.02, 0); bodyG.add(heart);
+    var f1 = cone(.085, .34, embM, -.16, .10, 0, tailG); f1.rotation.z = 1.95; // flame tail: outer + inner flame
+    var f2 = cone(.05, .24, embY, -.20, .13, 0, tailG); f2.rotation.z = 1.95;
+    B(.10, darkM, 1, .8, 1, .05, P.y+.24, 0); // ash saddle across the back
+  }
+  if(k.id === 'ripplekin'){
+    features.push('dorsal fin', 'side fins', 'tail fluke', 'gill frills', 'serpentine body');
+    var finM = ART.std(0x2f7ba0, {rough:.5, transparent:true, opacity:.92});
+    var df = cone(.09, .34, finM, -.02, P.y+.30, 0); df.scale.z = .28; df.rotation.z = -.15;
+    [.16, -.16].forEach(function(sz){ // side fins
+      var sf = cone(.07, .26, finM, .30, P.y-.05, sz*1.6); sf.scale.z = .3; sf.rotation.x = sz > 0 ? 1.1 : -1.1; sf.rotation.z = -.6;
+    });
+    var fl1 = B(.09, finM, 1.5, .35, .8, -.22, .03, .07, tailG); fl1.rotation.y = .5;  // tail fluke
+    var fl2 = B(.09, finM, 1.5, .35, .8, -.22, .03, -.07, tailG); fl2.rotation.y = -.5;
+    capS(.035, .2, bodyM, -.08, 0, 0, tailG).rotation.z = 1.4;
+  }
+  if(k.id === 'cragkid'){
+    features.push('curved stone horns', 'stone back plates', 'beard', 'forehead crystal', 'hoof paws');
+    var hornM = ART.stoneMat(0xd8cfbc, .8);
+    [.62, -.62].forEach(function(sz){
+      var hn = new THREE.Mesh(new THREE.TorusGeometry(.15, .032, 8, 14, Math.PI * .95), hornM);
+      hn.position.set(-.03, .14, sz); hn.rotation.y = Math.PI/2; hn.rotation.z = .4; head.add(hn);
+    });
+    var plateM = ART.stoneMat(0xffffff, .95);
+    [[.16,.30,.16],[-.08,.33,.2],[-.3,.29,.15]].forEach(function(pl){
+      var pm = new THREE.Mesh(new THREE.DodecahedronGeometry(pl[2]), plateM);
+      pm.position.set(pl[0], P.y + pl[1], 0); pm.scale.set(1, .5, .9); pm.rotation.y = pl[0]*3; bodyG.add(pm);
+    });
+    var beard = cone(.055, .2, whiteM, P.headR*.75, -P.headR*.85, 0, head); beard.rotation.z = .15; beard.rotation.x = Math.PI;
+    var fc = new THREE.Mesh(new THREE.OctahedronGeometry(.045), ART.std(0xc9a86a, {rough:.3, emissive:0x6b4a00, emissiveIntensity:.6}));
+    fc.position.set(P.headR*.72, P.headR*.55, 0); head.add(fc);
+  }
+  if(k.id === 'breezebeak'){
+    features.push('layered wings', 'crest feathers', 'tail feathers', 'kestrel beak');
+    var beak = cone(.065, .26, ART.std(0xf2a93c, {rough:.4}), P.headR*1.35, -P.headR*.18, 0, head); beak.rotation.z = -Math.PI/2;
+    var crestM = ART.std(0x5fa8bf, {rough:.7});
+    for(var cr = 0; cr < 3; cr++){ var cf = cone(.032, .2 - cr*.03, crestM, -.06 - cr*.05, P.headR*1.05, 0, head); cf.rotation.z = .55 + cr*.18; }
+    var wingM = ART.std(k.color, {rough:.8}), wingD = ART.std(darkHex, {rough:.85});
+    [.1, -.1].forEach(function(sz){ // wings: three layered feather shells per side
+      for(var wf = 0; wf < 3; wf++){
+        var wm2 = B(.16 - wf*.02, wf % 2 ? wingD : wingM, 1.5, .32, .75, .02 - wf*.11, P.y+.08 - wf*.045, sz*2.6);
+        wm2.rotation.x = sz > 0 ? .35 : -.35; wm2.rotation.z = -.28;
+      }
+    });
+    for(var tf3 = -1; tf3 <= 1; tf3++){ // long tail feathers
+      var tfm = cone(.04, .42, crestM, -.2, .02, tf3*.05, tailG); tfm.rotation.z = 1.5; tfm.scale.z = .4; tfm.rotation.y = tf3*.25;
+    }
+    B(.20, bellyM, 1, .9, .8, .16, P.y-.03, 0); // pale breast
+  }
+  if(k.id === 'flurrynx'){
+    features.push('ice crystal shards', 'plumed snow tail', 'ear tufts', 'white chest ruff');
+    var iceM = ART.std(0xbfe6f5, {rough:.18, metal:.05, transparent:true, opacity:.88, emissive:0x2c5a74, emissiveIntensity:.35});
+    [[.14,.30],[-.1,.32],[-.3,.27]].forEach(function(sh2){
+      var ic = cone(.05, .24, iceM, sh2[0], P.y + sh2[1], 0); ic.rotation.z = -.3;
+    });
+    var icS = cone(.04, .17, iceM, .3, P.y+.2, .16); icS.rotation.z = -.5;
+    var icS2 = cone(.04, .17, iceM, .3, P.y+.2, -.16); icS2.rotation.z = -.5;
+    B(.17, whiteM, .9, .95, .95, .34, P.y-.02, 0); // chest ruff
+    B(.085, whiteM, 1.25, 1.05, 1.05, -.1, .03, 0, tailG); // plumed tail: three puffs
+    B(.105, whiteM, 1.2, 1, 1, -.24, .06, 0, tailG);
+    B(.08, bellyM, 1.2, .95, .95, -.38, .09, 0, tailG);
+  }
+  if(k.id === 'rumblecalf'){
+    features.push('nose ring', 'lightning brands', 'horn nubs', 'wide muzzle', 'tufted tail');
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(.05, .013, 8, 16), ART.std(0xd9a441, {rough:.3, metal:.85}));
+    ring.position.set(P.headR*1.32, -P.headR*.5, 0); ring.rotation.y = .3; head.add(ring);
+    [.5, -.5].forEach(function(sz){ var nub = cone(.04, .11, darkM, -.05, P.headR*.82, sz*1.15, head); nub.rotation.x = sz*1.2; });
+    var brandM = ART.std(0xf2d13c, {rough:.4, emissive:0xa8860e, emissiveIntensity:.8});
+    [.30, -.30].forEach(function(sz){ // a lightning bolt brand on each flank: three angled bars
+      for(var lb2 = 0; lb2 < 3; lb2++){
+        var bar = new THREE.Mesh(new THREE.BoxGeometry(.035, .11, .012), brandM);
+        bar.position.set(.06 - lb2*.055, P.y+.1 - lb2*.055, sz); bar.rotation.z = .5; bar.rotation.y = sz > 0 ? 0 : Math.PI; bodyG.add(bar);
+      }
+    });
+    B(.075, darkM, 1.2, 1, 1, -.14, -.02, 0, tailG); // tail tuft
+    capS(.028, .16, darkM, -.04, .02, 0, tailG).rotation.z = 1.3;
+    B(.13, bellyM, 1, .8, 1, P.headR*.8, -P.headR*.42, 0, head); // broad nose bridge
+  }
+  if(k.id === 'mirekip'){
+    features.push('stalk eyes', 'bioluminescent spots', 'mushroom cap', 'wide bog mouth');
+    var glowM = ART.std(0xc9a6ff, {rough:.35, emissive:0x7a4ae0, emissiveIntensity:1.0});
+    [.42, -.42].forEach(function(sz){ // stalk eyes, big and glowing-rimmed
+      var stalk = capS(.022, .07, bodyM, P.headR*.25, P.headR*.85, sz*1.35, head);
+      kinEye(P.headR*.3, P.headR*1.12, sz*1.5, .05, head);
+    });
+    var mouth = new THREE.Mesh(new THREE.TorusGeometry(.11, .014, 6, 14, Math.PI), darkM);
+    mouth.position.set(P.headR*1.05, -P.headR*.42, 0); mouth.rotation.y = Math.PI/2; mouth.rotation.z = Math.PI; head.add(mouth);
+    [[.15,.28],[0,.33],[-.18,.29],[.3,.2],[-.32,.18]].forEach(function(sp3){ // glow spots along the back
+      var gs = new THREE.Mesh(ART.ball(.026, 8, 6), glowM); gs.position.set(sp3[0], P.y + sp3[1], (sp3[0] % .2) * .8); bodyG.add(gs);
+    });
+    var stem = capS(.035, .08, ART.std(0xe8dcc2, {rough:.9}), -.12, P.y+.36, .1, bodyG);
+    var capM = ART.std(0x8a6fc9, {rough:.6, emissive:0x2c1c5c, emissiveIntensity:.7});
+    var mcap = B(.11, capM, 1, .55, 1, -.12, P.y+.44, .1, bodyG);
+    B(.02, glowM, 1, .5, 1, -.16, P.y+.485, .1, bodyG);
+  }
+  if(k.id === 'cragkid'){ // the one species with a plain short tail — a deliberate contrast
+    var t1 = capS(.04, .2, darkM, -.09, .03, 0, tailG); t1.rotation.z = 1.15;
+    var t2 = B(.055, darkM, 1.2, 1, 1, -.2, .07, 0, tailG);
+  }
+  // ---- Four jointed legs — hip pivot at the body, knee halfway ----
   function quadLeg(fx, side){
-    var hip=new THREE.Group(); hip.position.set(fx,.50,side*.17); grp.add(hip);
-    var upper=new THREE.Mesh(new THREE.CylinderGeometry(.052,.043,.27,7), mat); upper.position.y=-.135; hip.add(upper);
-    var knee=new THREE.Group(); knee.position.y=-.27; hip.add(knee);
-    var lower=new THREE.Mesh(new THREE.CylinderGeometry(.040,.033,.25,7), dark); lower.position.y=-.125; knee.add(lower);
-    var paw=new THREE.Mesh(new THREE.BoxGeometry(.14,.05,.095), dark); paw.position.set(.025,-.265,0); knee.add(paw);
+    var hip = new THREE.Group(); hip.position.set(fx, .50, side * .17); grp.add(hip);
+    var upper = new THREE.Mesh(ART.capsule(P.legR, .16), bodyM); upper.position.y = -.135; hip.add(upper);
+    var knee = new THREE.Group(); knee.position.y = -.27; hip.add(knee);
+    var lower = new THREE.Mesh(ART.capsule(P.legR * .82, .15), darkM); lower.position.y = -.125; knee.add(lower);
+    var pawM = (k.id === 'cragkid') ? ART.stoneMat(0x8a7f6d, .9) : darkM;
+    var paw = ART.sball(.055, pawM, 1.15 * P.pawW, .5, .95, .03, -.265, 0); knee.add(paw);
     return {hip:hip, knee:knee};
   }
-  var legFL=quadLeg(.27,-1), legFR=quadLeg(.27,1), legBL=quadLeg(-.27,-1), legBR=quadLeg(-.27,1);
-  if(!noGlow){ var glow=new THREE.PointLight(k.color, .7, 5); glow.position.y=.6; grp.add(glow); }
-  grp.userData.rig={ bodyG:bodyG, head:head, tail:tailG, legFL:legFL, legFR:legFR, legBL:legBL, legBR:legBR };
-  grp.userData.gSeed=Math.random()*10;
+  var legFL = quadLeg(P.len * .30, -1), legFR = quadLeg(P.len * .30, 1),
+      legBL = quadLeg(-P.len * .30, -1), legBR = quadLeg(-P.len * .30, 1);
+  if(!noGlow){ var glow = new THREE.PointLight(k.color, .7, 5); glow.position.y = .6; grp.add(glow); }
+  grp.userData.rig = { bodyG:bodyG, head:head, tail:tailG, legFL:legFL, legFR:legFR, legBL:legBL, legBR:legBR };
+  grp.userData.artFeatures = features;
+  grp.userData.gSeed = Math.random() * 10;
   return grp;
 }
+/* Art audit hook: builds every species off-stage and reports its
+   mesh count and signature features, plus the humanoid's material
+   census — proof each species is its own design, not a recolour. */
+window.__artAudit = function(){
+  var out = {};
+  Object.keys(KINARI).forEach(function(id){
+    var m = makeKinariMesh(KINARI[id], true), n = 0, std = 0;
+    m.traverse(function(o){ if(o.isMesh){ n++; if(o.material && o.material.isMeshStandardMaterial) std++; } });
+    out[id] = { meshes:n, standard:n === std ? n : std, features:(m.userData.artFeatures || []).slice() };
+  });
+  var h = humanoid(0xc9976f, 0x2e6b4f, 0x201612, 'long', 'standard', 'pendant', {face:'bright'});
+  var hn = 0, hs = 0;
+  h.traverse(function(o){ if(o.isMesh){ hn++; if(o.material && o.material.isMeshStandardMaterial) hs++; } });
+  out._humanoid = { meshes:hn, standard:hs };
+  return out;
+};
+
 /* Drives one Kinari's legs/body from its real travel: measures the
    distance the mesh covered since the last call, advances the gait
    phase by that distance (one step = one stride on the ground, so
@@ -1964,53 +2454,70 @@ function updateKinariGait(mesh, dt, t){
    Band segment lights with sanctuary transport unlocked. */
 var sanctuaries=[], residents=[], effects=[], departures=[];
 function makeSanctuary(x, z, colorHex, big, name, regionId){
-  var g=new THREE.Group();
-  var R = big?5.8:5.0;
-  var stoneMat=new THREE.MeshLambertMaterial({color:0x8d8271});
-  var stoneDarkMat=new THREE.MeshLambertMaterial({color:0x6b6252});
-  var roofMat=new THREE.MeshLambertMaterial({color:0x46524c});
-  var trimMat=new THREE.MeshLambertMaterial({color:0x8a8272, emissive:0x000000});
-  // Stepped circular platform
-  var base=new THREE.Mesh(new THREE.CylinderGeometry(R+.7, R+1.0, .45, 26), stoneDarkMat); base.position.y=.22; g.add(base);
-  var plat=new THREE.Mesh(new THREE.CylinderGeometry(R, R+.25, .45, 26), stoneMat); plat.position.y=.62; g.add(plat);
-  // Trim ring around the platform edge — turns gold when attuned
-  var trim=new THREE.Mesh(new THREE.TorusGeometry(R+.15,.09,8,40), trimMat); trim.rotation.x=Math.PI/2; trim.position.y=.86; g.add(trim);
-  // Pillars holding the roof
-  var NP=6, pilGeo=new THREE.CylinderGeometry(.30,.36,3.1,10), capGeo=new THREE.BoxGeometry(.85,.28,.85);
-  for(var i=0;i<NP;i++){
-    var a=i/NP*Math.PI*2 + .26;
-    var px=Math.cos(a)*(R-1.05), pz=Math.sin(a)*(R-1.05);
-    var pil=new THREE.Mesh(pilGeo, stoneMat); pil.position.set(px, 2.4, pz); g.add(pil);
-    var cap=new THREE.Mesh(capGeo, stoneDarkMat); cap.position.set(px, 4.05, pz); g.add(cap);
-    var foot=new THREE.Mesh(capGeo, stoneDarkMat); foot.position.set(px, .95, pz); g.add(foot);
+  var g = new THREE.Group();
+  var R = big ? 5.8 : 5.0;
+  /* Dressed stone with real block joints and grain, a shingled
+     roof, and polished gold trim — all MeshStandardMaterial, so
+     the temple catches the sun like the rest of the rebuilt
+     world. refreshSanctuaryVisuals() recolours these same
+     materials when a sanctuary is attuned. */
+  var stoneMat = ART.stoneMat(0xffffff, .92);
+  var stoneDarkMat = ART.stoneMat(0xb9b0a0, .95);
+  var roofMat = ART.std(0x46524c, {rough:.82, map:ART.roofTex});
+  var trimMat = ART.std(0x8a8272, {rough:.45, metal:.35, emissive:0x000000});
+  var goldMat = ART.std(0xd9a441, {rough:.3, metal:.85});
+  // Stepped circular platform — three dressed steps with a bevel ring
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(R+.85, R+1.15, .4, 30), stoneDarkMat); base.position.y = .2; g.add(base);
+  var step2 = new THREE.Mesh(new THREE.CylinderGeometry(R+.35, R+.6, .35, 30), stoneMat); step2.position.y = .52; g.add(step2);
+  var plat = new THREE.Mesh(new THREE.CylinderGeometry(R, R+.22, .4, 30), stoneMat); plat.position.y = .82; g.add(plat);
+  var trim = new THREE.Mesh(new THREE.TorusGeometry(R+.12, .085, 10, 44), trimMat); trim.rotation.x = Math.PI/2; trim.position.y = 1.0; g.add(trim);
+  // Floor inlay — a gold compass ring around the altar
+  var inlay = new THREE.Mesh(new THREE.TorusGeometry(1.7, .045, 8, 36), goldMat); inlay.rotation.x = Math.PI/2; inlay.position.y = 1.03; g.add(inlay);
+  // Fluted pillars: shaft, collar rings, capital and foot
+  var NP = 6, pilGeo = new THREE.CylinderGeometry(.27, .34, 3.0, 14),
+      capGeo = new THREE.CylinderGeometry(.44, .30, .30, 14), footGeo = new THREE.CylinderGeometry(.36, .44, .26, 14),
+      ringGeo = new THREE.TorusGeometry(.30, .035, 8, 18);
+  for(var i = 0; i < NP; i++){
+    var a = i/NP * Math.PI*2 + .26;
+    var px = Math.cos(a) * (R-1.05), pz = Math.sin(a) * (R-1.05);
+    var pil = new THREE.Mesh(pilGeo, stoneMat); pil.position.set(px, 2.5, pz); g.add(pil);
+    var cap = new THREE.Mesh(capGeo, stoneDarkMat); cap.position.set(px, 4.12, pz); g.add(cap);
+    var foot = new THREE.Mesh(footGeo, stoneDarkMat); foot.position.set(px, 1.12, pz); g.add(foot);
+    var pr1 = new THREE.Mesh(ringGeo, stoneDarkMat); pr1.rotation.x = Math.PI/2; pr1.position.set(px, 1.45, pz); g.add(pr1);
+    var pr2 = new THREE.Mesh(ringGeo, stoneDarkMat); pr2.rotation.x = Math.PI/2; pr2.position.set(px, 3.8, pz); g.add(pr2);
   }
-  // Ring beam + conical roof with a crystal finial
-  var beam=new THREE.Mesh(new THREE.TorusGeometry(R-1.05,.30,10,32), stoneMat); beam.rotation.x=Math.PI/2; beam.position.y=4.2; g.add(beam);
-  var roof=new THREE.Mesh(new THREE.ConeGeometry(R+.55, 2.3, 26), roofMat); roof.position.y=5.55; g.add(roof);
-  var finMat=new THREE.MeshLambertMaterial({color:0x596058, emissive:0x0c0e0c});
-  var fin=new THREE.Mesh(new THREE.OctahedronGeometry(.34), finMat); fin.position.y=6.95; fin.userData.baseY=6.95; g.add(fin); sanctuaryCrystals.push(fin);
+  // Ring beam + shingled conical roof with a crystal finial
+  var beam = new THREE.Mesh(new THREE.TorusGeometry(R-1.05, .28, 12, 36), stoneMat); beam.rotation.x = Math.PI/2; beam.position.y = 4.32; g.add(beam);
+  var beamTrim = new THREE.Mesh(new THREE.TorusGeometry(R-1.05, .07, 8, 36), goldMat); beamTrim.rotation.x = Math.PI/2; beamTrim.position.y = 4.05; g.add(beamTrim);
+  var roof = new THREE.Mesh(new THREE.ConeGeometry(R+.55, 2.3, 30), roofMat); roof.position.y = 5.6; g.add(roof);
+  var roofRib = new THREE.Mesh(new THREE.TorusGeometry(R+.18, .06, 8, 36), stoneDarkMat); roofRib.rotation.x = Math.PI/2; roofRib.position.y = 4.62; g.add(roofRib);
+  var finMat = ART.std(0x596058, {rough:.25, emissive:0x0c0e0c});
+  var fin = new THREE.Mesh(new THREE.OctahedronGeometry(.34), finMat); fin.position.y = 7.0; fin.userData.baseY = 7.0; g.add(fin); sanctuaryCrystals.push(fin);
   // The essence crystal at the heart of the building, above its altar
-  var cryMat=new THREE.MeshLambertMaterial({color:0x596058, emissive:0x0c0e0c});
-  var cry=new THREE.Mesh(new THREE.OctahedronGeometry(big?.85:.62), cryMat);
-  cry.position.y=2.3; cry.userData.baseY=2.3; g.add(cry); sanctuaryCrystals.push(cry);
-  var altar=new THREE.Mesh(new THREE.CylinderGeometry(.85,1.05,.8,10), stoneDarkMat); altar.position.y=1.2; g.add(altar);
-  var light=new THREE.PointLight(colorHex, 0, 17); light.position.y=2.6; g.add(light);
-  var entry={id:regionId||'crosshaven', color:colorHex, crystalMats:[cryMat, finMat], trimMat:trimMat, roofMat:roofMat,
+  var cryMat = ART.std(0x596058, {rough:.22, emissive:0x0c0e0c});
+  var cry = new THREE.Mesh(new THREE.OctahedronGeometry(big ? .85 : .62), cryMat);
+  cry.position.y = 2.45; cry.userData.baseY = 2.45; g.add(cry); sanctuaryCrystals.push(cry);
+  var cryBase = new THREE.Mesh(new THREE.OctahedronGeometry(big ? .4 : .3), goldMat); cryBase.position.y = 1.78; g.add(cryBase);
+  var altar = new THREE.Mesh(new THREE.CylinderGeometry(.8, 1.05, .75, 14), stoneDarkMat); altar.position.y = 1.35; g.add(altar);
+  var altarTop = new THREE.Mesh(new THREE.CylinderGeometry(.92, .92, .1, 14), stoneMat); altarTop.position.y = 1.76; g.add(altarTop);
+  var light = new THREE.PointLight(colorHex, 0, 17); light.position.y = 2.7; g.add(light);
+  var entry = {id:regionId || 'crosshaven', color:colorHex, crystalMats:[cryMat, finMat], trimMat:trimMat, roofMat:roofMat,
              roofColor:new THREE.Color(colorHex).multiplyScalar(.5).getHex(), light:light, satellites:[]};
   if(big){ // Crosshaven's Great Sanctuary carries one small crystal per region
-    for(var si=0; si<8; si++){
-      var sa=si/8*Math.PI*2, sm2=new THREE.MeshLambertMaterial({color:0x4a5052, emissive:0x14161a});
-      var sc2=new THREE.Mesh(new THREE.OctahedronGeometry(.34), sm2);
-      sc2.position.set(Math.cos(sa)*(R-1.05), 3.1, Math.sin(sa)*(R-1.05)); sc2.userData.baseY=3.1; g.add(sc2); sanctuaryCrystals.push(sc2);
+    for(var si = 0; si < 8; si++){
+      var sa = si/8 * Math.PI*2, sm2 = ART.std(0x4a5052, {rough:.25, emissive:0x14161a});
+      var sc2 = new THREE.Mesh(new THREE.OctahedronGeometry(.34), sm2);
+      sc2.position.set(Math.cos(sa) * (R-1.05), 3.2, Math.sin(sa) * (R-1.05)); sc2.userData.baseY = 3.2; g.add(sc2); sanctuaryCrystals.push(sc2);
       entry.satellites.push({mat:sm2, region:REGIONS[si].id, color:KINARI[REGIONS[si].kinari].color});
     }
   }
   sanctuaries.push(entry);
-  var label=labelSprite(name, '#ffe9a3', big?15:11); label.position.y=big?8.6:7.9; g.add(label);
-  g.position.set(x,groundY(x,z),z); scene.add(g);
-  colliders.push({x:x, z:z, r:big?5.2:4.4});
+  var label = labelSprite(name, '#ffe9a3', big ? 15 : 11); label.position.y = big ? 8.6 : 7.9; g.add(label);
+  g.position.set(x, groundY(x, z), z); scene.add(g);
+  colliders.push({x:x, z:z, r:big ? 5.2 : 4.4});
   return g;
 }
+
 function refreshSanctuaryVisuals(){
   sanctuaries.forEach(function(s){
     var attuned = s.id==='crosshaven' ? true : !!(player && player.band && player.band[s.id]);
@@ -2492,7 +2999,7 @@ async function initWorld(){
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshPhongMaterial({color:0x2e6f96, shininess:90, specular:0x99ccee, transparent:true, opacity:.96}));
+  var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshStandardMaterial({color:0x2e6f96, roughness:.14, metalness:.05, transparent:true, opacity:.96}));
   sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
   await buildStep(9, 'Shaping the continent…');
   var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
@@ -2531,16 +3038,16 @@ async function initWorld(){
     gGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     gGeo.computeVertexNormals();
   })();
-  var ground=new THREE.Mesh(gGeo, new THREE.MeshLambertMaterial({vertexColors:true}));
+  var ground=new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({vertexColors:true, roughness:1, metalness:0}));
   ground.receiveShadow=true; ground.name='ground'; scene.add(ground);
 
   await buildStep(20, 'Raising landmarks and waters…');
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
-    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.85})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
-    if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), new THREE.MeshLambertMaterial({color:0xd96a2c, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); scene.add(lv); }
-    if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), new THREE.MeshLambertMaterial({color:0xd8ecf5})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
+    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), new THREE.MeshStandardMaterial({color:0x3f8fc4, roughness:.15, metalness:.05, transparent:true, opacity:.85})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
+    if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), new THREE.MeshStandardMaterial({color:0xd96a2c, roughness:.6, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); scene.add(lv); }
+    if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), new THREE.MeshStandardMaterial({color:0xd8ecf5, roughness:.22, metalness:.05})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
     // sub-location labels
     r.subs.forEach(function(s){
       var lb=labelSprite(s[0], '#ffffff', 8.5); lb.position.set(r.x+s[1], 4.6+groundY(r.x+s[1], r.z+s[2]), r.z+s[2]); scene.add(lb);
@@ -2550,10 +3057,10 @@ async function initWorld(){
   // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
   // runs from the pond down past the Meadow Trail — all sitting in the
   // basins groundY() carves for them, so the water meets a real shore.
-  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.87}));
+  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), new THREE.MeshStandardMaterial({color:0x3f8fc4, roughness:.15, metalness:.05, transparent:true, opacity:.87}));
   pond.rotation.x=-Math.PI/2; pond.position.set(-498, .03, -42); pond.name='ground'; scene.add(pond);
   [[-450,540,27],[-567,447,22.5],[-420,423,25.5],[-435,455,24],[-565,555,24],[-465,575,22],[-535,405,22]].forEach(function(p){
-    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), new THREE.MeshPhongMaterial({color:0x51628c, shininess:80, specular:0x9fb6e8, transparent:true, opacity:.87}));
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), new THREE.MeshStandardMaterial({color:0x51628c, roughness:.15, metalness:.05, transparent:true, opacity:.87}));
     pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
   });
   (function(){
@@ -2569,17 +3076,17 @@ async function initWorld(){
     var sg=new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     sg.setIndex(idx); sg.computeVertexNormals();
-    var stream=new THREE.Mesh(sg, new THREE.MeshPhongMaterial({color:0x4aa3c7, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.84, side:THREE.DoubleSide}));
+    var stream=new THREE.Mesh(sg, new THREE.MeshStandardMaterial({color:0x4aa3c7, roughness:.15, metalness:.05, transparent:true, opacity:.84, side:THREE.DoubleSide}));
     stream.name='ground'; scene.add(stream);
   })();
 
 
   // ---- Prototype-map layout: island Crosshaven, sky isles, islets ----
   (function buildLayout(){
-    var waterM=new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.88});
-    var woodM=new THREE.MeshLambertMaterial({color:0x7a5c38});
-    var woodD=new THREE.MeshLambertMaterial({color:0x5c422a});
-    var stoneM2=new THREE.MeshLambertMaterial({color:0x8d8271});
+    var waterM=new THREE.MeshStandardMaterial({color:0x3f8fc4, roughness:.15, metalness:.05, transparent:true, opacity:.88});
+    var woodM=ART.woodMat(0xcfa878, .78);
+    var woodD=ART.woodMat(0xa87f52, .82);
+    var stoneM2=ART.stoneMat(0xe6dfd2, .92);
     // The moat — Crosshaven's lake RING (the plaza island sits inside
     // it). A ring, not a disc: the old full disc also painted a blue
     // annulus across the island's dry shore inside the waterline.
@@ -2674,7 +3181,7 @@ async function initWorld(){
       if(ii<2){ var pg=new THREE.Group(); var pt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,2.2,6), woodD); pt.rotation.z=.18; pt.position.y=1.1; pg.add(pt); for(var lf=0; lf<4; lf++){ var fr=new THREE.Mesh(new THREE.ConeGeometry(.32,2.0,5), new THREE.MeshLambertMaterial({color:0x3f9e57})); var fa3=lf/4*Math.PI*2; fr.position.set(Math.cos(fa3)*.8, 2.5, Math.sin(fa3)*.8); fr.rotation.set(Math.sin(fa3)*.9, 0, Math.cos(fa3)*.9); pg.add(fr); } pg.position.set(az.x+isl[0]+2, .6, az.z+isl[1]-1); scene.add(pg); }
     });
     // Waterfalls — Mosslight Falls on Greenhollow's river, and Stonefall's cliff fall
-    var fallM=new THREE.MeshPhongMaterial({color:0xbfe6ff, shininess:120, specular:0xffffff, transparent:true, opacity:.75, side:THREE.DoubleSide});
+    var fallM=new THREE.MeshStandardMaterial({color:0xbfe6ff, roughness:.15, metalness:.05, transparent:true, opacity:.75, side:THREE.DoubleSide});
     var fall1=new THREE.Mesh(new THREE.PlaneGeometry(3.0,6.5), fallM); fall1.position.set(-279, groundY(-279,6)+2.2, 6); fall1.rotation.y=Math.PI/2; scene.add(fall1);
     var foam1=new THREE.Mesh(new THREE.CircleGeometry(2.2,12), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.5})); foam1.rotation.x=-Math.PI/2; foam1.position.set(-279,.12,6); foam1.name='ground'; scene.add(foam1);
     var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-279, groundY(-279,6)+6.4, 6); scene.add(fallLab);
@@ -2744,13 +3251,13 @@ async function initWorld(){
 
   await buildStep(32, 'Building Crosshaven…');
   // Crosshaven plaza
-  var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), new THREE.MeshLambertMaterial({color:0x8a7a5c}));
+  var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), ART.stoneMat(0xd8c9a8, .95));
   plaza.rotation.x=-Math.PI/2; plaza.position.y=.035; plaza.name='ground'; scene.add(plaza);
 
   // Roads — from Crosshaven's EDGE (the Grand Gate shore, where the
   // bridges land) to every region. They no longer cut through the
   // city: inside Crosshaven you walk the plaza on foot.
-  var roadMat=new THREE.MeshLambertMaterial({color:0x9a8560});
+  var roadMat=ART.std(0x9a8560, {rough:1, map:ART.leatherTex});
   REGIONS.forEach(function(r){
     var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len;
     var geo=new THREE.PlaneGeometry(7, len-ROAD_START);
@@ -2768,19 +3275,64 @@ async function initWorld(){
   REGIONS.forEach(function(r){ makeSanctuary(r.x, r.z, KINARI[r.kinari].color, false, r.name+' Sanctuary', r.id); });
 
   // Houses — Crosshaven ring + a few per region
-  var wallMats=[0x8a6a4a,0x9a7a55,0x7a5c40].map(function(c){return new THREE.MeshLambertMaterial({color:c});});
-  var roofMat=new THREE.MeshLambertMaterial({color:0x6e3b2a});
+  var wallMats=[0x8a6a4a].map(function(c){return ART.std(c, {rough:.94, map:ART.plasterTex});}); // legacy handle — house() builds its own per-cottage materials
+  var roofMat=ART.std(0x6e3b2a, {rough:.88, map:ART.roofTex}); // legacy handle — house() builds its own
   var baseGeo=new THREE.BoxGeometry(4.6,3,4), roofGeo=new THREE.ConeGeometry(3.9,2.2,4), doorGeo=new THREE.BoxGeometry(.9,1.7,.1);
   var doorMat=new THREE.MeshLambertMaterial({color:0x4a2f1d});
   function house(x, z, rot, mi){
-    var h=new THREE.Group();
-    var base=new THREE.Mesh(baseGeo, wallMats[mi%3]); base.position.y=1.5; h.add(base);
-    var roof=new THREE.Mesh(roofGeo, roofMat); roof.position.y=4.1; roof.rotation.y=Math.PI/4; h.add(roof);
-    var door=new THREE.Mesh(doorGeo, doorMat); door.position.set(0,.85,2.03); h.add(door);
-    h.position.set(x,groundY(x,z)-.12,z); h.rotation.y=rot; scene.add(h);
+    /* A cottage, not a box with a cone on it: a rubble-stone
+       foundation, plastered walls with dark timber framing,
+       a shingled gable roof with a chimney, framed windows with
+       warm lamplight in them, and an arched door with a step. */
+    var h = new THREE.Group();
+    var wallM = ART.std([0xcbb59a, 0xd8c4a2, 0xbf9f78][mi % 3], {rough:.94, map:ART.plasterTex});
+    var foundM = ART.stoneMat(0xd8d2c6, .95);
+    var timberM = ART.woodMat(0x9a7a56, .8);
+    var roofM = ART.std([0xa85a44, 0x7a4a5c, 0x5c6e7a][mi % 3], {rough:.88, map:ART.roofTex});
+    var found = new THREE.Mesh(new THREE.BoxGeometry(5.0, .7, 4.4), foundM); found.position.y = .3; h.add(found);
+    var base = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.9, 4), wallM); base.position.y = 2.05; h.add(base);
+    // Timber frame: corner posts, top plate, and a cross brace each face
+    [[-2.24,-1.94],[2.24,-1.94],[-2.24,1.94],[2.24,1.94]].forEach(function(cn){
+      var post = new THREE.Mesh(new THREE.BoxGeometry(.3, 2.9, .3), timberM); post.position.set(cn[0], 2.05, cn[1]); h.add(post);
+    });
+    var plate = new THREE.Mesh(new THREE.BoxGeometry(4.75, .28, 4.15), timberM); plate.position.y = 3.55; h.add(plate);
+    var sill = new THREE.Mesh(new THREE.BoxGeometry(4.75, .24, 4.15), timberM); sill.position.y = .72; h.add(sill);
+    // Gabled roof: two sloped shingled slabs + gable ends + ridge + chimney
+    var slabGeo = new THREE.BoxGeometry(3.1, .16, 4.7);
+    var slabL = new THREE.Mesh(slabGeo, roofM); slabL.position.set(-1.25, 4.45, 0); slabL.rotation.z = .72; h.add(slabL);
+    var slabR = new THREE.Mesh(slabGeo, roofM); slabR.position.set(1.25, 4.45, 0); slabR.rotation.z = -.72; h.add(slabR);
+    var ridge = new THREE.Mesh(new THREE.BoxGeometry(.34, .22, 4.8), timberM); ridge.position.y = 5.45; h.add(ridge);
+    [1.93, -2.09].forEach(function(gz){
+      var tri = new THREE.Shape(); tri.moveTo(-2.3, 0); tri.lineTo(2.3, 0); tri.lineTo(0, 1.5); tri.closePath();
+      var gable = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, {depth:.16, bevelEnabled:false}), wallM);
+      gable.position.set(0, 3.55, gz); h.add(gable);
+    });
+    var chim = new THREE.Mesh(new THREE.BoxGeometry(.62, 1.5, .62), foundM); chim.position.set(1.15, 5.1, -.9); h.add(chim);
+    var chimCap = new THREE.Mesh(new THREE.BoxGeometry(.8, .16, .8), timberM); chimCap.position.set(1.15, 5.9, -.9); h.add(chimCap);
+    // Arched door with iron handle + a stone step
+    var doorM = ART.woodMat(0xa8835e, .75);
+    var door = new THREE.Mesh(new THREE.BoxGeometry(.95, 1.75, .1), doorM); door.position.set(-.8, 1.5, 2.03); h.add(door);
+    var arch = new THREE.Mesh(new THREE.CircleGeometry(.475, 16, 0, Math.PI), doorM);
+    arch.position.set(-.8, 2.375, 2.04); h.add(arch);
+    var knob = new THREE.Mesh(ART.ball(.045, 8, 6), ART.std(0xd9a441, {rough:.3, metal:.85})); knob.position.set(-.45, 1.5, 2.1); h.add(knob);
+    var step = new THREE.Mesh(new THREE.BoxGeometry(1.5, .18, .7), foundM); step.position.set(-.8, .68, 2.35); h.add(step);
+    // Windows: timber frames, cross muntins, warm lamplight panes
+    var paneM = ART.std(0xffd98a, {rough:.25, emissive:0xa86f14, emissiveIntensity:.85});
+    function window_(wx, wz, ry){
+      var wg = new THREE.Group();
+      var fr = new THREE.Mesh(new THREE.BoxGeometry(.86, 1.0, .08), timberM); wg.add(fr);
+      var pane = new THREE.Mesh(new THREE.BoxGeometry(.68, .82, .1), paneM); wg.add(pane);
+      var mullV = new THREE.Mesh(new THREE.BoxGeometry(.07, .84, .12), timberM); wg.add(mullV);
+      var mullH = new THREE.Mesh(new THREE.BoxGeometry(.7, .07, .12), timberM); wg.add(mullH);
+      var sillW = new THREE.Mesh(new THREE.BoxGeometry(1.0, .1, .18), timberM); sillW.position.y = -.56; wg.add(sillW);
+      wg.position.set(wx, 2.25, wz); wg.rotation.y = ry; h.add(wg);
+    }
+    window_(1.05, 2.03, 0); window_(-1.55, -2.03, Math.PI); window_(2.33, .4, Math.PI/2); window_(-2.33, -.6, -Math.PI/2);
+    h.position.set(x, groundY(x, z) - .12, z); h.rotation.y = rot; scene.add(h);
     colliders.push({x:x, z:z, r:3.4});
-    (window.__housePts=window.__housePts||[]).push([x,z]);
+    (window.__housePts = window.__housePts || []).push([x, z]);
   }
+
   // Crosshaven houses sit in the wedges BETWEEN the eight gate roads
   // (the Residential District side of the plaza) — never on a road or
   // a gate approach, never in a canal, and clear of the citadel, the
@@ -2852,8 +3404,8 @@ async function initWorld(){
   // treeline, a hill or haze between you and the far side.
   var dummy=new THREE.Object3D();
   var NT=2500;
-  var trunkIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.28,.42,2.4,6), new THREE.MeshLambertMaterial({color:0x5c422a}), NT);
-  var crownIM=new THREE.InstancedMesh(new THREE.ConeGeometry(1.9,4.4,7), new THREE.MeshLambertMaterial({color:0xffffff}), NT);
+  var trunkIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.26,.48,2.6,8), ART.std(0xffffff, {rough:.95, map:ART.barkTex}), NT);
+  var crownIM=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0,1), ART.std(0xffffff, {rough:.92, map:ART.leafTex, flat:true}), NT);
   var placed=0, guard=0;
   var green=new THREE.Color(0x2f6b35), tmpC=new THREE.Color();
   while(placed<NT && guard<NT*30){
@@ -2861,9 +3413,9 @@ async function initWorld(){
     var p=scatterPos(120, WORLD_R-24); if(!p) continue;
     (window.__treePts=window.__treePts||[]).push(p);
     var sc=.8+Math.random()*.9;
-    dummy.position.set(p[0],groundY(p[0],p[1])+1.2*sc-.25,p[1]); dummy.scale.set(sc,sc,sc); dummy.rotation.set(0,Math.random()*3,0); dummy.updateMatrix();
+    dummy.position.set(p[0],groundY(p[0],p[1])+1.05*sc-.25,p[1]); dummy.scale.set(sc,sc*1.12,sc); dummy.rotation.set(0,Math.random()*3,0); dummy.updateMatrix();
     trunkIM.setMatrixAt(placed, dummy.matrix);
-    dummy.position.y=groundY(p[0],p[1])+(2.4+2.1)*sc-.25; dummy.updateMatrix();
+    dummy.position.y=groundY(p[0],p[1])+3.75*sc-.25; dummy.scale.set(sc*(0.9+Math.random()*.35),sc*(0.8+Math.random()*.3),sc*(0.9+Math.random()*.35)); dummy.rotation.set(Math.random()*.4,Math.random()*3,Math.random()*.4); dummy.updateMatrix();
     crownIM.setMatrixAt(placed, dummy.matrix);
     var nearestR=REGIONS[0], nd=1e9;
     REGIONS.forEach(function(rg){ var d=Math.hypot(p[0]-rg.x,p[1]-rg.z); if(d<nd){nd=d;nearestR=rg;} });
@@ -2875,7 +3427,7 @@ async function initWorld(){
   trunkIM.castShadow=true; crownIM.castShadow=true;
   scene.add(trunkIM); scene.add(crownIM);
   var NR=460;
-  var rockIM=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshLambertMaterial({color:0x8b8f8c}), NR);
+  var rockIM=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), ART.stoneMat(0xe8e2d4, .95), NR);
   var rp=0; guard=0;
   while(rp<NR && guard<NR*30){
     guard++;
@@ -2891,7 +3443,7 @@ async function initWorld(){
   // meadow, not a painted disc: varied greens everywhere, brightest in
   // Greenhollow, kept off the roads, the plaza and the water.
   var NG=6000;
-  var grassIM=new THREE.InstancedMesh(new THREE.ConeGeometry(.17,.6,5), new THREE.MeshLambertMaterial({color:0xffffff}), NG);
+  var grassIM=new THREE.InstancedMesh(new THREE.ConeGeometry(.17,.6,5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), NG);
   var gp2=0; guard=0;
   var gA=new THREE.Color(0x69b455), gB=new THREE.Color(0x3f7a3a);
   while(gp2<NG && guard<NG*24){
@@ -2909,7 +3461,7 @@ async function initWorld(){
   grassIM.count=gp2; scene.add(grassIM);
   // Meadow flowers dotted through Greenhollow
   var NF=340;
-  var flowerIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,6,5), new THREE.MeshLambertMaterial({color:0xffffff}), NF);
+  var flowerIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,6,5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:.7}), NF);
   var fCols=[new THREE.Color(0xffffff), new THREE.Color(0xf2c96b), new THREE.Color(0xc99ae0), new THREE.Color(0xf29ac0)];
   for(var fi=0; fi<NF; fi++){
     var fa=Math.random()*Math.PI*2, fr2=Math.sqrt(Math.random())*234;
@@ -2927,10 +3479,10 @@ async function initWorld(){
   // inert, so every gatherable tree/rock is MARKED — a gold ring at its
   // base and a floating name ("Meadow Oak · Chop") — so players can
   // always tell a usable node from scenery.
-  var trunkGeo=new THREE.CylinderGeometry(.28,.4,2.4,7), crownGeo=new THREE.ConeGeometry(1.9,4.2,8);
-  var trunkMat=new THREE.MeshLambertMaterial({color:0x5c422a});
-  var leafMats=[0x2f6b35,0x3a7d3f,0x2a5c46].map(function(c){return new THREE.MeshLambertMaterial({color:c});});
-  var rockGeo=new THREE.DodecahedronGeometry(.95), rockMat=new THREE.MeshLambertMaterial({color:0x8b8f8c});
+  var trunkGeo=new THREE.CylinderGeometry(.26,.46,2.6,8), crownGeo=new THREE.IcosahedronGeometry(1.55,1);
+  var trunkMat=ART.std(0xffffff, {rough:.95, map:ART.barkTex});
+  var leafMats=[0x2f6b35,0x3a7d3f,0x2a5c46].map(function(c){return ART.std(c, {rough:.92, map:ART.leafTex, flat:true});});
+  var rockGeo=new THREE.DodecahedronGeometry(.95), rockMat=ART.stoneMat(0xe8e2d4, .95);
   function gatherLabel(text){
     var c=document.createElement('canvas'); c.width=256; c.height=56;
     var g=c.getContext('2d'); g.font='bold 25px sans-serif'; g.textAlign='center';
@@ -2949,8 +3501,11 @@ async function initWorld(){
   }
   function makeTreeNode(x, z, label, road){
     var t=new THREE.Group();
-    var tr=new THREE.Mesh(trunkGeo, trunkMat); tr.position.y=1.2; t.add(tr);
-    var cr=new THREE.Mesh(crownGeo, leafMats[Math.floor(Math.random()*leafMats.length)]); cr.position.y=4.2; t.add(cr);
+    var tr=new THREE.Mesh(trunkGeo, trunkMat); tr.position.y=1.3; t.add(tr);
+    var lm9=leafMats[Math.floor(Math.random()*leafMats.length)];
+    var cr=new THREE.Mesh(crownGeo, lm9); cr.position.set(0,3.9,.2); cr.scale.set(1.15,.95,1.15); t.add(cr);
+    var cr2=new THREE.Mesh(crownGeo, lm9); cr2.position.set(.85,3.1,-.3); cr2.scale.set(.72,.62,.72); t.add(cr2);
+    var cr3=new THREE.Mesh(crownGeo, lm9); cr3.position.set(-.8,3.25,.35); cr3.scale.set(.66,.58,.66); t.add(cr3);
     t.position.set(x, groundY(x, z), z); scene.add(t);
     addGatherMarker(t, 'tree', label);
     gatherNodes.push({mesh:t, x:x, z:z, hp:3, type:'tree', road:!!road, label:label});
@@ -3085,8 +3640,8 @@ async function initWorld(){
       if(Math.hypot(rn.x, rn.z)>954) return;
       dryRuns.push(rn);
     });
-    var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), new THREE.MeshLambertMaterial({color:0x6e5133}), Math.max(1,dryRuns.length*9));
-    var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), new THREE.MeshLambertMaterial({color:0x86643c}), Math.max(1,dryRuns.length*16));
+    var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), ART.woodMat(0xb08a5c, .85), Math.max(1,dryRuns.length*9));
+    var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), ART.woodMat(0xc49a68, .85), Math.max(1,dryRuns.length*16));
     window.__fenceRuns=dryRuns.length;
     var pi2=0, rai=0;
     dryRuns.forEach(function(rn){
@@ -3126,7 +3681,7 @@ async function initWorld(){
     });
     lampIM.count=li2; orbIM.count=li2; scene.add(lampIM); scene.add(orbIM);
     // Bushes — soft green mounds scattered on dry wild land
-    var bushIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.8,9,7), new THREE.MeshLambertMaterial({color:0xffffff}), 620);
+    var bushIM=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.85,1), ART.std(0xffffff, {rough:.95, map:ART.leafTex, flat:true}), 620);
     var bi2=0, bg2=0, bA=new THREE.Color(0x4d8a44), bB=new THREE.Color(0x2f6b35), tmpB=new THREE.Color();
     while(bi2<620 && bg2<620*24){
       bg2++;
@@ -3305,16 +3860,44 @@ async function initWorld(){
   startGameLoop();
 }
 function makeShade(homeRegion){
-  var grp=new THREE.Group();
-  var body=new THREE.Mesh(new THREE.SphereGeometry(.62,12,10), new THREE.MeshLambertMaterial({color:0x23202e, transparent:true, opacity:.92}));
-  body.position.y=.95; body.scale.y=1.3; grp.add(body);
-  var eyeMat=new THREE.MeshBasicMaterial({color:0xff5544});
-  var e1=new THREE.Mesh(new THREE.SphereGeometry(.07,8,8), eyeMat); e1.position.set(-.18,1.15,.55); grp.add(e1);
-  var e2=e1.clone(); e2.position.x=.18; grp.add(e2);
-  var label=labelSprite('Hollow Shade', '#ff9c86', 5); label.position.y=2.2; grp.add(label);
-  grp.userData={hp:30, maxHp:30, dead:false, atkT:0, home:homeRegion};
+  var grp = new THREE.Group();
+  /* A Hollow Shade rebuilt as a wispy wraith, not a ball with eyes:
+     a torn, tapering shroud (lathed, open at the hem), a dim ember
+     core showing through it, three horn-wisps, trailing tendrils
+     and long clawed arms reaching forward. */
+  var shroudM = ART.std(0x2a2536, {rough:.92, transparent:true, opacity:.94});
+  var pts = [];
+  [[.02,-.62],[.34,-.58],[.44,-.3],[.40,.05],[.46,.42],[.38,.78],[.20,1.02],[.02,1.08]].forEach(function(p){ pts.push(new THREE.Vector2(p[0], p[1])); });
+  var shroud = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), shroudM);
+  shroud.position.y = .95; shroud.material.side = THREE.DoubleSide; grp.add(shroud);
+  var core = new THREE.Mesh(ART.ball(.16, 10, 8), ART.std(0xff5544, {rough:.4, emissive:0xa01808, emissiveIntensity:.8, transparent:true, opacity:.85}));
+  core.position.set(0, 1.05, .1); grp.add(core);
+  for(var tw = 0; tw < 3; tw++){ // horn-wisps curling off the crown
+    var wa = (tw - 1) * .5;
+    var wisp = new THREE.Mesh(ART.capsule(.028, .2), shroudM);
+    wisp.position.set(wa * .35, 2.12, -.02); wisp.rotation.z = -wa * .9; grp.add(wisp);
+  }
+  for(var td = 0; td < 5; td++){ // torn tendrils at the hem
+    var ta = td/5 * Math.PI * 2;
+    var ten = new THREE.Mesh(new THREE.ConeGeometry(.055, .42, 6), shroudM);
+    ten.position.set(Math.cos(ta) * .3, .22, Math.sin(ta) * .3); ten.rotation.x = Math.PI + Math.sin(ta) * .25; ten.rotation.z = Math.cos(ta) * .25; grp.add(ten);
+  }
+  [-1, 1].forEach(function(sd){ // long arms, clawed
+    var arm = new THREE.Mesh(ART.capsule(.045, .34), shroudM);
+    arm.position.set(sd * .42, .95, .22); arm.rotation.z = sd * .5; arm.rotation.x = -.7; grp.add(arm);
+    for(var cl = 0; cl < 3; cl++){
+      var claw = new THREE.Mesh(new THREE.ConeGeometry(.018, .12, 5), shroudM);
+      claw.position.set(sd * .55, .68, .48 + (cl - 1) * .05); claw.rotation.x = 1.9; grp.add(claw);
+    }
+  });
+  var eyeMat = new THREE.MeshBasicMaterial({color:0xff6655});
+  var e1 = new THREE.Mesh(ART.ball(.065, 8, 6), eyeMat); e1.position.set(-.15, 1.5, .40); e1.scale.set(1, 1.3, .5); grp.add(e1);
+  var e2 = e1.clone(); e2.position.x = .15; grp.add(e2);
+  var label = labelSprite('Hollow Shade', '#ff9c86', 5); label.position.y = 2.6; grp.add(label);
+  grp.userData = {hp:30, maxHp:30, dead:false, atkT:0, home:homeRegion};
   return grp;
 }
+
 function respawnShade(sh){
   if(sh.userData.anchor){
     var aa=Math.random()*Math.PI*2, ar=2+Math.random()*5;

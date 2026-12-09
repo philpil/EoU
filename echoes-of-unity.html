@@ -512,6 +512,7 @@
 
       <h3>◈ Kinari</h3>
       <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
+      <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
       <div class="band-menu-actions">
         <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
         <button class="btn" id="bmSurge" type="button">Bond Surge</button>
@@ -582,10 +583,11 @@
       <dt>Interact</dt><dd>One button does it all — E on keyboard, or the big Interact button. It talks to people, gathers from the gold-ringed trees, rocks and roadside nodes (a gold ring and a floating name mark the ones you can chop or mine — three hits each), collects quest items, scans &amp; meets wild Kinari, and strikes the nearest shade in combat — whatever is nearest and in range</dd>
       <dt>Moves (via Interact in combat)</dt><dd>Interact strikes first, then uses your Kinari skill and Bond Surge as they come off cooldown. Keys still work too: Space — Strike (0.5s), Q — Kinari Skill (5s), F — Bond Surge (11s, 25 Unity)</dd>
       <dt>Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open your menu — Mend, bag items, Kinari skills, quests, map &amp; travel and settings all live there. R also mends directly</dd>
+      <dt>Attune a sanctuary</dt><dd>Every region has a sanctuary building — a stone temple with a great crystal — at its heart. Dormant ones are dim; visit in person, stand before it and press Interact to attune it. Attuning lights that region's segment on your Unity Band, wakes the building's crystal, and unlocks sanctuary transport to it — one more region reconnected</dd>
       <dt>Sanctuary transport</dt><dd>T, or Unity Band menu → Sanctuary Travel — travel instantly between sanctuaries you have attuned</dd>
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap the map again, use Close, or press Esc to return</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two bars at the top left are all that stays on screen while you play — red is Health, blue is Unity. Exact numbers, level and XP are in the Unity Band menu (gold ✦ button)</dd>
-      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone</dd>
+      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — visit the sanctuary to greet it, and find all your bonded Kinari gathered there</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), tap-to-move, one big Interact button on the right, and the ✦ button in the centre for your menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
@@ -597,7 +599,7 @@
 <div class="modal" id="bandModal" role="dialog" aria-label="Unity Band sanctuary transport">
   <div class="modal-card">
     <h2>Unity Band — Sanctuary Transport</h2>
-    <p>Each attuned sanctuary lights a segment of your Band and opens a transport link. Travel is instant between attuned sanctuaries — walk a region's road once, and the Band remembers it.</p>
+    <p>Each attuned sanctuary lights a segment of your Band and opens a transport link. Travel is instant between attuned sanctuaries — visit a region's sanctuary building in person and attune it with Interact, and the Band remembers it. Your bonded Kinari live at your home region's sanctuary, sent there through the Unity Band portal the moment you bond.</p>
     <div class="band-pips" id="bandModalPips"></div>
     <div class="travel-list" id="travelList"></div>
     <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
@@ -777,7 +779,7 @@ function saveSig(p){
   var g = p.gathered || {wood:0, stone:0};
   var band = 0; for(var k in p.band) if(p.band[k]) band++;
   var cx = 0; if(p.codex) for(var c in p.codex) cx++;
-  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx].join('|');
+  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0)].join('|');
 }
 function showSavedIndicator(){
   // Throttled: at most one pill per 15 seconds, however often autosave runs.
@@ -818,7 +820,8 @@ function saveGame(showIndicator){
                 unity: player.unity, maxUnity: player.maxUnity, atk: player.atk, def: player.def, spd: player.spd,
                 wood: player.wood, stone: player.stone, essence: player.essence, gold: player.gold,
                 quest: player.quest, gathered: player.gathered, kills: player.kills,
-                shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {} },
+                shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {},
+                sanctuaryResidents: player.sanctuaryResidents || [] },
       position: pos
     };
     // Only a real change to progress (level, quest, items, band, codex…)
@@ -857,7 +860,8 @@ function continueJourney(){
              gold: (sp.gold != null ? sp.gold : 25), quest: sp.quest || 0,
              gathered: sp.gathered || {wood: 0, stone: 0}, kills: sp.kills || 0,
              shards: sp.shards || 0, flameCharm: !!sp.flameCharm,
-             band: sp.band || defaultBand(), discovered: sp.discovered || {}, codex: sp.codex || {} };
+             band: sp.band || defaultBand(), discovered: sp.discovered || {}, codex: sp.codex || {},
+             sanctuaryResidents: sp.sanctuaryResidents || Object.keys(sp.codex || {}).filter(function(kk){ return sp.codex[kk]==='bonded'; }) };
   lastSaveSig = saveSig(player);
   if(s.position && typeof s.position.x === 'number' && typeof s.position.z === 'number'){
     pendingSpawn = {x: s.position.x, z: s.position.z};
@@ -1032,7 +1036,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
   player = { name:name, level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
-             band:defaultBand(), discovered:{}, codex:{} };
+             band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[] };
   draft.name = name;
   pendingSpawn = null; lastSavedPos = null; lastSaveSig = null;
   showScreen('gameScreen');
@@ -1060,7 +1064,7 @@ function openBandModal(){
   addTravel('Crosshaven — Great Sanctuary', 'Central hub · always attuned', 0, 16, true);
   REGIONS.forEach(function(r){
     var on = !!player.band[r.id];
-    addTravel(r.name+' Sanctuary', on ? (r.affinity+' segment lit · travel ready') : 'Not attuned yet — reach the sanctuary to light this segment', r.x, r.z + 14, on);
+    addTravel(r.name+' Sanctuary', on ? (r.affinity+' segment lit · travel ready') : 'Not attuned yet — visit the sanctuary building and attune it (Interact) to light this segment', r.x, r.z + 14, on);
   });
   openModal('bandModal');
 }
@@ -1418,17 +1422,138 @@ function makeKinariMesh(k){
   var glow=new THREE.PointLight(k.color, .7, 5); glow.position.y=.6; grp.add(glow);
   return grp;
 }
-function makeSanctuary(x, z, colorHex, big, name){
+/* ---------- SANCTUARY BUILDINGS ----------
+   One per hometown/region, plus Crosshaven's Great Sanctuary: a round
+   stone temple — stepped platform, pillars, ring beam and a conical
+   roof — with the region's essence crystal floating above an altar at
+   its heart. A dormant sanctuary is dim stone and grey crystal; when
+   the player visits in person and attunes it (Interact), the crystal
+   lights in its affinity colour, the trim turns gold, the roof takes
+   the region's tint, a light wakes inside, and the matching Unity
+   Band segment lights with sanctuary transport unlocked. */
+var sanctuaries=[], residents=[], effects=[], departures=[];
+function makeSanctuary(x, z, colorHex, big, name, regionId){
   var g=new THREE.Group();
-  var ring=new THREE.Mesh(new THREE.TorusGeometry(big?4.4:3.2,.28,10,28), new THREE.MeshLambertMaterial({color:0xd9c98a}));
-  ring.rotation.x=Math.PI/2; ring.position.y=.3; g.add(ring);
-  var cry=new THREE.Mesh(new THREE.OctahedronGeometry(big?.8:.55), new THREE.MeshLambertMaterial({color:colorHex, emissive:colorHex}));
-  cry.position.y=1.4; cry.userData.baseY=1.4; g.add(cry); sanctuaryCrystals.push(cry);
-  if(big){ for(var i=0;i<8;i++){ var a=i/8*Math.PI*2; var c2=new THREE.Mesh(new THREE.OctahedronGeometry(.4), new THREE.MeshLambertMaterial({color:KINARI[REGIONS[i].kinari].color, emissive:KINARI[REGIONS[i].kinari].color})); c2.position.set(Math.cos(a)*4.4,1.0,Math.sin(a)*4.4); c2.userData.baseY=1.0; g.add(c2); sanctuaryCrystals.push(c2); } }
-  var label=labelSprite(name, '#ffe9a3', big?15:11); label.position.y=big?7:5.6; g.add(label);
+  var R = big?5.8:5.0;
+  var stoneMat=new THREE.MeshLambertMaterial({color:0x8d8271});
+  var stoneDarkMat=new THREE.MeshLambertMaterial({color:0x6b6252});
+  var roofMat=new THREE.MeshLambertMaterial({color:0x46524c});
+  var trimMat=new THREE.MeshLambertMaterial({color:0x8a8272, emissive:0x000000});
+  // Stepped circular platform
+  var base=new THREE.Mesh(new THREE.CylinderGeometry(R+.7, R+1.0, .45, 26), stoneDarkMat); base.position.y=.22; g.add(base);
+  var plat=new THREE.Mesh(new THREE.CylinderGeometry(R, R+.25, .45, 26), stoneMat); plat.position.y=.62; g.add(plat);
+  // Trim ring around the platform edge — turns gold when attuned
+  var trim=new THREE.Mesh(new THREE.TorusGeometry(R+.15,.09,8,40), trimMat); trim.rotation.x=Math.PI/2; trim.position.y=.86; g.add(trim);
+  // Pillars holding the roof
+  var NP=6, pilGeo=new THREE.CylinderGeometry(.30,.36,3.1,10), capGeo=new THREE.BoxGeometry(.85,.28,.85);
+  for(var i=0;i<NP;i++){
+    var a=i/NP*Math.PI*2 + .26;
+    var px=Math.cos(a)*(R-1.05), pz=Math.sin(a)*(R-1.05);
+    var pil=new THREE.Mesh(pilGeo, stoneMat); pil.position.set(px, 2.4, pz); g.add(pil);
+    var cap=new THREE.Mesh(capGeo, stoneDarkMat); cap.position.set(px, 4.05, pz); g.add(cap);
+    var foot=new THREE.Mesh(capGeo, stoneDarkMat); foot.position.set(px, .95, pz); g.add(foot);
+  }
+  // Ring beam + conical roof with a crystal finial
+  var beam=new THREE.Mesh(new THREE.TorusGeometry(R-1.05,.30,10,32), stoneMat); beam.rotation.x=Math.PI/2; beam.position.y=4.2; g.add(beam);
+  var roof=new THREE.Mesh(new THREE.ConeGeometry(R+.55, 2.3, 26), roofMat); roof.position.y=5.55; g.add(roof);
+  var finMat=new THREE.MeshLambertMaterial({color:0x596058, emissive:0x0c0e0c});
+  var fin=new THREE.Mesh(new THREE.OctahedronGeometry(.34), finMat); fin.position.y=6.95; fin.userData.baseY=6.95; g.add(fin); sanctuaryCrystals.push(fin);
+  // The essence crystal at the heart of the building, above its altar
+  var cryMat=new THREE.MeshLambertMaterial({color:0x596058, emissive:0x0c0e0c});
+  var cry=new THREE.Mesh(new THREE.OctahedronGeometry(big?.85:.62), cryMat);
+  cry.position.y=2.3; cry.userData.baseY=2.3; g.add(cry); sanctuaryCrystals.push(cry);
+  var altar=new THREE.Mesh(new THREE.CylinderGeometry(.85,1.05,.8,10), stoneDarkMat); altar.position.y=1.2; g.add(altar);
+  var light=new THREE.PointLight(colorHex, 0, 17); light.position.y=2.6; g.add(light);
+  var entry={id:regionId||'crosshaven', color:colorHex, crystalMats:[cryMat, finMat], trimMat:trimMat, roofMat:roofMat,
+             roofColor:new THREE.Color(colorHex).multiplyScalar(.5).getHex(), light:light, satellites:[]};
+  if(big){ // Crosshaven's Great Sanctuary carries one small crystal per region
+    for(var si=0; si<8; si++){
+      var sa=si/8*Math.PI*2, sm2=new THREE.MeshLambertMaterial({color:0x4a5052, emissive:0x14161a});
+      var sc2=new THREE.Mesh(new THREE.OctahedronGeometry(.34), sm2);
+      sc2.position.set(Math.cos(sa)*(R-1.05), 3.1, Math.sin(sa)*(R-1.05)); sc2.userData.baseY=3.1; g.add(sc2); sanctuaryCrystals.push(sc2);
+      entry.satellites.push({mat:sm2, region:REGIONS[si].id, color:KINARI[REGIONS[si].kinari].color});
+    }
+  }
+  sanctuaries.push(entry);
+  var label=labelSprite(name, '#ffe9a3', big?15:11); label.position.y=big?8.6:7.9; g.add(label);
   g.position.set(x,groundY(x,z),z); scene.add(g);
-  colliders.push({x:x, z:z, r:big?4.6:3.4});
+  colliders.push({x:x, z:z, r:big?5.2:4.4});
   return g;
+}
+function refreshSanctuaryVisuals(){
+  sanctuaries.forEach(function(s){
+    var attuned = s.id==='crosshaven' ? true : !!(player && player.band && player.band[s.id]);
+    s.crystalMats.forEach(function(m){
+      if(attuned){ m.color.setHex(s.color); m.emissive.setHex(s.color); }
+      else { m.color.setHex(0x596058); m.emissive.setHex(0x0c0e0c); }
+    });
+    if(s.trimMat){ s.trimMat.color.setHex(attuned?0xf2c96b:0x8a8272); s.trimMat.emissive.setHex(attuned?0x7a5516:0x000000); }
+    if(s.roofMat) s.roofMat.color.setHex(attuned? s.roofColor : 0x46524c);
+    if(s.light) s.light.intensity = attuned? 1.2 : 0;
+    s.satellites.forEach(function(sat){
+      var on=!!(player && player.band && player.band[sat.region]);
+      if(on){ sat.mat.color.setHex(sat.color); sat.mat.emissive.setHex(sat.color); }
+      else { sat.mat.color.setHex(0x4a5052); sat.mat.emissive.setHex(0x14161a); }
+    });
+  });
+}
+/* ---------- UNITY BAND PORTAL ----------
+   A ring of affinity light that opens at a bond spot (and again at the
+   home sanctuary when the Kinari arrives). Purely an effect: it spins
+   up, holds, and fades — the loop drives it via the effects list. */
+function spawnPortal(x, z, colorHex, dur){
+  if(!scene) return;
+  var g=new THREE.Group();
+  var col=new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff), .35);
+  var ringMat=new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.95}); ringMat.userData.baseOp=.95;
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(1.15,.09,10,36), ringMat); ring.position.y=1.15; g.add(ring);
+  var discMat=new THREE.MeshBasicMaterial({color:colorHex, transparent:true, opacity:.38, side:THREE.DoubleSide}); discMat.userData.baseOp=.38;
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), discMat); disc.position.y=1.15; g.add(disc);
+  var light=new THREE.PointLight(colorHex, 1.3, 9); light.position.y=1.3; g.add(light);
+  g.position.set(x, groundY(x,z), z);
+  scene.add(g);
+  effects.push({group:g, t:0, dur:dur||1.6, mats:[ringMat, discMat], light:light});
+}
+/* ---------- SANCTUARY RESIDENTS ----------
+   Bonded wild Kinari live at the player's home-region sanctuary.
+   They wander its grounds, wear a "· Sanctuary" label, and can be
+   greeted with Interact. */
+function spawnResident(species){
+  if(!scene) return null;
+  for(var i=0;i<residents.length;i++) if(residents[i].species===species) return residents[i];
+  var home=regionById(draft.homeRegion), k=KINARI[species];
+  var a=Math.random()*Math.PI*2;
+  var m=makeKinariMesh(k); m.scale.set(.85,.85,.85);
+  var x=home.x+Math.cos(a)*3.2, z=home.z+Math.sin(a)*3.2;
+  m.position.set(x, groundY(x,z), z);
+  var lab=labelSprite(k.name+' · Sanctuary', k.css, 5.5); lab.position.y=1.9; m.add(lab);
+  scene.add(m);
+  var res={mesh:m, species:species, ax:home.x, az:home.z, x:x, z:z, phase:Math.random()*6};
+  residents.push(res); return res;
+}
+function syncResidents(){
+  if(!player || !scene) return;
+  var list=player.sanctuaryResidents||[];
+  // Drop residents from a previous character (re-create flow)
+  for(var ri=residents.length-1; ri>=0; ri--){
+    if(list.indexOf(residents[ri].species)<0){ scene.remove(residents[ri].mesh); residents.splice(ri,1); }
+  }
+  list.forEach(function(sp){ spawnResident(sp); });
+  // The first wild individual of each home-sent species has gone through
+  // the portal — it no longer roams its road. Its kin still do.
+  var goneDone={};
+  wildKinari.forEach(function(w){
+    if(list.indexOf(w.species)>=0){
+      if(w.departing){ goneDone[w.species]=true; return; }
+      if(!goneDone[w.species]){
+        goneDone[w.species]=true;
+        if(!w.goneHome){ w.goneHome=true; w.mesh.visible=false; }
+      }
+    } else if(w.goneHome){
+      w.goneHome=false; w.mesh.visible=true; w.mesh.scale.set(.85,.85,.85);
+      w.mesh.position.set(w.ax, groundY(w.ax,w.az), w.az);
+    }
+  });
 }
 function distToRoad(x, z){
   var best=1e9;
@@ -1501,6 +1626,7 @@ function initWorld(){
     playerMesh.position.set(0,0,268); scene.add(playerMesh);
     kinariMesh=makeKinariMesh(getKinari()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
     shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
+    refreshSanctuaryVisuals(); syncResidents();
     startGameLoop(); return;
   }
   worldBuilt=true;
@@ -1605,9 +1731,9 @@ function initWorld(){
   });
 
   // Sanctuaries — Crosshaven's great sanctuary + one per region
-  makeSanctuary(0, 0, 0x8ad9c2, true, 'Crosshaven');
+  makeSanctuary(0, 0, 0x8ad9c2, true, 'Crosshaven', 'crosshaven');
   var hubLight=new THREE.PointLight(0x8ad9c2, 1.1, 26); hubLight.position.set(0,3,0); scene.add(hubLight);
-  REGIONS.forEach(function(r){ makeSanctuary(r.x, r.z, KINARI[r.kinari].color, false, r.name+' Sanctuary'); });
+  REGIONS.forEach(function(r){ makeSanctuary(r.x, r.z, KINARI[r.kinari].color, false, r.name+' Sanctuary', r.id); });
 
   // Houses — Crosshaven ring + a few per region
   var wallMats=[0x8a6a4a,0x9a7a55,0x7a5c40].map(function(c){return new THREE.MeshLambertMaterial({color:c});});
@@ -1853,6 +1979,7 @@ function initWorld(){
   playerMesh.position.set(0,0,268); scene.add(playerMesh);
   kinariMesh=makeKinariMesh(getKinari()); kinariMesh.position.set(-1.4,0,269); scene.add(kinariMesh);
 
+  refreshSanctuaryVisuals(); syncResidents();
   bindWorldInput();
   startGameLoop();
 }
@@ -2031,7 +2158,7 @@ function openKinariPanel(w){
     b.addEventListener('click', fn); btns.appendChild(b); return b;
   }
   if(st==='bonded'){
-    byId('kinText').textContent = k.name+' greets you with a happy cry — a road-friend for life, recorded in your Codex. It keeps to its road, watching over travellers, and its blessing travels with you.';
+    byId('kinText').textContent = k.name+' greets you with a happy cry — a road-friend for life, recorded in your Codex. The one you bonded lives at your '+regionById(draft.homeRegion).name+' sanctuary now, sent home through the Unity Band portal; this one keeps to its road, watching over travellers, and its blessing travels with you.';
     addBtn('Travel On', function(){ closeModals(); }, true);
   } else if(st==='scanned'){
     byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>';
@@ -2068,15 +2195,42 @@ function bondWild(method){
   }
   triggerCharAction('bond');
   player.codex[w.species]='bonded';
-  if(w.ring) w.ring.visible=true;
   player.gold+=10; closeModals(); tone(720,.3);
   gainXP(method===info.approach ? 40 : 30);
   var how = method==='care' ? 'You kneel, offer the treats slowly, and let '+k.name+' come to you. It does — nose first, then trust.'
     : method==='challenge' ? 'The trial is fair and joyful — a contest of nerve, not harm. '+k.name+' yields with a delighted cry, and chooses you.'
     : 'You set its road to rights together, side by side. By the end, '+k.name+' is walking in step with you.';
+  // The Unity Band opens a portal: the bonded Kinari steps through to
+  // the player's home-region sanctuary, where it will live. The loop
+  // animates the departure and the arrival.
+  if(!player.sanctuaryResidents) player.sanctuaryResidents=[];
+  if(player.sanctuaryResidents.indexOf(w.species)<0) player.sanctuaryResidents.push(w.species);
+  var homeR=regionById(draft.homeRegion);
+  spawnPortal(w.mesh.position.x, w.mesh.position.z, k.color, 1.9);
+  w.departing=true;
+  departures.push({w:w, t:0, dur:1.5, species:w.species});
   toast('Bonded! +10 Coins · Codex updated.', 4200);
-  showDialogue(k.name+' — Bonded', how+' This '+k.species+' now counts you as kin, and its blessing travels with you.');
+  showDialogue(k.name+' — Bonded', how+' Then your Unity Band flares — a portal of '+k.element+' light opens beside '+k.name+', and it steps through to your '+homeR.name+' sanctuary, where it will live. Visit it there any time: your bonded Kinari gather at your home sanctuary, and its blessing travels with you.');
   updateHUD();
+}
+function openResidentPanel(rs){
+  currentWild=null;
+  var k=KINARI[rs.species], home=regionById(draft.homeRegion);
+  var others=(player.sanctuaryResidents||[]).filter(function(sp){ return sp!==rs.species; }).map(function(sp){ return KINARI[sp].name; });
+  byId('kinName').textContent = k.name+' — Your '+home.name+' Sanctuary';
+  byId('kinText').textContent = k.name+' lives here at your '+home.name+' sanctuary — it came through the Unity Band portal the moment you bonded, and this is its home now. It wanders the sanctuary grounds, bright-eyed and glad to see you.'
+    + (others.length ? ' Also living here: '+others.join(', ')+'.' : ' Bond more wild Kinari on the roads and they will come through the portal to join it here.');
+  var btns=byId('kinBtns'); btns.innerHTML='';
+  function addBtn(label, fn, primary){
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label;
+    b.addEventListener('click', fn); btns.appendChild(b); return b;
+  }
+  addBtn('Greet '+k.name, function(){
+    triggerCharAction('bond'); tone(840,.2); closeModals();
+    toast(k.name+' bounds over, delighted — the bond holds strong at your '+home.name+' sanctuary.', 3000);
+  }, true);
+  addBtn('Travel On', function(){ closeModals(); });
+  openModal('kinariModal');
 }
 // ---------- Unity Band menu ----------
 function isBandMenuOpen(){ var m=byId('bandMenu'); return !!(m && m.classList.contains('open')); }
@@ -2089,6 +2243,10 @@ function renderBandMenu(){
   var sr=byId('bmShardRow'); if(sr) sr.style.display=(player.quest>=3 && player.quest<=5)?'':'none';
   var cr=byId('bmCharmRow'); if(cr) cr.style.display=player.flameCharm?'':'none';
   set('bmKinariLine', k.name+' the '+k.species+' · '+k.skill+' / '+k.surge);
+  var homeR2=regionById(draft.homeRegion);
+  set('bmResidentsLine', 'At your '+homeR2.name+' Sanctuary');
+  var rn=(player.sanctuaryResidents||[]).map(function(sp){ return KINARI[sp].name; });
+  set('bmResidents', rn.length ? rn.join(' · ') : 'None yet');
   set('bmHealthLine', 'Health '+Math.ceil(player.hp)+' / '+player.maxHp+' · Unity '+Math.floor(player.unity)+' / '+player.maxUnity+' · Level '+player.level+' · '+player.xp+' / '+xpForLevel(player.level)+' XP · Unity Band '+bandCount()+'/8 lit');
   var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
   var sub=byId('bandMenuSub'); if(sub) sub.textContent=player.name+' · Level '+player.level+' Explorer of '+getRegion().name+' · '+currentAreaName();
@@ -2098,6 +2256,17 @@ function renderBandMenu(){
 function openBandMenu(){ renderBandMenu(); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
 function closeBandMenu(){ var m=byId('bandMenu'); if(m) m.classList.remove('open'); }
 function toggleBandMenu(){ if(isBandMenuOpen()) closeBandMenu(); else openBandMenu(); }
+function doAttune(r){
+  if(!player || player.band[r.id]) return;
+  triggerCharAction('bond');
+  player.band[r.id]=true; player.discovered[r.id]=true;
+  spawnPortal(r.x, r.z, KINARI[r.kinari].color, 1.8);
+  refreshSanctuaryVisuals();
+  gainXP(15); tone(980,.3);
+  toast(r.name+' Sanctuary attuned — its crystal wakes, the '+r.affinity+' segment of your Unity Band lights up, and sanctuary transport is open! ('+bandCount()+'/8 regions reconnected)', 5200);
+  if(r.id===draft.homeRegion) setTimeout(function(){ toast('This is your home sanctuary — your bonded Kinari live here, sent through the portal when you bond them.', 4200); }, 5400);
+  updateHUD();
+}
 // ---------- Single contextual Interact ----------
 // Works out what Interact should do right now, nearest first.
 // Returns {icon,label,sub,action} — used by both the button face and the press.
@@ -2105,6 +2274,11 @@ function contextAction(){
   if(!playerMesh || !player) return {icon:'✦', label:'Interact', sub:'', kind:'none'};
   var npc=nearest(npcs, 3.8);
   if(npc) return {icon:'»', label:'Talk', sub:npc.name, kind:'talk', target:npc};
+  var att=null;
+  for(var ai=0; ai<REGIONS.length; ai++){ var ar=REGIONS[ai]; if(player.band && !player.band[ar.id] && Math.hypot(playerMesh.position.x-ar.x, playerMesh.position.z-ar.z)<9){ att=ar; break; } }
+  if(att) return {icon:'✦', label:'Attune', sub:att.name+' Sanctuary', kind:'attune', target:att};
+  var res0=nearest(residents, 5.2);
+  if(res0) return {icon:'♥', label:'Greet', sub:KINARI[res0.species].name+' · Sanctuary', kind:'resident', target:res0};
   var wk=nearestWild(3.8);
   if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
   var shard=nearestShard(3.2);
@@ -2135,6 +2309,8 @@ function doContextInteract(){
   if(isBandMenuOpen()){ closeBandMenu(); return; }
   var ctx=contextAction();
   if(ctx.kind==='talk'){ talkTo(ctx.target); return; }
+  if(ctx.kind==='attune'){ doAttune(ctx.target); return; }
+  if(ctx.kind==='resident'){ openResidentPanel(ctx.target); return; }
   if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
   if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
   if(ctx.kind==='strike'){ doAttack(); return; }
@@ -2162,6 +2338,38 @@ window.__testGatherWood=function(){
   var before=player.wood, presses=0;
   while(player.wood===before && presses<6){ doContextInteract(); presses++; }
   return {ok:player.wood>before, before:before, after:player.wood, gatheredWood:player.gathered.wood, presses:presses, tree:tree.label||'tree', ctxLabel:contextAction().label, ctxKind:contextAction().kind};
+};
+// Test hook: walks the real sanctuary-attune path — teleports beside the
+// Greenhollow sanctuary building and presses Interact (the same call the
+// button and the E key make), then reports the Band state.
+window.__testAttune=function(){
+  if(!player || !playerMesh) return {ok:false, reason:'no player in world'};
+  var r=regionById('greenhollow');
+  var wasAttuned=!!player.band[r.id];
+  playerMesh.position.set(r.x+6.5, groundY(r.x+6.5, r.z), r.z);
+  moveTarget=null;
+  var ctx=contextAction();
+  doContextInteract();
+  return {ok:!!player.band[r.id], wasAttuned:wasAttuned, ctxKind:ctx.kind, ctxLabel:ctx.label, bandLit:bandCount()};
+};
+// Test hook: walks the real bond-portal path — stands beside the first
+// unbonded wild Kinari, scans it, bonds by its recommended approach, and
+// reports the portal departure state and the home sanctuary residents.
+window.__testBondPortal=function(){
+  if(!player || !playerMesh) return {ok:false, reason:'no player in world'};
+  var w=null;
+  wildKinari.forEach(function(x){ if(!w && !x.goneHome && wildState(x)!=='bonded') w=x; });
+  if(!w) return {ok:false, reason:'no unbonded wild kinari'};
+  player.essence=Math.max(player.essence, 3);
+  player.unity=player.maxUnity;
+  playerMesh.position.set(w.mesh.position.x+1.5, groundY(w.mesh.position.x+1.5, w.mesh.position.z), w.mesh.position.z);
+  moveTarget=null;
+  if(!player.codex) player.codex={};
+  player.codex[w.species]='scanned'; currentWild=w;
+  bondWild(WILD_INFO[w.species].approach);
+  return {ok:!!w.departing, species:w.species, codex:player.codex[w.species],
+          residents:(player.sanctuaryResidents||[]).slice(), departing:!!w.departing,
+          portalEffects:effects.length, home:regionById(draft.homeRegion).name};
 };
 function collectShard(sh){
   if(player.quest<4){ toast('An Ember Shard, warm to the touch. Elder Kaen at the Ashen Plateau will want to know of this — speak to him first.'); return; }
@@ -2212,6 +2420,7 @@ function talkTo(npc){
       showDialogue('Elder Kaen','The shards, Explorer. Three of them — around the Ashen Plateau and out in the Cinder Fields, glowing like banked coals. You carry '+player.shards+' of 3. Follow the orange glow; your Band will stir near them.');
     } else if(player.quest===5){
       player.quest=6; player.gold+=120; player.flameCharm=true; player.band['embercrag']=true; player.discovered['embercrag']=true;
+      if(typeof refreshSanctuaryVisuals==='function') refreshSanctuaryVisuals();
       gainXP(80);
       showDialogue('Elder Kaen','Three shards… and the heart-fire takes! Look — the Ember segment of your Unity Band burns again. Take this Flame Charm, forged in the first fire I ever lit, and 120 coins for the road. Embercrag stands with Crosshaven once more. Seven sanctuaries remain, Explorer — and Severance will not give them up quietly.');
       toast('Quest complete — Rekindle the Ember! +Flame Charm · +120 Coins · +80 XP', 5200); tone(720,.3);
@@ -2238,7 +2447,7 @@ function talkTo(npc){
     showDialogue('Sella the Herbalist','Your '+k.species+' looks bright-eyed — a good sign. If you are hurt, Mend with R; it draws on your Unity. And remember how bonding truly works out there: scan a wild Kinari, learn its ways, then bond by care and food, by challenge, or by helping it — never by combat alone.');
   } else if(npc.role==='guide'){
     var r=regionById(npc.region);
-    showDialogue(npc.name,'Welcome to '+r.name+', Explorer. '+r.desc+' Our sanctuary stands at the region\u2019s heart — walk to it and your Unity Band will attune its '+r.affinity+' segment, and open a transport link back here. Wild '+KINARI[r.kinari].name+' roam these parts, if your bond ever seeks company.');
+    showDialogue(npc.name,'Welcome to '+r.name+', Explorer. '+r.desc+' Our sanctuary — the stone temple with the great crystal — stands at the region\u2019s heart. Visit it and attune it with Interact, and your Unity Band will light its '+r.affinity+' segment and open a transport link back here. A dormant sanctuary is dim; an attuned one burns bright. Wild '+KINARI[r.kinari].name+' roam these parts, if your bond ever seeks company.');
   }
   updateHUD();
 }
@@ -2296,7 +2505,7 @@ function doMend(){
 // ---------- GAME LOOP ----------
 function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
 function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
-var walkPhase=0, miniT=0, posSaveT=0, attuneT=0, cdUiT=0, animMove=0;
+var walkPhase=0, miniT=0, posSaveT=0, cdUiT=0, animMove=0;
 function loop(){
   animId=requestAnimationFrame(loop);
   var dt=Math.min(clock.getDelta(), .05);
@@ -2367,6 +2576,8 @@ function loop(){
 
   // Wild Kinari wander their stretch of road; bonded ones hop with joy
   wildKinari.forEach(function(w){
+    if(w.goneHome){ w.mesh.visible=false; return; }
+    if(w.departing) return; // the departure animation above owns this mesh
     var bonded = player && player.codex && player.codex[w.species]==='bonded';
     if(w.ring) w.ring.visible=!!bonded;
     var tx=w.ax+Math.sin(t*.25+w.phase)*3.2, tz=w.az+Math.cos(t*.2+w.phase)*3.2;
@@ -2381,19 +2592,43 @@ function loop(){
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
   shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
 
-  // Sanctuary attunement (throttled)
-  attuneT-=dt;
-  if(attuneT<=0 && player){
-    attuneT=.5;
-    REGIONS.forEach(function(r){
-      if(!player.band[r.id] && Math.hypot(playerMesh.position.x-r.x, playerMesh.position.z-r.z)<42){
-        player.band[r.id]=true; player.discovered[r.id]=true;
-        gainXP(15);
-        toast(r.name+' Sanctuary attuned — the '+r.affinity+' segment of your Unity Band lights up! ('+bandCount()+'/8)', 4600); tone(980,.3);
-        updateHUD();
-      }
-    });
+  // Portal effects — spin up, hold, fade out
+  for(var ei=effects.length-1; ei>=0; ei--){
+    var ef=effects[ei]; ef.t+=dt; var ep=Math.min(1, ef.t/ef.dur);
+    ef.group.rotation.y += dt*2.6;
+    var es=.35+.65*Math.min(1, ep*2.2); ef.group.scale.set(es,es,es);
+    var eop = ep<.65 ? 1 : 1-(ep-.65)/.35;
+    ef.mats.forEach(function(mt){ mt.opacity=eop*mt.userData.baseOp; });
+    if(ef.light) ef.light.intensity=1.3*eop;
+    if(ep>=1){ scene.remove(ef.group); effects.splice(ei,1); }
   }
+  // Kinari departures — a bonded Kinari rises, shrinks and spins into
+  // the portal, then arrives at the home sanctuary through a second one
+  for(var di=departures.length-1; di>=0; di--){
+    var dp=departures[di]; dp.t+=dt; var dpp=Math.min(1, dp.t/dp.dur);
+    var dm=dp.w.mesh;
+    dm.position.y = groundY(dm.position.x, dm.position.z) + dpp*1.7;
+    var dsc=.85*(1-dpp*.88); dm.scale.set(Math.max(.02,dsc), Math.max(.02,dsc), Math.max(.02,dsc));
+    dm.rotation.y += dt*6;
+    if(dpp>=1){
+      dm.visible=false; dp.w.goneHome=true; dp.w.departing=false;
+      departures.splice(di,1);
+      var homeD=regionById(draft.homeRegion);
+      spawnPortal(homeD.x+2.5, homeD.z+2.5, KINARI[dp.species].color, 1.7);
+      spawnResident(dp.species);
+      toast(KINARI[dp.species].name+' has gone through the portal to your '+homeD.name+' sanctuary.', 4600); tone(880,.25);
+      updateHUD();
+    }
+  }
+  // Sanctuary residents wander their home grounds
+  residents.forEach(function(rs){
+    var rtx=rs.ax+Math.sin(t*.3+rs.phase)*3.4, rtz=rs.az+Math.cos(t*.24+rs.phase)*3.4;
+    var rdx=rtx-rs.mesh.position.x, rdz=rtz-rs.mesh.position.z;
+    rs.mesh.position.x+=rdx*Math.min(1,dt*.5); rs.mesh.position.z+=rdz*Math.min(1,dt*.5);
+    if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2+Math.PI;
+    rs.mesh.position.y=groundY(rs.mesh.position.x, rs.mesh.position.z)+.05+Math.abs(Math.sin(t*3+rs.phase))*.06;
+    rs.x=rs.mesh.position.x; rs.z=rs.mesh.position.z;
+  });
 
   // Shades AI
   shades.forEach(function(sh){
@@ -2440,6 +2675,8 @@ function loop(){
     ibEl.classList.toggle('ready', ctxNow.kind!=='none');
   }
   if(ctxNow.kind==='talk'){ promptEl.textContent='Interact — Talk to '+ctxNow.target.name; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='attune'){ promptEl.textContent='Interact — Attune the '+ctxNow.target.name+' Sanctuary'; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='resident'){ promptEl.textContent='Interact — Greet '+KINARI[ctxNow.target.species].name+' at your sanctuary'; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='wild'){ promptEl.textContent='Interact — '+ctxNow.label+' '+KINARI[ctxNow.target.species].name; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='shard'){ promptEl.textContent='Interact — Ember Shard'; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='gather'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }

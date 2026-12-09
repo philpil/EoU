@@ -315,6 +315,52 @@
     .prompt{bottom:calc(158px + var(--bottom-pad)) !important}
     .dialogue{bottom:calc(158px + var(--bottom-pad)) !important}
   }
+  /* ---------- Sprint toggle (phone) ---------- */
+  #sprintBtn{position:absolute;left:42px;bottom:calc(160px + var(--bottom-pad));z-index:22;width:76px;height:60px;border-radius:999px;border:2px solid rgba(255,255,255,.35);background:rgba(13,28,24,.88);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:0;box-shadow:0 8px 22px rgba(0,0,0,.5);touch-action:manipulation;padding:4px}
+  #sprintBtn .sprint-icon{font-size:20px;line-height:1}
+  #sprintBtn .sprint-label{font-size:12px;font-weight:800;letter-spacing:.04em;line-height:1.1}
+  #sprintBtn .sprint-state{font-size:10px;font-weight:800;color:var(--muted);line-height:1.1}
+  #sprintBtn.on{border-color:var(--gold);background:radial-gradient(circle at 35% 30%, #f2c96b, #b9822a 70%);color:#231806}
+  #sprintBtn.on .sprint-state{color:#231806}
+  #sprintBtn:active{transform:scale(.96)}
+  @media (pointer:coarse){#sprintBtn{display:flex}}
+  @media(max-width:640px){#sprintBtn{left:34px;bottom:calc(162px + var(--bottom-pad))}}
+  /* ---------- Midway Band menu (Pokémon Go style) ---------- */
+  /* A compact floating panel that rises above the gold button — not a
+     long sheet. One thing at a time: a row of five destinations, then
+     only the panel you picked. Help & settings live in bubbles. */
+  #bandMenuSheet{left:50%;transform:translateX(-50%);bottom:calc(94px + var(--bottom-pad));width:min(560px,94vw);max-height:min(62vh,560px);overflow:auto;border:1px solid var(--line);border-radius:24px;padding:16px 16px 16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+  @media(max-width:640px){#bandMenuSheet{bottom:calc(92px + var(--bottom-pad));max-height:64vh}}
+  .bm-grab{width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.28);margin:0 auto 10px}
+  .bm-toprow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .bm-toprow h2{text-align:left !important;font-size:21px}
+  .bm-bubbles{display:flex;gap:8px;flex:0 0 auto}
+  .bm-bubble{width:44px;height:44px;min-height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:#fff;font-size:19px;display:grid;place-items:center;padding:0}
+  .bm-bubble.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
+  .bm-playerstrip{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--panel2);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 11px;margin-top:10px;font-size:13.5px;color:#d7e4d7;line-height:1.4}
+  .bm-playerstrip b{color:#fff}
+  .bm-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 4px}
+  .bm-nav-btn{border:1px solid rgba(255,255,255,.16);background:var(--panel2);color:#fff;border-radius:16px;padding:9px 2px 7px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:11.5px;line-height:1.15}
+  .bm-nav-btn .bm-nav-icon{font-size:22px;line-height:1}
+  .bm-nav-btn.sel{border-color:var(--gold);background:#234534;box-shadow:0 0 0 1px var(--gold) inset;color:var(--gold2)}
+  .bm-panel{display:none;padding-top:8px}
+  .bm-panel.active{display:block}
+  .bm-panel h3{margin:4px 0 8px !important}
+  .bm-panel .bm-panel-hint{color:var(--muted);font-size:13.5px;line-height:1.5;margin:0 0 10px}
+  .sanct-list{display:flex;flex-direction:column;gap:8px}
+  .sanct-card{background:var(--panel2);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:11px 12px}
+  .sanct-card.linked{border-color:rgba(217,164,65,.55)}
+  .sanct-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .sanct-head b{color:#fff;font-size:15.5px}
+  .sanct-head small{display:block;color:var(--muted);margin-top:1px;line-height:1.4}
+  .sanct-pill{flex:0 0 auto;font-size:11px;font-weight:800;border-radius:999px;padding:4px 9px;border:1px solid rgba(255,255,255,.22);color:var(--muted);white-space:nowrap}
+  .sanct-pill.on{background:var(--gold);color:#231806;border-color:var(--gold)}
+  .sanct-kinari{font-size:13.5px;color:#d7e4d7;line-height:1.5;margin:7px 0 0}
+  .sanct-kinari b{color:var(--gold2)}
+  .sanct-actions{margin-top:9px}
+  .sanct-actions button{width:100%;min-height:46px}
+  .bm-help-list{display:flex;flex-direction:column;gap:8px}
+  .bm-help-list button{min-height:48px;text-align:left}
 </style>
 </head>
 <body>
@@ -527,6 +573,15 @@
   </div>
 
   <div class="touch" id="joystick"><div id="stick"></div></div>
+
+  <!-- Sprint toggle (phone) — tap once to sprint, tap again to walk.
+       Sits just above the joystick so the moving thumb can reach it;
+       no holding anything down. PC keeps Shift to sprint. -->
+  <button id="sprintBtn" type="button" aria-label="Toggle sprint" aria-pressed="false">
+    <span class="sprint-icon" aria-hidden="true">»</span>
+    <span class="sprint-label">SPRINT</span>
+    <span class="sprint-state" id="sprintState">OFF</span>
+  </button>
   <div class="touch touch-actions" aria-hidden="true">
     <button id="tInteract">Interact</button>
     <button id="tSkill">Kinari Skill</button>
@@ -543,56 +598,105 @@
   <!-- Unity Band menu button — compass-star, like the Poké Ball button in Pokémon Go -->
   <button id="bandMenuBtn" type="button" aria-label="Open Unity Band menu" aria-haspopup="true"><span class="band-star">✦</span></button>
 
-  <!-- Unity Band menu sheet — bag, mend, Kinari, quests, map & settings -->
+  <!-- Unity Band midway menu — Pokémon Go style. Tapping the gold ✦
+       button opens this compact floating panel, not a long sheet:
+       five destinations up top, one panel at a time below, and
+       Help / Settings tucked into bubbles in the corner. -->
   <div id="bandMenu" role="dialog" aria-label="Unity Band menu">
     <div id="bandMenuBackdrop"></div>
     <div id="bandMenuSheet">
-      <h2>✦ Unity Band</h2>
-      <p id="bandMenuSub" style="text-align:center;color:var(--muted);margin:4px 0 0;font-size:14px">Your bag, your Kinari, and the road ahead.</p>
-
-      <h3>✚ Mend &amp; Use</h3>
-      <div class="mend-row">
-        <button class="btn primary" id="bmMend" type="button">✚ Mend — Restore 30 Health</button>
-        <button class="btn" id="bmMendInfo" type="button">Costs Unity</button>
-      </div>
-      <p id="bmHealthLine" style="color:var(--muted);font-size:13.5px;margin:8px 0 0;line-height:1.5"></p>
-
-      <h3>▣ Bag — Items</h3>
-      <div class="bag-grid">
-        <div class="bag-item"><span>🪵 Wood</span><b id="bmWood">0</b></div>
-        <div class="bag-item"><span>🪨 Stone</span><b id="bmStone">0</b></div>
-        <div class="bag-item"><span>✦ Essence</span><b id="bmEssence">0</b></div>
-        <div class="bag-item"><span>◉ Coins</span><b id="bmCoins">25</b></div>
-        <div class="bag-item" id="bmShardRow" style="display:none"><span>◆ Ember Shards</span><b><span id="bmShards">0</span> / 3</b></div>
-        <div class="bag-item" id="bmCharmRow" style="display:none"><span>♨ Flame Charm</span><b>Kept</b></div>
-        <div class="bag-item"><span>🎒 Ration Pack</span><b>Trail treats</b></div>
-        <div class="bag-item"><span>🧴 Healing Salve</span><b>Use Mend</b></div>
+      <div class="bm-grab" aria-hidden="true"></div>
+      <div class="bm-toprow">
+        <div>
+          <h2>✦ Unity Band</h2>
+          <p id="bandMenuSub" style="color:var(--muted);margin:3px 0 0;font-size:13.5px">Sanctuaries, Kinari and the road ahead.</p>
+        </div>
+        <div class="bm-bubbles">
+          <button class="bm-bubble" id="bmHelpBubble" type="button" aria-label="Help and settings" title="Help &amp; Settings">?</button>
+          <button class="bm-bubble" id="bmCloseBubble" type="button" aria-label="Close menu" title="Close">✕</button>
+        </div>
       </div>
 
-      <h3>◈ Kinari</h3>
-      <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
-      <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
-      <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
-      <p style="color:var(--muted);font-size:13.5px;margin:0 0 8px;line-height:1.5">View every Kinari you have bonded — from anywhere. Duplicates count separately. Heal them, transfer them, or choose your one active companion.</p>
-      <button class="btn primary" id="bmCollection" type="button" style="width:100%;margin-bottom:8px">🎒 View Kinari Collection</button>
-      <div class="band-menu-actions">
-        <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
-        <button class="btn" id="bmSurge" type="button">Bond Surge</button>
+      <div class="bm-playerstrip" aria-label="Your status">
+        <span><b id="bmStripName">Explorer</b></span>
+        <span id="bmHealthLine">Health —</span>
+        <span>◉ <b id="bmStripCoins">25</b> coins</span>
+        <span>Band <b id="bmStripBand">0/8</b> lit</span>
       </div>
 
-      <h3>✦ Quests</h3>
-      <div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
-        <div id="bmQuestTitle" style="font-weight:800;color:var(--gold2)">Homeland</div>
-        <div id="bmQuestText" style="color:#d7e4d7;font-size:14px;line-height:1.5;margin-top:4px">Gather provisions in Greenhollow.</div>
-      </div>
+      <nav class="bm-nav" aria-label="Menu sections">
+        <button class="bm-nav-btn sel" type="button" data-bmpanel="sanct"><span class="bm-nav-icon">⛩</span>Sanctuaries</button>
+        <button class="bm-nav-btn" type="button" data-bmpanel="kinari"><span class="bm-nav-icon">◈</span>Kinari</button>
+        <button class="bm-nav-btn" type="button" data-bmpanel="bag"><span class="bm-nav-icon">▣</span>Bag</button>
+        <button class="bm-nav-btn" type="button" data-bmpanel="quest"><span class="bm-nav-icon">✦</span>Quest</button>
+        <button class="bm-nav-btn" type="button" data-bmpanel="map"><span class="bm-nav-icon">◎</span>Map</button>
+      </nav>
 
-      <h3>◎ Map, Travel &amp; More</h3>
-      <div class="band-menu-actions">
-        <button class="btn" id="bmTravel" type="button">◈ Sanctuary Travel</button>
-        <button class="btn" id="bmWorld" type="button">World &amp; Codex</button>
-        <button class="btn" id="bmHow" type="button">How to Play</button>
-        <button class="btn" id="bmPause" type="button">☰ Pause &amp; Settings</button>
-      </div>
+      <!-- Sanctuaries — the default view: linked or not, who lives
+           there, and teleport to the linked ones from right here. -->
+      <section class="bm-panel active" data-bmpanel="sanct" aria-label="Sanctuaries">
+        <h3>⛩ Sanctuaries</h3>
+        <p class="bm-panel-hint">Linked sanctuaries can be travelled to instantly. Visit a dormant sanctuary in person and attune it (Interact) to link it.</p>
+        <div class="sanct-list" id="bmSanctList"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="kinari" aria-label="Kinari">
+        <h3>◈ Kinari</h3>
+        <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
+        <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
+        <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
+        <p class="bm-panel-hint">Every Kinari you have bonded — heal them, transfer them, or choose your one active companion.</p>
+        <button class="btn primary" id="bmCollection" type="button" style="width:100%;margin-bottom:8px">🎒 View Kinari Collection</button>
+        <div class="band-menu-actions">
+          <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
+          <button class="btn" id="bmSurge" type="button">Bond Surge</button>
+        </div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="bag" aria-label="Bag and items">
+        <h3>▣ Bag — Items</h3>
+        <div class="bag-grid">
+          <div class="bag-item"><span>🪵 Wood</span><b id="bmWood">0</b></div>
+          <div class="bag-item"><span>🪨 Stone</span><b id="bmStone">0</b></div>
+          <div class="bag-item"><span>✦ Essence</span><b id="bmEssence">0</b></div>
+          <div class="bag-item"><span>◉ Coins</span><b id="bmCoins">25</b></div>
+          <div class="bag-item" id="bmShardRow" style="display:none"><span>◆ Ember Shards</span><b><span id="bmShards">0</span> / 3</b></div>
+          <div class="bag-item" id="bmCharmRow" style="display:none"><span>♨ Flame Charm</span><b>Kept</b></div>
+          <div class="bag-item"><span>🎒 Ration Pack</span><b>Trail treats</b></div>
+          <div class="bag-item"><span>🧴 Healing Salve</span><b>Use Mend</b></div>
+        </div>
+        <h3 style="margin-top:14px">✚ Mend</h3>
+        <div class="mend-row">
+          <button class="btn primary" id="bmMend" type="button">✚ Mend — Restore 30 Health</button>
+          <button class="btn" id="bmMendInfo" type="button">Costs Unity</button>
+        </div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="quest" aria-label="Current quest">
+        <h3>✦ Quest</h3>
+        <div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
+          <div id="bmQuestTitle" style="font-weight:800;color:var(--gold2)">Homeland</div>
+          <div id="bmQuestText" style="color:#d7e4d7;font-size:14px;line-height:1.5;margin-top:4px">Gather provisions in Greenhollow.</div>
+        </div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="map" aria-label="Map">
+        <h3>◎ Map</h3>
+        <p class="bm-panel-hint">The full Continent 1 map — every region, sanctuary, town and road, with your position marked.</p>
+        <button class="btn primary" id="bmOpenMap" type="button" style="width:100%">◎ Open Full Map</button>
+      </section>
+
+      <!-- Help & Settings — behind the ? bubble, off the main menu -->
+      <section class="bm-panel" data-bmpanel="help" aria-label="Help and settings">
+        <h3>? Help &amp; Settings</h3>
+        <div class="bm-help-list">
+          <button class="btn" id="bmHow" type="button">? How to Play — controls &amp; guide</button>
+          <button class="btn" id="bmWorld" type="button">🌍 World &amp; Codex — regions, lore &amp; Kinari</button>
+          <button class="btn" id="bmPause" type="button">⚙ Settings &amp; Pause — resume, re-create, save &amp; quit</button>
+          <button class="btn" id="bmBackMain" type="button">← Back to Sanctuaries</button>
+        </div>
+      </section>
+
       <button class="btn primary" id="bmClose" type="button" style="width:100%;margin-top:14px">Close Menu</button>
     </div>
   </div>
@@ -640,19 +744,19 @@
   <div class="modal-card">
     <h2>How to Play</h2>
     <dl class="controls-grid">
-      <dt>Move</dt><dd>W A S D or arrow keys — or click / tap the ground to walk there. Hold Shift to sprint — the continent is big.</dd>
+      <dt>Move</dt><dd>W A S D or arrow keys — or click / tap the ground to walk there. Hold Shift to sprint on PC — the continent is big. On a phone, tap the SPRINT button above the joystick once to toggle sprinting on, and tap it again to walk — no holding anything down.</dd>
       <dt>Camera</dt><dd>Drag with the mouse to look around · Mouse wheel to zoom</dd>
       <dt>Interact</dt><dd>One button does it all — E on keyboard, or the big Interact button. It talks to people, gathers from the gold-ringed trees, rocks and roadside nodes (a gold ring and a floating name mark the ones you can chop or mine — three hits each), collects quest items, scans &amp; meets wild Kinari, and strikes the nearest shade in combat — whatever is nearest and in range</dd>
       <dt>Moves (via Interact in combat)</dt><dd>Interact strikes first, then uses your Kinari skill and Bond Surge as they come off cooldown. Keys still work too: Space — Strike (0.5s), Q — Kinari Skill (5s), F — Bond Surge (11s, 25 Unity)</dd>
-      <dt>Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open your menu — Mend, bag items, Kinari skills, quests, map &amp; travel and settings all live there. R also mends directly</dd>
+      <dt>Menu, Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open the midway menu — just five things: Sanctuaries, Kinari, Bag (Mend lives in the Bag), Quest and Map, one at a time. How to Play, the World Codex and Settings live behind the ? bubble in the menu's corner, out of the way. R also mends directly</dd>
       <dt>Attune a sanctuary</dt><dd>Every region has a sanctuary building — a stone temple with a great crystal — at its heart. Dormant ones are dim; visit in person, stand before it and press Interact to attune it. Attuning lights that region's segment on your Unity Band, wakes the building's crystal, and unlocks sanctuary transport to it — one more region reconnected</dd>
-      <dt>Sanctuary transport</dt><dd>T, or Unity Band menu → Sanctuary Travel — travel instantly between sanctuaries you have attuned</dd>
+      <dt>Sanctuary transport</dt><dd>Unity Band menu (gold ✦ button) → Sanctuaries — every sanctuary is listed there with Linked / Not linked, the Kinari living at each one, and a Teleport button on the linked ones. T still opens the classic transport list. Travel is instant between attuned sanctuaries</dd>
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap the map again, use Close, or press Esc to return</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two bars at the top left are all that stays on screen while you play — red is Health, blue is Unity. Exact numbers, level and XP are in the Unity Band menu (gold ✦ button)</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
       <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
-      <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its species, affinity, home region, Bond level, health and where it lives. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
-      <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), tap-to-move, one big Interact button on the right, and the ✦ button in the centre for your menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
+      <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its species, affinity, home region, Bond level, health and where it lives. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
+      <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), SPRINT toggle above the thumbstick to run without holding anything, tap-to-move, one big Interact button on the right, and the ✦ button in the centre for the midway menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
     <button class="btn primary" data-close style="width:100%">Close</button>
@@ -1349,6 +1453,25 @@ var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], sh
 var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.42, camDist=13;
 var LABEL_SPRITES=[]; // every floating 3D label — rescaled/faded per frame by camera distance (see updateLabels)
 var joyVec={x:0,y:0};
+var sprintToggle=false; // phone sprint toggle — tap the SPRINT button once, no holding
+function setSprintToggle(on, silent){
+  sprintToggle=!!on;
+  var b=byId('sprintBtn');
+  if(b){ b.classList.toggle('on', sprintToggle); b.setAttribute('aria-pressed', sprintToggle?'true':'false'); }
+  var s=byId('sprintState'); if(s) s.textContent=sprintToggle?'ON':'OFF';
+  if(!silent) toast(sprintToggle?'Sprint ON — you will run while you move. Tap SPRINT again to walk.':'Sprint OFF — walking pace.', 1600);
+}
+function toggleSprint(){ setSprintToggle(!sprintToggle); }
+window.__getSprint=function(){ return {on:sprintToggle, shift:!!keys['shift']}; };
+window.__testSprintToggle=function(){
+  var before=sprintToggle;
+  setSprintToggle(true, true);
+  var onState=sprintToggle && byId('sprintBtn') && byId('sprintBtn').classList.contains('on');
+  setSprintToggle(false, true);
+  var offState=!sprintToggle;
+  setSprintToggle(before, true);
+  return {ok:!!(onState&&offState), onState:!!onState, offState:offState, restored:sprintToggle===before};
+};
 var cds={strike:0, skill:0, surge:0};
 
 function labelSprite(text, color, scale){
@@ -3376,6 +3499,12 @@ function bindWorldInput(){
   var bho=byId('bmHow'); if(bho) bho.addEventListener('click', function(){ closeBandMenu(); openModal('howModal'); });
   var bpa=byId('bmPause'); if(bpa) bpa.addEventListener('click', function(){ closeBandMenu(); byId('btnPause').click(); });
   var bcol=byId('bmCollection'); if(bcol) bcol.addEventListener('click', function(){ openCollection(); });
+  var spb=byId('sprintBtn'); if(spb) spb.addEventListener('click', function(e){ e.stopPropagation(); toggleSprint(); });
+  document.querySelectorAll('#bandMenuSheet .bm-nav-btn').forEach(function(nb){ nb.addEventListener('click', function(){ setBandPanel(nb.getAttribute('data-bmpanel')); }); });
+  var bhb=byId('bmHelpBubble'); if(bhb) bhb.addEventListener('click', function(){ setBandPanel('help'); });
+  var bcb=byId('bmCloseBubble'); if(bcb) bcb.addEventListener('click', closeBandMenu);
+  var bbm=byId('bmBackMain'); if(bbm) bbm.addEventListener('click', function(){ setBandPanel('sanct'); });
+  var bom=byId('bmOpenMap'); if(bom) bom.addEventListener('click', function(){ closeBandMenu(); openFullMap(); });
   var bct=byId('btnConfirmTransfer'); if(bct) bct.addEventListener('click', doTransfer);
   var bxt=byId('btnCancelTransfer'); if(bxt) bxt.addEventListener('click', function(){ pendingTransferId=null; closeModals(); openCollection(); });
 }
@@ -3509,15 +3638,84 @@ function renderBandMenu(){
   var rn=getCollection().filter(function(i){ return i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
   set('bmResidents', rn.length ? rn.join(' · ') : 'None yet');
   set('bmCollectionCount', player.collection.length+' Kinari');
-  set('bmHealthLine', 'Health '+Math.ceil(player.hp)+' / '+player.maxHp+' · Unity '+Math.floor(player.unity)+' / '+player.maxUnity+' · Level '+player.level+' · '+player.xp+' / '+xpForLevel(player.level)+' XP · Unity Band '+bandCount()+'/8 lit');
+  set('bmHealthLine', '♥ '+Math.ceil(player.hp)+' / '+player.maxHp+' · Unity '+Math.floor(player.unity)+' / '+player.maxUnity);
   var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
   var sub=byId('bandMenuSub'); if(sub) sub.textContent=player.name+' · Level '+player.level+' Explorer of '+getRegion().name+' · '+currentAreaName();
   var ks=byId('bmKinariSkill'); if(ks) ks.textContent=k.skill+(cds.skill>0?' ('+cds.skill.toFixed(1)+'s)':'');
   var sg=byId('bmSurge'); if(sg) sg.textContent=k.surge+(cds.surge>0?' ('+cds.surge.toFixed(1)+'s)':' · 25 Unity');
+  set('bmStripName', player.name+' · Lv '+player.level);
+  set('bmStripCoins', player.gold);
+  set('bmStripBand', bandCount()+'/8');
+  renderSanctuariesList();
 }
-function openBandMenu(){ renderBandMenu(); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
+function openBandMenu(){ renderBandMenu(); setBandPanel('sanct'); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
 function closeBandMenu(){ var m=byId('bandMenu'); if(m) m.classList.remove('open'); }
 function toggleBandMenu(){ if(isBandMenuOpen()) closeBandMenu(); else openBandMenu(); }
+// Midway menu panels — only one shows at a time, so opening the menu
+// never dumps everything on the player at once.
+function setBandPanel(name){
+  document.querySelectorAll('#bandMenuSheet .bm-panel').forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-bmpanel')===name); });
+  document.querySelectorAll('#bandMenuSheet .bm-nav-btn').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-bmpanel')===name); });
+  var hb=byId('bmHelpBubble'); if(hb) hb.classList.toggle('sel', name==='help');
+  if(name==='sanct') renderSanctuariesList();
+}
+function kinariAtSanctuary(regionId){
+  // Kinari live at the player's home-region sanctuary (they arrive
+  // there through the bond portal); the active companion travels.
+  if(!player) return [];
+  return getCollection().filter(function(inst){ return inst.id!==player.activeKinariId && (inst.homeRegion||draft.homeRegion)===regionId; });
+}
+function teleportToSanctuary(regionId){
+  if(!player || !playerMesh) return;
+  var label, x, z;
+  if(regionId==='crosshaven'){ label='Crosshaven — Great Sanctuary'; x=0; z=16; }
+  else {
+    var r=regionById(regionId);
+    if(!player.band || !player.band[r.id]){ toast(r.name+' Sanctuary is not linked yet — visit it in person and attune it (Interact) first.'); return; }
+    label=r.name+' Sanctuary'; x=r.x; z=r.z+14;
+  }
+  if(typeof spawnPortal==='function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
+  playerMesh.position.set(x, 0, z); moveTarget=null;
+  if(kinariMesh) kinariMesh.position.set(x-1.4, 0, z+1);
+  closeBandMenu(); closeModals();
+  if(typeof spawnPortal==='function') spawnPortal(x, z, 0xd9a441, 1.5);
+  toast('The Unity Band carries you to '+label+'.');
+  updateHUD();
+}
+function renderSanctuariesList(){
+  var list=byId('bmSanctList'); if(!list || !player) return;
+  list.innerHTML='';
+  function card(opts){
+    var c=document.createElement('div'); c.className='sanct-card'+(opts.linked?' linked':'');
+    var kinHtml;
+    if(opts.id==='crosshaven') kinHtml='Hub sanctuary — <b>no Kinari live here</b>; your Kinari live at your home sanctuary below.';
+    else if(opts.kinari.length) kinHtml='Kinari here: <b>'+opts.kinari.map(function(inst){ return KINARI[inst.species].name+' · Bond Lv '+(inst.bondLevel||1)+' · HP '+Math.ceil(inst.hp)+'/'+inst.maxHp; }).join('</b> · <b>')+'</b>';
+    else kinHtml='Kinari here: <b>none yet</b> · Native Kinari: '+KINARI[regionById(opts.id).kinari].name+(opts.id===draft.homeRegion ? ' · This is your home sanctuary — bonded Kinari arrive here through the portal' : ' · Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary');
+    c.innerHTML='<div class="sanct-head"><div><b>'+opts.label+'</b><small>'+opts.sub+'</small></div><span class="sanct-pill'+(opts.linked?' on':'')+'">'+(opts.linked?'● Linked':'○ Not linked')+'</span></div>'
+      +'<p class="sanct-kinari">'+kinHtml+'</p><div class="sanct-actions"></div>';
+    var acts=c.querySelector('.sanct-actions');
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(opts.linked?' primary':'');
+    b.textContent=opts.linked ? '✦ Teleport Here' : 'Visit in person to attune';
+    b.disabled=!opts.linked;
+    (function(id){ b.addEventListener('click', function(){ teleportToSanctuary(id); }); })(opts.id);
+    acts.appendChild(b);
+    list.appendChild(c);
+  }
+  card({id:'crosshaven', label:'Crosshaven — Great Sanctuary', sub:'Central hub · always linked', linked:true, kinari:[]});
+  REGIONS.forEach(function(r){
+    var on=!!(player.band && player.band[r.id]);
+    card({id:r.id, label:r.name+' Sanctuary', sub:r.affinity+' segment '+(on?'lit':'dark')+(r.id===draft.homeRegion?' · Your home sanctuary':''), linked:on, kinari:kinariAtSanctuary(r.id)});
+  });
+}
+// Test hook: sanctuary midway-menu state for automated checks
+window.__testSanctuariesMenu=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  renderSanctuariesList();
+  var cards=document.querySelectorAll('#bmSanctList .sanct-card');
+  var linked=0; cards.forEach(function(c){ if(c.classList.contains('linked')) linked++; });
+  return {ok:cards.length===9, cards:cards.length, linked:linked, bandLit:bandCount(),
+          homeKinari:kinariAtSanctuary(draft.homeRegion).map(function(i){ return i.species; })};
+};
 // ---------- Kinari Collection — remote bag, heal, transfer, active ----------
 var HEAL_COST=12;
 var pendingTransferId=null;
@@ -3963,7 +4161,7 @@ function loop(){
   if(keys['d']||keys['arrowright']) mx+=1;
   if(joyVec.x||joyVec.y){ mx+=joyVec.x; mz+=joyVec.y; }
   var moving=false;
-  var sprint = (keys['shift'] ? 1.55 : 1);
+  var sprint = ((keys['shift'] || sprintToggle) ? 1.55 : 1);
   var speed=(6.4 + (player?player.spd*.14:0)) * sprint * dt;
   if(mx||mz){
     moveTarget=null;

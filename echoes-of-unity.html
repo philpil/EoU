@@ -584,7 +584,7 @@
     <div class="fullmap-head">
       <div>
         <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
-        <p>Roads, sanctuaries, landmarks and every named place. North is up — Frostmere at the top, Greenhollow at the bottom.</p>
+        <p>Roads, sanctuaries, landmarks and every named place. North is up — Skyridge and Frostmere to the north, Greenhollow to the west, Azure Reach to the south.</p>
       </div>
       <button class="btn primary" id="fullMapClose" type="button">✕ Close</button>
     </div>
@@ -1329,6 +1329,7 @@ function gainXP(n){
 var scene, camera, renderer, clock, animId=null, worldBuilt=false;
 var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
 var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.42, camDist=13;
+var LABEL_SPRITES=[]; // every floating 3D label — rescaled/faded per frame by camera distance (see updateLabels)
 var joyVec={x:0,y:0};
 var cds={strike:0, skill:0, surge:0};
 
@@ -1338,8 +1339,40 @@ function labelSprite(text, color, scale){
   g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=8; g.fillStyle=color||'#fff'; g.fillText(text,256,58);
   var tex=new THREE.CanvasTexture(c);
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
-  var s = scale||7; sp.scale.set(s, s*0.1875, 1); return sp;
+  var s = scale||7; sp.scale.set(s, s*0.1875, 1);
+  sp.userData.labelBase={w:s, h:s*0.1875};
+  LABEL_SPRITES.push(sp);
+  return sp;
 }
+/* A THREE.Sprite is sized in world units, so a label authored to read
+   well from down the road balloons until it fills the screen and clips
+   when the player walks right up to it. Every frame, each label is
+   rescaled by its distance from the camera — near-constant on-screen
+   size, clamped so distant labels stay close to their authored size —
+   and faded out entirely when the player is right on top of it, fading
+   back in as they step away. */
+var _labelV=null;
+function updateLabels(){
+  if(!camera || !LABEL_SPRITES.length) return;
+  if(!_labelV) _labelV=new THREE.Vector3();
+  for(var i=0;i<LABEL_SPRITES.length;i++){
+    var sp=LABEL_SPRITES[i], base=sp.userData.labelBase;
+    if(!base) continue;
+    sp.getWorldPosition(_labelV);
+    var d=_labelV.distanceTo(camera.position);
+    var f=Math.max(.34, Math.min(1.35, d/22));
+    sp.scale.set(base.w*f, base.h*f, 1);
+    sp.material.opacity = d<=3.5 ? 0 : (d<7.5 ? (d-3.5)/4 : 1);
+  }
+}
+// Test hook: live label state for the first registered label.
+window.__labelInfo=function(){
+  var sp=LABEL_SPRITES[0]; if(!sp || !camera) return {count:LABEL_SPRITES.length};
+  if(!_labelV) _labelV=new THREE.Vector3();
+  sp.getWorldPosition(_labelV);
+  return {count:LABEL_SPRITES.length, dist:+_labelV.distanceTo(camera.position).toFixed(1),
+    scaleW:+sp.scale.x.toFixed(2), baseW:sp.userData.labelBase.w, opacity:+sp.material.opacity.toFixed(2)};
+};
 /* ============================================================
    RIGGED HUMANOID — a jointed character built from pivots:
    hips → torso → head, shoulders → elbows → hands (Unity Band
@@ -1898,7 +1931,7 @@ window.__dryAudit=function(){
   (window.__treePts||[]).forEach(function(p){ chk('tree',p[0],p[1]); });
   (window.__rockPts||[]).forEach(function(p){ chk('rock',p[0],p[1]); });
   gatherNodes.forEach(function(n){ chk('gather',n.x,n.z); });
-  wildKinari.forEach(function(w){ chk('kinari',w.ax,w.az); });
+  wildKinari.forEach(function(w){ chk('kinari',w.ax,w.az); if(typeof w.x==='number') chk('kinari-live',w.x,w.z); });
   shades.forEach(function(sh){ chk('shade',sh.position.x,sh.position.z); });
   landmarks.forEach(function(l){ chk('landmark',l.x,l.z); });
   npcs.forEach(function(n){ chk('npc',n.x,n.z); });
@@ -2249,7 +2282,10 @@ function initWorld(){
     var g=c.getContext('2d'); g.font='bold 25px sans-serif'; g.textAlign='center';
     g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=6; g.fillStyle='#ffe9a3'; g.fillText(text,128,37);
     var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false}));
-    sp.scale.set(5.6, 1.22, 1); return sp;
+    sp.scale.set(5.6, 1.22, 1);
+    sp.userData.labelBase={w:5.6, h:1.22};
+    LABEL_SPRITES.push(sp);
+    return sp;
   }
   function addGatherMarker(mesh, type, label){
     var ring=new THREE.Mesh(new THREE.TorusGeometry(type==='tree'?1.05:.95, .07, 8, 22), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x7a5516}));
@@ -3331,12 +3367,21 @@ function updateWanderer(n, dt){
     if(d<0.6){ n.state='wait'; n.wait=2+Math.random()*5; }
     else {
       var step=Math.min(d, n.speed*dt);
-      m.position.x+=dx/d*step; m.position.z+=dz/d*step;
-      var targetYaw=Math.atan2(dx, dz), cur=m.rotation.y, diff=targetYaw-cur;
-      while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2;
-      m.rotation.y=cur+diff*Math.min(1, dt*6);
-      n.walkPhase+=dt*7.5;
-      n.moveBlend+=(0.75-n.moveBlend)*Math.min(1,dt*6);
+      var nx2=m.position.x+dx/d*step, nz2=m.position.z+dz/d*step;
+      if(isWet(nx2, nz2, .5)){
+        // The target is dry, but the straight path to it wades through
+        // water (a pond, the stream, the moat). Stop at the water's
+        // edge and pick a fresh target after a pause instead.
+        n.state='wait'; n.wait=1+Math.random()*2;
+        n.moveBlend+=(0-n.moveBlend)*Math.min(1,dt*8);
+      } else {
+        m.position.x=nx2; m.position.z=nz2;
+        var targetYaw=Math.atan2(dx, dz), cur=m.rotation.y, diff=targetYaw-cur;
+        while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2;
+        m.rotation.y=cur+diff*Math.min(1, dt*6);
+        n.walkPhase+=dt*7.5;
+        n.moveBlend+=(0.75-n.moveBlend)*Math.min(1,dt*6);
+      }
     }
   }
   m.position.y=standY(m.position.x, m.position.z);
@@ -3438,8 +3483,17 @@ function loop(){
     var bonded = false;
     if(w.ring) w.ring.visible=false;
     var tx=w.ax+Math.sin(t*.25+w.phase)*3.2, tz=w.az+Math.cos(t*.2+w.phase)*3.2;
+    // The anchor is dry-checked at spawn, but the wander offset around
+    // it was not — a Kinari anchored near the Duskmire bridge could
+    // drift its 3.2 units sideways into the moat and stand in the
+    // water. Clamp the target through the same dry-land check as
+    // placement, and ease back to the anchor if a step ever lands wet.
+    if(isWet(tx,tz,1)){ var wDry=findDry(tx,tz,w.ax,w.az); tx=wDry[0]; tz=wDry[1]; }
     var dx=tx-w.mesh.position.x, dz=tz-w.mesh.position.z;
     w.mesh.position.x+=dx*Math.min(1,dt*.5); w.mesh.position.z+=dz*Math.min(1,dt*.5);
+    if(isWet(w.mesh.position.x, w.mesh.position.z, .5)){
+      w.mesh.position.x+=(w.ax-w.mesh.position.x)*.3; w.mesh.position.z+=(w.az-w.mesh.position.z)*.3;
+    }
     if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2+Math.PI;
     w.mesh.position.y = standY(w.mesh.position.x, w.mesh.position.z) + (bonded ? Math.abs(Math.sin(t*6+w.phase))*.16 : .05+Math.abs(Math.sin(t*3+w.phase))*.06);
     w.x=w.mesh.position.x; w.z=w.mesh.position.z;
@@ -3482,8 +3536,12 @@ function loop(){
   // Sanctuary residents wander their home grounds
   residents.forEach(function(rs){
     var rtx=rs.ax+Math.sin(t*.3+rs.phase)*3.4, rtz=rs.az+Math.cos(t*.24+rs.phase)*3.4;
+    if(isWet(rtx,rtz,1)){ var rDry=findDry(rtx,rtz,rs.ax,rs.az); rtx=rDry[0]; rtz=rDry[1]; }
     var rdx=rtx-rs.mesh.position.x, rdz=rtz-rs.mesh.position.z;
     rs.mesh.position.x+=rdx*Math.min(1,dt*.5); rs.mesh.position.z+=rdz*Math.min(1,dt*.5);
+    if(isWet(rs.mesh.position.x, rs.mesh.position.z, .5)){
+      rs.mesh.position.x+=(rs.ax-rs.mesh.position.x)*.3; rs.mesh.position.z+=(rs.az-rs.mesh.position.z)*.3;
+    }
     if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2+Math.PI;
     rs.mesh.position.y=standY(rs.mesh.position.x, rs.mesh.position.z)+.05+Math.abs(Math.sin(t*3+rs.phase))*.06;
     rs.x=rs.mesh.position.x; rs.z=rs.mesh.position.z;
@@ -3562,6 +3620,7 @@ function loop(){
   cy=Math.max(cy, groundY(cx, cz)+1.4);
   camera.position.set(cx,cy,cz);
   camera.lookAt(playerMesh.position.x, playerMesh.position.y+1.6, playerMesh.position.z);
+  updateLabels();
 
   miniT-=dt;
   if(miniT<=0){ miniT=.2; drawMinimap(); }
@@ -3629,22 +3688,40 @@ function drawFullMap(){
   function label(text, x, z, size, color, dy, align){
     g.font='700 '+size+'px "Source Sans 3", sans-serif';
     var w=g.measureText(text).width, cx=X(x), baseY=Y(z)+(dy||0), h=size+7;
-    var offs=[0, h+5, -(h+5), 2*(h+5), -2*(h+5), 3*(h+5), -3*(h+5), 4*(h+5), -4*(h+5)];
-    var chosen=baseY;
-    for(var oi=0; oi<offs.length; oi++){
-      var cy=baseY+offs[oi], box={l:cx-w/2-5, t:cy-h/2, r:cx+w/2+5, b:cy+h/2}, hit=false;
-      for(var pi=0; pi<placedRects.length; pi++){ var p=placedRects[pi]; if(box.l<p.r && box.r>p.l && box.t<p.b && box.b>p.t){ hit=true; break; } }
-      chosen=cy;
-      if(!hit){ placedRects.push(box); break; }
-      if(oi===offs.length-1) placedRects.push(box);
+    // Two-dimensional search: a label whose preferred spot is taken can
+    // step sideways as well as up/down, in widening rings around its
+    // anchor. The old vertical-only stepping ran out of room in the
+    // dense centre around Crosshaven, where Crosshaven itself, the
+    // Great Sanctuary, four city places, the "You" marker, a transition
+    // zone and the Greenhollow-road landmark all compete for the same
+    // few centimetres — labels ended up stacked on top of each other.
+    var sx=Math.max(28, w/4+10), sy=h+5, offs=[[0,0]];
+    for(var ring=1; ring<=8; ring++){
+      offs.push([0,-ring*sy],[0,ring*sy],[-ring*sx,0],[ring*sx,0],
+        [-ring*sx,-ring*sy],[ring*sx,-ring*sy],[-ring*sx,ring*sy],[ring*sx,ring*sy],
+        [-ring*sx,-ring*sy/2],[ring*sx,-ring*sy/2],[-ring*sx,ring*sy/2],[ring*sx,ring*sy/2]);
     }
+    // First completely clear spot wins. If the whole neighbourhood is
+    // full (the Greenhollow corner is the tightest), fall back to the
+    // candidate with the fewest collisions — nearest the anchor among
+    // equals — rather than wherever the search happened to end.
+    var chosenX=cx, chosenY=baseY, bestHits=1e9, bestBox=null;
+    for(var oi=0; oi<offs.length; oi++){
+      var tx2=cx+offs[oi][0], ty2=baseY+offs[oi][1];
+      if(tx2-w/2-5<2 || tx2+w/2+5>W-2) continue; // keep the pill on the map
+      var box={l:tx2-w/2-5, t:ty2-h/2, r:tx2+w/2+5, b:ty2+h/2}, hits=0;
+      for(var pi=0; pi<placedRects.length; pi++){ var p=placedRects[pi]; if(box.l<p.r && box.r>p.l && box.t<p.b && box.b>p.t) hits++; }
+      if(hits===0){ chosenX=tx2; chosenY=ty2; placedRects.push(box); bestBox=null; break; }
+      if(hits<bestHits){ bestHits=hits; bestBox={x:tx2, y:ty2, box:box}; }
+    }
+    if(bestBox){ chosenX=bestBox.x; chosenY=bestBox.y; placedRects.push(bestBox.box); }
     g.fillStyle='rgba(6,16,12,.55)';
-    g.fillRect(cx-w/2-5, chosen-h/2, w+10, h);
+    g.fillRect(chosenX-w/2-5, chosenY-h/2, w+10, h);
     g.textAlign=align||'center';
     g.shadowColor='rgba(0,0,0,.85)'; g.shadowBlur=4;
-    g.fillStyle=color; g.fillText(text, cx, chosen+size*.36);
+    g.fillStyle=color; g.fillText(text, chosenX, chosenY+size*.36);
     g.shadowBlur=0;
-    return chosen;
+    return chosenY;
   }
   function dot(x, z, color, r){ g.fillStyle=color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); }
   function diamond(x, z, color, r){
@@ -3668,6 +3745,7 @@ function drawFullMap(){
   // label space and the smaller labels arrange themselves around them
   REGIONS.forEach(function(r){
     var attuned = player && player.band && player.band[r.id];
+    placedRects.push({l:X(r.x)-11, t:Y(r.z)-11, r:X(r.x)+11, b:Y(r.z)+11}); // the diamond itself is an obstacle
     diamond(r.x, r.z, attuned ? '#f2c96b' : '#9aa39c', 10);
     var ny=label(r.name, r.x, r.z, 29, '#ffffff', 40);
     label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+26);
@@ -3675,6 +3753,7 @@ function drawFullMap(){
   // Crosshaven
   dot(0, 0, '#8ad9c2', 11);
   g.strokeStyle='#ffffff'; g.lineWidth=2; g.beginPath(); g.arc(C, C, 15, 0, 7); g.stroke();
+  placedRects.push({l:C-17, t:C-17, r:C+17, b:C+17}); // the city marker is an obstacle too
   var cy2=label('Crosshaven', 0, 0, 30, '#bff0dd', 44);
   label('Great Sanctuary', 0, 0, 17, '#bff0dd', (cy2-Y(0))+26);
   // Player position — placed early, so the "You" label stays with its
@@ -3683,6 +3762,7 @@ function drawFullMap(){
     var px=playerMesh.position.x, pz=playerMesh.position.z;
     g.strokeStyle='#d9a441'; g.lineWidth=4; g.beginPath(); g.arc(X(px), Y(pz), 13, 0, 7); g.stroke();
     dot(px, pz, '#ffffff', 8);
+    placedRects.push({l:X(px)-15, t:Y(pz)-15, r:X(px)+15, b:Y(pz)+15}); // and the "You" ring
     label('You', px, pz, 20, '#ffffff', -24);
   }
   // Landmarks (one per road) — diamonds are registered as obstacles so
@@ -3707,6 +3787,11 @@ function drawFullMap(){
     });
   });
   // Crosshaven's own places
+  // Crosshaven's own places — the densest cluster on the map. Their
+  // dots are registered as obstacles first (they weren't before), so
+  // the four city labels and their neighbours arrange around the
+  // markers instead of piling onto them and each other.
+  CH_SUBS.forEach(function(cs){ placedRects.push({l:X(cs[1])-8, t:Y(cs[2])-8, r:X(cs[1])+8, b:Y(cs[2])+8}); });
   CH_SUBS.forEach(function(cs){ dot(cs[1], cs[2], '#bff0dd', 4); label(cs[0], cs[1], cs[2], 15, '#dff5e9', -14); });
   label('Aerlith', 0, -150, 16, '#eaf6ff', -64);
   // Border transition zones where regions meet

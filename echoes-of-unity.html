@@ -905,7 +905,7 @@ var REGIONS = [
    subs:[['Reedhollow',90,-78],['Mirelight Bog',12,12],['The Mirewoods',-72,-48],['The Sunken Temple',-102,78]],
    desc:'Misty swamp and bog on the south-west coast — dark water, boardwalks, dead trees, and glowing purple crystals and mushrooms in the gloom.'},
   {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', x:30, z:555, ground:0x3d7a8a, townSub:0,
-   subs:[['Tidewatch',0,-108],['Sapphire Bay',48,-18],['Coral Spire',90,60],['Blue Grotto',-72,90]],
+   subs:[['Tidewatch',0,-108],['Sapphire Bay',48,-18],['Coral Spire',90,60],['The Blue Grotto',-72,90]],
    desc:'Mostly open water — a bay and archipelago of green islands, cliffs and sand beaches in the southern sea, joined by a bridge and sea routes between the isles.'},
   {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', x:600, z:30, ground:0x7a6a4d, townSub:1,
    subs:[['Stonebridge',-102,24],['Terrace Fields',-30,-48],['The Great Quarry',36,54],['Ruined Bastion',90,-42]],
@@ -914,13 +914,13 @@ var REGIONS = [
    subs:[['Thunder Moor',96,90],['Voltstead',24,30],['Stormwatch Tower',-48,-24],['The Conductor Spire',-96,-90]],
    desc:'Dark storm highlands in the north-west — jagged peaks, rolling thunder, and Voltstead\u2019s conductor tower drinking the lightning.'},
   {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', x:615, z:615, ground:0x6e4530, townSub:2,
-   subs:[['Cinder Fields',-96,-90],['Ashen Plateau',0,18],['Cinderhold',-78,66],['Ashen Crown',90,54]],
+   subs:[['Cinder Fields',-96,-90],['Ashen Plateau',0,18],['Cinderhold',-78,66],['Ashen Crown',90,54],['Emberwatch',-60,110]],
    desc:'A volcanic massif in the far south-east — lava rivers, Cinderhold\u2019s forges, and the smoking cone of Ashen Crown. Elder Kaen keeps the Ashen Plateau.'},
   {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', x:0, z:-450, ground:0x6f9a8a, townSub:1,
    subs:[['Windrest',0,102],['Aerlith',0,12],['Skybridge Flats',72,-42],['Cloudspire Peak',-24,-96]],
    desc:'Floating islands in the sky above the northern approach, joined by bridges — the city of Aerlith rides the winds, with no ground beneath it but cloud.'},
   {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', x:615, z:-615, ground:0xb9cdd6, townSub:1,
-   subs:[['Icetide Ruins',-96,96],['Pinewhite',-24,30],['Aurora Lake',48,-78],['Glacierpoint',90,-96]],
+   subs:[['Icetide Ruins',-96,96],['Pinewhite',-24,30],['Aurora Lake',48,-78],['Glacierpoint',90,-96],['Frosthollow',-84,48]],
    desc:'The highest ground on the continent, far north-east — a snowy mountain range, glaciers and frozen lakes under the aurora.'}
 ];
 function regionById(id){ for(var i=0;i<REGIONS.length;i++) if(REGIONS[i].id===id) return REGIONS[i]; return REGIONS[0]; }
@@ -2902,6 +2902,685 @@ function setBuildProgress(pct, label){
 }
 function buildYield(){ return new Promise(function(res){ requestAnimationFrame(function(){ setTimeout(res, 0); }); }); }
 async function buildStep(pct, label){ setBuildProgress(pct, label); await buildYield(); }
+/* ============================================================
+   WORLD DETAIL PASS (v19) — the poster's named places, built.
+   ------------------------------------------------------------
+   Every named place on the fantasy world map poster gets a
+   distinct, recognisable landmark model at its real position
+   (region centre + its sub-location offset): towers, spires,
+   a castle, a harbour, a quarry, ruins, a giant tree, animated
+   waterfalls. On top of that: per-region architecture (no more
+   one house recoloured), clustered forests, per-region ground
+   detail, beach rims, glowing bog pools, sea-route buoys and a
+   brighter turquoise sea. Everything follows the ART rules —
+   MeshStandardMaterial, shared procedural textures, shared
+   geometries where repeated, instancing for scatter — and every
+   placement is dry-checked (isWet/findDry) except the harbour
+   and ice floe, which stand on their own platforms in the water
+   by design and are never registered as dry landmarks.
+   ============================================================ */
+var detailPlaces = [];
+window.__detailPlaces = detailPlaces;
+function buildWorldDetail(){
+  if(!scene) return;
+  var S = function(c, o){ return ART.std(c, o || {}); };
+  // ---- shared materials ----
+  var stoneM  = ART.stoneMat(0xd9d2c2, .95), stoneDk = ART.stoneMat(0x8f887a, .97),
+      darkRock= S(0x3c3430, {rough:.95, map:ART.barkTex}), woodM = ART.woodMat(0xb08a5c, .82),
+      woodDk  = ART.woodMat(0x7d5f3a, .85), goldM = S(0xd9a441, {rough:.3, metal:.85}),
+      slateM  = S(0x3d4657, {rough:.8, map:ART.roofTex}), blueRoof = S(0x2e5f9e, {rough:.7, map:ART.roofTex}),
+      iceM    = S(0xbfe2f2, {rough:.18, metal:.05}), iceGlow = S(0x9fd8f2, {rough:.15, emissive:0x2c6a8a, emissiveIntensity:.5}),
+      coralM  = S(0xf28bb4, {rough:.7}), coralDk = S(0xd96a8a, {rough:.75}),
+      lavaM   = S(0xe85d1e, {rough:.55, emissive:0x8a2c00, emissiveIntensity:.9}),
+      emberM  = S(0xff8a3c, {rough:.4, emissive:0xa83c00, emissiveIntensity:1}),
+      sandM   = S(0xdcc493, {rough:1}), leafM = S(0x3d7d3a, {rough:.92, map:ART.leafTex, flat:true}),
+      leafLt  = S(0x5da24e, {rough:.92, map:ART.leafTex, flat:true}),
+      lampM   = S(0xffd98a, {rough:.3, emissive:0xa86f14, emissiveIntensity:1}),
+      stormM  = S(0xf2d13c, {rough:.35, emissive:0xa8860e, emissiveIntensity:.8});
+  // ---- tiny geometry helpers (target group first) ----
+  function bx(g, mat, w, h, d, x, y, z, ry){ var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; }
+  function cy(g, mat, rt, rb, h, seg, x, y, z){ var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function cn(g, mat, r, h, seg, x, y, z){ var m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function sph(g, mat, r, x, y, z){ var m = new THREE.Mesh(ART.ball(r, 12, 9), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function oct(g, mat, r, x, y, z){ var m = new THREE.Mesh(new THREE.OctahedronGeometry(r), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function labelAbove(g, name, color, y, s){ var lb = labelSprite(name, color || '#ffffff', s || 8); lb.position.y = y; g.add(lb); return lb; }
+  // Place a landmark group: dry-nudged toward (tx,tz) unless it is a
+  // platform build standing in water on purpose ('water' / 'float').
+  function put(name, x, z, tx, tz, mode){
+    var px = x, pz = z, py = null;
+    if(mode === 'water'){ py = 0; }
+    else if(mode === 'float'){ py = .1; }
+    else if(mode === 'crag'){ py = groundY(x, z); } // rim places where the horizon droop dips the shore: the landmark stands on its own rock crag at its exact named spot
+    else { var d = findDry(x, z, tx, tz); px = d[0]; pz = d[1]; }
+    var g = new THREE.Group();
+    g.position.set(px, py !== null ? py : groundY(px, pz), pz);
+    scene.add(g);
+    detailPlaces.push({name:name, x:px, z:pz, mode:mode || 'dry'});
+    return g;
+  }
+  function collide(x, z, r){ colliders.push({x:x, z:z, r:r}); }
+  function subPos(r, name){ for(var i = 0; i < r.subs.length; i++) if(r.subs[i][0] === name) return [r.x + r.subs[i][1], r.z + r.subs[i][2]]; return [r.x, r.z]; }
+
+  /* ---------- animated waterfall material ---------- */
+  window.__fallTexs = window.__fallTexs || [];
+  function fallMat(){
+    var c = document.createElement('canvas'); c.width = 32; c.height = 128;
+    var cg = c.getContext('2d');
+    cg.fillStyle = 'rgba(168,216,248,.92)'; cg.fillRect(0, 0, 32, 128);
+    cg.fillStyle = 'rgba(255,255,255,.95)';
+    for(var i = 0; i < 26; i++){ var sx = Math.random()*30, sy = Math.random()*128, ln = 12+Math.random()*26; cg.fillRect(sx, sy, 2.2, ln); }
+    cg.fillStyle = 'rgba(110,180,235,.8)';
+    for(var j = 0; j < 12; j++){ cg.fillRect(Math.random()*30, Math.random()*128, 3, 18+Math.random()*20); }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 2);
+    window.__fallTexs.push(tex);
+    return new THREE.MeshStandardMaterial({map:tex, color:0xd8f2ff, roughness:.18, metalness:.02, transparent:true, opacity:.88, side:THREE.DoubleSide, depthWrite:false});
+  }
+  function waterfall(x, z, w, h, ry){
+    var g = new THREE.Group();
+    var fm = fallMat();
+    var p1 = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fm); p1.position.y = h/2; g.add(p1);
+    var foam = new THREE.Mesh(new THREE.CircleGeometry(w*.62, 14), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.55}));
+    foam.rotation.x = -Math.PI/2; foam.position.y = .1; foam.name = 'ground'; g.add(foam);
+    // rocky lip the water pours over
+    bx(g, stoneDk, w+1.6, 1.1, 1.4, 0, h+.3, -.5);
+    g.position.set(x, groundY(x, z), z); g.rotation.y = ry || 0;
+    scene.add(g); return g;
+  }
+
+  /* ================================================================
+     1) LANDMARKS — one distinct silhouette per named place
+     ================================================================ */
+  var GH = regionById('greenhollow'), DM = regionById('duskmire'), AZ = regionById('azure'),
+      SF = regionById('stonefall'), SV = regionById('stormvale'), EC = regionById('embercrag'),
+      SK = regionById('skyridge'), FM = regionById('frostmere');
+  var P, g;
+
+  // ---- GREENHOLLOW ----
+  P = subPos(GH, 'Fernbridge'); g = put('Fernbridge', P[0], P[1], GH.x, GH.z);
+  (function(){ // an arched wooden bridge on stone piers, lanterns on its posts
+    [-3.4, 3.4].forEach(function(px){ bx(g, stoneM, 1.6, 2.2, 3.4, px, .4, 0); });
+    for(var s = -3; s <= 3; s++){ var seg = bx(g, woodM, 1.15, .22, 3.0, s*1.02, 1.9 - Math.abs(s)*.16, 0); seg.rotation.z = -s*.1; }
+    [-3.2, 3.2].forEach(function(px){ cy(g, woodDk, .09, .11, 2.6, 6, px, 2.6, 1.35); sph(g, lampM, .2, px, 4.05, 1.35); cy(g, woodDk, .09, .11, 2.6, 6, px, 2.6, -1.35); sph(g, lampM, .2, px, 4.05, -1.35); });
+    collide(g.position.x, g.position.z, 2.2);
+  })();
+  P = subPos(GH, "The Ancients' Grove"); g = put("The Ancients' Grove", P[0], P[1], GH.x, GH.z);
+  (function(){ // THE giant tree — a trunk you could build a house in, roots, a vast layered canopy
+    var barkM = S(0x6e4f30, {rough:.97, map:ART.barkTex});
+    cy(g, barkM, 2.5, 3.6, 13, 12, 0, 6.5, 0);
+    for(var r = 0; r < 6; r++){ var ra = r/6*Math.PI*2, root = bx(g, barkM, 3.6, .9, 1.1, Math.cos(ra)*3.1, .3, Math.sin(ra)*3.1, -ra); root.rotation.z = Math.cos(ra)*.18; }
+    [[0,15.5,0,5.6],[3.8,13.6,1.6,4.1],[-3.9,14.2,-1.2,4.3],[1.2,17.6,-2.8,4.0],[-2.2,17.2,2.6,3.8]].forEach(function(cn2){ var cm = sph(g, Math.random()<.5?leafM:leafLt, cn2[3], cn2[0], cn2[1], cn2[2]); cm.scale.y = .72; });
+    for(var b = 0; b < 4; b++){ var ba = b*1.7+.4, br = cy(g, barkM, .16, .3, 4.6, 6, Math.cos(ba)*2.6, 12.4, Math.sin(ba)*2.6); br.rotation.z = Math.cos(ba)*.8; br.rotation.x = -Math.sin(ba)*.8; }
+    var doorGlow = bx(g, lampM, .8, 1.3, .14, 0, 1.15, 3.32);
+    for(var m = 0; m < 7; m++){ var ma = m/7*Math.PI*2, mg = new THREE.Group(); cy(mg, S(0xe8dcc2,{rough:.9}), .07, .1, .3, 6, 0, .15, 0); var cap = sph(mg, S(0x7fd8a8,{rough:.5, emissive:0x1c5c34, emissiveIntensity:.7}), .26, 0, .34, 0); cap.scale.y = .55; mg.position.set(Math.cos(ma)*4.6, 0, Math.sin(ma)*4.6); g.add(mg); }
+    collide(g.position.x, g.position.z, 4.2);
+  })();
+  P = subPos(GH, 'Willowmere'); // the pond itself — willows ring its shore, a dock reaches in
+  (function(){
+    for(var i = 0; i < 6; i++){
+      var a = i/6*Math.PI*2 + .5, wx = P[0] + Math.cos(a)*46, wz = P[1] + Math.sin(a)*46;
+      var wg = put('Willowmere willow', wx, wz, GH.x, GH.z);
+      cy(wg, S(0x5c4630,{rough:.95, map:ART.barkTex}), .3, .48, 3.4, 7, 0, 1.7, 0);
+      var wc = sph(wg, leafLt, 2.5, 0, 4.6, 0); wc.scale.y = .62;
+      for(var d = 0; d < 5; d++){ var da = d/5*Math.PI*2, drip = cn(wg, leafM, .34, 2.6, 6, Math.cos(da)*2.0, 3.1, Math.sin(da)*2.0); drip.rotation.x = Math.PI; }
+    }
+    var dg = new THREE.Group(); dg.position.set(P[0]+30, .06, P[1]+16); dg.rotation.y = -.6; scene.add(dg);
+    bx(dg, woodM, 9, .22, 2.2, 0, .3, 0);
+    [-4, 0, 4].forEach(function(px){ cy(dg, woodDk, .12, .12, .8, 6, px, -.1, .8); cy(dg, woodDk, .12, .12, .8, 6, px, -.1, -.8); });
+  })();
+  // Mosslight Falls — a second, wider animated fall beside the original
+  waterfall(-279, 13.5, 4.6, 7.6, Math.PI/2);
+  P = subPos(GH, 'Meadow Trail'); g = put('Meadow Trail trailhead', P[0]+10, P[1]-12, GH.x, GH.z);
+  (function(){ // trailhead arch where the journey begins
+    [-2.2, 2.2].forEach(function(px){ cy(g, woodDk, .16, .2, 3.6, 7, px, 1.8, 0); });
+    var beam = bx(g, woodM, 5.6, .4, .5, 0, 3.7, 0); sph(g, lampM, .24, 0, 3.25, .3);
+    bx(g, woodDk, 1.1, .7, .7, 3.4, .35, .8); bx(g, woodM, .9, .55, .9, -3.6, .28, -.6);
+  })();
+
+  // ---- DUSKMIRE ----
+  P = subPos(DM, 'Reedhollow'); g = put('Reedhollow', P[0], P[1], DM.x, DM.z);
+  (function(){ // bog-stilt huts: platforms on poles, thatch cones, reed bundles
+    [[0,0],[5.5,2.5],[-4.5,4.5]].forEach(function(hp, hi){
+      var hg = new THREE.Group(); hg.position.set(hp[0], 0, hp[1]); hg.rotation.y = hi*1.3; g.add(hg);
+      [[-1.3,-1.1],[1.3,-1.1],[-1.3,1.1],[1.3,1.1]].forEach(function(pp){ cy(hg, woodDk, .11, .13, 1.7, 6, pp[0], .85, pp[1]); });
+      bx(hg, woodM, 3.6, .24, 3.2, 0, 1.75, 0);
+      bx(hg, S(0x5c5244,{rough:.95, map:ART.plasterTex}), 3.1, 1.7, 2.7, 0, 2.7, 0);
+      cn(hg, S(0x8a7a4a,{rough:1, map:ART.leafTex}), 2.6, 1.9, 8, 0, 4.5, 0);
+      bx(hg, lampM, .5, .6, .08, .8, 2.7, 1.4);
+    });
+    for(var rd = 0; rd < 8; rd++){ var rdx = (Math.random()-.5)*16, rdz = (Math.random()-.5)*16; cn(g, leafM, .3, 2.6+Math.random(), 5, rdx, 1.2, rdz); }
+    collide(g.position.x, g.position.z, 4.5);
+  })();
+  P = subPos(DM, 'The Mirewoods'); g = put('The Mirewoods', P[0], P[1], DM.x, DM.z);
+  (function(){ // a stand of huge twisted swamp trees with hanging moss and glow fungi
+    [[0,0],[7,-4],[-6,-6],[3,7],[-8,4]].forEach(function(tp, ti){
+      var tg = new THREE.Group(); tg.position.set(tp[0], 0, tp[1]); tg.rotation.y = ti*1.1; g.add(tg);
+      var tr = cy(tg, S(0x4a423a,{rough:.97, map:ART.barkTex}), .5, .85, 5.6, 7, 0, 2.8, 0); tr.rotation.z = .07*ti;
+      for(var b = 0; b < 3; b++){ var ba = b*2.1+ti, br2 = cy(tg, tr.material, .08, .16, 3.0, 5, Math.cos(ba)*1.1, 6.1, Math.sin(ba)*1.1); br2.rotation.z = Math.cos(ba)*.85; br2.rotation.x = -Math.sin(ba)*.85; var moss = cn(tg, S(0x5c6e4a,{rough:1}), .3, 1.9, 5, Math.cos(ba)*2.1, 5.2, Math.sin(ba)*2.1); moss.rotation.x = Math.PI; }
+      var mush = sph(tg, S(0xa68ae0,{rough:.5, emissive:0x3c2472, emissiveIntensity:.9}), .3, .8, .5, .5); mush.scale.y = .5;
+    });
+    collide(g.position.x, g.position.z, 3.5);
+  })();
+  P = subPos(DM, 'The Sunken Temple'); g = put('The Sunken Temple', P[0], P[1], DM.x, DM.z);
+  (function(){ // drowned temple: tilted columns, a fallen lintel, a glowing umbral crystal
+    [[-3.6,-2.6],[3.6,-2.6],[-3.6,2.6],[3.6,2.6],[0,-3.4]].forEach(function(cp, ci){
+      var col = cy(g, stoneDk, .55, .68, ci%2 ? 2.2 : 3.6, 10, cp[0], (ci%2 ? 1.1 : 1.8)-.5, cp[1]); col.rotation.z = (ci%2 ? .13 : .04);
+      bx(g, stoneM, 1.5, .4, 1.5, cp[0], .05, cp[1]);
+    });
+    var lin = bx(g, stoneM, 8.6, .8, 1.4, .6, .5, 3.9); lin.rotation.z = .1;
+    bx(g, stoneDk, 6.4, .5, 5.6, 0, .1, 0);
+    var cry = oct(g, S(0x8a6fc9,{rough:.2, emissive:0x4a2c8a, emissiveIntensity:1}), .7, 0, 1.7, 0); cry.userData.baseY = 1.7; sanctuaryCrystals.push(cry);
+    collide(g.position.x, g.position.z, 4.6);
+  })();
+  P = subPos(DM, 'Mirelight Bog'); g = put('Mirelight Bog lamps', P[0]+14, P[1]+10, DM.x, DM.z);
+  (function(){ // lantern posts ringing the bog so the dry path reads at dusk
+    for(var i = 0; i < 5; i++){ var a = i/5*Math.PI*2; cy(g, woodDk, .09, .12, 2.8, 6, Math.cos(a)*7, 1.4, Math.sin(a)*7); sph(g, S(0xc9a0ff,{rough:.4, emissive:0x5c3a9e, emissiveIntensity:1}), .24, Math.cos(a)*7, 3.0, Math.sin(a)*7); }
+  })();
+
+  // ---- AZURE REACH ----
+  P = subPos(AZ, 'Tidewatch'); g = put('Tidewatch', P[0], P[1], AZ.x, AZ.z);
+  (function(){ // lighthouse isle: sand rim, striped tower, lamp room, keeper's hut
+    var rim = cy(g, sandM, 13, 14.5, 1.0, 20, 0, -.35, 0); rim.name = 'ground';
+    cy(g, S(0xf2ead6,{rough:.85, map:ART.plasterTex}), 1.5, 1.9, 6.4, 12, 0, 3.2, 0);
+    cy(g, coralDk, 1.62, 1.98, 1.5, 12, 0, 2.2, 0); cy(g, coralDk, 1.56, 1.9, 1.5, 12, 0, 4.6, 0);
+    cy(g, slateM, 1.15, 1.15, .5, 12, 0, 6.65, 0);
+    sph(g, lampM, .62, 0, 7.5, 0);
+    cn(g, slateM, 1.2, 1.3, 10, 0, 8.6, 0);
+    bx(g, S(0xf2ead6,{rough:.9, map:ART.plasterTex}), 3.2, 2.0, 2.6, 4.6, 1.0, 2.2, .4);
+    cn(g, coralM, 2.4, 1.4, 4, 4.6, 2.7, 2.2, .4+Math.PI/4);
+    collide(g.position.x, g.position.z, 3.2);
+  })();
+  P = subPos(AZ, 'Sapphire Bay'); g = put('Sapphire Bay', P[0], P[1], AZ.x, AZ.z, 'water');
+  (function(){ // harbour town on a timber platform over the bay: piers, boats, lighthouse, coral roofs
+    var plat = cy(g, woodM, 15, 16, .8, 18, 0, .1, 0); plat.name = 'ground';
+    var rim2 = cy(g, sandM, 16.5, 17.5, .5, 18, 0, -.25, 0); rim2.name = 'ground';
+    [[-6,-4,.3],[5,-6,-.4],[-1,6,.9],[8,3,2.2]].forEach(function(hp){
+      var hg = new THREE.Group(); hg.position.set(hp[0], .5, hp[1]); hg.rotation.y = hp[2]; g.add(hg);
+      bx(hg, S(0xf2ead6,{rough:.9, map:ART.plasterTex}), 3.6, 2.2, 3.0, 0, 1.1, 0);
+      cn(hg, coralM, 2.9, 1.8, 4, 0, 3.1, 0, Math.PI/4);
+      bx(hg, lampM, .55, .65, .08, .9, 1.25, 1.54);
+    });
+    // lighthouse on its own rock at the harbour mouth
+    var lg2 = new THREE.Group(); lg2.position.set(-11, 0, 9); g.add(lg2);
+    cy(lg2, stoneDk, 2.2, 2.9, 1.2, 9, 0, .2, 0);
+    cy(lg2, S(0xf2ead6,{rough:.85, map:ART.plasterTex}), 1.0, 1.3, 4.6, 10, 0, 3.0, 0);
+    cy(lg2, coralDk, 1.1, 1.36, 1.1, 10, 0, 2.4, 0);
+    sph(lg2, lampM, .5, 0, 5.7, 0); cn(lg2, slateM, .95, 1.0, 8, 0, 6.6, 0);
+    // piers + boats
+    [[13, 4, 0],[-13, -6, .7],[4, -14, 1.57]].forEach(function(pp){
+      var pier = bx(g, woodM, 7, .3, 2.2, pp[0], .45, pp[1]); pier.rotation.y = pp[2];
+    });
+    [[16, 7],[-16, -3],[7, -17]].forEach(function(bp, bi){
+      var boat = new THREE.Group(); boat.position.set(bp[0], .3, bp[1]); boat.rotation.y = bi*1.2; g.add(boat);
+      bx(boat, woodDk, 1.8, .7, 4.6, 0, .2, 0);
+      cy(boat, woodDk, .05, .05, 3.2, 5, 0, 1.9, 0);
+      var sail = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 2.3), S(0xf2ead6,{rough:.9, side:THREE.DoubleSide})); sail.position.set(.4, 2.0, 0); boat.add(sail);
+    });
+    collide(g.position.x, g.position.z, 6);
+  })();
+  P = subPos(AZ, 'Coral Spire'); g = put('Coral Spire', P[0], P[1], AZ.x, AZ.z);
+  (function(){ // a tower of living coral rising off its isle
+    var rim3 = cy(g, sandM, 12, 13.5, .9, 18, 0, -.3, 0); rim3.name = 'ground';
+    cn(g, coralM, 2.6, 11, 9, 0, 5.5, 0);
+    cn(g, coralDk, 1.7, 7.5, 8, 2.6, 3.7, 1.4); cn(g, coralM, 1.3, 5.6, 7, -2.4, 2.8, -1.2);
+    for(var i = 0; i < 6; i++){ var a = i/6*Math.PI*2; cn(g, i%2?coralM:coralDk, .5, 1.6+Math.random(), 6, Math.cos(a)*4.6, .8, Math.sin(a)*4.6); }
+    var tip = oct(g, S(0x9fd8e8,{rough:.2, emissive:0x2c6a8a, emissiveIntensity:.7}), .55, 0, 11.6, 0); tip.userData.baseY = 11.6; sanctuaryCrystals.push(tip);
+    collide(g.position.x, g.position.z, 3.6);
+  })();
+  P = subPos(AZ, 'The Blue Grotto'); g = put('The Blue Grotto', P[0], P[1], AZ.x, AZ.z);
+  (function(){ // a rock arch over a glowing turquoise pool
+    [-3.6, 3.6].forEach(function(px){ var rk = sph(g, stoneDk, 2.2, px, .6, 0); rk.scale.y = 1.25; });
+    var arch = bx(g, stoneDk, 9.4, 1.8, 3.0, 0, 3.6, 0); arch.rotation.z = .03;
+    var pool = cy(g, S(0x2fd8d0,{rough:.1, emissive:0x0e7a78, emissiveIntensity:.85, transparent:true, opacity:.92}), 3.1, 3.3, .16, 18, 0, .12, 0); pool.name = 'ground';
+    for(var i = 0; i < 4; i++){ var a = i*1.9; cn(g, coralM, .4, 1.2, 6, Math.cos(a)*4.4, .6, Math.sin(a)*4.4); }
+    collide(g.position.x, g.position.z, 3.4);
+  })();
+
+  // ---- STONEFALL ----
+  P = subPos(SF, 'The Great Quarry'); g = put('The Great Quarry', P[0], P[1], SF.x, SF.z);
+  (function(){ // terraced quarry pit: stepped stone rings descending, a crane, cut blocks
+    [11, 8.6, 6.2, 3.8].forEach(function(rr, ri){ var ring = cy(g, ri%2?stoneM:stoneDk, rr, rr+.7, 1.15, 18, 0, -.4-ri*1.05, 0); ring.name = 'ground'; });
+    bx(g, S(0x6e5a34,{rough:.9}), .5, 9, .5, -6.5, 4.5, -4); var jib = bx(g, woodDk, 7.5, .4, .4, -3.4, 8.6, -4); jib.rotation.z = .12;
+    cy(g, woodDk, .04, .04, 3.4, 4, -.2, 6.8, -4); bx(g, stoneM, 1.3, 1.3, 1.3, -.2, 4.9, -4);
+    [[4,3],[5.6,1.4],[-3,5.5]].forEach(function(bp){ bx(g, stoneM, 1.4, 1.1, 1.4, bp[0], .55, bp[1], bp[0]); });
+    collide(g.position.x, g.position.z, 5);
+  })();
+  P = subPos(SF, 'Stonebridge'); g = put('Stonebridge', P[0], P[1], SF.x, SF.z);
+  (function(){ // a proper stone bridge: two towers, arched deck, parapets
+    [-5.2, 5.2].forEach(function(px){ bx(g, stoneM, 2.0, 5.4, 2.6, px, 2.2, 0); cn(g, slateM, 1.9, 1.7, 4, px, 5.8, 0, Math.PI/4); });
+    for(var s = -4; s <= 4; s++){ var seg = bx(g, stoneM, 1.35, .5, 3.4, s*1.28, 3.4-Math.abs(s)*.22, 0); seg.rotation.z = -s*.075; }
+    [-1.55, 1.55].forEach(function(pz){ bx(g, stoneDk, 11.5, .55, .35, 0, 4.15, pz); });
+    collide(g.position.x, g.position.z, 3);
+  })();
+  P = subPos(SF, 'Ruined Bastion'); g = put('Ruined Bastion', P[0], P[1], SF.x, SF.z);
+  (function(){ // broken fortress walls and a toppled tower
+    bx(g, stoneDk, 9, 3.4, 1.2, 0, 1.7, -3.6); bx(g, stoneDk, 1.2, 2.4, 8, -4.4, 1.2, 0);
+    bx(g, stoneM, 6, 1.6, 1.1, 1.6, .8, 3.8, .2);
+    var tw = cy(g, stoneDk, 1.5, 1.7, 4.6, 9, 5.6, 1.4, 3.4); tw.rotation.z = 1.25;
+    cy(g, stoneM, 1.6, 1.9, 3.2, 9, -5.8, 1.6, 3.2);
+    [[2,1],[-2,-1],[4,-3]].forEach(function(rp){ bx(g, stoneM, 1.2, .9, 1.0, rp[0], .45, rp[1], rp[0]*2); });
+    collide(g.position.x, g.position.z, 4.5);
+  })();
+  P = subPos(SF, 'Terrace Fields'); g = put('Terrace Fields terraces', P[0]+16, P[1]+14, SF.x, SF.z);
+  (function(){ // stepped crop terraces with hay bales
+    [0, 1, 2].forEach(function(ti){
+      bx(g, stoneDk, 12-ti*2.4, .7, 3.4, 0, .35+ti*.72, -ti*3.1);
+      bx(g, S(0x69b455,{rough:1}), 11.4-ti*2.4, .22, 2.9, 0, .8+ti*.72, -ti*3.1);
+    });
+    [[-3.4,2.8],[2.8,3.4]].forEach(function(bp){ var bale = cy(g, S(0xc9a86a,{rough:1}), .75, .75, 1.1, 10, bp[0], .75, bp[1]); bale.rotation.z = Math.PI/2; });
+  })();
+  // Stonefall cliff waterfall — animated, beside the static fall, with strata bands on the cliff face
+  waterfall(SF.x+126, SF.z+24, 4.2, 12, -Math.PI/2);
+  (function(){
+    var sg = new THREE.Group(); sg.position.set(SF.x+96, groundY(SF.x+96, SF.z+118), SF.z+118); scene.add(sg);
+    [0xe0d6c2, 0xb09a72, 0x8a7a5e, 0xcbb489, 0x77694f].forEach(function(cc, ci){
+      cy(sg, S(cc, {rough:.97, map:ART.stoneTex || ART.leatherTex}), 7-ci*.7, 7.6-ci*.7, 2.6, 9, 0, 1.3+ci*2.6, 0);
+    });
+    collide(sg.position.x, sg.position.z, 6.5);
+    detailPlaces.push({name:'Stonefall strata cliff', x:sg.position.x, z:sg.position.z, mode:'dry'});
+  })();
+
+  // ---- STORMVALE ----
+  P = subPos(SV, 'Stormwatch Tower'); g = put('Stormwatch Tower', P[0], P[1], SV.x, SV.z);
+  (function(){ // tall storm-dark watch tower with battlements and a storm lantern
+    cy(g, S(0x4c5468,{rough:.92, map:ART.stoneTex || ART.leatherTex}), 2.0, 2.6, 10.5, 10, 0, 5.25, 0);
+    cy(g, slateM, 2.7, 2.7, .8, 10, 0, 10.9, 0);
+    for(var b = 0; b < 6; b++){ var ba = b/6*Math.PI*2; bx(g, stoneDk, .7, 1.1, .7, Math.cos(ba)*2.45, 11.8, Math.sin(ba)*2.45); }
+    sph(g, stormM, .5, 0, 12.9, 0);
+    cy(g, goldM, .06, .06, 2.2, 5, 0, 14.2, 0);
+    bx(g, lampM, .6, .8, .1, 0, 6.4, 2.35);
+    collide(g.position.x, g.position.z, 3.1);
+  })();
+  P = subPos(SV, 'The Conductor Spire'); g = put('The Conductor Spire', P[0], P[1], SV.x, SV.z, 'crag');
+  (function(){ // a black spire drinking the lightning, on a storm crag at the continent's edge: gold rings, crackling orb
+    cy(g, darkRock, 4.6, 6.8, 3.4, 9, 0, 1.2, 0);
+    cy(g, stoneDk, 4.7, 5.0, .55, 10, 0, 3.15, 0);
+    var top = new THREE.Group(); top.position.y = 3.4; g.add(top);
+    cn(top, darkRock, 3.4, 15, 9, 0, 7.5, 0);
+    [4.5, 8.5, 12].forEach(function(hy, hi){ var ring = new THREE.Mesh(new THREE.TorusGeometry(3.3-hi*.75, .16, 8, 22), goldM); ring.rotation.x = Math.PI/2; ring.position.y = hy; top.add(ring); });
+    var orb = sph(top, stormM, .95, 0, 16.4, 0);
+    cy(top, goldM, .07, .07, 3.4, 5, 0, 18.6, 0);
+    [[-4.4,2],[4.2,-2.6],[0,5]].forEach(function(rp){ cn(top, darkRock, .8, 3.4, 6, rp[0], 1.7, rp[1]); });
+    collide(g.position.x, g.position.z, 4.5);
+  })();
+  P = subPos(SV, 'Thunder Moor'); g = put('Thunder Moor stones', P[0], P[1], SV.x, SV.z);
+  (function(){ // a ring of storm-struck standing stones
+    for(var i = 0; i < 7; i++){ var a = i/7*Math.PI*2, st = bx(g, stoneDk, .9, 2.6+Math.random()*1.4, .6, Math.cos(a)*5.2, 1.4, Math.sin(a)*5.2, -a); st.rotation.z = (Math.random()-.5)*.14; }
+    sph(g, stormM, .4, 0, .5, 0);
+  })();
+  P = subPos(SV, 'Voltstead'); g = put('Voltstead conductor', P[0]+13, P[1]-11, SV.x, SV.z);
+  (function(){ // Voltstead's town conductor mast with copper dome houses at its feet
+    cy(g, darkRock, .3, .5, 8.6, 8, 0, 4.3, 0);
+    [2.6, 5.2].forEach(function(hy){ var ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, .12, 8, 18), S(0xc47f42,{rough:.4, metal:.8})); ring.rotation.x = Math.PI/2; ring.position.y = hy; g.add(ring); });
+    sph(g, stormM, .55, 0, 9.2, 0);
+    [[-4.6,2.6],[4.4,3.4]].forEach(function(hp){ bx(g, stoneDk, 3.0, 2.0, 2.6, hp[0], 1.0, hp[1]); var dome = sph(g, S(0xc47f42,{rough:.35, metal:.8}), 1.6, hp[0], 2.1, hp[1]); dome.scale.y = .6; });
+    collide(g.position.x, g.position.z, 2.4);
+  })();
+
+  // ---- EMBERCRAG ----
+  P = subPos(EC, 'Cinderhold'); g = put('Cinderhold forge', P[0]+14, P[1]-12, EC.x, EC.z);
+  (function(){ // black-rock forge hall: lava-trimmed door, tall chimney, ember windows
+    bx(g, darkRock, 6.4, 3.6, 5.0, 0, 1.8, 0);
+    bx(g, S(0x2a2320,{rough:.95}), 7.0, .5, 5.6, 0, 3.85, 0);
+    bx(g, darkRock, 1.1, 4.6, 1.1, 2.2, 5.6, -1.4);
+    sph(g, S(0x9a958c,{rough:1, transparent:true, opacity:.45}), 1.1, 2.2, 8.6, -1.4);
+    bx(g, lavaM, 1.3, 2.2, .14, 0, 1.1, 2.56);
+    [-1.9, 1.9].forEach(function(wx){ bx(g, emberM, .8, .8, .12, wx, 2.3, 2.54); });
+    var chan = bx(g, lavaM, .8, .12, 6.5, -3.9, .1, 2.5); chan.rotation.y = .5;
+    collide(g.position.x, g.position.z, 4.2);
+  })();
+  P = subPos(EC, 'Emberwatch'); g = put('Emberwatch', P[0], P[1], EC.x, EC.z, 'crag');
+  (function(){ // watch tower on a black crag over the volcanic shore, ember beacon lit
+    cy(g, darkRock, 3.6, 5.2, 3.2, 9, 0, 1.1, 0);
+    cy(g, stoneDk, 3.7, 4.1, .5, 10, 0, 2.95, 0);
+    var top = new THREE.Group(); top.position.y = 3.2; g.add(top);
+    cy(top, darkRock, 1.7, 2.3, 8.6, 9, 0, 4.3, 0);
+    cy(top, stoneDk, 2.3, 2.3, .7, 9, 0, 8.9, 0);
+    sph(top, emberM, .55, 0, 10.1, 0);
+    bx(top, lavaM, .5, 3.4, .14, 0, 2.6, 2.02);
+    collide(g.position.x, g.position.z, 3.2);
+  })();
+  P = subPos(EC, 'Cinder Fields'); g = put('Cinder Fields vents', P[0], P[1], EC.x, EC.z);
+  (function(){ // basalt columns and smoking ember vents
+    [[0,0,4.6],[3.4,1.8,3.4],[-3.2,2.4,3.9],[1.8,-3.4,2.8],[-2.6,-2.8,3.1]].forEach(function(bc){
+      cy(g, darkRock, .85, 1.0, bc[2], 6, bc[0], bc[2]/2, bc[1]);
+    });
+    sph(g, emberM, .5, .6, .4, -1.2);
+    collide(g.position.x, g.position.z, 3);
+  })();
+  P = subPos(EC, 'Ashen Crown'); g = put('Ashen Crown rim', P[0]-24, P[1]+20, EC.x, EC.z);
+  (function(){ // jagged lava-rock spires on the volcano's shoulder (the cone itself already stands at the Crown)
+    [[0,0],[5,3],[-4.6,4.4],[3,-5]].forEach(function(rp, ri){ cn(g, darkRock, 1.1, 4.4-ri*.7, 6, rp[0], 2, rp[1]); });
+    sph(g, emberM, .45, 1.4, .35, 1.8);
+  })();
+
+  // ---- SKYRIDGE ----
+  P = subPos(SK, 'Aerlith'); g = put('Aerlith castle', P[0], P[1], SK.x, SK.z);
+  (function(){ // Aerlith castle: pale walls, blue spires, gold finials, banners
+    var wall = S(0xe9e2d2, {rough:.88, map:ART.plasterTex});
+    bx(g, wall, 8.6, 4.2, 6.4, 0, 2.1, 0);
+    bx(g, wall, 4.6, 6.4, 4.6, 0, 3.2, 0);
+    cn(g, blueRoof, 3.6, 3.4, 4, 0, 8.1, 0, Math.PI/4);
+    [[-4,-2.8],[4,-2.8],[-4,2.8],[4,2.8]].forEach(function(cp){
+      cy(g, wall, .95, 1.15, 6.8, 9, cp[0], 3.4, cp[1]);
+      cn(g, blueRoof, 1.5, 2.6, 9, cp[0], 8.1, cp[1]);
+      sph(g, goldM, .22, cp[0], 9.7, cp[1]);
+    });
+    sph(g, goldM, .3, 0, 10.4, 0);
+    [-2.6, 2.6].forEach(function(bx2){ var ban = bx(g, S(0x2e5f9e,{rough:.85}), .8, 1.7, .06, bx2, 2.6, 3.24); });
+    bx(g, lampM, .7, .9, .1, 0, 2.2, 3.24);
+    collide(g.position.x, g.position.z, 5.6);
+  })();
+  P = subPos(SK, 'Windrest'); g = put('Windrest', P[0], P[1], SK.x, SK.z);
+  (function(){ // a windmill village green: turning-style sails, sky cottages
+    cy(g, S(0xe9e2d2,{rough:.9, map:ART.plasterTex}), 1.3, 1.8, 6.2, 10, 0, 3.1, 0);
+    cn(g, blueRoof, 1.9, 1.8, 10, 0, 7.1, 0);
+    var hub2 = new THREE.Group(); hub2.position.set(0, 6.2, 1.55); g.add(hub2);
+    for(var s = 0; s < 4; s++){ var sail = bx(hub2, S(0xf2ead6,{rough:.9}), .55, 3.1, .06, 0, 0, 0); sail.geometry.translate(0, 1.55, 0); var piv = new THREE.Group(); piv.rotation.z = s*Math.PI/2 + .4; piv.add(sail); hub2.add(piv); }
+    [[6.5,3],[-6,4.5]].forEach(function(hp){ bx(g, S(0xe9e2d2,{rough:.9, map:ART.plasterTex}), 3.2, 2.1, 2.7, hp[0], 1.05, hp[1]); cn(g, blueRoof, 2.6, 1.6, 4, hp[0], 2.9, hp[1], Math.PI/4); });
+    collide(g.position.x, g.position.z, 3);
+  })();
+  P = subPos(SK, 'Cloudspire Peak'); g = put('Cloudspire Peak', P[0], P[1], SK.x, SK.z);
+  (function(){ // a needle of rock crowned with a sky crystal
+    cn(g, stoneDk, 3.2, 13, 8, 0, 6.5, 0);
+    cn(g, stoneM, 1.8, 8, 7, 1.8, 4, 1.2);
+    var cry = oct(g, iceGlow, .9, 0, 14.2, 0); cry.userData.baseY = 14.2; sanctuaryCrystals.push(cry);
+    collide(g.position.x, g.position.z, 3.4);
+  })();
+  P = subPos(SK, 'Skybridge Flats'); g = put('Skybridge Flats', P[0], P[1], SK.x, SK.z);
+  (function(){ // rope bridge strung between two floating islets above the flats
+    [-9, 9].forEach(function(ix){
+      var isle = new THREE.Group(); isle.position.set(ix, 6.5, 0); g.add(isle);
+      cy(isle, leafLt, 4.4, 3.6, .7, 9, 0, 0, 0);
+      var under = cn(isle, stoneDk, 3.6, 4.6, 9, 0, -2.6, 0); under.rotation.x = Math.PI;
+    });
+    for(var s = -4; s <= 4; s++){ bx(g, woodM, 1.9, .16, 1.6, s*1.95, 6.9-Math.abs(s)*.14, 0); }
+    [-.75, .75].forEach(function(pz){ cy(g, woodDk, .05, .05, 1, 4, 0, 7.6, pz).rotation.z = Math.PI/2; });
+    sph(g, lampM, .22, 0, 7.6, 0);
+  })();
+
+  // ---- FROSTMERE ----
+  P = subPos(FM, 'Frosthollow'); g = put('Frosthollow', P[0], P[1], FM.x, FM.z);
+  (function(){ // ice-blue crystal halls: translucent walls, crystal spire roofs, snow caps
+    [[0,0,1],[6,3,.7],[-5.4,4.2,.8]].forEach(function(hp, hi){
+      var hg = new THREE.Group(); hg.position.set(hp[0], 0, hp[1]); hg.scale.setScalar(hp[2]); hg.rotation.y = hi*1.2; g.add(hg);
+      bx(hg, iceM, 4.2, 2.8, 3.4, 0, 1.4, 0);
+      cn(hg, iceGlow, .8, 3.4, 6, -1.2, 4.4, 0); cn(hg, iceGlow, .6, 2.6, 6, 1.2, 4.1, 0);
+      bx(hg, S(0xffffff,{rough:.6}), 4.5, .3, 3.7, 0, 2.95, 0);
+      bx(hg, lampM, .6, .8, .1, 0, 1.4, 1.74);
+    });
+    collide(g.position.x, g.position.z, 4.6);
+  })();
+  P = subPos(FM, 'Glacierpoint'); g = put('Glacierpoint', P[0], P[1], FM.x, FM.z, 'float');
+  (function(){ // an ice floe of towering glacier spires at the continent's edge
+    var floe = cy(g, iceM, 13, 15, .8, 16, 0, -.3, 0); floe.name = 'ground';
+    [[0,0,11],[4.6,2.4,7.6],[-4.2,3.4,8.4],[2,-4.8,6.2],[-3.8,-3.6,5.4]].forEach(function(sp2){
+      cn(g, iceGlow, 1.7, sp2[2], 6, sp2[0], sp2[2]/2+.2, sp2[1]);
+    });
+    collide(g.position.x, g.position.z, 5);
+  })();
+  P = subPos(FM, 'Icetide Ruins'); g = put('Icetide Ruins', P[0], P[1], FM.x, FM.z);
+  (function(){ // frozen ruins: ice-locked broken columns and a cracked arch
+    [[-3.4,-2.4],[3.4,-2.4],[-3.4,2.4],[3.4,2.4]].forEach(function(cp, ci){
+      cy(g, iceM, .55, .7, ci%2 ? 2.0 : 3.4, 8, cp[0], (ci%2 ? 1.0 : 1.7), cp[1]);
+      bx(g, stoneM, 1.4, .35, 1.4, cp[0], .15, cp[1]);
+    });
+    var lin = bx(g, iceM, 8.2, .7, 1.2, 0, 3.6, -2.4); lin.rotation.z = .05;
+    var fallen = cy(g, iceM, .55, .65, 3.2, 8, 1.8, .6, 3.6); fallen.rotation.z = Math.PI/2.2;
+    collide(g.position.x, g.position.z, 4.2);
+  })();
+  P = subPos(FM, 'Aurora Lake'); // aurora ribbons over the frozen lake + crystal shore
+  (function(){
+    var ag = new THREE.Group(); ag.position.set(P[0], groundY(P[0], P[1]) + 15, P[1]); scene.add(ag);
+    [[0x5fe8b0, 0, 0], [0x7fb2ff, 4, -3], [0xc99ae0, -4, 3]].forEach(function(rb, ri){
+      var rib = new THREE.Mesh(new THREE.PlaneGeometry(46-ri*7, 5.5, 24, 1), new THREE.MeshBasicMaterial({color:rb[0], transparent:true, opacity:.17, side:THREE.DoubleSide, depthWrite:false}));
+      var posA = rib.geometry.attributes.position;
+      for(var vi = 0; vi < posA.count; vi++){ posA.setZ(vi, Math.sin(posA.getX(vi)*.22 + ri*2)*1.6); }
+      rib.geometry.computeVertexNormals();
+      rib.position.set(rb[1], ri*2.2, rb[2]); rib.rotation.y = .5; ag.add(rib);
+    });
+    detailPlaces.push({name:'Aurora Lake aurora', x:P[0], z:P[1], mode:'sky'});
+    for(var i = 0; i < 5; i++){
+      var a = i/5*Math.PI*2 + .7, cx2 = P[0] + Math.cos(a)*88, cz2 = P[1] + Math.sin(a)*88;
+      var cg2 = put('Aurora shore crystal', cx2, cz2, FM.x, FM.z);
+      cn(cg2, iceGlow, .7, 2.8+Math.random()*1.6, 6, 0, 1.4, 0);
+    }
+  })();
+  P = subPos(FM, 'Pinewhite'); g = put('Pinewhite snowpines', P[0]+15, P[1]+13, FM.x, FM.z);
+  (function(){ // a stand of snow-laden pines around the town
+    [[0,0],[5,2],[-4.4,3.4],[2.6,-4.6],[-3.4,-3.8],[7,-2.4]].forEach(function(tp){
+      cy(g, S(0x5c4630,{rough:.95, map:ART.barkTex}), .22, .34, 2.2, 6, tp[0], 1.1, tp[1]);
+      cn(g, S(0x2e5c46,{rough:.95, map:ART.leafTex}), 1.7, 3.2, 8, tp[0], 3.6, tp[1]);
+      var cap = cn(g, S(0xffffff,{rough:.7}), 1.15, 1.9, 8, tp[0], 4.6, tp[1]);
+    });
+  })();
+
+  // ---- CROSSHAVEN extras: compass-star monument + more market life ----
+  g = put('Compass-Star Monument', -14, 52, 0, 0);
+  (function(){
+    cy(g, stoneM, 2.6, 3.1, .7, 8, 0, .35, 0);
+    cy(g, goldM, .3, .42, 3.4, 8, 0, 2.4, 0);
+    var star = oct(g, goldM, .85, 0, 4.9, 0); star.scale.set(1, 1.5, .35); star.userData.baseY = 4.9; sanctuaryCrystals.push(star);
+    [0, Math.PI/2].forEach(function(ra){ var arm = bx(g, goldM, 3.4, .16, .16, 0, 4.35, 0); arm.rotation.y = ra; });
+    collide(g.position.x, g.position.z, 3.1);
+  })();
+  [[-52, 30, .9],[-15, -4, -.5]].forEach(function(sp2){
+    var st = put('Market stall', sp2[0], sp2[1], 0, 0);
+    bx(st, woodM, 3.4, 1, 1.6, 0, .5, 0);
+    var awn = bx(st, S(sp2[2] > 0 ? 0x2e6b4f : 0xb8432c, {rough:.9}), 3.8, .14, 2.2, 0, 2.15, 0); awn.rotation.z = .06;
+    [-1.6, 1.6].forEach(function(px){ cy(st, woodDk, .06, .06, 2.2, 5, px, 1.1, .8); });
+    bx(st, woodDk, .9, .6, .9, 2.4, .3, .6);
+    collide(sp2[0], sp2[1], 2.2);
+  });
+  [[-30, 210], [33, 208]].forEach(function(bp){ // two more harbour boats riding the moat
+    var boat = new THREE.Group(); boat.position.set(bp[0], .05, bp[1]); boat.rotation.y = bp[0]*.02; scene.add(boat);
+    bx(boat, woodDk, 1.7, .7, 4.4, 0, .15, 0);
+    cy(boat, woodDk, .06, .06, 3.4, 5, 0, 2, 0);
+    var sail = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.2), S(0xf2ead6,{rough:.9, side:THREE.DoubleSide})); sail.position.set(.45, 2.1, 0); boat.add(sail);
+    detailPlaces.push({name:'Harbour boat', x:bp[0], z:bp[1], mode:'water'});
+  });
+
+  /* ================================================================
+     2) PER-REGION ARCHITECTURE — two region-styled buildings per
+        region near its town, so no two regions build alike.
+     ================================================================ */
+  function regionHouse(r, dx, dz){
+    var tx = r.x + dx, tz = r.z + dz, d = findDry(tx, tz, r.x, r.z);
+    var hx = d[0], hz = d[1], tries = 0;
+    while((distToRoad(hx, hz) < 8.5 || Math.hypot(hx-r.x, hz-r.z) < 13) && tries < 10){
+      var a = Math.random()*Math.PI*2, rr = 20+Math.random()*22;
+      var nd = findDry(r.x+Math.cos(a)*rr, r.z+Math.sin(a)*rr, r.x, r.z); hx = nd[0]; hz = nd[1]; tries++;
+    }
+    var g = new THREE.Group(); g.position.set(hx, groundY(hx, hz)-.1, hz); g.rotation.y = Math.random()*Math.PI*2;
+    scene.add(g);
+    (window.__housePts = window.__housePts || []).push([hx, hz]);
+    colliders.push({x:hx, z:hz, r:3.4});
+    return g;
+  }
+  REGIONS.forEach(function(r){
+    var ts = r.subs[(typeof r.townSub === 'number' ? r.townSub : 1)];
+    var bx2 = ts[1], bz2 = ts[2];
+    for(var hi = 0; hi < 2; hi++){
+      var g = regionHouse(r, bx2 + (hi ? 17 : -15), bz2 + (hi ? -13 : 16));
+      if(r.id === 'greenhollow'){ // timber log cottage, mossy shingle roof
+        [[-1.9, 0], [-.95, 0], [0, 0], [.95, 0], [1.9, 0]].forEach(function(lg3){ var log = cy(g, ART.woodMat(0x9a7a56, .85), .34, .34, 3.6, 7, lg3[0], 1.15, -1.55); log.rotation.x = Math.PI/2; var log2 = cy(g, ART.woodMat(0x8a6c48, .85), .34, .34, 3.6, 7, lg3[0], 1.85, -1.55); log2.rotation.x = Math.PI/2; });
+        bx(g, ART.woodMat(0xa8835e, .82), 4.4, 2.4, 3.4, 0, 1.5, .2);
+        cn(g, S(0x4d7a44,{rough:.95, map:ART.roofTex}), 3.6, 2.0, 4, 0, 3.7, .2, Math.PI/4);
+        bx(g, lampM, .55, .65, .08, 1, 1.6, 1.95);
+      } else if(r.id === 'frostmere'){ // ice-blue crystal hall
+        bx(g, iceM, 4.4, 2.7, 3.6, 0, 1.35, 0);
+        cn(g, iceGlow, .7, 3.2, 6, -1.3, 4.2, 0); cn(g, iceGlow, .55, 2.4, 6, 1.3, 3.9, 0);
+        bx(g, S(0xffffff,{rough:.6}), 4.7, .28, 3.9, 0, 2.85, 0);
+        bx(g, lampM, .6, .8, .1, 0, 1.4, 1.86);
+      } else if(r.id === 'embercrag'){ // black-rock house, lava trim
+        bx(g, darkRock, 4.4, 2.6, 3.6, 0, 1.3, 0);
+        bx(g, S(0x2a2320,{rough:.95}), 4.8, .4, 4.0, 0, 2.8, 0);
+        bx(g, lavaM, 4.5, .22, .14, 0, 2.45, 1.83);
+        bx(g, emberM, .7, .7, .12, 1.1, 1.5, 1.84); bx(g, ART.woodMat(0x5c422a, .85), .95, 1.7, .1, -.8, .95, 1.84);
+      } else if(r.id === 'azure'){ // coral & plaster shore house
+        bx(g, S(0xf2ead6,{rough:.9, map:ART.plasterTex}), 4.2, 2.3, 3.4, 0, 1.15, 0);
+        cn(g, coralM, 3.4, 1.9, 4, 0, 3.25, 0, Math.PI/4);
+        cn(g, coralDk, .4, 1.1, 6, 2.4, .55, 1.6); cn(g, coralM, .32, .9, 6, -2.4, .45, -1.4);
+        bx(g, lampM, .55, .65, .08, .9, 1.35, 1.76);
+      } else if(r.id === 'stonefall'){ // stone quarry house, slab roof
+        bx(g, ART.stoneMat(0xcabfa8, .97), 4.6, 2.5, 3.8, 0, 1.25, 0);
+        bx(g, stoneDk, 5.1, .35, 4.3, 0, 2.68, 0);
+        bx(g, stoneM, .7, 1.6, .7, 1.5, 3.4, -1.1);
+        bx(g, lampM, .55, .65, .08, -1, 1.5, 1.96);
+      } else if(r.id === 'stormvale'){ // storm-dark tower house with a lightning rod
+        cy(g, S(0x4c5468,{rough:.92, map:ART.leafTex}), 1.9, 2.2, 4.6, 9, 0, 2.3, 0);
+        cn(g, slateM, 2.7, 2.2, 9, 0, 5.7, 0);
+        cy(g, goldM, .05, .05, 1.9, 4, 0, 7.6, 0); sph(g, stormM, .2, 0, 8.6, 0);
+        bx(g, lampM, .5, .65, .1, 0, 1.6, 2.02);
+      } else if(r.id === 'duskmire'){ // bog-stilt hut
+        [[-1.4, -1.2], [1.4, -1.2], [-1.4, 1.2], [1.4, 1.2]].forEach(function(pp){ cy(g, woodDk, .11, .13, 1.8, 6, pp[0], .9, pp[1]); });
+        bx(g, woodM, 3.8, .24, 3.4, 0, 1.85, 0);
+        bx(g, S(0x5c5244,{rough:.95, map:ART.plasterTex}), 3.3, 1.7, 2.9, 0, 2.8, 0);
+        cn(g, S(0x8a7a4a,{rough:1, map:ART.leafTex}), 2.8, 2.0, 8, 0, 4.65, 0);
+        bx(g, lampM, .5, .6, .08, .8, 2.8, 1.5);
+      } else { // skyridge — white sky dwelling, blue dome, pennant
+        bx(g, S(0xe9e2d2,{rough:.9, map:ART.plasterTex}), 4.0, 2.3, 3.3, 0, 1.15, 0);
+        var dome = sph(g, blueRoof, 2.2, 0, 2.3, 0); dome.scale.y = .55;
+        cy(g, goldM, .04, .04, 1.3, 4, 0, 4.1, 0);
+        var pen = bx(g, S(0xb8432c,{rough:.85}), .9, .4, .05, .45, 4.5, 0);
+        bx(g, lampM, .55, .65, .08, .9, 1.35, 1.7);
+      }
+    }
+  });
+
+  /* ================================================================
+     3) DENSER DRESSING — clustered forests, per-region ground
+        detail (instanced), glowing bog pools, sea-route buoys
+     ================================================================ */
+  // Clustered forest — trees grow in woods, not evenly scattered:
+  // grove centres are scattered, then each grove is planted thick.
+  (function(){
+    var NT2 = 850, dummy = new THREE.Object3D();
+    var trunkIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.26, .48, 2.6, 8), ART.std(0xffffff, {rough:.95, map:ART.barkTex}), NT2);
+    var crownIM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0, 1), ART.std(0xffffff, {rough:.92, map:ART.leafTex, flat:true}), NT2);
+    var placed = 0, centres = 0, guard = 0;
+    var green = new THREE.Color(0x2f6b35), tmpC = new THREE.Color();
+    while(placed < NT2 && centres < 60 && guard < 400){
+      guard++;
+      var c = scatterPos(130, WORLD_R-40); if(!c) continue;
+      centres++;
+      var inGrove = 14 + Math.floor(Math.random()*10);
+      for(var i = 0; i < inGrove && placed < NT2; i++){
+        var a = Math.random()*Math.PI*2, rr = Math.sqrt(Math.random())*30;
+        var x = c[0] + Math.cos(a)*rr, z = c[1] + Math.sin(a)*rr;
+        if(Math.hypot(x, z) > WORLD_R-26 || Math.hypot(x, z) < 112) continue;
+        if(isWet(x, z, 4) || groundY(x, z) < .3 || distToRoad(x, z) < 6) continue;
+        (window.__treePts = window.__treePts || []).push([x, z]);
+        var sc = .8 + Math.random()*.9;
+        dummy.position.set(x, groundY(x, z)+1.05*sc-.25, z); dummy.scale.set(sc, sc*1.12, sc); dummy.rotation.set(0, Math.random()*3, 0); dummy.updateMatrix();
+        trunkIM.setMatrixAt(placed, dummy.matrix);
+        dummy.position.y = groundY(x, z)+3.75*sc-.25; dummy.scale.set(sc*(0.9+Math.random()*.35), sc*(0.8+Math.random()*.3), sc*(0.9+Math.random()*.35)); dummy.rotation.set(Math.random()*.4, Math.random()*3, Math.random()*.4); dummy.updateMatrix();
+        crownIM.setMatrixAt(placed, dummy.matrix);
+        var nr = regionAt(x, z);
+        tmpC.copy(green).lerp(new THREE.Color(nr.ground), .35).offsetHSL(0, 0, (Math.random()-.5)*.06);
+        crownIM.setColorAt(placed, tmpC);
+        placed++;
+      }
+    }
+    trunkIM.count = placed; crownIM.count = placed;
+    trunkIM.castShadow = true; crownIM.castShadow = true;
+    scene.add(trunkIM); scene.add(crownIM);
+    window.__clusterTrees = placed;
+  })();
+  // Per-region ground detail, instanced: Frostmere/Skyridge crystals,
+  // Azure shore coral, Duskmire glow-shrooms, Embercrag lava rocks.
+  (function(){
+    var dummy = new THREE.Object3D();
+    function scatterIn(regionIds, tries, accept){
+      var out = [];
+      for(var i = 0; i < tries; i++){
+        var a = Math.random()*Math.PI*2, rr = 60 + Math.sqrt(Math.random())*230;
+        var r = regionIds[Math.floor(Math.random()*regionIds.length)];
+        var x = r.x + Math.cos(a)*rr, z = r.z + Math.sin(a)*rr;
+        if(regionAt(x, z) !== r) continue;
+        if(isWet(x, z, 2) || distToRoad(x, z) < 5 || groundY(x, z) < .2) continue;
+        if(accept && !accept(x, z)) continue;
+        out.push([x, z]);
+      }
+      return out;
+    }
+    var cryPts = scatterIn([FM, SK], 900);
+    var cryIM = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 2.0, 6), iceGlow, Math.max(1, cryPts.length));
+    cryPts.forEach(function(p, i){ var s = .7+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.8*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set((Math.random()-.5)*.2, Math.random()*3, (Math.random()-.5)*.2); dummy.updateMatrix(); cryIM.setMatrixAt(i, dummy.matrix); });
+    cryIM.count = cryPts.length; scene.add(cryIM);
+    // Coral on the dry shore ring around Azure's water spots
+    var coralPts = [];
+    WATER_SPOTS.forEach(function(wp){
+      if(Math.hypot(wp.x-AZ.x, wp.z-AZ.z) > 330) return;
+      for(var i = 0; i < 60; i++){
+        var a = Math.random()*Math.PI*2, rr = wp.r + 2 + Math.random()*15;
+        var x = wp.x + Math.cos(a)*rr, z = wp.z + Math.sin(a)*rr;
+        // Shore test by height, not by the (deliberately conservative)
+        // water-spot discs: ground above .3 stands clear of the water
+        // plane (.03) even where two bay discs overlap on the chart.
+        var gy = groundY(x, z);
+        if(gy < .3 || gy > 2.4 || distToRoad(x, z) < 4) continue;
+        coralPts.push([x, z]);
+      }
+    });
+    var coralIM = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.3, 7), coralM, Math.max(1, coralPts.length));
+    coralPts.forEach(function(p, i){ var s = .7+Math.random()*1.2; dummy.position.set(p[0], groundY(p[0], p[1])+.5*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(0, Math.random()*3, 0); dummy.updateMatrix(); coralIM.setMatrixAt(i, dummy.matrix); });
+    coralIM.count = coralPts.length; scene.add(coralIM);
+    // Glow-shrooms ringing Duskmire's bog pools
+    var mushPts = [];
+    WATER_SPOTS.forEach(function(wp){
+      if(Math.hypot(wp.x-DM.x, wp.z-DM.z) > 190) return;
+      for(var i = 0; i < 22; i++){
+        var a = Math.random()*Math.PI*2, rr = wp.r + 3 + Math.random()*9;
+        var x = wp.x + Math.cos(a)*rr, z = wp.z + Math.sin(a)*rr;
+        if(isWet(x, z, 1)) continue;
+        mushPts.push([x, z]);
+      }
+    });
+    var mushIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.34, 8, 6), S(0x8a6fc9, {rough:.5, emissive:0x3c2472, emissiveIntensity:.9}), Math.max(1, mushPts.length));
+    mushPts.forEach(function(p, i){ var s = .7+Math.random()*1.3; dummy.position.set(p[0], groundY(p[0], p[1])+.3*s, p[1]); dummy.scale.set(s, s*.6, s); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); mushIM.setMatrixAt(i, dummy.matrix); });
+    mushIM.count = mushPts.length; scene.add(mushIM);
+    var lavaPts = scatterIn([EC], 500);
+    var lavaIM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.6), S(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), Math.max(1, lavaPts.length));
+    lavaPts.forEach(function(p, i){ var s = .6+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.3*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(Math.random(), Math.random()*3, Math.random()); dummy.updateMatrix(); lavaIM.setMatrixAt(i, dummy.matrix); });
+    lavaIM.count = lavaPts.length; scene.add(lavaIM);
+    window.__detailCounts = {crystals:cryPts.length, coral:coralPts.length, shrooms:mushPts.length, lavaRocks:lavaPts.length};
+  })();
+  // Duskmire bog pools get a faint umbral glow at their heart
+  WATER_SPOTS.forEach(function(wp){
+    if(Math.hypot(wp.x-DM.x, wp.z-DM.z) > 190) return;
+    var glow = new THREE.Mesh(new THREE.CircleGeometry(wp.r*.45, 18), new THREE.MeshBasicMaterial({color:0x8a6fc9, transparent:true, opacity:.16, depthWrite:false}));
+    glow.rotation.x = -Math.PI/2; glow.position.set(wp.x, .07, wp.z); glow.name = 'ground'; scene.add(glow);
+  });
+  // Sea-route buoys — a dotted sailing lane between the Azure isles
+  (function(){
+    var buoyM = S(0xd94848, {rough:.5}), buoyTop = S(0xffffff, {rough:.4, emissive:0x888888, emissiveIntensity:.3});
+    var routes = [
+      [subPos(AZ, 'Sapphire Bay'), subPos(AZ, 'Tidewatch')],
+      [subPos(AZ, 'Sapphire Bay'), subPos(AZ, 'Coral Spire')],
+      [subPos(AZ, 'Sapphire Bay'), subPos(AZ, 'The Blue Grotto')],
+      [subPos(AZ, 'Tidewatch'), [0, 246]]
+    ];
+    routes.forEach(function(rt){
+      var dx = rt[1][0]-rt[0][0], dz = rt[1][1]-rt[0][1], len = Math.hypot(dx, dz), n = Math.floor(len/30);
+      for(var i = 1; i < n; i++){
+        var bg = new THREE.Group();
+        bg.position.set(rt[0][0]+dx*i/n, .3, rt[0][1]+dz*i/n);
+        var b1 = sph(bg, buoyM, .42, 0, 0, 0); b1.scale.y = .8;
+        sph(bg, buoyTop, .16, 0, .5, 0);
+        scene.add(bg);
+      }
+    });
+  })();
+  window.__detailBuilt = detailPlaces.length;
+}
+window.__detailAudit = function(){
+  var wet = [];
+  detailPlaces.forEach(function(p){ if(p.mode === 'dry' && isWet(p.x, p.z, 1)) wet.push(p.name + '@' + Math.round(p.x) + ',' + Math.round(p.z)); });
+  return {places: detailPlaces.length, wet: wet.length, bad: wet.slice(0, 20), counts: window.__detailCounts || {}, clusterTrees: window.__clusterTrees || 0, fallTexs: (window.__fallTexs || []).length};
+};
+
+
 async function initWorld(){
   if(worldBuilt){
     if(playerMesh){ scene.remove(playerMesh); }
@@ -2999,7 +3678,7 @@ async function initWorld(){
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshStandardMaterial({color:0x2e6f96, roughness:.14, metalness:.05, transparent:true, opacity:.96}));
+  var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshStandardMaterial({color:0x2f9fd0, roughness:.12, metalness:.05, transparent:true, opacity:.96}));
   sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
   await buildStep(9, 'Shaping the continent…');
   var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
@@ -3727,6 +4406,9 @@ async function initWorld(){
       else { for(var gi2=0;gi2<3;gi2++){ var tuft=new THREE.Mesh(new THREE.ConeGeometry(.7,1.5,7), new THREE.MeshLambertMaterial({color:0x69b455})); tuft.position.y=.7; var gg2=new THREE.Group(); gg2.add(tuft); prop(gg2, r, a3+gi2*.5, 57+gi2*9); } }
     });
   })();
+
+  await buildStep(88, 'Raising the named landmarks…');
+  buildWorldDetail();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
@@ -4860,6 +5542,7 @@ function loop(){
 
   // Sanctuary crystals idle animation + shard spin
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
+  (window.__fallTexs||[]).forEach(function(ftx){ ftx.offset.y -= dt*.85; }); // waterfalls actually fall: their stripe textures scroll downward
   shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
 
   // Portal effects — spin up, hold, fade out
@@ -5187,6 +5870,19 @@ function drawFullMap(){
   g.beginPath();
   STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(X(p[0]), Y(p[1])); else g.lineTo(X(p[0]), Y(p[1])); });
   g.stroke(); g.globalAlpha=1;
+  // Sea routes — dashed sailing lanes between the Azure Reach isles
+  // and up to Crosshaven's south bridge, as the poster draws them.
+  (function(){
+    var azr2=regionById('azure'), pts={};
+    azr2.subs.forEach(function(sb){ pts[sb[0]]=[azr2.x+sb[1], azr2.z+sb[2]]; });
+    var bay=pts['Sapphire Bay']; if(!bay) return;
+    g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=2.5; g.setLineDash([7,6]); g.lineCap='round';
+    [['Tidewatch',pts['Tidewatch']],['Coral Spire',pts['Coral Spire']],['The Blue Grotto',pts['The Blue Grotto']]].forEach(function(rt){
+      if(!rt[1]) return; g.beginPath(); g.moveTo(X(bay[0]), Y(bay[1])); g.lineTo(X(rt[1][0]), Y(rt[1][1])); g.stroke();
+    });
+    if(pts['Tidewatch']){ g.beginPath(); g.moveTo(X(pts['Tidewatch'][0]), Y(pts['Tidewatch'][1])); g.lineTo(X(0), Y(238)); g.stroke(); }
+    g.setLineDash([]);
+  })();
   // Skyridge floats — a halo of pale sky isles around its heart
   var skr2=regionById('skyridge');
   g.fillStyle='rgba(234,246,255,.4)';

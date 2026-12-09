@@ -234,15 +234,26 @@
   @media (pointer:coarse){
     #joystick{width:132px;height:132px}
   }
-  /* ---------- Bars-only vitals (minimised) ---------- */
-  /* While playing the panel is just the two bars — red = health, blue = Unity.
-     Name, level, area, exact numbers and Band pips live in the Unity Band menu. */
-  .hud-topleft{width:138px !important;min-width:0 !important;padding:9px 11px 10px !important;border-radius:12px;background:rgba(13,28,24,.78)}
-  .hud-topleft .hud-name,.hud-topleft .hud-sub,.hud-topleft .bar-label,.hud-topleft .hud-band{display:none !important}
-  .hud-topleft .bar{height:11px;margin:0}
-  .hud-topleft .bar.hp{margin-bottom:7px}
-  .hud-topleft .bar.unity{margin-bottom:0}
-  @media(max-width:640px){.hud-topleft{width:118px !important;padding:8px 9px 9px !important}}
+  /* ---------- Labelled vitals + avatar (Pokémon Go style) ---------- */
+  /* Slim bars, but every bar now carries its name and its exact
+     current / max value, readable at a glance. The circular
+     character picture on the left — a real render of your 3D
+     explorer — and the whole panel open your player profile. */
+  .hud-topleft{width:228px !important;min-width:0 !important;padding:9px 11px 10px !important;border-radius:14px;background:rgba(13,28,24,.82);display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+  .hud-topleft .hud-sub,.hud-topleft .hud-band{display:none !important}
+  .hud-topleft .hud-name{display:block !important;font-size:14.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hud-topleft .bar-label:not(.xp-label){display:flex !important;justify-content:space-between;align-items:baseline;font-size:11.5px;font-weight:700;color:#cfe0cf;margin:5px 0 3px;letter-spacing:.02em}
+  .hud-topleft .bar-label:not(.xp-label) span:last-child{color:#fff;font-variant-numeric:tabular-nums}
+  .hud-topleft .bar-label .vital-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+  .hud-topleft .bar{height:10px;margin:0}
+  .hud-vitals-main{flex:1;min-width:0}
+  .hud-level-line{font-size:11.5px;color:var(--gold2);font-weight:700;margin-top:1px}
+  #hudAvatarBtn{position:relative;flex:0 0 auto;width:54px;height:54px;min-height:54px;border-radius:50%;border:2px solid var(--gold);padding:0;overflow:visible;background:radial-gradient(circle at 35% 28%, #2a5a46, #122b23 75%);box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  #hudAvatarBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+  #hudAvatarBtn .hud-avatar-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;color:var(--gold2);font-family:Cinzel,serif}
+  #hudAvatarBtn .hud-level-badge{position:absolute;right:-5px;bottom:-5px;background:var(--gold);color:#231806;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 7px;border:1.5px solid #0d201b;line-height:1.25}
+  .hud-profile-hint{font-size:10.5px;color:var(--muted);margin-top:5px;font-weight:700}
+  @media(max-width:640px){.hud-topleft{width:196px !important;padding:8px 9px 9px !important}#hudAvatarBtn{width:46px;height:46px;min-height:46px}.hud-profile-hint{display:none}}
   /* ---------- Minimap affordance ---------- */
   #minimap{cursor:pointer}
   .minimap-hint{margin-top:5px;background:rgba(13,28,24,.78);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;color:var(--gold2);text-align:center;pointer-events:none}
@@ -341,7 +352,7 @@
   .bm-bubble.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
   .bm-playerstrip{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--panel2);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 11px;margin-top:10px;font-size:13.5px;color:#d7e4d7;line-height:1.4}
   .bm-playerstrip b{color:#fff}
-  .bm-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:12px 0 4px}
+  .bm-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0 4px}
   .bm-nav-btn{border:1px solid rgba(255,255,255,.16);background:var(--panel2);color:#fff;border-radius:16px;padding:9px 2px 7px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:11.5px;line-height:1.15}
   .bm-nav-btn .bm-nav-icon{font-size:22px;line-height:1}
   .bm-nav-btn.sel{border-color:var(--gold);background:#234534;box-shadow:0 0 0 1px var(--gold) inset;color:var(--gold2)}
@@ -363,6 +374,62 @@
   .sanct-actions button{width:100%;min-height:46px}
   .bm-help-list{display:flex;flex-direction:column;gap:8px}
   .bm-help-list button{min-height:48px;text-align:left}
+  .bm-playerstrip{cursor:pointer}
+  .bm-strip-avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold);vertical-align:-9px;margin-right:2px;background:#122b23}
+  /* ---------- Player profile (Pokémon Go style) ---------- */
+  .profile-card{max-width:760px}
+  .prof-hero{display:flex;gap:18px;align-items:flex-start}
+  @media(max-width:620px){.prof-hero{flex-direction:column;align-items:center;text-align:center}.prof-hero-main{width:100%;text-align:left}}
+  .prof-portrait{position:relative;flex:0 0 auto;width:176px;height:176px;border-radius:22px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(220px 160px at 50% 22%,rgba(217,164,65,.28),transparent),linear-gradient(180deg,#1d4236,#0d201b);box-shadow:0 10px 26px rgba(0,0,0,.45)}
+  .prof-portrait img{width:100%;height:100%;object-fit:cover;display:block}
+  .prof-portrait .prof-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:var(--gold2);font-family:Cinzel,serif}
+  .prof-level-badge{position:absolute;left:10px;bottom:10px;background:var(--gold);color:#231806;font-weight:800;font-size:13px;border-radius:999px;padding:4px 11px;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+  .prof-hero-main{flex:1;min-width:0}
+  .prof-hero-main h2{margin-bottom:2px}
+  .prof-sub{color:var(--muted);margin:0 0 10px;font-size:14.5px;line-height:1.45}
+  .prof-vital{margin-top:9px}
+  .prof-vital .bar-label{display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#cfe0cf;margin-bottom:3px}
+  .prof-vital .bar-label span:last-child{color:#fff;font-variant-numeric:tabular-nums}
+  .prof-vital .bar{height:13px}
+  .prof-statgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+  @media(max-width:620px){.prof-statgrid{grid-template-columns:repeat(2,1fr)}}
+  .prof-stat{background:var(--panel2);border:1px solid rgba(255,255,255,.11);border-radius:12px;padding:9px 11px;text-align:center}
+  .prof-stat b{display:block;font-size:18px;color:#fff}
+  .prof-stat span{font-size:12px;color:var(--muted);font-weight:700}
+  .profile-card h3{color:var(--gold2);font-family:Cinzel,serif;font-size:19px;margin:24px 0 6px}
+  .profile-card .hint{color:var(--muted);font-size:14px;margin:0 0 12px;line-height:1.5}
+  .prof-appear-group{margin-bottom:6px}
+  .prof-appear-group .field{margin-top:10px}
+  /* Skills tree — a root node, a connector, then one branch per
+     move family: the live node you have now, an arrow, and the
+     locked next node, honestly labelled as planned. */
+  .skill-root{background:linear-gradient(180deg,#234534,#173a2f);border:1.5px solid var(--gold);border-radius:14px;padding:12px 14px;text-align:center}
+  .skill-root b{color:var(--gold2);font-family:Cinzel,serif;font-size:16.5px;display:block}
+  .skill-root span{color:#d7e4d7;font-size:13.5px;line-height:1.45;display:block;margin-top:3px}
+  .skill-stem{width:2px;height:20px;background:var(--gold);margin:0 auto;opacity:.7}
+  .skill-branches{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  @media(max-width:620px){.skill-branches{grid-template-columns:1fr}}
+  .skill-branch{background:var(--panel2);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:12px}
+  .skill-node{border-radius:11px;padding:10px 11px;background:rgba(217,164,65,.1);border:1px solid var(--line)}
+  .skill-node b{color:#fff;font-size:15.5px;display:block}
+  .skill-node .skill-meta{color:var(--gold2);font-size:12.5px;font-weight:700;margin:3px 0}
+  .skill-node p{margin:0;color:#d7e4d7;font-size:13.5px;line-height:1.5}
+  .skill-node.locked{background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.28)}
+  .skill-node.locked b{color:var(--muted)}
+  .skill-arrow{text-align:center;color:var(--gold2);font-size:15px;line-height:1.6}
+  .skill-pill{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:3px 9px;background:var(--gold);color:#231806;margin-bottom:6px}
+  .skill-pill.lock{background:transparent;border:1px solid rgba(255,255,255,.3);color:var(--muted)}
+  /* Companion card on the profile */
+  .prof-comp{display:flex;gap:14px;align-items:flex-start;background:var(--panel2);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px}
+  @media(max-width:620px){.prof-comp{flex-direction:column;align-items:center}}
+  .prof-comp-pic{position:relative;flex:0 0 auto;width:132px;height:132px;border-radius:18px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(160px 120px at 50% 25%,rgba(217,164,65,.22),transparent),linear-gradient(180deg,#1d4236,#0d201b)}
+  .prof-comp-pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .prof-comp-main{flex:1;min-width:0;width:100%}
+  .prof-comp-main b.comp-name{font-size:19px;color:#fff}
+  .aff-chip{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 10px;color:#0d201b;margin-left:6px;vertical-align:2px}
+  .prof-comp-meta{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:14px;color:#d7e4d7;margin:8px 0;line-height:1.5}
+  .prof-comp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .prof-comp-actions button{flex:1;min-width:130px}
 </style>
 </head>
 <body>
@@ -515,16 +582,25 @@
     </div>
   </div>
 
-  <div class="hud hud-topleft" role="img" aria-label="Health and Unity bars. Red is health, blue is Unity. Exact numbers are in the Unity Band menu.">
-    <div class="hud-name" id="hudName">Explorer</div>
-    <div class="hud-sub" id="hudSub">Level 1</div>
-    <div class="bar-label"><span>Health</span><span id="hpText">110 / 110</span></div>
-    <div class="bar hp"><i id="hpBar" style="width:100%"></i></div>
-    <div class="bar-label"><span>Unity</span><span id="unityText">60 / 60</span></div>
-    <div class="bar unity"><i id="unityBar" style="width:100%"></i></div>
-    <div class="bar-label xp-label"><span>Experience</span><span id="xpText">0 XP</span></div>
-    <div class="bar xp"><i id="xpBar" style="width:0%"></i></div>
-    <div class="hud-band" id="hudBand" aria-label="Unity Band segments"></div>
+  <div class="hud hud-topleft" id="hudVitals" role="button" tabindex="0" aria-label="Your vitals and profile. Health and Unity, with exact values. Tap to open your player profile.">
+    <button id="hudAvatarBtn" type="button" aria-label="Open your player profile">
+      <span class="hud-avatar-fallback" id="hudAvatarFallback" aria-hidden="true">✦</span>
+      <img id="hudAvatarImg" alt="" style="display:none">
+      <span class="hud-level-badge" id="hudLevelBadge">Lv 1</span>
+    </button>
+    <div class="hud-vitals-main">
+      <div class="hud-name" id="hudName">Explorer</div>
+      <div class="hud-sub" id="hudSub">Level 1</div>
+      <div class="hud-level-line" id="hudLevelLine">Level 1 Explorer</div>
+      <div class="bar-label"><span><span class="vital-dot" style="background:#e0654f"></span>Health</span><span id="hpText">110 / 110</span></div>
+      <div class="bar hp"><i id="hpBar" style="width:100%"></i></div>
+      <div class="bar-label"><span><span class="vital-dot" style="background:#63b3ed"></span>Unity</span><span id="unityText">60 / 60</span></div>
+      <div class="bar unity"><i id="unityBar" style="width:100%"></i></div>
+      <div class="bar-label xp-label"><span>Experience</span><span id="xpText">0 XP</span></div>
+      <div class="bar xp"><i id="xpBar" style="width:0%"></i></div>
+      <div class="hud-band" id="hudBand" aria-label="Unity Band segments"></div>
+      <div class="hud-profile-hint">Tap for profile · outfit · skills</div>
+    </div>
   </div>
 
   <div class="hud hud-topright">
@@ -620,20 +696,32 @@
         </div>
       </div>
 
-      <div class="bm-playerstrip" aria-label="Your status">
-        <span><b id="bmStripName">Explorer</b></span>
+      <div class="bm-playerstrip" id="bmPlayerStrip" role="button" tabindex="0" title="Open your player profile" aria-label="Your status — tap to open your player profile">
+        <span><img class="bm-strip-avatar" id="bmStripAvatar" alt="" style="display:none"><b id="bmStripName">Explorer</b></span>
         <span id="bmHealthLine">Health —</span>
         <span>◉ <b id="bmStripCoins">25</b> coins</span>
         <span>Band <b id="bmStripBand">0/8</b> lit</span>
       </div>
 
       <nav class="bm-nav" aria-label="Menu sections">
+        <button class="bm-nav-btn" type="button" data-bmpanel="profile"><span class="bm-nav-icon">👤</span>Profile</button>
         <button class="bm-nav-btn sel" type="button" data-bmpanel="sanct"><span class="bm-nav-icon">⛩</span>Sanctuaries</button>
         <button class="bm-nav-btn" type="button" data-bmpanel="kinari"><span class="bm-nav-icon">◈</span>Kinari</button>
         <button class="bm-nav-btn" type="button" data-bmpanel="bag"><span class="bm-nav-icon">▣</span>Bag</button>
         <button class="bm-nav-btn" type="button" data-bmpanel="quest"><span class="bm-nav-icon">✦</span>Quest</button>
         <button class="bm-nav-btn" type="button" data-bmpanel="map"><span class="bm-nav-icon">◎</span>Map</button>
       </nav>
+
+      <!-- Profile — your explorer at a glance, and the door to the
+           full profile screen (outfit, skills tree, companion). -->
+      <section class="bm-panel" data-bmpanel="profile" aria-label="Profile">
+        <h3>👤 Profile</h3>
+        <div class="bag-item" style="margin-bottom:8px"><span id="bmProfLine">Explorer</span><b id="bmProfBond">—</b></div>
+        <div class="bag-item" style="margin-bottom:8px"><span>♥ Health</span><b id="bmProfHp">—</b></div>
+        <div class="bag-item" style="margin-bottom:8px"><span>✦ Unity</span><b id="bmProfUnity">—</b></div>
+        <p class="bm-panel-hint">Your character picture, name, level and XP — plus changing your outfit, your skills tree, and your active companion with all its stats.</p>
+        <button class="btn primary" id="bmOpenProfile" type="button" style="width:100%">👤 Open Player Profile</button>
+      </section>
 
       <!-- Sanctuaries — the default view: linked or not, who lives
            there, and teleport to the linked ones from right here. -->
@@ -755,7 +843,8 @@
       <dt>Attune a sanctuary</dt><dd>Every region has a sanctuary building — a stone temple with a great crystal — at its heart. Dormant ones are dim; visit in person, stand before it and press Interact to attune it. Attuning lights that region's segment on your Unity Band, wakes the building's crystal, and unlocks sanctuary transport to it — one more region reconnected</dd>
       <dt>Sanctuary transport</dt><dd>Unity Band menu (gold ✦ button) → Sanctuaries — every sanctuary is listed there with Linked / Not linked, the Kinari living at each one, and a Teleport button on the linked ones. T still opens the classic transport list. Travel is instant between attuned sanctuaries</dd>
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap the map again, use Close, or press Esc to return</dd>
-      <dt>Health &amp; Unity numbers</dt><dd>The two bars at the top left are all that stays on screen while you play — red is Health, blue is Unity. Exact numbers, level and XP are in the Unity Band menu (gold ✦ button)</dd>
+      <dt>Health &amp; Unity numbers</dt><dd>The two slim bars at the top left are labelled as you play — Health (red) and Unity (blue), each with its exact current / max value beside it, like 100/100</dd>
+      <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel) at the top left — or Unity Band menu (gold ✦ button) → Profile — to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
       <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
       <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its species, affinity, home region, Bond level, health and where it lives. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
@@ -785,6 +874,47 @@
     <div class="coll-list" id="collectionList"></div>
     <p id="collectionNote" style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:12px 0 0"></p>
     <button class="btn primary" data-close style="margin-top:14px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= PLAYER PROFILE ================= -->
+<div class="modal" id="profileModal" role="dialog" aria-label="Player profile">
+  <div class="modal-card profile-card">
+    <div class="prof-hero">
+      <div class="prof-portrait">
+        <span class="prof-fallback" id="profCharFallback" aria-hidden="true">✦</span>
+        <img id="profCharImg" alt="Your explorer — a live render of your 3D character" style="display:none">
+        <span class="prof-level-badge" id="profLevelBadge">Lv 1</span>
+      </div>
+      <div class="prof-hero-main">
+        <h2 id="profName">Explorer</h2>
+        <p class="prof-sub" id="profSub">Explorer of Greenhollow</p>
+        <div class="bar-label" style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#cfe0cf"><span>Experience</span><span id="profXpText" style="color:#fff">0 / 60 XP</span></div>
+        <div class="bar xp" style="height:10px;margin-top:3px"><i id="profXpBar" style="width:0%"></i></div>
+        <div class="prof-vital">
+          <div class="bar-label"><span>♥ Health</span><span id="profHpText">110 / 110</span></div>
+          <div class="bar hp"><i id="profHpBar" style="width:100%"></i></div>
+        </div>
+        <div class="prof-vital">
+          <div class="bar-label"><span>✦ Unity</span><span id="profUnityText">60 / 60</span></div>
+          <div class="bar unity"><i id="profUnityBar" style="width:100%"></i></div>
+        </div>
+        <div class="prof-statgrid" id="profStatGrid"></div>
+      </div>
+    </div>
+
+    <h3>Outfit &amp; Appearance</h3>
+    <p class="hint">The same choices as the character editor — change anything here and your explorer in the world changes with it, straight away, and it is saved with your journey.</p>
+    <div id="profAppearance"></div>
+
+    <h3>Skills Tree</h3>
+    <p class="hint">Your three moves, how they work right now, and what each branch grows into next. Locked nodes are planned progression — they are not in the game yet, and are labelled as such.</p>
+    <div id="profSkills"></div>
+
+    <h3>Active Companion</h3>
+    <div id="profCompanion"></div>
+
+    <button class="btn primary" data-close style="margin-top:20px;width:100%">Close Profile</button>
   </div>
 </div>
 
@@ -1390,8 +1520,10 @@ function questInfo(){
 function updateHUD(){
   if(!player) return;
   var k = getCompanionDef();
-  byId('hudName').textContent=player.name+'  ·  '+k.name+' the '+k.species;
+  byId('hudName').textContent=player.name;
   byId('hudSub').textContent='Level '+player.level+' Explorer · '+getRegion().name+' · '+currentAreaName();
+  var hlb=byId('hudLevelBadge'); if(hlb) hlb.textContent='Lv '+player.level;
+  var hll=byId('hudLevelLine'); if(hll) hll.textContent='Level '+player.level+' · with '+k.name;
   byId('hpBar').style.width=Math.max(0,player.hp/player.maxHp*100)+'%';
   byId('hpText').textContent=Math.ceil(player.hp)+' / '+player.maxHp;
   byId('unityBar').style.width=Math.max(0,player.unity/player.maxUnity*100)+'%';
@@ -1409,6 +1541,8 @@ function updateHUD(){
   var q = questInfo();
   byId('questTitle').textContent=q[0]; byId('questText').textContent=q[1];
   var qm=byId('questMini'); if(qm) qm.textContent='Quest — '+q[0];
+  // Keep the profile screen's live values in sync while it is open
+  if(typeof renderProfile==='function' && byId('profileModal') && byId('profileModal').classList.contains('open')) renderProfile(false);
   // Keep the Band menu bag in sync whenever it is open
   if(typeof isBandMenuOpen==='function' && isBandMenuOpen()) renderBandMenu();
   else {
@@ -1529,6 +1663,109 @@ window.__labelInfo=function(){
    face, hair, outfit, accessory, height, build) is baked in
    from the same draft the editor edits.
    ============================================================ */
+/* ============================================================
+   WATER — gentle waves, flowing streams, foaming edges (v21)
+   ------------------------------------------------------------
+   Painterly, not simulated, and built for phones:
+   • ONE shared wave texture (soft canvas wave bands) is cloned
+     onto every water material; the game loop drifts each clone's
+     offset a few thousandths a frame — every sea, bay, lake, pond,
+     pool, moat and canal shimmers with the same gentle motion for
+     the cost of a texture offset.
+   • The two big surfaces (the sea ring and the Crosshaven moat
+     ring) also swell on their vertices — a few thousand vertices
+     total, updated in the loop, no shaders, no per-object effects.
+   • The Greenhollow stream gets real UVs and a fast-scrolling
+     clone, so its water visibly flows downhill along its course.
+   • Foam rings (a shared broken-foam canvas texture on flat ring
+     geometry) sit at the true waterlines — sea coast, both moat
+     shores, the Willowmere pond — and foam discs sit in the moat
+     under every bridge; their opacity breathes in the loop, so
+     the foam laps instead of sitting still.
+   ============================================================ */
+var WATER_TEXS=[], WATER_ANIMS=[], FOAM_ANIMS=[], WATER_T=0;
+var _waveTex=null, _foamTex=null;
+function waveTexture(){
+  if(_waveTex) return _waveTex;
+  var c=document.createElement('canvas'); c.width=c.height=256;
+  var g=c.getContext('2d');
+  g.fillStyle='#eaf6fc'; g.fillRect(0,0,256,256);
+  for(var i=0;i<46;i++){ // soft wavy bands
+    var y0=Math.random()*256, amp=2+Math.random()*4, per=60+Math.random()*90, ph=Math.random()*7;
+    g.strokeStyle='rgba(140,195,230,'+(0.10+Math.random()*0.16)+')'; g.lineWidth=2+Math.random()*4;
+    g.beginPath();
+    for(var x=0;x<=256;x+=8){ var yy=y0+Math.sin(x/per*6.28+ph)*amp; if(x===0) g.moveTo(x,yy); else g.lineTo(x,yy); }
+    g.stroke();
+  }
+  for(var j=0;j<380;j++){ // sparkle speckle
+    g.fillStyle='rgba(255,255,255,'+(0.05+Math.random()*0.14)+')';
+    g.fillRect(Math.random()*256, Math.random()*256, 1+Math.random()*3, 1+Math.random()*2);
+  }
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace=THREE.SRGBColorSpace;
+  _waveTex=t; return t;
+}
+function foamTexture(){
+  if(_foamTex) return _foamTex;
+  var c=document.createElement('canvas'); c.width=c.height=256;
+  var g=c.getContext('2d');
+  g.clearRect(0,0,256,256);
+  for(var i=0;i<130;i++){ // broken blobs and streaks — foam, not a solid ring
+    var x=Math.random()*256, y=Math.random()*256, r=3+Math.random()*11;
+    g.fillStyle='rgba(255,255,255,'+(0.05+Math.random()*0.22)+')';
+    g.beginPath(); g.ellipse(x, y, r, r*(0.35+Math.random()*0.4), Math.random()*3, 0, 7); g.fill();
+  }
+  for(var j=0;j<40;j++){
+    g.strokeStyle='rgba(255,255,255,'+(0.06+Math.random()*0.16)+')'; g.lineWidth=1+Math.random()*2;
+    var ax=Math.random()*256, ay=Math.random()*256;
+    g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(ax+14-Math.random()*28, ay+6-Math.random()*12, ax+30-Math.random()*60, ay+10-Math.random()*20); g.stroke();
+  }
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace=THREE.SRGBColorSpace;
+  _foamTex=t; return t;
+}
+function waterMat(color, opacity, rx, ry, sx, sy){
+  var t=waveTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||1, ry||1);
+  WATER_TEXS.push({t:t, sx:sx||0, sy:sy||0});
+  return new THREE.MeshStandardMaterial({color:color, roughness:.16, metalness:.05, transparent:true, opacity:opacity, map:t});
+}
+function regWaterSurf(mesh, amp, freq){
+  var pos=mesh.geometry.attributes.position;
+  WATER_ANIMS.push({mesh:mesh, base:Float32Array.from(pos.array), amp:amp, f:freq, ph:Math.random()*6});
+}
+function foamMat(op){
+  var t=foamTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,1);
+  WATER_TEXS.push({t:t, sx:(0.002+Math.random()*0.005)*(Math.random()<.5?-1:1), sy:0});
+  var m=new THREE.MeshBasicMaterial({map:t, transparent:true, opacity:op, depthWrite:false});
+  FOAM_ANIMS.push({mat:m, base:op, ph:Math.random()*6});
+  return m;
+}
+function foamRing(cx, cz, rIn, rOut, y, op){
+  var m=new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 72), foamMat(op));
+  m.rotation.x=-Math.PI/2; m.position.set(cx, y, cz); m.renderOrder=4; m.name='ground'; scene.add(m); return m;
+}
+function foamDisc(x, z, r, y, op){
+  var m=new THREE.Mesh(new THREE.CircleGeometry(r, 24), foamMat(op));
+  m.rotation.x=-Math.PI/2; m.position.set(x, y, z); m.renderOrder=4; m.name='ground'; scene.add(m); return m;
+}
+// Test hook: terrain profile across a shoreline + water system state
+window.__testTerrainWater=function(){
+  function prof(cx, cz, ux, uz, r0, r1, step){
+    var out=[];
+    for(var r=r0; r<=r1; r+=step) out.push(+groundY(cx+ux*r, cz+uz*r).toFixed(2));
+    return out;
+  }
+  return {
+    plaza: +groundY(0,0).toFixed(2),
+    moatMid: +groundY(0,177).toFixed(2),
+    bridgeTop: BRIDGE_TOP,
+    coastProfile: prof(0,0, 0.6,0.8, 860, 1010, 25),   // heading south-east to the rim
+    pondProfile: prof(-498,-42, 1,0, 0, 60, 10),        // out of the Willowmere pond
+    waterTexs: WATER_TEXS.length, waterSurfs: WATER_ANIMS.length, foamAnims: FOAM_ANIMS.length
+  };
+};
 var _blobTex=null;
 function makeBlobShadow(size){
   if(!_blobTex){
@@ -2679,7 +2916,16 @@ function distToRoadLine(x, z){
    Gameplay ground stays flat (Crosshaven plaza, region hearts, roads,
    the Meadow Trail spawn); the wilds between roll into gentle hills;
    the rim rises, then falls away to a sandy shore under the sea; and
-   shallow basins are carved where the lakes, pools and lagoon sit. */
+   shallow basins are carved where the lakes, pools and lagoon sit.
+   RAISED LAND (v21): on top of all that, dry land is lifted
+   LAND_LIFT units above the water (see the end of groundY), and the
+   lift is cancelled inside every water body over a short horizontal
+   run — so the continent stands up out of the sea, and at every
+   river bank, lake shore and beach the ground drops steeply over
+   ~15–25 units from bank-top to water, instead of sloping gently
+   for hundreds. A short flatter sand strip sits at the waterline
+   (the shore patches and the height-banded sand vertex colour). */
+var LAND_LIFT=2.3;
 function smoothstep(a, b, x){ var t=Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); }
 var WATER_BASINS=[
   {x:102,  z:516, s:52, d:1.05},  // Sapphire Bay, Azure Reach
@@ -2737,7 +2983,8 @@ function groundY(x, z){
   var bf=.3+.7*smoothstep(5, 15, rd); // basins stay shallow where a road passes
   for(var j=0; j<WATER_BASINS.length; j++){
     var b=WATER_BASINS[j], bd=Math.hypot(x-b.x, z-b.z);
-    h-=b.d*bf*Math.exp(-(bd*bd)/(b.s*b.s));
+    var bt=bd/(b.s*1.3);
+    h-=b.d*bf*Math.exp(-(bt*bt*bt)); // super-gaussian: flat floor, steep bank, no long shallow tail
   }
   // Greenhollow's river gets a real carved channel, so its water sits
   // in a bed with banks instead of draping the hills as a blue strip.
@@ -2749,7 +2996,7 @@ function groundY(x, z){
       var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
       var dd=Math.hypot(wx-vx*tt, wz-vz*tt); if(dd<sd) sd=dd;
     }
-    h-=.55*bf*Math.exp(-(sd*sd)/(12.6*12.6));
+    h-=.8*bf*Math.exp(-(sd*sd)/(9*9)); // narrower, deeper channel — real banks either side
   }
   // Crosshaven is an island city: a ring of lake water (the moat) around
   // the plaza, held back only where a road bridge crosses it.
@@ -2773,6 +3020,28 @@ function groundY(x, z){
   // never a flat line ruled against the sky. Everything that stands
   // on the ground reads groundY(), so the whole world curves as one.
   var droopT=smoothstep(760, 1030, r); h-=6.0*droopT*droopT;
+  // === Raised land / sharp banks ===
+  // Dry land stands LAND_LIFT above the water. The lift fades out
+  // inside every water body over a short run, so each shoreline is a
+  // steep bank: full height on the bank top, water level at the
+  // waterline, the basin floor below. The sea rim fades over
+  // 898–952 (with the rim falloff and droop above, the coast drops
+  // ~4 units in ~60), each basin over ~1.45× its radius, the moat
+  // over ~22 units either side of its centreline, and the stream
+  // over ~5–13 units from its centreline (kept partial, so the road
+  // ford stays a shallow ford, not a gorge).
+  var lift=LAND_LIFT;
+  lift*=1-smoothstep(898, 952, r);
+  var maxInf=0;
+  for(var j2=0; j2<WATER_BASINS.length; j2++){
+    var bb2=WATER_BASINS[j2], bd2=Math.hypot(x-bb2.x, z-bb2.z);
+    var inf2=Math.exp(-Math.pow(bd2/(bb2.s*1.45), 2));
+    if(inf2>maxInf) maxInf=inf2;
+  }
+  lift*=1-maxInf*.97;
+  lift*=1-Math.exp(-Math.pow((r-177)/22, 2))*.97; // the moat ring
+  if(typeof sd==='number' && isFinite(sd) && sd<1e8) lift*=.3+.7*smoothstep(4.5, 13, sd); // the stream
+  h+=lift;
   return h;
 }
 window.__groundY=groundY;
@@ -2786,7 +3055,7 @@ window.__groundY=groundY;
    point (bridge decks, harbour docks), or -Infinity on open ground;
    standY() is the height feet should actually be at. The ends ramp
    down over ~3 units so stepping on and off has no visible pop. */
-var BRIDGE_TOP=0.53;
+var BRIDGE_TOP=LAND_LIFT+0.53; // the deck rides .53 above the raised plaza (plaza ground is now LAND_LIFT)
 function deckY(x, z){
   var best=-Infinity;
   for(var i=0; i<REGIONS.length; i++){
@@ -3156,7 +3425,7 @@ function buildGroundTexture(){
   // the land at (x, z) sits in the waterline height band.
   function shoreSample(x, z, kind){
     var gy = groundY(x, z);
-    if(gy < -.3 || gy > 1.5) return;
+    if(gy < -.3 || gy > 2.9) return; // the band now climbs the steep bank: wet at the waterline, sand strip, sandy bank top
     shore.push([x, Math.max(gy, -.06)+.045, z, .95 + Math.random()*1.25, .8 + Math.random()*.85, Math.random()*3]);
     if(kind === 'lava') tmpC.copy(cBasalt).offsetHSL(0, 0, (Math.random()-.5)*.05);
     else if(kind === 'ice') tmpC.copy(cIce).offsetHSL(0, 0, (Math.random()-.5)*.04);
@@ -3164,9 +3433,9 @@ function buildGroundTexture(){
     else if(gy < .55) tmpC.copy(cWet).lerp(cSand, (gy + .3)/.85*.6); // wet sand darkening to dry
     else tmpC.copy(cSand).offsetHSL(0, 0, (Math.random()-.5)*.05);
     shoreCol.push(tmpC.clone());
-    if(Math.random() < .45 && gy > -.05 && gy < .9){ // shoreline pebbles
+    if(Math.random() < .45 && gy > -.05 && gy < 1.6){ // shoreline pebbles
       var px2 = x + (Math.random()-.5)*2.4, pz2 = z + (Math.random()-.5)*2.4, pg = groundY(px2, pz2);
-      if(pg > -.1 && pg < 1.1){
+      if(pg > -.1 && pg < 2.3){
         if(kind === 'lava') lavaPeb.push([px2, pg+.07, pz2, .5 + Math.random()*.9, .4 + Math.random()*.5, Math.random()*3]);
         else { shorePeb.push([px2, pg+.06, pz2, .5 + Math.random()*.9, .4 + Math.random()*.5, Math.random()*3]);
                shorePebCol.push(new THREE.Color(kind === 'ice' ? 0xcfe0ea : 0x9a927f).offsetHSL(0, 0, (Math.random()-.5)*.08)); }
@@ -3191,7 +3460,9 @@ function buildGroundTexture(){
     [.55, .8, 1, 1.14].forEach(function(f){ shoreRing(wp.x, wp.z, wp.r*f, kind); });
   });
   shoreRing(0, 0, 126, 'water'); shoreRing(0, 0, 235, 'water'); // both shores of the Crosshaven moat
+  shoreRing(0, 0, 162, 'water'); shoreRing(0, 0, 196, 'water'); // the moat's true waterlines on the new steep banks
   shoreRing(0, 0, 972, 'water'); // the continent's rim — sand and foam where the land runs out
+  shoreRing(0, 0, 940, 'water'); shoreRing(0, 0, 956, 'water'); // the coast waterline, where the raised land drops to the sea
   (function(){ // the Greenhollow stream's banks
     for(var s2 = 0; s2 < STREAM_PTS.length - 1; s2++){
       var ax = STREAM_PTS[s2][0], az = STREAM_PTS[s2][1], bx2 = STREAM_PTS[s2+1][0], bz2 = STREAM_PTS[s2+1][1];
@@ -3334,7 +3605,7 @@ function buildWorldDetail(){
       var wc = sph(wg, leafLt, 2.5, 0, 4.6, 0); wc.scale.y = .62;
       for(var d = 0; d < 5; d++){ var da = d/5*Math.PI*2, drip = cn(wg, leafM, .34, 2.6, 6, Math.cos(da)*2.0, 3.1, Math.sin(da)*2.0); drip.rotation.x = Math.PI; }
     }
-    var dg = new THREE.Group(); dg.position.set(P[0]+30, .06, P[1]+16); dg.rotation.y = -.6; scene.add(dg);
+    var dg = new THREE.Group(); dg.position.set(P[0]+30, groundY(P[0]+30, P[1]+16), P[1]+16); dg.rotation.y = -.6; scene.add(dg);
     bx(dg, woodM, 9, .22, 2.2, 0, .3, 0);
     [-4, 0, 4].forEach(function(px){ cy(dg, woodDk, .12, .12, .8, 6, px, -.1, .8); cy(dg, woodDk, .12, .12, .8, 6, px, -.1, -.8); });
   })();
@@ -4030,8 +4301,10 @@ async function initWorld(){
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshStandardMaterial({color:0x2f9fd0, roughness:.12, metalness:.05, transparent:true, opacity:.96}));
+  var sea=new THREE.Mesh(new THREE.RingGeometry(0.5, 2700, 128, 18), waterMat(0x2f9fd0, .96, 12, 12, .006, .004));
   sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
+  regWaterSurf(sea, .16, .011); // the open sea swells gently on its vertices
+  foamRing(0, 0, 916, 950, -.28, .5); // foam where the raised coast drops into the sea — it laps (opacity breathes in the loop)
   await buildStep(9, 'Shaping the continent…');
   var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
   gGeo.rotateX(-Math.PI/2);
@@ -4061,8 +4334,20 @@ async function initWorld(){
       // every isle and bay wears a pale beach rim above the waterline.
       var azr=regionById('azure');
       if(Math.hypot(wx-azr.x, wz-azr.z)<430 && vh<0.65) tmp.lerp(cSand, smoothstep(.65, .05, vh)*.85);
-      if(vh>1.7) tmp.lerp(cRock, smoothstep(1.7, 3.8, vh)*.45);
+      if(vh>4.4) tmp.lerp(cRock, smoothstep(4.4, 7.5, vh)*.45); // only true high ground reads as rock now the land itself is raised
       if(vr>900) tmp.lerp(cSand, smoothstep(900, 978, vr)*.75);
+      // The waterline sand strip — a SHORT flat band right at the
+      // water's edge wherever land actually meets water (coast,
+      // basins, the moat ring, the stream): sand by height, gated by
+      // proximity to real water so inland hollows stay grass.
+      if(vh<1.15 && vh>-.55){
+        var prox=0;
+        if(vr>845) prox=1;
+        else if(Math.abs(vr-177)<48) prox=1;
+        else { for(var bi2=0; bi2<WATER_BASINS.length; bi2++){ var bb3=WATER_BASINS[bi2]; if(Math.hypot(vx-bb3.x, vz-bb3.z) < bb3.s*2.6){ prox=1; break; } } }
+        if(!prox && typeof STREAM_PTS!=='undefined'){ for(var si3=0; si3<STREAM_PTS.length-1; si3++){ if(distToSeg(vx, vz, STREAM_PTS[si3][0], STREAM_PTS[si3][1], STREAM_PTS[si3+1][0], STREAM_PTS[si3+1][1])<26){ prox=1; break; } } }
+        if(prox) tmp.lerp(cSand, smoothstep(1.15, .3, vh)*.8);
+      }
       if(vh<-.4) tmp.lerp(cDeep, Math.min(1, (-vh-.4)/2.2)*.6);
       cols.push(tmp.r, tmp.g, tmp.b);
     }
@@ -4076,7 +4361,7 @@ async function initWorld(){
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
-    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), new THREE.MeshStandardMaterial({color:0x3f8fc4, roughness:.15, metalness:.05, transparent:true, opacity:.85})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
+    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), waterMat(0x3f8fc4, .85, 3, 3, .009, .006)); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
     if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), new THREE.MeshStandardMaterial({color:0xd96a2c, roughness:.6, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); scene.add(lv); }
     if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), new THREE.MeshStandardMaterial({color:0xd8ecf5, roughness:.22, metalness:.05})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
     // sub-location labels
@@ -4088,41 +4373,49 @@ async function initWorld(){
   // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
   // runs from the pond down past the Meadow Trail — all sitting in the
   // basins groundY() carves for them, so the water meets a real shore.
-  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), new THREE.MeshStandardMaterial({color:0x3f8fc4, roughness:.15, metalness:.05, transparent:true, opacity:.87}));
+  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), waterMat(0x3f8fc4, .87, 3, 3, .011, .007));
   pond.rotation.x=-Math.PI/2; pond.position.set(-498, .03, -42); pond.name='ground'; scene.add(pond);
+  foamRing(-498, -42, 19, 27, .09, .5); // foam at the pond's true waterline, inside its steep new banks
   [[-450,540,27],[-567,447,22.5],[-420,423,25.5],[-435,455,24],[-565,555,24],[-465,575,22],[-535,405,22]].forEach(function(p){
-    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), new THREE.MeshStandardMaterial({color:0x51628c, roughness:.15, metalness:.05, transparent:true, opacity:.87}));
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), waterMat(0x51628c, .87, 2, 2, .011, .007));
     pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
   });
   (function(){
     var pts=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]];
-    var verts=[], idx=[];
+    var verts=[], idx=[], uvs=[];
     for(var i=0; i<pts.length; i++){
       var p=pts[i], q=pts[Math.min(i+1, pts.length-1)], o=pts[Math.max(i-1, 0)];
       var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx, dz)||1, nx=-dz/dl*3.9, nz=dx/dl*3.9;
       var lx=p[0]+nx, lz=p[1]+nz, rx2=p[0]-nx, rz2=p[1]-nz;
       verts.push(lx, groundY(lx, lz)+.07, lz, rx2, groundY(rx2, rz2)+.07, rz2);
+      uvs.push(i*1.4, 0, i*1.4, 1); // u runs along the course, so the scrolling wave texture reads as flow
       if(i>0){ var a=(i-1)*2; idx.push(a, a+1, a+2, a+1, a+3, a+2); }
     }
     var sg=new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    sg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     sg.setIndex(idx); sg.computeVertexNormals();
-    var stream=new THREE.Mesh(sg, new THREE.MeshStandardMaterial({color:0x4aa3c7, roughness:.15, metalness:.05, transparent:true, opacity:.84, side:THREE.DoubleSide}));
+    var streamMat=waterMat(0x4aa3c7, .84, 1, 1, -.32, 0); // fast u-scroll — the stream flows from the pond toward Crosshaven
+    streamMat.side=THREE.DoubleSide;
+    var stream=new THREE.Mesh(sg, streamMat);
     stream.name='ground'; scene.add(stream);
   })();
 
 
   // ---- Prototype-map layout: island Crosshaven, sky isles, islets ----
   (function buildLayout(){
-    var waterM=new THREE.MeshStandardMaterial({color:0x3f8fc4, roughness:.15, metalness:.05, transparent:true, opacity:.88});
+    var waterM=waterMat(0x3f8fc4, .88, 5, 5, .01, .006);
     var woodM=ART.woodMat(0xcfa878, .78);
     var woodD=ART.woodMat(0xa87f52, .82);
     var stoneM2=ART.stoneMat(0xe6dfd2, .92);
     // The moat — Crosshaven's lake RING (the plaza island sits inside
     // it). A ring, not a disc: the old full disc also painted a blue
     // annulus across the island's dry shore inside the waterline.
-    var moat=new THREE.Mesh(new THREE.RingGeometry(130, 224, 56), waterM);
+    var moat=new THREE.Mesh(new THREE.RingGeometry(130, 224, 72, 3), waterM);
     moat.rotation.x=-Math.PI/2; moat.position.y=.02; moat.name='ground'; scene.add(moat);
+    regWaterSurf(moat, .05, .05); // the moat ripples gently on its vertices too
+    foamRing(0, 0, 152, 169, .08, .55); // foam lapping the plaza island's steep bank
+    foamRing(0, 0, 187, 204, .08, .5);  // foam lapping the outer shore
     // Bridges on every road out of the island (N/E/W/S and the diagonals)
     REGIONS.forEach(function(r){
       var ang=Math.atan2(r.x, r.z);
@@ -4130,7 +4423,8 @@ async function initWorld(){
       var deck=new THREE.Mesh(new THREE.BoxGeometry(8.6,.5,108), woodM); deck.position.y=.28; bg.add(deck);
       [-4.1,4.1].forEach(function(off){ var rail=new THREE.Mesh(new THREE.BoxGeometry(.28,.8,108), woodD); rail.position.set(off,.85,0); bg.add(rail); });
       for(var bp2=-48; bp2<=48; bp2+=12){ var post=new THREE.Mesh(new THREE.BoxGeometry(8.2,1.1,.5), woodD); post.position.set(0,-.3,bp2); bg.add(post); }
-      bg.position.set(Math.sin(ang)*177, 0, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
+      bg.position.set(Math.sin(ang)*177, LAND_LIFT, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
+      foamDisc(Math.sin(ang)*177, Math.cos(ang)*177, 6.4, .07, .5); // foam swirling where the bridge crosses the moat
     });
     // Citadel + central tower (Upper Terrace side)
     var cit=new THREE.Group();
@@ -4166,7 +4460,7 @@ async function initWorld(){
       [-33,33].forEach(function(eoff){
         var cap=new THREE.Mesh(new THREE.BoxGeometry(.55,.17,3.55), stoneM2); cap.position.set(eoff,.1,0); cg.add(cap);
       });
-      cg.position.set(cn2[0], 0, cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
+      cg.position.set(cn2[0], groundY(cn2[0], cn2[1]), cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
     });
     // Crosshaven facilities — the places the key art names: market
     // stalls on Market Street, the Research Hub tower, and the
@@ -4283,7 +4577,7 @@ async function initWorld(){
   await buildStep(32, 'Building Crosshaven…');
   // Crosshaven plaza
   var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), ART.stoneMat(0xd8c9a8, .95));
-  plaza.rotation.x=-Math.PI/2; plaza.position.y=.035; plaza.name='ground'; scene.add(plaza);
+  plaza.rotation.x=-Math.PI/2; plaza.position.y=groundY(0,0)+.035; plaza.name='ground'; scene.add(plaza);
 
   // Roads — from Crosshaven's EDGE (the Grand Gate shore, where the
   // bridges land) to every region. They no longer cut through the
@@ -5286,6 +5580,10 @@ function renderBandMenu(){
   set('bmStripName', player.name+' · Lv '+player.level);
   set('bmStripCoins', player.gold);
   set('bmStripBand', bandCount()+'/8');
+  set('bmProfLine', player.name+' · Level '+player.level+' Explorer of '+getRegion().name);
+  set('bmProfHp', Math.ceil(player.hp)+' / '+player.maxHp);
+  set('bmProfUnity', Math.floor(player.unity)+' / '+player.maxUnity);
+  set('bmProfBond', actI ? (k.name+' · Bond Lv '+(actI.bondLevel||1)) : '');
   renderSanctuariesList();
 }
 function openBandMenu(){ renderBandMenu(); setBandPanel('sanct'); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
@@ -6035,7 +6333,22 @@ function loop(){
   // Sanctuary crystals idle animation + shard spin
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
   (window.__fallTexs||[]).forEach(function(ftx){ ftx.offset.y -= dt*.85; }); // waterfalls actually fall: their stripe textures scroll downward
-  shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
+  // Water motion — one shared system: wave textures drift on every
+  // water surface, the sea and moat swell on their vertices, and the
+  // foam rings/discs breathe, so shorelines lap instead of sitting
+  // still. All cheap: texture offsets, ~3k vertices, opacity values.
+  WATER_T += dt;
+  for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
+  for(var wai=0; wai<WATER_ANIMS.length; wai++){
+    var wa2=WATER_ANIMS[wai], wp3=wa2.mesh.geometry.attributes.position;
+    for(var wvi=0; wvi<wp3.count; wvi++){
+      var wx3=wa2.base[wvi*3], wy3=wa2.base[wvi*3+1];
+      wp3.setZ(wvi, Math.sin(wx3*wa2.f+WATER_T*1.25+wa2.ph)*wa2.amp + Math.cos(wy3*wa2.f*.9+WATER_T*.85)*wa2.amp*.7);
+    }
+    wp3.needsUpdate=true; wa2.mesh.geometry.computeVertexNormals();
+  }
+  for(var wfi=0; wfi<FOAM_ANIMS.length; wfi++){ var wf3=FOAM_ANIMS[wfi]; wf3.mat.opacity=wf3.base*(.72+.28*Math.sin(WATER_T*.9+wf3.ph)); }
+  shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = groundY(s.x, s.z) + 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
 
   // Portal effects — spin up, hold, fade out
   for(var ei=effects.length-1; ei>=0; ei--){
@@ -6597,6 +6910,283 @@ function startPvLoop(){
   }
   tick();
 }
+
+/* ============================================================
+   PLAYER PROFILE — Pokémon Go style
+   ------------------------------------------------------------
+   • The HUD vitals carry labels + exact values, and the circular
+     character picture beside them is a real render of your 3D
+     explorer (captured from the same humanoid() model the game
+     and the editor preview use), refreshed whenever your
+     appearance or companion changes — never per frame.
+   • The profile screen itself shows name / level / XP, outfit
+     changing wired to the same draft the character editor edits
+     (so a change here rebuilds your in-world character at once),
+     a skills tree for Strike / Kinari Skill / Bond Surge with
+     their real cooldowns, costs and damage — plus the next node
+     on each branch, locked and honestly labelled as planned —
+     and the active companion Kinari with its own portrait
+     render, Bond level, health and stats.
+   ============================================================ */
+var _portraitRenderer=null, _charPortraitURL=null, _kinariPortraitURL=null, _charPortraitSig='', _kinariPortraitSig='';
+function _portraitStage(){
+  if(_portraitRenderer) return _portraitRenderer;
+  try{
+    _portraitRenderer=new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+    _portraitRenderer.setPixelRatio(1);
+    _portraitRenderer.setSize(512,512,false);
+    if('outputEncoding' in _portraitRenderer) _portraitRenderer.outputEncoding=THREE.sRGBEncoding;
+  }catch(e){ _portraitRenderer=null; }
+  return _portraitRenderer;
+}
+function _disposeGroup(root){
+  if(!root) return;
+  root.traverse(function(o){ if(o.isMesh){ if(o.geometry) o.geometry.dispose(); if(o.material && o.material.dispose) o.material.dispose(); } });
+}
+function captureCharPortrait(){
+  var r=_portraitStage(); if(!r || typeof humanoid!=='function') return null;
+  var sc=new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.2));
+  var key=new THREE.DirectionalLight(0xfff2cf, 1.15); key.position.set(3,5,4); sc.add(key);
+  var rim=new THREE.DirectionalLight(0x8ad9c2, .55); rim.position.set(-4,3,-3); sc.add(rim);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.45, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=.02; sc.add(disc);
+  var model=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  model.rotation.y=.42; sc.add(model);
+  if(typeof animateHumanoid==='function') animateHumanoid(model, .016, {time:1.35, move:0, phase:0, speed:0, action:null, seed:2.3});
+  var cam=new THREE.PerspectiveCamera(38, 1, .1, 50);
+  cam.position.set(.5, 1.62, 4.35); cam.lookAt(0, .98, 0);
+  r.render(sc, cam);
+  var url=null; try{ url=r.domElement.toDataURL('image/png'); }catch(e){}
+  _disposeGroup(model); _disposeGroup(disc);
+  return url;
+}
+function captureKinariPortrait(def){
+  var r=_portraitStage(); if(!r || typeof makeKinariMesh!=='function' || !def) return null;
+  var sc=new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.25));
+  var key=new THREE.DirectionalLight(0xfff2cf, 1.15); key.position.set(3,5,4); sc.add(key);
+  var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); sc.add(rim);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.35, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=.01; sc.add(disc);
+  var mesh=makeKinariMesh(def, true);
+  mesh.scale.set(1.05,1.05,1.05); sc.add(mesh);
+  var cam=new THREE.PerspectiveCamera(38, 1, .1, 50);
+  cam.position.set(2.55, 1.5, 2.55); cam.lookAt(0, .55, 0);
+  r.render(sc, cam);
+  var url=null; try{ url=r.domElement.toDataURL('image/png'); }catch(e){}
+  _disposeGroup(mesh); _disposeGroup(disc);
+  return url;
+}
+function charPortraitSig(){
+  return [draft.skin, draft.tunic, draft.hairColor, draft.hairStyle, draft.face, draft.accessory, draft.body, draft.height, draft.build].join('|');
+}
+function setPortraitImg(id, url, fallbackId){
+  var img=byId(id); if(!img) return;
+  if(url){ img.src=url; img.style.display='block'; var fb=byId(fallbackId); if(fb) fb.style.display='none'; }
+}
+function refreshPortraits(force){
+  if(!player || typeof THREE==='undefined') return;
+  var cs=charPortraitSig();
+  if(force || cs!==_charPortraitSig){
+    var url=captureCharPortrait();
+    if(url){ _charPortraitURL=url; _charPortraitSig=cs; }
+  }
+  if(_charPortraitURL){
+    setPortraitImg('hudAvatarImg', _charPortraitURL, 'hudAvatarFallback');
+    setPortraitImg('profCharImg', _charPortraitURL, 'profCharFallback');
+    setPortraitImg('bmStripAvatar', _charPortraitURL, null);
+  }
+  var act=(typeof getActiveInstance==='function') ? getActiveInstance() : null;
+  var ks=act ? act.species : '';
+  if(force || ks!==_kinariPortraitSig){
+    var def=(typeof getCompanionDef==='function') ? getCompanionDef() : null;
+    var kurl=captureKinariPortrait(def);
+    if(kurl){ _kinariPortraitURL=kurl; _kinariPortraitSig=ks; }
+  }
+  if(_kinariPortraitURL) setPortraitImg('profKinariImg', _kinariPortraitURL, 'profKinariFallback');
+}
+// Portraits refresh on change, checked cheaply — no per-frame cost.
+setInterval(function(){
+  var gs=byId('gameScreen');
+  if(player && gs && gs.classList.contains('active')) refreshPortraits(false);
+}, 1400);
+
+function refreshPlayerMeshInWorld(){
+  if(typeof scene==='undefined' || !scene || !playerMesh || typeof humanoid!=='function') return;
+  var px=playerMesh.position.x, py=playerMesh.position.y, pz=playerMesh.position.z, ry=playerMesh.rotation.y;
+  scene.remove(playerMesh);
+  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  playerMesh.position.set(px, py, pz); playerMesh.rotation.y=ry;
+  scene.add(playerMesh);
+  if(typeof enableShadows==='function') enableShadows(playerMesh);
+}
+function onProfileAppearanceChange(){
+  refreshPlayerMeshInWorld();
+  refreshPortraits(true);
+  if(typeof buildAllChoices==='function') buildAllChoices();
+  if(typeof refreshPreview==='function') refreshPreview();
+  renderProfile(true);
+  if(typeof saveGame==='function') saveGame(true);
+  if(typeof toast==='function') toast('Outfit updated — your explorer in the world is wearing it now.', 2200);
+}
+function buildProfileAppearance(){
+  var wrap=byId('profAppearance'); if(!wrap) return;
+  wrap.innerHTML='';
+  function group(label){
+    var d=document.createElement('div'); d.className='prof-appear-group';
+    var l=document.createElement('label'); l.className='field'; l.textContent=label; d.appendChild(l);
+    wrap.appendChild(d); return d;
+  }
+  function swatches(parent, colors, key){
+    var row=document.createElement('div'); row.className='swatches';
+    colors.forEach(function(c){
+      var b=document.createElement('button'); b.type='button'; b.className='sw'+(draft[key]===c?' sel':''); b.style.background=c; b.setAttribute('aria-label', c);
+      b.addEventListener('click', function(){ if(draft[key]!==c){ draft[key]=c; onProfileAppearanceChange(); } });
+      row.appendChild(b);
+    });
+    parent.appendChild(row);
+  }
+  function seg(parent, items, key){
+    var row=document.createElement('div'); row.className='seg';
+    items.forEach(function(it){
+      var b=document.createElement('button'); b.type='button'; b.textContent=it.name; if(draft[key]===it.id) b.className='sel';
+      b.addEventListener('click', function(){ if(draft[key]!==it.id){ draft[key]=it.id; onProfileAppearanceChange(); } });
+      row.appendChild(b);
+    });
+    parent.appendChild(row);
+  }
+  swatches(group('Outfit colour'), TUNICS, 'tunic');
+  swatches(group('Hair colour'), HAIR_COLORS, 'hairColor');
+  swatches(group('Skin tone'), SKINS, 'skin');
+  seg(group('Hair style'), HAIR_STYLES, 'hairStyle');
+  seg(group('Face'), FACES, 'face');
+  seg(group('Accessory'), ACCESSORIES, 'accessory');
+}
+function buildProfileSkills(){
+  var wrap=byId('profSkills'); if(!wrap || !player) return;
+  var def=getCompanionDef(), act=getActiveInstance();
+  var cd=(typeof cds!=='undefined') ? cds : {strike:0, skill:0, surge:0};
+  function ready(cdVal){ return cdVal>0 ? 'Recharging — '+cdVal.toFixed(1)+'s left' : 'Ready now'; }
+  var branches=[
+    { icon:'⚔', name:'Strike', pill:'Unlocked · Core move', meta:'Cooldown 0.5s · No cost · '+ready(cd.strike),
+      body:'Your own blow, always at hand. Damage: your Attack + 0–4 — currently '+player.atk+'–'+(player.atk+4)+' per hit. It grows as you level up (+2 Attack per level).',
+      lockedName:'Power Strike', lockedBody:'A heavier Strike that hits every shade in front of you.' },
+    { icon:'◈', name:def.skill+' — Kinari Skill', pill:'Unlocked · Companion move', meta:'Cooldown 5s · No cost · '+ready(cd.skill),
+      body:def.name+' strikes through your bond. Damage: 1.8 × your Attack — currently ≈'+Math.round(player.atk*1.8)+' per hit.'+(act ? ' It draws on '+def.name+'\u2019s Bond Level '+ (act.bondLevel||1) +' — a tired companion (0 HP) cannot use it until healed.' : ''),
+      lockedName:def.skill+' II', lockedBody:'A stronger '+def.skill+', empowered by a deeper Bond Level.' },
+    { icon:'✦', name:def.surge+' — Bond Surge', pill:'Unlocked · Bond move', meta:'Cooldown 11s · Costs 25 Unity · '+ready(cd.surge),
+      body:'Your bond, unleashed. Damage: 2.6 × your Attack — currently ≈'+Math.round(player.atk*2.6)+' — to every shade near you at once.',
+      lockedName:'Unity Surge', lockedBody:'A wider surge that also restores some Unity to you and your companion.' }
+  ];
+  var html='<div class="skill-root"><b>✦ Unity Bond — Level '+player.level+' Explorer</b><span>'
+    + player.xp+' / '+xpForLevel(player.level)+' XP to Level '+(player.level+1)
+    + (act ? ' · Bond Level '+(act.bondLevel||1)+' with '+def.name : '')
+    + ' · Unity Band '+bandCount()+'/8 segments lit</span></div><div class="skill-stem"></div><div class="skill-branches">';
+  branches.forEach(function(br){
+    html+='<div class="skill-branch"><div class="skill-node"><span class="skill-pill">✓ Unlocked</span><b>'+br.icon+' '+br.name+'</b><div class="skill-meta">'+br.meta+'</div><p>'+br.body+'</p></div>'
+      + '<div class="skill-arrow">↓ grows into</div>'
+      + '<div class="skill-node locked"><span class="skill-pill lock">🔒 Locked — planned</span><b>'+br.lockedName+'</b><p>'+br.lockedBody+'<br><span style="color:var(--muted)">Skill progression is not in this prototype yet — this node shows what is planned, nothing more.</span></p></div></div>';
+  });
+  html+='</div>'
+    + '<div class="skill-node" style="margin-top:10px"><span class="skill-pill">✓ Unlocked</span><b>✚ Mend — Utility</b><div class="skill-meta">No cooldown · Costs '+(def.id==='ripplekin'?10:15)+' Unity</div><p>Restore 30 of your Health, any time you have the Unity. Press R, or find Mend in the Band menu\u2019s Bag.</p></div>';
+  wrap.innerHTML=html;
+}
+function buildProfileCompanion(){
+  var wrap=byId('profCompanion'); if(!wrap || !player) return;
+  var inst=getActiveInstance();
+  if(!inst){ wrap.innerHTML='<div class="coll-empty">No active companion yet. Bond a wild Kinari on the roads and it will travel with you.</div>'; return; }
+  var def=KINARI[inst.species];
+  var origin=inst.originRegion ? regionById(inst.originRegion) : regionById(draft.homeRegion);
+  var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
+  var gifts=[];
+  if(def.atk) gifts.push('+'+def.atk+' Attack');
+  if(def.def) gifts.push('+'+def.def+' Defence');
+  if(def.spd) gifts.push('+'+def.spd+' Speed');
+  if(def.hp) gifts.push('+'+def.hp+' Health');
+  if(def.unity) gifts.push('+'+def.unity+' Unity');
+  if(def.gather) gifts.push('Double Essence from gathering');
+  wrap.innerHTML='<div class="prof-comp">'
+    + '<div class="prof-comp-pic"><span class="prof-fallback" id="profKinariFallback" aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;font-size:40px">◈</span><img id="profKinariImg" alt="Your companion Kinari — a live render of the 3D model" style="display:none;position:relative"></div>'
+    + '<div class="prof-comp-main"><b class="comp-name" style="color:'+def.css+'">'+def.name+'</b><span class="aff-chip" style="background:'+def.css+'">'+def.element+' affinity</span>'
+    + '<div style="color:var(--muted);font-size:14px;margin-top:2px">'+def.species+' · From '+origin.name+(inst.starter?' · Your first bond':'')+'</div>'
+    + '<div class="prof-comp-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff" id="profCompHpText">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>'+instanceHomeLabel(inst)+'</span></div>'
+    + '<div class="coll-hpbar"><i id="profCompHpBar" class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+    + '<div class="prof-comp-meta"><span>Moves: <b style="color:#fff">'+def.skill+'</b> (5s) · <b style="color:#fff">'+def.surge+'</b> (11s, 25 Unity)</span></div>'
+    + '<div class="prof-comp-meta"><span>Bond gift: '+(gifts.length? gifts.join(' · ') : def.bond)+'</span></div>'
+    + '<p style="margin:4px 0 0;color:#d7e4d7;font-size:14px;line-height:1.55">'+def.desc+'</p>'
+    + '<div class="prof-comp-actions"><button class="btn" id="profCompCollection" type="button">🎒 Kinari Collection</button>'
+    + '<button class="btn primary" id="profCompHeal" type="button" '+(inst.hp>=inst.maxHp?'disabled':'')+'>'+(inst.hp>=inst.maxHp?'♥ Fully Healed':'✚ Heal — 12 Coins')+'</button></div>'
+    + '</div></div>';
+  refreshPortraits(false);
+  var colBtn=byId('profCompCollection');
+  if(colBtn) colBtn.addEventListener('click', function(){ closeModals(); if(typeof openCollection==='function') openCollection(); });
+  var healBtn=byId('profCompHeal');
+  if(healBtn) healBtn.addEventListener('click', function(){ if(typeof healInstance==='function') healInstance(inst.id); renderProfile(true); });
+}
+function renderProfile(rebuild){
+  if(!player) return;
+  var def=getCompanionDef(), act=getActiveInstance();
+  var set=function(id,v){ var el=byId(id); if(el) el.textContent=v; };
+  set('profName', player.name);
+  set('profSub', getBody().name+' Explorer of '+getRegion().name+' · '+currentAreaName()+(act ? ' · Travelling with '+def.name : ''));
+  set('profLevelBadge', 'Lv '+player.level);
+  set('profXpText', player.xp+' / '+xpForLevel(player.level)+' XP · Level '+player.level);
+  var xb=byId('profXpBar'); if(xb) xb.style.width=Math.min(100, player.xp/xpForLevel(player.level)*100)+'%';
+  set('profHpText', Math.ceil(player.hp)+' / '+player.maxHp);
+  var hb=byId('profHpBar'); if(hb) hb.style.width=Math.max(0, player.hp/player.maxHp*100)+'%';
+  set('profUnityText', Math.floor(player.unity)+' / '+player.maxUnity);
+  var ub=byId('profUnityBar'); if(ub) ub.style.width=Math.max(0, player.unity/player.maxUnity*100)+'%';
+  var sg=byId('profStatGrid');
+  if(sg) sg.innerHTML='<div class="prof-stat"><b>'+player.atk+'</b><span>Attack</span></div>'
+    + '<div class="prof-stat"><b>'+player.def+'</b><span>Defence</span></div>'
+    + '<div class="prof-stat"><b>'+player.spd+'</b><span>Speed</span></div>'
+    + '<div class="prof-stat"><b>◉ '+player.gold+'</b><span>Coins</span></div>'
+    + '<div class="prof-stat"><b>'+bandCount()+'/8</b><span>Band lit</span></div>'
+    + '<div class="prof-stat"><b>'+getCollection().length+'</b><span>Kinari bonded</span></div>'
+    + '<div class="prof-stat"><b>'+(act ? (act.bondLevel||1) : '—')+'</b><span>Companion Bond Lv</span></div>'
+    + '<div class="prof-stat"><b>'+(player.kills||0)+'</b><span>Shades defeated</span></div>';
+  var cht=byId('profCompHpText');
+  if(cht && act) cht.textContent=Math.ceil(act.hp)+' / '+act.maxHp;
+  var chb=byId('profCompHpBar');
+  if(chb && act){ var pct2=Math.max(0, Math.min(100, act.hp/act.maxHp*100)); chb.style.width=pct2+'%'; chb.className=(pct2<35?'low':''); }
+  if(rebuild){ buildProfileAppearance(); buildProfileSkills(); buildProfileCompanion(); }
+  refreshPortraits(false);
+}
+function openProfile(){
+  if(!player) return;
+  if(typeof closeBandMenu==='function') closeBandMenu();
+  renderProfile(true);
+  openModal('profileModal');
+}
+// Test hook: profile + labelled vitals state for automated checks
+window.__testProfile=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  openProfile();
+  var hpT=byId('hpText'), unT=byId('unityText');
+  var profOpen=byId('profileModal') && byId('profileModal').classList.contains('open');
+  return { ok:!!(profOpen && hpT && /\d+ \/ \d+/.test(hpT.textContent) && unT && /\d+ \/ \d+/.test(unT.textContent)),
+    hpText:hpT?hpT.textContent:'', unityText:unT?unT.textContent:'',
+    hpLabelVisible:!!(hpT && hpT.closest('.bar-label') && getComputedStyle(hpT.closest('.bar-label')).display!=='none'),
+    avatar:!!_charPortraitURL, kinariPortrait:!!_kinariPortraitURL,
+    skills:document.querySelectorAll('#profSkills .skill-branch').length,
+    companion:!!byId('profCompanion') && byId('profCompanion').textContent.indexOf(getCompanionDef().name)>=0,
+    appearanceControls:document.querySelectorAll('#profAppearance .sw, #profAppearance .seg button').length };
+};
+(function wireProfile(){
+  var hv=byId('hudVitals');
+  if(hv){
+    hv.addEventListener('click', function(){ openProfile(); });
+    hv.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); openProfile(); } });
+  }
+  var bop=byId('bmOpenProfile');
+  if(bop) bop.addEventListener('click', function(){ openProfile(); });
+  var strip=byId('bmPlayerStrip');
+  if(strip){
+    strip.addEventListener('click', function(){ openProfile(); });
+    strip.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); openProfile(); } });
+  }
+})();
 
 // ---------- INIT ----------
 buildAllChoices();

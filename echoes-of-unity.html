@@ -285,6 +285,29 @@
   .coll-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .coll-actions button{flex:1;min-width:100px;min-height:46px}
   .coll-empty{background:var(--panel2);border:1px dashed rgba(255,255,255,.25);border-radius:12px;padding:16px;text-align:center;color:var(--muted);line-height:1.55}
+  /* ---------- Desktop (PC) HUD — WoW-style action bar + bag + menu buttons ----------
+     Wide screens with a fine pointer get the full toolbar: square action
+     slots along the bottom (Strike / Skill / Surge / Interact / Gather /
+     Mend + Bag) and the menu buttons back along the top. Touch and small
+     screens keep the minimal HUD: joystick, single Interact, Band button. */
+  #gameCanvasWrap canvas{touch-action:none}
+  @media (min-width:900px) and (pointer:fine){
+    .game-btns{display:flex !important}
+    .hud-bottom{display:flex !important;bottom:calc(12px + var(--bottom-pad));width:auto;max-width:96vw;gap:8px}
+    .hud-bottom .inv-row{order:2}
+    .hud-bottom .inv{padding:5px 11px;font-size:13px;border-radius:999px}
+    .hotbar{order:1;flex-wrap:nowrap;background:linear-gradient(180deg,rgba(16,32,26,.94),rgba(8,18,14,.94));border:1px solid rgba(217,164,65,.55);border-radius:14px;padding:8px;gap:7px;box-shadow:0 10px 30px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
+    .hotbar button{position:relative;width:68px;height:64px;min-height:64px;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:linear-gradient(180deg,#1d3a2e,#0e231b);color:#fff;font-weight:700;font-size:11px;line-height:1.25;padding:5px 3px;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.45),inset 0 -10px 16px rgba(0,0,0,.35)}
+    .hotbar button:hover{border-color:var(--gold);background:linear-gradient(180deg,#2a5240,#123527)}
+    .hotbar button:active{transform:translateY(1px)}
+    .hotbar button small{display:block;font-size:19px;line-height:1.15}
+    .hotbar button .cd{display:block;color:var(--gold2);font-size:11px;min-height:13px}
+    .hotbar button .key{position:absolute;top:3px;right:5px;font-size:9.5px;font-weight:800;color:rgba(255,255,255,.75);background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);border-radius:4px;padding:0 3px;line-height:1.5}
+    .hotbar button.bag-btn{border-color:rgba(217,164,65,.7);background:linear-gradient(180deg,#4a3a14,#241a06)}
+    .hotbar button.bag-btn:hover{background:linear-gradient(180deg,#5f4a1a,#2f2008)}
+    .prompt{bottom:calc(158px + var(--bottom-pad)) !important}
+    .dialogue{bottom:calc(158px + var(--bottom-pad)) !important}
+  }
 </style>
 </head>
 <body>
@@ -475,11 +498,13 @@
       <div class="inv charm" id="invCharm" style="display:none">♨ Flame Charm</div>
     </div>
     <div class="hotbar">
-      <button id="abAttack"><small>⚔</small><span id="abAttackName">Strike</span><span class="cd" id="cdAttack"></span>[Space]</button>
-      <button id="abSkill"><small>◈</small><span id="abSkillName">Kinari Skill</span><span class="cd" id="cdSkill"></span>[Q]</button>
-      <button id="abSurge"><small>✦</small><span id="abSurgeName">Bond Surge</span><span class="cd" id="cdSurge"></span>[F]</button>
-      <button id="abGather"><small>⛏</small>Gather<span class="cd"></span>[E]</button>
-      <button id="abHeal"><small>✚</small>Mend<span class="cd"></span>[R]</button>
+      <button id="abAttack"><span class="key">Space</span><small>⚔</small><span id="abAttackName">Strike</span><span class="cd" id="cdAttack"></span></button>
+      <button id="abSkill"><span class="key">Q</span><small>◈</small><span id="abSkillName">Kinari Skill</span><span class="cd" id="cdSkill"></span></button>
+      <button id="abSurge"><span class="key">F</span><small>✦</small><span id="abSurgeName">Bond Surge</span><span class="cd" id="cdSurge"></span></button>
+      <button id="abInteract"><span class="key">E</span><small>»</small>Interact<span class="cd"></span></button>
+      <button id="abGather"><span class="key">E</span><small>⛏</small>Gather<span class="cd"></span></button>
+      <button id="abHeal"><span class="key">R</span><small>✚</small>Mend<span class="cd"></span></button>
+      <button id="abBag" class="bag-btn"><span class="key">B</span><small>🎒</small>Bag<span class="cd"></span></button>
     </div>
   </div>
 
@@ -1771,6 +1796,54 @@ function groundY(x, z){
   return h;
 }
 window.__groundY=groundY;
+/* ---------- RAISED WALKWAYS — bridges & docks ----------
+   groundY() is the terrain, but the Crosshaven moat bridges are built
+   geometry: a wooden deck whose top sits at y=0.53, spanning the moat
+   ring (radius 41–77) along every road out of the island. Anything that
+   walks must stand on the deck while crossing, not on the terrain
+   underneath it — otherwise legs sink through the planks. deckY()
+   returns the walkable surface height of any raised walkway under a
+   point (bridge decks, harbour docks), or -Infinity on open ground;
+   standY() is the height feet should actually be at. The ends ramp
+   down over ~3 units so stepping on and off has no visible pop. */
+var BRIDGE_TOP=0.53;
+function deckY(x, z){
+  var best=-Infinity;
+  for(var i=0; i<REGIONS.length; i++){
+    var r=REGIONS[i], rl=Math.hypot(r.x, r.z); if(!rl) continue;
+    var ux=r.x/rl, uz=r.z/rl;
+    var rad=x*ux + z*uz;            // distance along the road, from Crosshaven
+    var lat=-x*uz + z*ux;           // sideways offset from the road centre
+    if(rad>39.5 && rad<78.5 && Math.abs(lat)<=4.3){
+      // Full deck height across the whole deck (rad 41–77); the stand
+      // height ramps up over the last 1.5 units of road approach and
+      // back down after the far end, so feet are never below the planks
+      // while on the bridge and there's no pop stepping on or off.
+      var h=BRIDGE_TOP * smoothstep(39.5, 41, rad) * (1 - smoothstep(77, 78.5, rad));
+      if(h>best) best=h;
+    }
+  }
+  // Harbour docks — two wooden jetties on Crosshaven's south shore
+  if(Math.abs(x+6)<=1.6 && Math.abs(z-66)<=6.5 && 0.475>best) best=0.475;
+  if(Math.abs(x-7)<=1.6 && Math.abs(z-65)<=5 && 0.475>best) best=0.475;
+  return best;
+}
+function standY(x, z){
+  var g=groundY(x, z), d=deckY(x, z);
+  return d>g ? d : g;
+}
+window.__deckY=deckY;
+window.__standY=standY;
+// Test hook: reports the standing height at a bridge mid-span vs the
+// terrain beneath it — feet belong at standY, on top of the deck.
+window.__testBridge=function(){
+  var r=regionById('greenhollow'), rl=Math.hypot(r.x, r.z), ux=r.x/rl, uz=r.z/rl;
+  var bx=ux*59, bz=uz*59;
+  return { bridgeX:Math.round(bx), bridgeZ:Math.round(bz),
+    ground:groundY(bx,bz), deck:deckY(bx,bz), stand:standY(bx,bz),
+    onDeck: standY(bx,bz) >= BRIDGE_TOP-0.01 && standY(bx,bz) > groundY(bx,bz)+0.3,
+    offBridgeDeck: deckY(ux*20, uz*20) };
+};
 /* ---------- WATER — nothing spawns in it ----------
    Every water body in the world: the sea rim, Azure Reach's lagoon,
    Frostmere's frozen lake, Greenhollow's pond and stream corridor,
@@ -2287,14 +2360,26 @@ function initWorld(){
   // nothing decorative stands in water either. ----
   (function buildDressing(){
     var dummy2=new THREE.Object3D();
-    // Fences: post-and-rail runs edging Crosshaven's fields and each
-    // region heart — instanced posts + rails, angled per run.
+    // Fences: post-and-rail runs BESIDE the roads — every run parallel
+    // to its road, set a few paces off the road's edge, at random
+    // intervals along it, on a random side. No more fences scattered
+    // at random angles across the land. The moat/bridge span (radius
+    // ~37–83) is skipped, so no fence stands in the water by a bridge,
+    // and runs stop short of each region heart.
     var runs=[];
-    for(var fi2=0; fi2<10; fi2++){ var fa2=fi2/10*Math.PI*2+.3; runs.push({x:Math.cos(fa2)*31, z:Math.sin(fa2)*31, ang:-fa2, len:11}); }
-    REGIONS.forEach(function(r, ri2){
-      runs.push({x:r.x+15, z:r.z+13, ang:ri2*.8, len:13});
-      runs.push({x:r.x-16, z:r.z+10, ang:ri2*.8+1.1, len:10});
-      runs.push({x:r.x+4, z:r.z-19, ang:ri2*.5+.4, len:12});
+    REGIONS.forEach(function(r){
+      var lenR=Math.hypot(r.x, r.z); if(!lenR) return;
+      var uxR=r.x/lenR, uzR=r.z/lenR;         // road direction
+      var pxR=-uzR, pzR=uxR;                  // sideways, off the road
+      var angR=Math.atan2(-uzR, uxR);         // run direction = road direction
+      var pos=15+Math.random()*10;
+      while(pos < lenR-26){
+        if(pos>37 && pos<84){ pos=84+Math.random()*8; continue; } // the moat crossing — bridges only
+        var runLen=8+Math.random()*8;
+        var side=(Math.random()<.5? -1: 1), off=6.8+Math.random()*1.6;
+        runs.push({x:uxR*pos+pxR*side*off, z:uzR*pos+pzR*side*off, ang:angR, len:runLen});
+        pos += runLen + 10 + Math.random()*18; // random gaps between runs
+      }
     });
     var dryRuns=[];
     runs.forEach(function(rn){
@@ -2303,8 +2388,9 @@ function initWorld(){
       if(Math.hypot(rn.x, rn.z)>318) return;
       dryRuns.push(rn);
     });
-    var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), new THREE.MeshLambertMaterial({color:0x6e5133}), Math.max(1,dryRuns.length*6));
-    var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), new THREE.MeshLambertMaterial({color:0x86643c}), Math.max(1,dryRuns.length*10));
+    var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), new THREE.MeshLambertMaterial({color:0x6e5133}), Math.max(1,dryRuns.length*9));
+    var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), new THREE.MeshLambertMaterial({color:0x86643c}), Math.max(1,dryRuns.length*16));
+    window.__fenceRuns=dryRuns.length;
     var pi2=0, rai=0;
     dryRuns.forEach(function(rn){
       var dx2=Math.cos(rn.ang), dz2=-Math.sin(rn.ang), n=Math.floor(rn.len/2.2);
@@ -2430,6 +2516,55 @@ function initWorld(){
     colliders.push({x:n.x, z:n.z, r:.8});
   });
 
+  // Wandering NPCs — travellers, traders and pilgrims walking the roads
+  // and region paths. Each has a home stretch (a point along a road, a
+  // plaza corner, a region path), strolls to a nearby point, pauses,
+  // strolls on. They are ordinary npcs for Interact purposes: walk up
+  // and Talk. No static collider — they move.
+  var wanderData=[
+    {name:'Pell the Cartographer', road:'greenhollow', f:.42, roam:20, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d, hairStyle:'knot',
+     lines:['Mind the moat bridges — fine oak, those. I paced every one for the new continent charts.','Every road out of Crosshaven, I have walked twice. The land is stitching itself back together, Explorer.','If you are lost, follow a road. Roads remember where they are going, even when we do not.']},
+    {name:'Mira the Trader', road:'azure', f:.5, roam:18, skin:0xa06a42, tunic:0x33565e, hair:0x201612, hairStyle:'long',
+     lines:['Salt fish, rope, lamp oil — I walk the Azure road with whatever the boats bring in. Fair prices, mostly.','The tide roads flood at the edges, so keep to the high path. The Kinari do.','Buy low in Crosshaven, sell high in Tidewatch. That is the whole of my philosophy.']},
+    {name:'Joren the Scout', road:'stonefall', f:.55, roam:22, skin:0xe0ac7e, tunic:0x2e4a6b, hair:0x8a5a2b, hairStyle:'short',
+     lines:['Stonefall road is quiet today. Too quiet, some days — keep your Kinari close past Boulder Pass.','I scout for the Trials Herald. When the eight sanctuaries burn bright again, the Trials begin.','See a shade on the road? Drive it off. The roads stay safe because people like us bother.']},
+    {name:'Sister Alba', road:'frostmere', f:.48, roam:18, skin:0xf2c9a0, tunic:0x6b4a8a, hair:0xb8b0a4, hairStyle:'long',
+     lines:['I carry aurora-water from Frostmere to the sanctuaries. It keeps the crystals bright, they say.','Cold roads, warm hearts. That is Frostmere in a sentence.','Every attuned sanctuary is a lamp lit against Severance. Walk on, lamp-lighter.']},
+    {name:'Old Fenwick', road:'duskmire', f:.52, roam:16, skin:0xc9976f, tunic:0x3a5a34, hair:0xb8b0a4, hairStyle:'short',
+     lines:['Mind the bog pools, young Explorer. The dry path is the one with lanterns. Mostly.','I have walked the Mire since before the Severance. It was gloomy then, too. We manage.','Mirekip watches from the reeds. Patient little thing. Scan it proper before you try to bond.']},
+    {name:'Tamsin the Bard', plaza:true, roam:15, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xc98a3d, hairStyle:'long',
+     lines:['I am collecting verses for the Reconnection Ballad. Eight regions, eight verses — I have two and a half.','Sing on the road and the road feels shorter. That is not magic, just arithmetic of the heart.','When you attune a sanctuary, tell me where. It goes in the ballad.']},
+    {name:'Wren the Courier', road:'stormvale', f:.45, roam:20, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612, hairStyle:'knot',
+     lines:['Letters for Voltstead, storm-glass for Crosshaven. My bag is never empty and my boots never dry.','Thunder Pass road — walk it briskly and do not wave anything metal about.','Fastest feet on the continent, me. Present company possibly excepted.']},
+    {name:'Rurik the Smith', road:'embercrag', f:.5, roam:18, skin:0x7a4b2a, tunic:0x5c422a, hair:0x201612, hairStyle:'short',
+     lines:['Emberhold forge takes commissions, if your coin is good and your patience better.','Kaen keeps the plateau; I keep the fires under it. Fair division.','A shard from the Cinder Fields sings when it cools. Listen for it.']},
+    {name:'Nia the Fisher', road:'azure', f:.78, roam:14, skin:0x54331d, tunic:0x2e6b8f, hair:0x201612, hairStyle:'long',
+     lines:['The Sapphire Bay fish bite at dawn. Everything else is just feeding them, really.','Ripplekin stole my bait bucket once. We are friends now. That is how bonding works, I find.','Watch the water from the bridge — some days you can see straight to the Blue Grotto.']},
+    {name:'Brother Cole', plaza:true, roam:13, skin:0xf2c9a0, tunic:0x8a6a2a, hair:0x4a2f1d, hairStyle:'short',
+     lines:['The Great Sanctuary keeps a candle for every region. Eight candles, Explorer. Count them sometime.','Pilgrims walk all eight roads before the Trials. I am on my second circuit.','Attune a sanctuary and its light reaches further than you would think.']},
+    {name:'Haldor the Pilgrim', road:'skyridge', f:.4, roam:16, skin:0xc9976f, tunic:0x33565e, hair:0xb8b0a4, hairStyle:'knot',
+     lines:['The Windward Steps climb toward Aerlith. My knees file a formal complaint every time.','They say the sky isles drift a hand-span a year. I intend to notice, eventually.','Breezebeak rides the updrafts over this road. Scan one if your heart is light.']},
+    {name:'Petra the Herbalist', home:true, roam:17, skin:0xe0ac7e, tunic:0x2e6b4f, hair:0x7a2e2e, hairStyle:'long',
+     lines:['Greenhollow grows a remedy for everything except impatience. Still working on that one.','Sella taught me herbs; I teach the Kinari which berries are safe. Fair trade.','Gather from the gold-ringed trees, Explorer — the plain forest is habitat, not firewood.']}
+  ];
+  wanderData.forEach(function(wd, wi){
+    var hx, hz, anchorR;
+    if(wd.plaza){ hx=(wi%2? -13:11); hz=(wi%2? 13:-15); anchorR={x:0,z:0}; }
+    else if(wd.home){ var ghR=regionById('greenhollow'); hx=ghR.x+26; hz=ghR.z+34; anchorR=ghR; }
+    else { var rr2=regionById(wd.road); hx=rr2.x*wd.f; hz=rr2.z*wd.f; anchorR=rr2; }
+    var dryA=findDry(hx, hz, anchorR.x, anchorR.z); hx=dryA[0]; hz=dryA[1];
+    var wm=humanoid(wd.skin, wd.tunic, wd.hair, wd.hairStyle||'short', 'standard', 'none');
+    wm.position.set(hx, standY(hx,hz), hz); wm.rotation.y=Math.random()*Math.PI*2;
+    var wlab=labelSprite(wd.name, '#ffe9a3', 6.5); wlab.position.y=2.7; wm.add(wlab);
+    scene.add(wm); enableShadows(wm);
+    npcs.push({mesh:wm, name:wd.name, role:'wanderer', region:wd.road||null, x:hx, z:hz,
+      wander:true, hx:hx, hz:hz, tx:hx, tz:hz, roam:wd.roam||16,
+      state:'wait', wait:1+Math.random()*4, pauseT:0, speed:1.5+Math.random()*.8,
+      walkPhase:Math.random()*6, moveBlend:0, lines:wd.lines, lineIdx:wi%wd.lines.length});
+  });
+  // Test hook: the wandering population, for verifying they exist & roam.
+  window.__wanderers=function(){ return npcs.filter(function(n){ return n.wander; }).map(function(n){ return {name:n.name, x:Math.round(n.x), z:Math.round(n.z), state:n.state}; }); };
+
   // Shades — three trouble each region (never in water)
   REGIONS.forEach(function(r){
     for(var si=0; si<3; si++){
@@ -2511,6 +2646,7 @@ function bindWorldInput(){
       if(lk==='q') doSkill();
       if(lk==='f') doSurge();
       if(lk==='r') doMend();
+      if(lk==='b') toggleBandMenu();
       if(lk==='t') openBandModal();
       if(e.key==='Escape'){ closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); }
     }
@@ -2519,23 +2655,62 @@ function bindWorldInput(){
   addEventListener('resize', function(){
     if(camera&&renderer){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
   });
-  var dragging=false, lastX=0, lastY=0, downX=0, downY=0;
-  renderer.domElement.addEventListener('pointerdown', function(e){ dragging=true; lastX=downX=e.clientX; lastY=downY=e.clientY; });
+  // ---- Camera drag: owns ONE pointer, and never the joystick's ----
+  // The camera only ever follows the single pointer that pressed on the
+  // canvas itself. The joystick's pointer is tracked separately (joyId,
+  // declared with the joystick below): its moves are checked and ignored
+  // here, so pushing the stick around can never pitch the camera down
+  // to the floor — joystick input drives movement only.
+  var dragging=false, camDragId=null, lastX=0, lastY=0, downX=0, downY=0;
+  renderer.domElement.addEventListener('pointerdown', function(e){
+    if(e.target!==renderer.domElement) return;
+    if(typeof joyActive!=='undefined' && joyActive && e.pointerId===joyId) return;
+    dragging=true; camDragId=e.pointerId; lastX=downX=e.clientX; lastY=downY=e.clientY;
+  });
   addEventListener('pointerup', function(e){
-    if(dragging && Math.hypot(e.clientX-downX, e.clientY-downY)<14 && e.target===renderer.domElement){
+    if(!dragging || e.pointerId!==camDragId) return;
+    if(Math.hypot(e.clientX-downX, e.clientY-downY)<14 && e.target===renderer.domElement){
       var rect=renderer.domElement.getBoundingClientRect();
       var mouse=new THREE.Vector2(((e.clientX-rect.left)/rect.width)*2-1, -((e.clientY-rect.top)/rect.height)*2+1);
       var rc=new THREE.Raycaster(); rc.setFromCamera(mouse, camera);
       var hits=rc.intersectObjects(scene.children.filter(function(o){return o.name==='ground';}));
       if(hits.length) moveTarget=hits[0].point;
     }
-    dragging=false;
+    dragging=false; camDragId=null;
   });
+  addEventListener('pointercancel', function(e){ if(e.pointerId===camDragId){ dragging=false; camDragId=null; } });
   addEventListener('pointermove', function(e){
-    if(!dragging) return;
+    if(!dragging || e.pointerId!==camDragId) return;
+    if(typeof joyActive!=='undefined' && joyActive && e.pointerId===joyId) return;
     var dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
     if(Math.abs(dx)+Math.abs(dy)>2){ camYaw-=dx*.005; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004)); moveTarget=null; }
   });
+  // Exposed for testing the joystick/camera separation.
+  window.__getCam=function(){ return {yaw:camYaw, pitch:camPitch, dist:camDist, dragging:dragging, dragId:camDragId}; };
+  window.__testJoystickCamera=function(){
+    // Drives the real joystick handlers with synthetic pointer events —
+    // a hard push down on the stick — and reports whether the camera
+    // pitch/yaw moved. It must not: the stick is movement-only input.
+    var joyEl=byId('joystick');
+    if(!joyEl || typeof PointerEvent==='undefined') return {ok:false, reason:'no joystick or PointerEvent'};
+    var before={yaw:camYaw, pitch:camPitch};
+    var r=joyEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    function pev(type, x, y){ return new PointerEvent(type, {pointerId:9871, clientX:x, clientY:y, bubbles:true, cancelable:true, pointerType:'touch', isPrimary:true}); }
+    joyEl.dispatchEvent(pev('pointerdown', cx, cy));
+    // Drag the stick hard down and sideways, well past the disc edge,
+    // with window-level moves too (the path the camera handler hears).
+    for(var s=1; s<=6; s++){
+      var mx=cx+14*s, my=cy+22*s;
+      joyEl.dispatchEvent(pev('pointermove', mx, my));
+      dispatchEvent(pev('pointermove', mx, my));
+    }
+    var during={yaw:camYaw, pitch:camPitch, joy:window.__getJoyVec()};
+    joyEl.dispatchEvent(pev('pointerup', cx+84, cy+132));
+    dispatchEvent(pev('pointerup', cx+84, cy+132));
+    return { ok: during.pitch===before.pitch && during.yaw===before.yaw && Math.abs(during.joy.y)>0.5,
+      pitchBefore:before.pitch, pitchDuring:during.pitch, yawBefore:before.yaw, yawDuring:during.yaw,
+      joyVec:during.joy, cam:window.__getCam() };
+  };
   renderer.domElement.addEventListener('wheel', function(e){ camDist=Math.min(22,Math.max(6,camDist+e.deltaY*.02)); }, {passive:true});
 
   // ---- Joystick: robust release — never gets stuck ----
@@ -2570,6 +2745,7 @@ function bindWorldInput(){
   }
   joy.addEventListener('pointerdown', function(e){
     e.preventDefault();
+    e.stopPropagation(); // the stick's touches are movement-only — never camera input
     joyId=e.pointerId; joyActive=true;
     try{ joy.setPointerCapture(e.pointerId); }catch(err){}
     moveJoy(e);
@@ -2599,6 +2775,8 @@ function bindWorldInput(){
   byId('abSurge').addEventListener('click', doSurge);
   byId('abGather').addEventListener('click', doContextInteract);
   byId('abHeal').addEventListener('click', doMend);
+  var abi2=byId('abInteract'); if(abi2) abi2.addEventListener('click', doContextInteract);
+  var abb2=byId('abBag'); if(abb2) abb2.addEventListener('click', function(){ toggleBandMenu(); });
   var ib=byId('interactBtn'); if(ib) ib.addEventListener('click', doContextInteract);
   var bb=byId('bandMenuBtn'); if(bb) bb.addEventListener('click', function(e){ e.stopPropagation(); toggleBandMenu(); });
   var bd=byId('bandMenuBackdrop'); if(bd) bd.addEventListener('click', closeBandMenu);
@@ -3026,6 +3204,13 @@ function talkTo(npc){
   triggerCharAction('talk');
   tone(440,.1);
   var k=getKinari();
+  if(npc.role==='wanderer'){
+    npc.pauseT=9; // they stop and chat rather than wandering off mid-sentence
+    var wlines=npc.lines && npc.lines.length ? npc.lines : ['Fine roads, these — every one of them leads somewhere worth going.'];
+    var wli=(npc.lineIdx||0)%wlines.length; npc.lineIdx=wli+1;
+    showDialogue(npc.name, wlines[wli]);
+    updateHUD(); return;
+  }
   if(npc.role==='kaen'){
     if(player.quest<=3){
       if(player.quest<2){ showDialogue('Elder Kaen','You walk far from your homeland, Explorer. I am Kaen, keeper of the Ashen Plateau. Hmm — your Unity Band is dark, and Crosshaven\u2019s roads grow cold. But first things first: prove your homeland stands, then we will talk of embers.'); updateHUD(); return; }
@@ -3126,6 +3311,37 @@ function doMend(){
 function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
 function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
 var walkPhase=0, miniT=0, posSaveT=0, cdUiT=0, animMove=0;
+// Wandering NPCs: stroll to a point near home, pause, stroll on.
+// They face their heading, keep their feet on the ground (standY, so
+// they cross bridges on the deck too), stay out of the water, and stop
+// for a while when the player talks to them (pauseT).
+function updateWanderer(n, dt){
+  var m=n.mesh;
+  if(n.pauseT>0){ n.pauseT-=dt; n.moveBlend+=(0-n.moveBlend)*Math.min(1,dt*8); m.position.y=standY(m.position.x, m.position.z); n.x=m.position.x; n.z=m.position.z; return; }
+  if(n.state==='wait'){
+    n.wait-=dt;
+    n.moveBlend+=(0-n.moveBlend)*Math.min(1,dt*8);
+    if(n.wait<=0){
+      var aa=Math.random()*Math.PI*2, rr=4+Math.random()*n.roam;
+      var cand=findDry(n.hx+Math.cos(aa)*rr, n.hz+Math.sin(aa)*rr, n.hx, n.hz);
+      n.tx=cand[0]; n.tz=cand[1]; n.state='walk';
+    }
+  } else {
+    var dx=n.tx-m.position.x, dz=n.tz-m.position.z, d=Math.hypot(dx,dz);
+    if(d<0.6){ n.state='wait'; n.wait=2+Math.random()*5; }
+    else {
+      var step=Math.min(d, n.speed*dt);
+      m.position.x+=dx/d*step; m.position.z+=dz/d*step;
+      var targetYaw=Math.atan2(dx, dz), cur=m.rotation.y, diff=targetYaw-cur;
+      while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2;
+      m.rotation.y=cur+diff*Math.min(1, dt*6);
+      n.walkPhase+=dt*7.5;
+      n.moveBlend+=(0.75-n.moveBlend)*Math.min(1,dt*6);
+    }
+  }
+  m.position.y=standY(m.position.x, m.position.z);
+  n.x=m.position.x; n.z=m.position.z;
+}
 function loop(){
   animId=requestAnimationFrame(loop);
   var dt=Math.min(clock.getDelta(), .05);
@@ -3182,15 +3398,18 @@ function loop(){
   if(moving){ walkPhase+=dt*9*(sprint>1?1.35:1); }
   if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
   animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, action: charAction.name? charAction : null});
-  playerMesh.position.y=groundY(playerMesh.position.x, playerMesh.position.z);
-  npcs.forEach(function(n, ni){ animateHumanoid(n.mesh, dt, {time:t, move:0, phase:0, seed:ni*1.7+1}); });
+  playerMesh.position.y=standY(playerMesh.position.x, playerMesh.position.z);
+  npcs.forEach(function(n, ni){
+    if(n.wander) updateWanderer(n, dt);
+    animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, seed:ni*1.7+1});
+  });
 
   // Kinari follows
   var kx=playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
   var kz=playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
   kinariMesh.position.x += (kx-kinariMesh.position.x)*Math.min(1,dt*4);
   kinariMesh.position.z += (kz-kinariMesh.position.z)*Math.min(1,dt*4);
-  kinariMesh.position.y=groundY(kinariMesh.position.x, kinariMesh.position.z)+.08+Math.abs(Math.sin(t*5))*.09;
+  kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.08+Math.abs(Math.sin(t*5))*.09;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2 + Math.PI;
   if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
   // Sun + shadow frustum follow the player so soft shadows stay crisp
@@ -3222,7 +3441,7 @@ function loop(){
     var dx=tx-w.mesh.position.x, dz=tz-w.mesh.position.z;
     w.mesh.position.x+=dx*Math.min(1,dt*.5); w.mesh.position.z+=dz*Math.min(1,dt*.5);
     if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2+Math.PI;
-    w.mesh.position.y = groundY(w.mesh.position.x, w.mesh.position.z) + (bonded ? Math.abs(Math.sin(t*6+w.phase))*.16 : .05+Math.abs(Math.sin(t*3+w.phase))*.06);
+    w.mesh.position.y = standY(w.mesh.position.x, w.mesh.position.z) + (bonded ? Math.abs(Math.sin(t*6+w.phase))*.16 : .05+Math.abs(Math.sin(t*3+w.phase))*.06);
     w.x=w.mesh.position.x; w.z=w.mesh.position.z;
   });
 
@@ -3266,14 +3485,14 @@ function loop(){
     var rdx=rtx-rs.mesh.position.x, rdz=rtz-rs.mesh.position.z;
     rs.mesh.position.x+=rdx*Math.min(1,dt*.5); rs.mesh.position.z+=rdz*Math.min(1,dt*.5);
     if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2+Math.PI;
-    rs.mesh.position.y=groundY(rs.mesh.position.x, rs.mesh.position.z)+.05+Math.abs(Math.sin(t*3+rs.phase))*.06;
+    rs.mesh.position.y=standY(rs.mesh.position.x, rs.mesh.position.z)+.05+Math.abs(Math.sin(t*3+rs.phase))*.06;
     rs.x=rs.mesh.position.x; rs.z=rs.mesh.position.z;
   });
 
   // Shades AI
   shades.forEach(function(sh){
     if(sh.userData.dead) return;
-    sh.position.y=groundY(sh.position.x, sh.position.z)+.18+Math.sin(t*2+sh.position.x)*.12;
+    sh.position.y=standY(sh.position.x, sh.position.z)+.18+Math.sin(t*2+sh.position.x)*.12;
     var dx=playerMesh.position.x-sh.position.x, dz=playerMesh.position.z-sh.position.z, d=Math.hypot(dx,dz);
     if(d<14 && d>1.7){ sh.position.x+=dx/d*dt*2.2; sh.position.z+=dz/d*dt*2.2; }
     else if(d>=14){ sh.position.x+=Math.sin(t*.6+sh.position.z)*dt*.5; sh.position.z+=Math.cos(t*.5+sh.position.x)*dt*.5; }

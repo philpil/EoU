@@ -3903,47 +3903,102 @@ function loop(){
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
-// canvas: every cell of the continent is painted with its region's
-// colour by the same warped nearest-region rule the 3D terrain uses,
-// so the maps show interlocking regions that bend and flow into each
-// other — no circles, and no gaps between them.
+// canvas and cached. Every PIXEL of the continent disc is painted by
+// the same warped nearest-region rule (regionAt — warpX/warpZ) the 3D
+// terrain uses, so both maps show the new blended continent exactly
+// as the world is built: organic interlocking region shapes with
+// shared wavy borders and no gaps — never the old per-region circles.
+// A second pass darkens the pixels where two regions meet, so the
+// shared borders read as borders on both the minimap and the
+// full-screen map. Crosshaven is painted as it is in the world: the
+// island hub at the centre, ringed by its lake moat (the bridges and
+// roads are drawn over the moat by the map renderers themselves).
 var biomeCache={};
 function biomeLayer(size, cell, alpha, pad){
-  var key=size+'_'+cell+'_'+pad;
+  var key=size+'_'+pad;
   if(biomeCache[key]) return biomeCache[key];
   var oc=document.createElement('canvas'); oc.width=size; oc.height=size;
   var og=oc.getContext('2d'), C=size/2, sc=size/(2*(WORLD_R+pad));
-  og.globalAlpha=alpha;
-  for(var py=0; py<size; py+=cell){
-    for(var px=0; px<size; px+=cell){
-      var wx2=(px+cell/2-C)/sc, wz2=(py+cell/2-C)/sc;
-      if(Math.hypot(wx2, wz2)>WORLD_R) continue;
-      var rg=regionAt(wx2, wz2);
-      og.fillStyle='#'+('000000'+rg.ground.toString(16)).slice(-6);
-      og.fillRect(px, py, cell, cell);
+  var img=og.createImageData(size, size), data=img.data;
+  var ids=new Int16Array(size*size);
+  var regionRGB=REGIONS.map(function(rg){ return [(rg.ground>>16)&255, (rg.ground>>8)&255, rg.ground&255]; });
+  var HUB=[111,127,76], MOAT=[63,143,196]; // Crosshaven hub green / moat water — same colours as the terrain & full map
+  for(var py=0; py<size; py++){
+    for(var px=0; px<size; px++){
+      var wx2=(px+.5-C)/sc, wz2=(py+.5-C)/sc, rr=Math.hypot(wx2, wz2);
+      var idx=py*size+px, o=idx*4;
+      if(rr>WORLD_R){ ids[idx]=-1; data[o+3]=0; continue; }
+      var rgb;
+      if(rr>129 && rr<231){ ids[idx]=-2; rgb=MOAT; }        // Crosshaven's moat ring
+      else if(rr<=129){ ids[idx]=-3; rgb=HUB; }             // the island city itself
+      else { var ri=REGIONS.indexOf(regionAt(wx2, wz2)); ids[idx]=ri; rgb=regionRGB[ri]; }
+      data[o]=rgb[0]; data[o+1]=rgb[1]; data[o+2]=rgb[2]; data[o+3]=255;
     }
   }
-  og.globalAlpha=1;
+  // Shared-border pass: a land pixel touching a different region is
+  // darkened, tracing the wavy border both regions share.
+  for(var by=0; by<size; by++){
+    for(var bx=0; bx<size; bx++){
+      var bi=by*size+bx, id=ids[bi];
+      if(id<0) continue;
+      var touches=(bx+1<size && ids[bi+1]>=0 && ids[bi+1]!==id) || (by+1<size && ids[bi+size]>=0 && ids[bi+size]!==id);
+      if(touches){ var bo=bi*4; data[bo]=data[bo]*.62; data[bo+1]=data[bo+1]*.62; data[bo+2]=data[bo+2]*.62; }
+    }
+  }
+  og.putImageData(img, 0, 0);
   biomeCache[key]=oc;
   return oc;
+}
+// Map colour for each of the world's water bodies (WATER_SPOTS is the
+// same list isWet() uses in the world): open water blue, Frostmere's
+// frozen lake pale ice, Duskmire's bog pools swamp-dark, and
+// Embercrag's crater lava orange — so both maps' water matches the
+// world's water, spot for spot.
+function mapWaterColor(x, z, r){
+  if(x>600 && z>600) return '#d96a2c';  // Embercrag lava
+  if(x>600 && z<-600) return '#d8ecf5'; // Frostmere's frozen Aurora Lake
+  if(x<-300 && z>300 && r<=45) return '#51628c'; // Duskmire bog pools
+  return '#3f8fc4';
 }
 function drawMinimap(){
   var cv=byId('minimap'); if(!cv||!playerMesh) return;
   var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=W/(2*(WORLD_R+24));
   g.clearRect(0,0,W,W);
-  g.fillStyle='#1d3325'; g.beginPath(); g.arc(C,C,C-2,0,7); g.fill();
+  g.fillStyle='#17384a'; g.fillRect(0,0,W,W); // the sea around the continent, same as the full map
   function dot(x,z,color,r){ g.fillStyle=color; g.beginPath(); g.arc(C+x*scale, C+z*scale, r, 0, 7); g.fill(); }
   g.save();
   g.beginPath(); g.arc(C,C,C-2,0,7); g.clip();
-  g.globalAlpha=.5; g.drawImage(biomeLayer(W, 5, .9, 24), 0, 0); g.globalAlpha=1;
-  g.restore();
-  g.strokeStyle='#3f8fc4'; g.globalAlpha=.85; g.lineWidth=Math.max(2, 94*scale);
-  g.beginPath(); g.arc(C, C, 177*scale, 0, 7); g.stroke(); g.globalAlpha=1;
-  g.fillStyle='#3f8fc4'; g.globalAlpha=.85;
-  g.beginPath(); g.arc(C+102*scale, C+516*scale, 76*scale, 0, 7); g.fill(); g.globalAlpha=1;
-  dot(-498, -42, '#3f8fc4', 3);
-  g.strokeStyle='#9a8560'; g.lineWidth=1.5;
+  // The blended continent itself — full-strength region colours from
+  // the shared biome layer (island Crosshaven and its moat included)
+  g.drawImage(biomeLayer(W, 1, 1, 24), 0, 0);
+  // All the world's water, spot for spot from WATER_SPOTS: Azure
+  // Reach's bays and archipelago channels (the Reach reads as mostly
+  // water, as it is), Frostmere's frozen lake, Greenhollow's pond,
+  // Duskmire's bog pools and Embercrag's lava — plus the river.
+  WATER_SPOTS.forEach(function(wp){ dot(wp.x, wp.z, mapWaterColor(wp.x, wp.z, wp.r), Math.max(1.2, wp.r*scale)); });
+  g.strokeStyle='#3f8fc4'; g.globalAlpha=.85; g.lineWidth=Math.max(1.2, 9.6*scale); g.lineCap='round';
+  g.beginPath();
+  STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(C+p[0]*scale, C+p[1]*scale); else g.lineTo(C+p[0]*scale, C+p[1]*scale); });
+  g.stroke(); g.globalAlpha=1;
+  // Skyridge floats: a pale halo of isles around its heart, as on the full map
+  var skr=regionById('skyridge');
+  g.fillStyle='rgba(234,246,255,.5)';
+  [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(C+(skr.x+o[0])*scale, C+(skr.z+o[1])*scale, Math.max(1.4, 26*scale), 0, 7); g.fill(); });
+  // Bridges across the moat, then the roads — both start at
+  // Crosshaven's edge (the Grand Gate shore, radius 120), never the centre
+  g.strokeStyle='#7a5c38'; g.lineWidth=Math.max(1.6, 5*scale); g.lineCap='round';
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(C+r.x/rl*118*scale, C+r.z/rl*118*scale); g.lineTo(C+r.x/rl*238*scale, C+r.z/rl*238*scale); g.stroke(); });
+  g.strokeStyle='#b39b6d'; g.lineWidth=Math.max(1.2, 3.5*scale);
   REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(C+r.x/rl*120*scale, C+r.z/rl*120*scale); g.lineTo(C+r.x*scale, C+r.z*scale); g.stroke(); });
+  // Towns & notable places — each region's main town reads slightly
+  // larger and warmer than its smaller places (labelled on the full map)
+  REGIONS.forEach(function(r){
+    r.subs.forEach(function(sb, si){
+      var isTown=(si===r.townSub);
+      dot(r.x+sb[1], r.z+sb[2], isTown ? '#ffe9a3' : '#ffffff', isTown ? 2.4 : 1.6);
+    });
+  });
+  // Sanctuaries at each region heart
   REGIONS.forEach(function(r){ dot(r.x, r.z, player && player.band[r.id] ? '#f2c96b' : '#8a8f8c', 3); });
   dot(0,0,'#8ad9c2',4);
   if(player && player.quest>=3 && player.quest<=5){
@@ -3955,7 +4010,10 @@ function drawMinimap(){
   gatherNodes.forEach(function(n2){ if(n2.road && n2.mesh.visible) dot(n2.x,n2.z,'#aebfae',1.6); });
   npcs.forEach(function(n){ dot(n.x,n.z,'#ffe9a3',2); });
   shades.forEach(function(s){ if(!s.userData.dead) dot(s.position.x,s.position.z,'#ff5544',2); });
-  dot(playerMesh.position.x, playerMesh.position.z, '#ffffff', 4);
+  // Player marker — white core with a gold ring, so it reads over any biome
+  g.strokeStyle='#d9a441'; g.lineWidth=1.6; g.beginPath(); g.arc(C+playerMesh.position.x*scale, C+playerMesh.position.z*scale, 4.6, 0, 7); g.stroke();
+  dot(playerMesh.position.x, playerMesh.position.z, '#ffffff', 3.4);
+  g.restore();
   g.strokeStyle='#d9a441'; g.lineWidth=1; g.beginPath(); g.arc(C,C,C-2,0,7); g.stroke();
 }
 
@@ -3975,7 +4033,7 @@ function drawFullMap(){
   g.fillStyle='#223d2a'; g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.fill();
   g.save();
   g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.clip();
-  g.drawImage(biomeLayer(W, 6, .92, 30), 0, 0);
+  g.drawImage(biomeLayer(W, 1, 1, 30), 0, 0);
   g.restore();
   // Roads — from Crosshaven's edge (the Grand Gate shore) to every region
   g.strokeStyle='#6e5c3e'; g.lineWidth=13; g.lineCap='round';
@@ -4032,19 +4090,25 @@ function drawFullMap(){
     g.moveTo(X(x), Y(z)-r); g.lineTo(X(x)+r, Y(z)); g.lineTo(X(x), Y(z)+r); g.lineTo(X(x)-r, Y(z)); g.closePath(); g.fill();
     g.strokeStyle='rgba(0,0,0,.5)'; g.lineWidth=1.5; g.stroke();
   }
-  // Water — Azure Reach's lagoon, Frostmere's frozen lake, Greenhollow's
-  // pond and Duskmire's pools, so the map shows the world's waters too
+  // Water — every water body in the world, spot for spot from
+  // WATER_SPOTS (the same list the world itself uses): Azure Reach's
+  // bays and archipelago channels, so the Reach reads as mostly water
+  // with beaches; Frostmere's frozen lake; Greenhollow's pond;
+  // Duskmire's bog pools; Embercrag's lava. Crosshaven's moat ring
+  // and island are already painted into the biome layer beneath, and
+  // Greenhollow's river is stroked along its real course.
   function waterDisc(x, z, r, color, alpha){ g.fillStyle=color; g.globalAlpha=alpha; g.beginPath(); g.arc(X(x), Y(z), r*scale, 0, 7); g.fill(); g.globalAlpha=1; }
-  waterDisc(0, 0, 222, '#3f8fc4', .9); // Crosshaven's lake moat
-  g.fillStyle='#8a7a5c'; g.beginPath(); g.arc(C, C, 138*scale, 0, 7); g.fill(); // the island itself
+  WATER_SPOTS.forEach(function(wp){ waterDisc(wp.x, wp.z, wp.r, mapWaterColor(wp.x, wp.z, wp.r), .88); });
+  g.strokeStyle='#3f8fc4'; g.globalAlpha=.88; g.lineWidth=Math.max(3, 9.6*scale); g.lineCap='round';
+  g.beginPath();
+  STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(X(p[0]), Y(p[1])); else g.lineTo(X(p[0]), Y(p[1])); });
+  g.stroke(); g.globalAlpha=1;
+  // Skyridge floats — a halo of pale sky isles around its heart
+  var skr2=regionById('skyridge');
+  g.fillStyle='rgba(234,246,255,.4)';
+  [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(X(skr2.x+o[0]), Y(skr2.z+o[1]), 26*scale, 0, 7); g.fill(); });
   g.strokeStyle='#7a5c38'; g.lineWidth=5; // bridges across the moat
-  REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*132), Y(Math.cos(la)*132)); g.lineTo(X(Math.sin(la)*228), Y(Math.cos(la)*228)); g.stroke(); });
-  waterDisc(102, 516, 84, '#3f8fc4', .85);
-  waterDisc(225, 555, 66, '#3f8fc4', .8); waterDisc(-135, 585, 66, '#3f8fc4', .8); waterDisc(30, 744, 72, '#3f8fc4', .8);
-  waterDisc(663, -693, 78, '#d8ecf5', .9);
-  waterDisc(-498, -42, 39, '#3f8fc4', .85);
-  waterDisc(-450, 540, 27, '#51628c', .8); waterDisc(-567, 447, 22.5, '#51628c', .8); waterDisc(-420, 423, 25.5, '#51628c', .8);
-  waterDisc(-435, 455, 24, '#51628c', .8); waterDisc(-565, 555, 24, '#51628c', .8); waterDisc(-465, 575, 22, '#51628c', .8); waterDisc(-535, 405, 22, '#51628c', .8);
+  REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*118), Y(Math.cos(la)*118)); g.lineTo(X(Math.sin(la)*238), Y(Math.cos(la)*238)); g.stroke(); });
   // Sanctuaries + region names — drawn first, so they get first pick of
   // label space and the smaller labels arrange themselves around them
   REGIONS.forEach(function(r){

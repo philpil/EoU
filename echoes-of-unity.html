@@ -721,7 +721,7 @@
    ============================================================ */
 
 // ---------- CANONICAL DATA (from the EoU design docs) ----------
-var WORLD_R = 340; // world radius — ~32x the area of the original prototype
+var WORLD_R = 1020; // world radius — the continent at full prototype-map scale
 
 var KINARI = {
   leafkit:   {id:'leafkit',   name:'Leafkit',   species:'Verdant Kinari', element:'Verdant', color:0x7fc97f, css:'#7fc97f', dark:'#4f9e57',
@@ -762,8 +762,8 @@ var WILD_INFO = {
   mirekip:   {approach:'care',      behaviour:'Timid and faintly glowing — it hides in the mist, one eye on your lantern-light.', clue:'Gentle care wins it over. Offer food slowly, and let it come to you.'}
 };
 // One named landmark per road, and roadside gathering flavours per region.
-var CH_SUBS = [['Grand Gate',0,50],['Market Street',-11,4],['Canal Walk',15,20],['Upper Terrace',-6,-22]];
-var TRANSITIONS = [['Volcanic Shores',107,195],['River Deltas',-70,97],['Cliffside Forests',-167,-87],['Thunder Pass',-40,-95],['Highland Canyons',202,-97],['Windcarved Peaks',102,-177],['Mistbound Cliffs',-82,7],['Sootpath Bog',20,238]];
+var CH_SUBS = [['Grand Gate',0,150],['Market Street',-33,12],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',66,84],['Shops',-75,81]];
+var TRANSITIONS = [['Volcanic Shores',321,585],['River Deltas',-210,291],['Cliffside Forests',-501,-261],['Thunder Pass',-120,-285],['Highland Canyons',606,-291],['Windcarved Peaks',306,-531],['Mistbound Cliffs',-246,21],['Sootpath Bog',60,714]];
 var LANDMARKS = {greenhollow:'Mossgate Arch', duskmire:'The Lantern Keeper’s Post', azure:'Tidebell Waystone', stonefall:'The Milestone Cairn', stormvale:'The Lightning Spire', embercrag:'Cinderwatch Tower', skyridge:'The Windrose Pylon', frostmere:'The Aurora Beacon'};
 var TREE_NAMES = {greenhollow:'Meadow Oak', duskmire:'Bog Willow', azure:'Driftwood Palm', stonefall:'Highland Pine', stormvale:'Storm Pine', embercrag:'Cinder Pine', skyridge:'Wind Pine', frostmere:'Snow Pine'};
 var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral Rock', stonefall:'Quarry Stone', stormvale:'Copper Ore', embercrag:'Ember Ore', skyridge:'Sky Crystal', frostmere:'Ice Stone'};
@@ -776,29 +776,29 @@ var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral 
 // the start) and Stormvale north-west. Each region's four sub-locations
 // run Early -> Main -> Mid -> Late, outward from Crosshaven.
 var REGIONS = [
-  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', x:-150, z:10, ground:0x3f7a44,
-   subs:[['Fernbridge',36,4],['Meadow Trail',8,28],['Willowmere',-16,-24],["The Ancients' Grove",-38,10]],
+  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', x:-450, z:30, ground:0x3f7a44, townSub:1,
+   subs:[['Fernbridge',108,12],['Meadow Trail',24,84],['Willowmere',-48,-72],["The Ancients' Grove",-114,30]],
    desc:'Dense ancient forest in the west — a river runs east from Willowmere, past Mosslight Falls, to Crosshaven. Your journey begins on the Meadow Trail.'},
-  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', x:-165, z:165, ground:0x3a3348,
-   subs:[['Lantern Fen',30,-26],['Mirelight Bog',4,4],['Gloamwood',-24,-16],['The Sunken Hollow',-34,26]],
+  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', x:-495, z:495, ground:0x3a3348, townSub:1,
+   subs:[['Reedhollow',90,-78],['Mirelight Bog',12,12],['The Mirewoods',-72,-48],['The Sunken Temple',-102,78]],
    desc:'Misty swamp and bog on the south-west coast — dark water, boardwalks, dead trees, and glowing purple crystals and mushrooms in the gloom.'},
-  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', x:10, z:185, ground:0x3d7a8a,
-   subs:[['Tidewatch',0,-36],['Sapphire Bay',16,-6],['Coral Spire',30,20],['Blue Grotto',-24,30]],
-   desc:'Not solid land at all — a bay and archipelago of green islands, cliffs and beaches in open sea south of Crosshaven, joined by a bridge and sea routes between the isles.'},
-  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', x:200, z:10, ground:0x7a6a4d,
-   subs:[['Terrace Fields',-34,8],['Boulder Pass',-10,-16],['The Old Quarry',12,18],['Deepdelve Gate',30,-14]],
-   desc:'Dry cliffs, canyons and an old quarry in the east, where a waterfall spills off the cliffs and Cragkid never loses its footing.'},
-  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', x:-185, z:-185, ground:0x5d6b8a,
-   subs:[['Thunder Ridge',32,30],['Voltstead',8,10],['Rainspire',-16,-8],['Galvanic Hollow',-32,-30]],
+  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', x:30, z:555, ground:0x3d7a8a, townSub:0,
+   subs:[['Tidewatch',0,-108],['Sapphire Bay',48,-18],['Coral Spire',90,60],['Blue Grotto',-72,90]],
+   desc:'Mostly open water — a bay and archipelago of green islands, cliffs and sand beaches in the southern sea, joined by a bridge and sea routes between the isles.'},
+  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', x:600, z:30, ground:0x7a6a4d, townSub:1,
+   subs:[['Stonebridge',-102,24],['Terrace Fields',-30,-48],['The Great Quarry',36,54],['Ruined Bastion',90,-42]],
+   desc:'Towering cliffs, canyons and the Great Quarry in the east, where a waterfall spills off the cliffs and Cragkid never loses its footing.'},
+  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', x:-555, z:-555, ground:0x5d6b8a, townSub:1,
+   subs:[['Thunder Moor',96,90],['Voltstead',24,30],['Stormwatch Tower',-48,-24],['The Conductor Spire',-96,-90]],
    desc:'Dark storm highlands in the north-west — jagged peaks, rolling thunder, and Voltstead\u2019s conductor tower drinking the lightning.'},
-  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', x:205, z:205, ground:0x6e4530,
-   subs:[['Cinder Fields',-32,-30],['Ashen Plateau',0,6],['Emberhold Forge',-26,22],['Obsidian Caldera',30,18]],
-   desc:'A volcanic massif in the far south-east — lava rivers, Cinderhold\u2019s forges, and a smoking caldera. Elder Kaen keeps the Ashen Plateau.'},
-  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', x:0, z:-150, ground:0x6f9a8a,
-   subs:[['Windward Steps',0,34],['Aerlith',0,4],['Kestrel Roost',24,-14],['Cloud Terrace',-8,-32]],
+  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', x:615, z:615, ground:0x6e4530, townSub:2,
+   subs:[['Cinder Fields',-96,-90],['Ashen Plateau',0,18],['Cinderhold',-78,66],['Ashen Crown',90,54]],
+   desc:'A volcanic massif in the far south-east — lava rivers, Cinderhold\u2019s forges, and the smoking cone of Ashen Crown. Elder Kaen keeps the Ashen Plateau.'},
+  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', x:0, z:-450, ground:0x6f9a8a, townSub:1,
+   subs:[['Windrest',0,102],['Aerlith',0,12],['Skybridge Flats',72,-42],['Cloudspire Peak',-24,-96]],
    desc:'Floating islands in the sky above the northern approach, joined by bridges — the city of Aerlith rides the winds, with no ground beneath it but cloud.'},
-  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', x:205, z:-205, ground:0xb9cdd6,
-   subs:[['Frozen Shore',-32,32],['Pinewhite',-8,10],['Aurora Lake',16,-26],['Glacierpoint',30,-32]],
+  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', x:615, z:-615, ground:0xb9cdd6, townSub:1,
+   subs:[['Icetide Ruins',-96,96],['Pinewhite',-24,30],['Aurora Lake',48,-78],['Glacierpoint',90,-96]],
    desc:'The highest ground on the continent, far north-east — a snowy mountain range, glaciers and frozen lakes under the aurora.'}
 ];
 function regionById(id){ for(var i=0;i<REGIONS.length;i++) if(REGIONS[i].id===id) return REGIONS[i]; return REGIONS[0]; }
@@ -815,7 +815,7 @@ var STARTER_GEAR = [
   ['Ration Pack','Three days of trail food. Kinari treats included.'],
   ['Field Guide','Regions, Kinari behaviour and sanctuary lore, in your own hand.'],
   ['Healing Salve','For scrapes the bond can\u2019t mend. Use Mend (R) for the rest.'],
-  ['Torch','For Duskmire gloom and Deepdelve dark.'],
+  ['Torch','For Duskmire gloom and Ruined Bastion dark.'],
   ['Multi-Tool','Knife, flint, awl and hook — fixes most things, opens the rest.']
 ];
 var SKINS = ['#f2c9a0','#e0ac7e','#c9976f','#a06a42','#7a4b2a','#54331d'];
@@ -827,7 +827,7 @@ var HAIR_STYLES = [{id:'short',name:'Short'},{id:'long',name:'Long'},{id:'knot',
 var draft = { name:'', homeRegion:'greenhollow', body:'standard', face:'bright', accessory:'pendant',
               skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:TUNICS[0], height:1, build:1 };
 var player = null;
-var SPAWN = {x:-142, z:38}; // the Meadow Trail, Greenhollow — every journey starts here
+var SPAWN = {x:-426, z:114}; // the Meadow Trail, Greenhollow — every journey starts here
 
 function getRegion(){ return regionById(draft.homeRegion); }
 function getKinari(){ return KINARI[getRegion().kinari]; }
@@ -1298,7 +1298,7 @@ function currentAreaName(){
   REGIONS.forEach(function(r){ var d=Math.hypot(x-r.x, z-r.z); if(d<bd){bd=d;best=r;} });
   if(bd > 95){
     if(distToRoad(x,z) < 12){
-      var bl=null; landmarks.forEach(function(l){ if(Math.hypot(x-l.x,z-l.z)<16) bl=l; });
+      var bl=null; landmarks.forEach(function(l){ if(Math.hypot(x-l.x,z-l.z)<48) bl=l; });
       return 'The '+best.name+' Road'+(bl ? (' — '+bl.name) : '');
     }
     return 'The Wilds Between';
@@ -1763,13 +1763,30 @@ function syncResidents(){
   Object.keys(want).forEach(function(id){ spawnResident(want[id]); });
   syncResidentsListFromCollection();
 }
+var ROAD_START = 120; // roads end at Crosshaven's edge — the Grand Gate shore
 function distToRoad(x, z){
   var best=1e9;
   REGIONS.forEach(function(r){
-    // distance from point to segment (0,0)-(r.x,r.z)
-    var vx=r.x, vz=r.z, wx=x, wz=z;
+    // distance from point to segment (Crosshaven's edge)-(r.x,r.z):
+    // the roads no longer run through the city to the centre — inside
+    // Crosshaven you walk the plaza on foot.
+    var rl=Math.hypot(r.x, r.z); if(!rl) return;
+    var ax=r.x/rl*ROAD_START, az=r.z/rl*ROAD_START;
+    var vx=r.x-ax, vz=r.z-az, wx=x-ax, wz=z-az;
     var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
     var dx=wx-vx*t, dz=wz-vz*t, d=Math.hypot(dx,dz);
+    if(d<best) best=d;
+  });
+  return best;
+}
+// Distance to a road's centre LINE through Crosshaven (used inside the
+// city, where the road itself now stops at the gate, to keep houses
+// and facilities clear of the gate approaches).
+function distToRoadLine(x, z){
+  var best=1e9;
+  REGIONS.forEach(function(r){
+    var rl=Math.hypot(r.x, r.z); if(!rl) return;
+    var d=Math.abs(x*(r.z/rl) - z*(r.x/rl));
     if(d<best) best=d;
   });
   return best;
@@ -1783,56 +1800,98 @@ function distToRoad(x, z){
    shallow basins are carved where the lakes, pools and lagoon sit. */
 function smoothstep(a, b, x){ var t=Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); }
 var WATER_BASINS=[
-  {x:34,   z:172, s:16, d:1.05},  // Sapphire Bay, Azure Reach
-  {x:75,   z:185, s:15, d:1.0},   // Azure archipelago channels
-  {x:-45,  z:195, s:15, d:1.0},
-  {x:10,   z:248, s:16, d:1.0},
-  {x:38,   z:126, s:13, d:1.0},
-  {x:-166, z:-14, s:9,  d:.8},    // Greenhollow pond at Willowmere
-  {x:221,  z:-231, s:19, d:.5},   // Frostmere's Aurora Lake (frozen, shallow)
-  {x:-150, z:180, s:6,  d:.55},   // Duskmire bog pools
-  {x:-189, z:149, s:6,  d:.55},
-  {x:-140, z:141, s:6,  d:.55}
+  {x:102,  z:516, s:52, d:1.05},  // Sapphire Bay, Azure Reach
+  {x:225,  z:555, s:48, d:1.0},   // Azure archipelago channels — the Reach is
+  {x:-135, z:585, s:48, d:1.0},   // mostly open water between its isles
+  {x:30,   z:744, s:52, d:1.0},
+  {x:114,  z:378, s:42, d:1.0},
+  {x:150,  z:470, s:44, d:1.0},
+  {x:-90,  z:470, s:44, d:1.0},
+  {x:180,  z:660, s:44, d:1.0},
+  {x:-120, z:690, s:42, d:1.0},
+  {x:-498, z:-42, s:27, d:.8},    // Greenhollow pond at Willowmere
+  {x:663,  z:-693, s:57, d:.5},   // Frostmere's Aurora Lake (frozen, shallow)
+  {x:-450, z:540, s:19, d:.55},   // Duskmire bog pools — the Mire is
+  {x:-567, z:447, s:19, d:.55},   // threaded with swamp water throughout
+  {x:-420, z:423, s:19, d:.55},
+  {x:-435, z:455, s:21, d:.55},
+  {x:-565, z:555, s:21, d:.55},
+  {x:-465, z:575, s:19, d:.55},
+  {x:-535, z:405, s:19, d:.55}
 ];
 var SKY_R = null; // filled lazily (regionById lives in the first script)
+/* ---------- ORGANIC REGION BORDERS ----------
+   Regions are not circles. A gentle warp bends every distance field,
+   so biome borders wobble and flow into each other like the borders
+   on the prototype maps — and because the terrain colours, the
+   full-screen map and the minimap all share this warp and this
+   nearest-region rule, the three always agree, with no gaps. */
+function warpX(x, z){ return x + 90*Math.sin(z*0.007+1.3) + 48*Math.sin(z*0.0157-0.6) + 36*Math.sin((x+z)*0.0037); }
+function warpZ(x, z){ return z + 90*Math.cos(x*0.0063-0.7) + 48*Math.cos(x*0.0143+2.0) + 36*Math.cos((x-z)*0.0043); }
+function regionAt(x, z){ // nearest region in warped space — borders bend, never gap
+  var wx=warpX(x, z), wz=warpZ(x, z), best=null, bd=1e18;
+  for(var i=0; i<REGIONS.length; i++){
+    var d=(wx-REGIONS[i].x)*(wx-REGIONS[i].x) + (wz-REGIONS[i].z)*(wz-REGIONS[i].z);
+    if(d<bd){ bd=d; best=REGIONS[i]; }
+  }
+  return best;
+}
 function groundY(x, z){
   var r=Math.hypot(x, z);
-  var mask=smoothstep(38, 64, r); // Crosshaven plaza stays level
+  var mask=smoothstep(114, 192, r); // Crosshaven plaza stays level
   for(var i=0; i<REGIONS.length; i++){
     var rd2=Math.hypot(x-REGIONS[i].x, z-REGIONS[i].z);
-    mask*=smoothstep(44, 74, rd2); // region hearts (sanctuaries, houses, spawn) stay level
+    mask*=smoothstep(132, 222, rd2); // region hearts (sanctuaries, houses, spawn) stay level
   }
   var rd=distToRoad(x, z);
   mask*=smoothstep(9, 22, rd); // roads stay level
-  mask*=1-smoothstep(306, 336, r); // calm, smooth shoreline
-  var n=Math.sin(x*.021+1.7)*Math.cos(z*.017-.6)*1.9
-      + Math.sin(x*.047-.8)*Math.sin(z*.039+2.1)*.85
-      + Math.sin((x-z)*.013+.4)*.7;
+  mask*=1-smoothstep(918, 1008, r); // calm, smooth shoreline
+  var n=Math.sin(x*.007+1.7)*Math.cos(z*.0057-.6)*1.9
+      + Math.sin(x*.0157-.8)*Math.sin(z*.013+2.1)*.85
+      + Math.sin((x-z)*.0043+.4)*.7;
   var h=n*mask;
-  h+=smoothstep(266, 316, r)*3.6*(1-smoothstep(314, 338, r))*Math.max(mask, .15); // rim hills…
-  h-=smoothstep(320, 344, r)*4.2; // …falling away to the shore and under the sea
+  h+=smoothstep(798, 948, r)*3.6*(1-smoothstep(942, 1014, r))*Math.max(mask, .15); // rim hills…
+  h-=smoothstep(960, 1032, r)*4.2; // …falling away to the shore and under the sea
   var bf=.3+.7*smoothstep(5, 15, rd); // basins stay shallow where a road passes
   for(var j=0; j<WATER_BASINS.length; j++){
     var b=WATER_BASINS[j], bd=Math.hypot(x-b.x, z-b.z);
     h-=b.d*bf*Math.exp(-(bd*bd)/(b.s*b.s));
   }
+  // Greenhollow's river gets a real carved channel, so its water sits
+  // in a bed with banks instead of draping the hills as a blue strip.
+  if(typeof STREAM_PTS!=='undefined'){
+    var sd=1e9;
+    for(var s2=0;s2<STREAM_PTS.length-1;s2++){
+      var ax=STREAM_PTS[s2][0], az=STREAM_PTS[s2][1], bx=STREAM_PTS[s2+1][0], bz=STREAM_PTS[s2+1][1];
+      var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
+      var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
+      var dd=Math.hypot(wx-vx*tt, wz-vz*tt); if(dd<sd) sd=dd;
+    }
+    h-=.55*bf*Math.exp(-(sd*sd)/(12.6*12.6));
+  }
   // Crosshaven is an island city: a ring of lake water (the moat) around
   // the plaza, held back only where a road bridge crosses it.
-  var moat=Math.exp(-Math.pow((r-59)/7.5, 2));
+  var moat=Math.exp(-Math.pow((r-177)/22.5, 2));
   h-=moat*1.6*smoothstep(4.2, 9.5, rd);
   // Skyridge rides high — a sky terrace above the northern approach;
   // the road climbs its southern slope like a land bridge.
   if(!SKY_R) SKY_R=regionById('skyridge');
-  h+=11*smoothstep(58, 30, Math.hypot(x-SKY_R.x, z-SKY_R.z));
+  h+=11*smoothstep(174, 90, Math.hypot(x-SKY_R.x, z-SKY_R.z));
   // Frostmere is the highest ground on the continent.
-  h+=2.6*smoothstep(120, 45, Math.hypot(x-205, z+205));
+  h+=2.6*smoothstep(360, 135, Math.hypot(x-615, z+615));
+  // Stonefall is a cliff mesa — its heart rises in one tall bench, and
+  // the road climbs the bench face to Terrace Fields and the Quarry.
+  h+=6.5*smoothstep(190, 80, Math.hypot(x-600, z-30));
+  // Ashen Crown — Embercrag's volcano cone stands on a broad rise
+  // south-east of Cinderhold (the cone mesh itself sits on top).
+  h+=7*smoothstep(170, 60, Math.hypot(x-705, z-669));
   return h;
 }
 window.__groundY=groundY;
 /* ---------- RAISED WALKWAYS — bridges & docks ----------
    groundY() is the terrain, but the Crosshaven moat bridges are built
    geometry: a wooden deck whose top sits at y=0.53, spanning the moat
-   ring (radius 41–77) along every road out of the island. Anything that
+   ring (radius 123–231) along every road out of the island. Anything that
    walks must stand on the deck while crossing, not on the terrain
    underneath it — otherwise legs sink through the planks. deckY()
    returns the walkable surface height of any raised walkway under a
@@ -1847,18 +1906,18 @@ function deckY(x, z){
     var ux=r.x/rl, uz=r.z/rl;
     var rad=x*ux + z*uz;            // distance along the road, from Crosshaven
     var lat=-x*uz + z*ux;           // sideways offset from the road centre
-    if(rad>39.5 && rad<78.5 && Math.abs(lat)<=4.3){
-      // Full deck height across the whole deck (rad 41–77); the stand
-      // height ramps up over the last 1.5 units of road approach and
+    if(rad>118.5 && rad<235.5 && Math.abs(lat)<=4.3){
+      // Full deck height across the whole deck (rad 123–231); the stand
+      // height ramps up over the last few units of road approach and
       // back down after the far end, so feet are never below the planks
       // while on the bridge and there's no pop stepping on or off.
-      var h=BRIDGE_TOP * smoothstep(39.5, 41, rad) * (1 - smoothstep(77, 78.5, rad));
+      var h=BRIDGE_TOP * smoothstep(118.5, 123, rad) * (1 - smoothstep(231, 235.5, rad));
       if(h>best) best=h;
     }
   }
   // Harbour docks — two wooden jetties on Crosshaven's south shore
-  if(Math.abs(x+6)<=1.6 && Math.abs(z-66)<=6.5 && 0.475>best) best=0.475;
-  if(Math.abs(x-7)<=1.6 && Math.abs(z-65)<=5 && 0.475>best) best=0.475;
+  if(Math.abs(x+18)<=1.6 && Math.abs(z-198)<=10 && 0.475>best) best=0.475;
+  if(Math.abs(x-21)<=1.6 && Math.abs(z-195)<=8 && 0.475>best) best=0.475;
   return best;
 }
 function standY(x, z){
@@ -1871,11 +1930,11 @@ window.__standY=standY;
 // terrain beneath it — feet belong at standY, on top of the deck.
 window.__testBridge=function(){
   var r=regionById('greenhollow'), rl=Math.hypot(r.x, r.z), ux=r.x/rl, uz=r.z/rl;
-  var bx=ux*59, bz=uz*59;
+  var bx=ux*177, bz=uz*177;
   return { bridgeX:Math.round(bx), bridgeZ:Math.round(bz),
     ground:groundY(bx,bz), deck:deckY(bx,bz), stand:standY(bx,bz),
     onDeck: standY(bx,bz) >= BRIDGE_TOP-0.01 && standY(bx,bz) > groundY(bx,bz)+0.3,
-    offBridgeDeck: deckY(ux*20, uz*20) };
+    offBridgeDeck: deckY(ux*60, uz*60) };
 };
 /* ---------- WATER — nothing spawns in it ----------
    Every water body in the world: the sea rim, Azure Reach's lagoon,
@@ -1884,44 +1943,94 @@ window.__testBridge=function(){
    gather nodes, shades, landmarks, fences, flowers, dressing) must
    pass isWet() first; findDry() nudges a wet spot to dry land. */
 var WATER_SPOTS=[
-  {x:34,  z:172, r:27},   // Sapphire Bay (disc mesh, r26)
-  {x:75,  z:185, r:22},   // Azure archipelago channels & bays
-  {x:-45, z:195, r:22},
-  {x:10,  z:248, r:24},
-  {x:38,  z:126, r:19},
-  {x:221, z:-231, r:28},  // Frostmere frozen lake (disc mesh, r26)
-  {x:-166, z:-14, r:15},  // Greenhollow grove pond (disc mesh, r13)
-  {x:-150, z:180, r:11},  // Duskmire bog pools
-  {x:-189, z:149, r:9.5},
-  {x:-140, z:141, r:10.5},
-  {x:229, z:231, r:24}    // Embercrag lava — nothing stands in it either
+  {x:102,  z:516, r:76},   // Sapphire Bay (disc mesh, r84)
+  {x:225,  z:555, r:72},   // Azure archipelago channels & bays
+  {x:-135, z:585, r:72},
+  {x:30,   z:744, r:78},
+  {x:114,  z:378, r:62},
+  {x:150,  z:470, r:66},
+  {x:-90,  z:470, r:66},
+  {x:180,  z:660, r:66},
+  {x:-120, z:690, r:62},
+  {x:663,  z:-693, r:84},  // Frostmere frozen lake (disc mesh, r78)
+  {x:-498, z:-42, r:45},   // Greenhollow grove pond (disc mesh, r39)
+  {x:-450, z:540, r:32},   // Duskmire bog pools
+  {x:-567, z:447, r:28},
+  {x:-420, z:423, r:30},
+  {x:-435, z:455, r:30},
+  {x:-565, z:555, r:30},
+  {x:-465, z:575, r:28},
+  {x:-535, z:405, r:28},
+  {x:687,  z:693, r:76}    // Embercrag lava — nothing stands in it either
 ];
-var STREAM_PTS=[[-166,-14],[-140,-6],[-112,0],[-86,4],[-74,6]]; // Greenhollow's river, running east to Crosshaven
+var STREAM_PTS=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]]; // Greenhollow's river, running east to Crosshaven
+// Crosshaven's canals — proper banked water channels cut across the
+// plaza island (see buildLayout). Their centrelines, for isWet().
+var CANAL_SEGS=[
+  {ax:-28.9, az:72.8, bx:28.9, bz:41.2},   // Canal Walk channel
+  {ax:-72.4, az:-48.8, bx:-11.6, bz:-23.2} // Upper Terrace channel
+];
+function distToSeg(x, z, ax, az, bx, bz){
+  var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
+  var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
+  return Math.hypot(wx-vx*tt, wz-vz*tt);
+}
+function distToCanal(x, z){
+  var best=1e9;
+  for(var i=0;i<CANAL_SEGS.length;i++){ var d=distToSeg(x, z, CANAL_SEGS[i].ax, CANAL_SEGS[i].az, CANAL_SEGS[i].bx, CANAL_SEGS[i].bz); if(d<best) best=d; }
+  return best;
+}
 function isWet(x, z, pad){
   pad = pad||0;
   var rr0=Math.hypot(x,z);
-  if(rr0>43-pad && rr0<77+pad && distToRoad(x,z) > 7.5) return true; // Crosshaven's moat, bridges excepted
-  if(Math.hypot(x,z) > 312-pad) return true; // shoreline & sea
+  // Crosshaven's moat. The ONLY dry way across is a bridge deck, and a
+  // deck is 8.6 wide — so the exception is the deck's true half-width
+  // (4.3 from a road centreline), not a wide margin. The old 7.5
+  // margin classified the water beside every bridge as dry land,
+  // which is how roadside Kinari, gather nodes, lanterns and scatter
+  // trees ended up standing in the moat.
+  if(rr0>129-pad && rr0<231+pad && distToRoad(x,z) > 4.3) return true;
+  if(rr0 > 936-pad) return true; // shoreline & sea
   if(groundY(x,z) < -0.45) return true;       // carved basins sit below this
   for(var i=0;i<WATER_SPOTS.length;i++){ if(Math.hypot(x-WATER_SPOTS[i].x, z-WATER_SPOTS[i].z) < WATER_SPOTS[i].r+pad) return true; }
   for(var s2=0;s2<STREAM_PTS.length-1;s2++){
-    var ax=STREAM_PTS[s2][0], az=STREAM_PTS[s2][1], bx=STREAM_PTS[s2+1][0], bz=STREAM_PTS[s2+1][1];
-    var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
-    var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
-    if(Math.hypot(wx-vx*tt, wz-vz*tt) < 3.2+pad) return true;
+    if(distToSeg(x, z, STREAM_PTS[s2][0], STREAM_PTS[s2][1], STREAM_PTS[s2+1][0], STREAM_PTS[s2+1][1]) < 9.6+pad) return true;
   }
+  if(distToCanal(x, z) < 2.4+pad) return true; // the canals are water too
   return false;
+}
+// If a point lies in the moat annulus but NOT on a bridge deck, slide
+// it along its road to the nearer shore — road content (Kinari,
+// gather nodes, landmarks) belongs on the banks, never in the lake
+// and never perched on a bridge deck edge.
+function offMoat(x, z){
+  var r=Math.hypot(x, z);
+  if(r<=108 || r>=252) return [x, z];
+  if(distToRoad(x, z) <= 4.3) return [x, z]; // on a bridge deck — dry footing
+  var bux=0, buz=0, bd=1e9;
+  REGIONS.forEach(function(rg){
+    var rl=Math.hypot(rg.x, rg.z); if(!rl) return;
+    var ux=rg.x/rl, uz=rg.z/rl;
+    var ax=ux*ROAD_START, az=uz*ROAD_START, vx=rg.x-ax, vz=rg.z-az, wx=x-ax, wz=z-az;
+    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
+    var d=Math.hypot(wx-vx*t, wz-vz*t);
+    if(d<bd){ bd=d; bux=ux; buz=uz; }
+  });
+  if(!bux && !buz) return [x, z];
+  var rad=x*bux + z*buz, lat=-x*buz + z*bux;
+  var nr = rad<177 ? 100 : 256; // the nearer shore
+  return [bux*nr - buz*lat, buz*nr + bux*lat];
 }
 function findDry(x, z, towardX, towardZ){
   if(!isWet(x,z,1.5)) return [x,z];
   // Walk toward a known-dry anchor (road centre / region heart) until dry
   var tx=(typeof towardX==='number'? towardX : 0), tz=(typeof towardZ==='number'? towardZ : 0);
-  for(var s=1;s<=12;s++){
-    var f=s/12, nx=x+(tx-x)*f, nz=z+(tz-z)*f;
+  for(var s=1;s<=16;s++){
+    var f=s/16, nx=x+(tx-x)*f, nz=z+(tz-z)*f;
     if(!isWet(nx,nz,1.5)) return [nx,nz];
   }
   // Spiral search as a last resort
-  for(var rr=3; rr<26; rr+=3){ for(var aa=0; aa<8; aa++){ var px=x+Math.cos(aa/8*6.283)*rr, pz=z+Math.sin(aa/8*6.283)*rr; if(!isWet(px,pz,1.5)) return [px,pz]; } }
+  for(var rr=9; rr<78; rr+=9){ for(var aa=0; aa<8; aa++){ var px=x+Math.cos(aa/8*6.283)*rr, pz=z+Math.sin(aa/8*6.283)*rr; if(!isWet(px,pz,1.5)) return [px,pz]; } }
   return [tx,tz];
 }
 window.__isWet=isWet;
@@ -1936,6 +2045,7 @@ window.__dryAudit=function(){
   landmarks.forEach(function(l){ chk('landmark',l.x,l.z); });
   npcs.forEach(function(n){ chk('npc',n.x,n.z); });
   shardMeshes.forEach(function(sm){ chk('shard',sm.x,sm.z); });
+  (window.__housePts||[]).forEach(function(p){ chk('house',p[0],p[1]); });
   return {checked:tot, wet:bad.length, bad:bad.slice(0,24)};
 };
 function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh){ o.castShadow=true; } }); }
@@ -1943,9 +2053,9 @@ function scatterPos(minR, maxR){
   for(var tries=0; tries<26; tries++){
     var a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR);
     var x=Math.cos(a)*r, z=Math.sin(a)*r;
-    if(Math.hypot(x,z)<34) continue;
+    if(Math.hypot(x,z)<102) continue; // Crosshaven's island shore — no scatter in the city or its moat
     var nearCentre=false;
-    REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<15) nearCentre=true; });
+    REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<45) nearCentre=true; });
     if(nearCentre) continue;
     if(distToRoad(x,z)<6) continue;
     if(isWet(x,z,6)) continue;      // shoreline band: vegetation stops well back from the water's edge
@@ -1971,8 +2081,8 @@ function initWorld(){
   var wrap=byId('gameCanvasWrap'); wrap.innerHTML='';
   scene=new THREE.Scene();
   scene.background=new THREE.Color(0xaed9bd);
-  scene.fog=new THREE.Fog(0xb7dec2, 110, 460);
-  camera=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 1200);
+  scene.fog=new THREE.Fog(0xb7dec2, 260, 1500);
+  camera=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 3600);
   renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio,2));
@@ -2001,24 +2111,38 @@ function initWorld(){
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.CircleGeometry(900, 40), new THREE.MeshPhongMaterial({color:0x2e6f96, shininess:90, specular:0x99ccee, transparent:true, opacity:.96}));
+  var sea=new THREE.Mesh(new THREE.CircleGeometry(2700, 48), new THREE.MeshPhongMaterial({color:0x2e6f96, shininess:90, specular:0x99ccee, transparent:true, opacity:.96}));
   sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
-  var gGeo=new THREE.PlaneGeometry(780, 780, 118, 118);
+  var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
   gGeo.rotateX(-Math.PI/2);
   (function paintTerrain(){
     var pos=gGeo.attributes.position, cols=[];
     var cGrassA=new THREE.Color(0x55803f), cGrassB=new THREE.Color(0x3d6b35), cRock=new THREE.Color(0x7d7a6d),
-        cSand=new THREE.Color(0xbfae7d), cDeep=new THREE.Color(0x2c5a4a), tmp=new THREE.Color(), rc=new THREE.Color();
+        cSand=new THREE.Color(0xcbb489), cDeep=new THREE.Color(0x2c5a4a), tmp=new THREE.Color(), bc=new THREE.Color(), rc=new THREE.Color();
     for(var vi=0; vi<pos.count; vi++){
       var vx=pos.getX(vi), vz=pos.getZ(vi), vr=Math.hypot(vx, vz), vh=groundY(vx, vz);
       pos.setY(vi, vh);
-      var patch=.5+.5*Math.sin(vx*.055+2.0)*Math.cos(vz*.049-1.0)+.25*Math.sin(vx*.013)*Math.sin(vz*.017+3.0);
+      var patch=.5+.5*Math.sin(vx*.018+2.0)*Math.cos(vz*.016-1.0)+.25*Math.sin(vx*.0043)*Math.sin(vz*.0057+3.0);
       tmp.copy(cGrassB).lerp(cGrassA, Math.max(0, Math.min(1, patch)));
-      var bd=1e9, br=null;
-      REGIONS.forEach(function(rg){ var d=Math.hypot(vx-rg.x, vz-rg.z); if(d<bd){ bd=d; br=rg; } });
-      if(br && bd<104){ rc.setHex(br.ground); tmp.lerp(rc, smoothstep(104, 56, bd)*.8); }
+      // Organic biome blend: every vertex takes a distance-weighted
+      // mix of ALL regions in warped space (regionAt's warp), so the
+      // biome colours bend and flow into each other across shared,
+      // wavy borders — no circles, and no unclaimed gaps between them.
+      var wx=warpX(vx, vz), wz=warpZ(vx, vz), wr2=0, wg2=0, wb2=0, wsum=0;
+      for(var ri2=0; ri2<REGIONS.length; ri2++){
+        var rg=REGIONS[ri2], dd=Math.hypot(wx-rg.x, wz-rg.z), w=1/Math.pow(dd+60, 4);
+        rc.setHex(rg.ground); wr2+=rc.r*w; wg2+=rc.g*w; wb2+=rc.b*w; wsum+=w;
+      }
+      var cd0=Math.hypot(wx, wz), w0=1/Math.pow(cd0+60, 4); // Crosshaven's hub green
+      rc.setHex(0x6f7f4c); wr2+=rc.r*w0; wg2+=rc.g*w0; wb2+=rc.b*w0; wsum+=w0;
+      bc.setRGB(wr2/wsum, wg2/wsum, wb2/wsum);
+      tmp.lerp(bc, .78);
+      // Azure Reach beaches: low ground in the Reach turns to sand, so
+      // every isle and bay wears a pale beach rim above the waterline.
+      var azr=regionById('azure');
+      if(Math.hypot(wx-azr.x, wz-azr.z)<430 && vh<0.65) tmp.lerp(cSand, smoothstep(.65, .05, vh)*.85);
       if(vh>1.7) tmp.lerp(cRock, smoothstep(1.7, 3.8, vh)*.45);
-      if(vr>300) tmp.lerp(cSand, smoothstep(300, 326, vr)*.75);
+      if(vr>900) tmp.lerp(cSand, smoothstep(900, 978, vr)*.75);
       if(vh<-.4) tmp.lerp(cDeep, Math.min(1, (-vh-.4)/2.2)*.6);
       cols.push(tmp.r, tmp.g, tmp.b);
     }
@@ -2031,9 +2155,9 @@ function initWorld(){
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
-    if(r.id==='azure'){ [[24,-13,26],[65,0,20],[-55,10,20],[0,63,22],[28,-59,17]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 26), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.85})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
-    if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(22, 24), new THREE.MeshLambertMaterial({color:0xd96a2c, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+24,.06,r.z+26); scene.add(lv); }
-    if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(26, 24), new THREE.MeshLambertMaterial({color:0xd8ecf5})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+16, groundY(r.x+16, r.z-26)+.06, r.z-26); lk.name='ground'; scene.add(lk); }
+    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.85})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
+    if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), new THREE.MeshLambertMaterial({color:0xd96a2c, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); scene.add(lv); }
+    if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), new THREE.MeshLambertMaterial({color:0xd8ecf5})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
     // sub-location labels
     r.subs.forEach(function(s){
       var lb=labelSprite(s[0], '#ffffff', 8.5); lb.position.set(r.x+s[1], 4.6+groundY(r.x+s[1], r.z+s[2]), r.z+s[2]); scene.add(lb);
@@ -2043,18 +2167,18 @@ function initWorld(){
   // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
   // runs from the pond down past the Meadow Trail — all sitting in the
   // basins groundY() carves for them, so the water meets a real shore.
-  var pond=new THREE.Mesh(new THREE.CircleGeometry(13, 22), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.87}));
-  pond.rotation.x=-Math.PI/2; pond.position.set(-166, .03, -14); pond.name='ground'; scene.add(pond);
-  [[-150,180,9],[-189,149,7.5],[-140,141,8.5]].forEach(function(p){
-    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 18), new THREE.MeshPhongMaterial({color:0x51628c, shininess:80, specular:0x9fb6e8, transparent:true, opacity:.87}));
+  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), new THREE.MeshPhongMaterial({color:0x3f8fc4, shininess:110, specular:0xbfe6ff, transparent:true, opacity:.87}));
+  pond.rotation.x=-Math.PI/2; pond.position.set(-498, .03, -42); pond.name='ground'; scene.add(pond);
+  [[-450,540,27],[-567,447,22.5],[-420,423,25.5],[-435,455,24],[-565,555,24],[-465,575,22],[-535,405,22]].forEach(function(p){
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), new THREE.MeshPhongMaterial({color:0x51628c, shininess:80, specular:0x9fb6e8, transparent:true, opacity:.87}));
     pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
   });
   (function(){
-    var pts=[[-166,-14],[-140,-6],[-112,0],[-86,4],[-74,6]];
+    var pts=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]];
     var verts=[], idx=[];
     for(var i=0; i<pts.length; i++){
       var p=pts[i], q=pts[Math.min(i+1, pts.length-1)], o=pts[Math.max(i-1, 0)];
-      var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx, dz)||1, nx=-dz/dl*1.3, nz=dx/dl*1.3;
+      var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx, dz)||1, nx=-dz/dl*3.9, nz=dx/dl*3.9;
       var lx=p[0]+nx, lz=p[1]+nz, rx2=p[0]-nx, rz2=p[1]-nz;
       verts.push(lx, groundY(lx, lz)+.07, lz, rx2, groundY(rx2, rz2)+.07, rz2);
       if(i>0){ var a=(i-1)*2; idx.push(a, a+1, a+2, a+1, a+3, a+2); }
@@ -2073,17 +2197,19 @@ function initWorld(){
     var woodM=new THREE.MeshLambertMaterial({color:0x7a5c38});
     var woodD=new THREE.MeshLambertMaterial({color:0x5c422a});
     var stoneM2=new THREE.MeshLambertMaterial({color:0x8d8271});
-    // The moat — Crosshaven's lake ring (the plaza island sits inside it)
-    var moat=new THREE.Mesh(new THREE.CircleGeometry(74, 46), waterM);
+    // The moat — Crosshaven's lake RING (the plaza island sits inside
+    // it). A ring, not a disc: the old full disc also painted a blue
+    // annulus across the island's dry shore inside the waterline.
+    var moat=new THREE.Mesh(new THREE.RingGeometry(130, 224, 56), waterM);
     moat.rotation.x=-Math.PI/2; moat.position.y=.02; moat.name='ground'; scene.add(moat);
     // Bridges on every road out of the island (N/E/W/S and the diagonals)
     REGIONS.forEach(function(r){
       var ang=Math.atan2(r.x, r.z);
       var bg=new THREE.Group();
-      var deck=new THREE.Mesh(new THREE.BoxGeometry(8.6,.5,36), woodM); deck.position.y=.28; bg.add(deck);
-      [-4.1,4.1].forEach(function(off){ var rail=new THREE.Mesh(new THREE.BoxGeometry(.28,.8,36), woodD); rail.position.set(off,.85,0); bg.add(rail); });
-      for(var bp2=-15; bp2<=15; bp2+=7.5){ var post=new THREE.Mesh(new THREE.BoxGeometry(8.2,1.1,.5), woodD); post.position.set(0,-.3,bp2); bg.add(post); }
-      bg.position.set(Math.sin(ang)*59, 0, Math.cos(ang)*59); bg.rotation.y=ang; scene.add(bg);
+      var deck=new THREE.Mesh(new THREE.BoxGeometry(8.6,.5,108), woodM); deck.position.y=.28; bg.add(deck);
+      [-4.1,4.1].forEach(function(off){ var rail=new THREE.Mesh(new THREE.BoxGeometry(.28,.8,108), woodD); rail.position.set(off,.85,0); bg.add(rail); });
+      for(var bp2=-48; bp2<=48; bp2+=12){ var post=new THREE.Mesh(new THREE.BoxGeometry(8.2,1.1,.5), woodD); post.position.set(0,-.3,bp2); bg.add(post); }
+      bg.position.set(Math.sin(ang)*177, 0, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
     });
     // Citadel + central tower (Upper Terrace side)
     var cit=new THREE.Group();
@@ -2092,29 +2218,64 @@ function initWorld(){
     var tower=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.5,13,10), stoneM2); tower.position.y=6.5; cit.add(tower);
     var tRoof=new THREE.Mesh(new THREE.ConeGeometry(1.9,2.6,10), new THREE.MeshLambertMaterial({color:0x2e4a6b})); tRoof.position.y=14.3; cit.add(tRoof);
     var tCry=new THREE.Mesh(new THREE.OctahedronGeometry(.5), new THREE.MeshLambertMaterial({color:0x8ad9c2, emissive:0x2c7a64})); tCry.position.y=16.2; tCry.userData.baseY=16.2; cit.add(tCry); sanctuaryCrystals.push(tCry);
-    cit.position.set(9, groundY(9,-9), -9); scene.add(cit);
-    colliders.push({x:9, z:-9, r:5.6});
-    var citLab=labelSprite('Crosshaven Citadel', '#bff0dd', 10); citLab.position.set(9, 15.5, -9); scene.add(citLab);
+    cit.position.set(27, groundY(27,-27), -27); scene.add(cit);
+    colliders.push({x:27, z:-27, r:5.6});
+    var citLab=labelSprite('Crosshaven Citadel', '#bff0dd', 10); citLab.position.set(27, 15.5, -27); scene.add(citLab);
     // Harbour on the south shore — docks reaching into the moat, two boats
-    var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,13), woodM); dock.position.set(-6,.3,66); scene.add(dock);
-    var dock2=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,10), woodM); dock2.position.set(7,.3,65); scene.add(dock2);
-    [[-6,71],[7,69]].forEach(function(bp3){
+    var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,20), woodM); dock.position.set(-18,.3,198); scene.add(dock);
+    var dock2=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,16), woodM); dock2.position.set(21,.3,195); scene.add(dock2);
+    [[-18,206],[21,202]].forEach(function(bp3){
       var boat=new THREE.Group();
       var hull=new THREE.Mesh(new THREE.BoxGeometry(1.7,.7,4.4), woodD); hull.position.y=.15; boat.add(hull);
       var mast=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,6), woodD); mast.position.y=2; boat.add(mast);
       var sail=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.2), new THREE.MeshLambertMaterial({color:0xf2ead6, side:THREE.DoubleSide})); sail.position.set(.45,2.1,0); boat.add(sail);
       boat.position.set(bp3[0], .05, bp3[1]); boat.rotation.y=.4; scene.add(boat);
     });
-    var harLab=labelSprite('Crosshaven Harbour', '#bff0dd', 9); harLab.position.set(0, 4.5, 68); scene.add(harLab);
-    // Canals cut across the plaza island
-    [[0,19,.5],[-14,-12,-.4]].forEach(function(cn2){
-      var canal=new THREE.Mesh(new THREE.BoxGeometry(22,.07,2.4), waterM); canal.position.set(cn2[0],.09,cn2[1]); canal.rotation.y=cn2[2]; canal.name='ground'; scene.add(canal);
+    var harLab=labelSprite('Crosshaven Harbour', '#bff0dd', 9); harLab.position.set(0, 4.5, 200); scene.add(harLab);
+    // Canals — real channels cut across the plaza island, not flat
+    // blue strips: each is a recessed water ribbon flanked by raised
+    // stone banks with end caps, and CANAL_SEGS (above) keeps every
+    // spawn out of the water. These were the "random blue strips".
+    [[0,57,.5],[-42,-36,-.4]].forEach(function(cn2){
+      var cg=new THREE.Group();
+      var cwat=new THREE.Mesh(new THREE.BoxGeometry(66,.07,2.4), waterM); cwat.position.y=.05; cwat.name='ground'; cg.add(cwat);
+      [-1.5,1.5].forEach(function(boff){
+        var bank=new THREE.Mesh(new THREE.BoxGeometry(66,.17,.55), stoneM2); bank.position.set(0,.1,boff); cg.add(bank);
+      });
+      [-33,33].forEach(function(eoff){
+        var cap=new THREE.Mesh(new THREE.BoxGeometry(.55,.17,3.55), stoneM2); cap.position.set(eoff,.1,0); cg.add(cap);
+      });
+      cg.position.set(cn2[0], 0, cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
     });
+    // Crosshaven facilities — the places the key art names: market
+    // stalls on Market Street, the Research Hub tower, and the
+    // Airship Port's moored skyship over the Upper Terrace shore.
+    [[-40,16],[-26,8]].forEach(function(sp2, si2){
+      var stall=new THREE.Group();
+      var counter=new THREE.Mesh(new THREE.BoxGeometry(3.4,1,1.6), woodM); counter.position.y=.5; stall.add(counter);
+      var awn=new THREE.Mesh(new THREE.BoxGeometry(3.8,.14,2.2), new THREE.MeshLambertMaterial({color:si2? 0x2e6b4f : 0xb8432c})); awn.position.y=2.15; awn.rotation.z=.06; stall.add(awn);
+      [-1.6,1.6].forEach(function(px9){ var pole2=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.2,6), woodD); pole2.position.set(px9,1.1,.8); stall.add(pole2); });
+      stall.position.set(sp2[0], groundY(sp2[0],sp2[1]), sp2[1]); stall.rotation.y=.5; scene.add(stall);
+      colliders.push({x:sp2[0], z:sp2[1], r:2.2});
+    });
+    var hub=new THREE.Group();
+    var hubBase=new THREE.Mesh(new THREE.BoxGeometry(5,6.5,5), stoneM2); hubBase.position.y=3.25; hub.add(hubBase);
+    var hubRoof=new THREE.Mesh(new THREE.ConeGeometry(3.9,2.4,4), new THREE.MeshLambertMaterial({color:0x2e4a6b})); hubRoof.position.y=7.7; hubRoof.rotation.y=Math.PI/4; hub.add(hubRoof);
+    var hubOrb=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x9fd8e8, emissive:0x2c5a74})); hubOrb.position.y=9.6; hubOrb.userData.baseY=9.6; hub.add(hubOrb); sanctuaryCrystals.push(hubOrb);
+    hub.position.set(72, groundY(72,78), 78); scene.add(hub);
+    colliders.push({x:72, z:78, r:4});
+    var ship=new THREE.Group();
+    var balloon=new THREE.Mesh(new THREE.SphereGeometry(3.1,14,12), new THREE.MeshLambertMaterial({color:0xb8432c})); balloon.scale.set(1.45,.85,.85); balloon.position.y=6.4; ship.add(balloon);
+    var gondola=new THREE.Mesh(new THREE.BoxGeometry(4.6,.9,1.5), woodD); gondola.position.y=3.4; ship.add(gondola);
+    [-1.6,1.6].forEach(function(rx9){ var rope=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,2.6,5), woodD); rope.position.set(rx9,4.9,0); ship.add(rope); });
+    var mastP=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.2,6), woodD); mastP.position.y=1.6; ship.add(mastP);
+    ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
+    colliders.push({x:-81, z:-87, r:2.6});
     // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
     CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], 4.6, cs[2]); scene.add(lb); });
     // Skyridge — floating islands above the northern approach, bobbing gently
     var sky=regionById('skyridge');
-    [[-32,-8,12.5],[28,-22,15],[6,-40,13],[-18,16,16.5],[36,12,11.5],[-44,26,14]].forEach(function(isl){
+    [[-96,-24,12.5],[84,-66,15],[18,-120,13],[-54,48,16.5],[108,36,11.5],[-132,78,14]].forEach(function(isl){
       var ig=new THREE.Group();
       var top=new THREE.Mesh(new THREE.CylinderGeometry(6.5,5.2,.9,9), new THREE.MeshLambertMaterial({color:0x69a877})); top.position.y=0; ig.add(top);
       var under=new THREE.Mesh(new THREE.ConeGeometry(5.2,7,9), new THREE.MeshLambertMaterial({color:0x7d7a6d})); under.rotation.x=Math.PI; under.position.y=-3.9; ig.add(under);
@@ -2124,21 +2285,67 @@ function initWorld(){
     });
     // Azure Reach — tiny offshore islets (a tree or two is allowed here)
     var az=regionById('azure');
-    [[48,-30,11],[-40,40,9],[20,46,8]].forEach(function(isl, ii){
+    [[144,-90,11],[-120,120,9],[60,138,8]].forEach(function(isl, ii){
       var disc=new THREE.Mesh(new THREE.CylinderGeometry(isl[2], isl[2]*.8, 1.1, 12), new THREE.MeshLambertMaterial({color:0x77b06a}));
       disc.position.set(az.x+isl[0], .1, az.z+isl[1]); disc.name='ground'; scene.add(disc);
       if(ii<2){ var pg=new THREE.Group(); var pt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,2.2,6), woodD); pt.rotation.z=.18; pt.position.y=1.1; pg.add(pt); for(var lf=0; lf<4; lf++){ var fr=new THREE.Mesh(new THREE.ConeGeometry(.32,2.0,5), new THREE.MeshLambertMaterial({color:0x3f9e57})); var fa3=lf/4*Math.PI*2; fr.position.set(Math.cos(fa3)*.8, 2.5, Math.sin(fa3)*.8); fr.rotation.set(Math.sin(fa3)*.9, 0, Math.cos(fa3)*.9); pg.add(fr); } pg.position.set(az.x+isl[0]+2, .6, az.z+isl[1]-1); scene.add(pg); }
     });
     // Waterfalls — Mosslight Falls on Greenhollow's river, and Stonefall's cliff fall
     var fallM=new THREE.MeshPhongMaterial({color:0xbfe6ff, shininess:120, specular:0xffffff, transparent:true, opacity:.75, side:THREE.DoubleSide});
-    var fall1=new THREE.Mesh(new THREE.PlaneGeometry(3.0,6.5), fallM); fall1.position.set(-93, groundY(-93,2)+2.2, 2); fall1.rotation.y=Math.PI/2; scene.add(fall1);
-    var foam1=new THREE.Mesh(new THREE.CircleGeometry(2.2,12), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.5})); foam1.rotation.x=-Math.PI/2; foam1.position.set(-93,.12,2); foam1.name='ground'; scene.add(foam1);
-    var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-93, groundY(-93,2)+6.4, 2); scene.add(fallLab);
+    var fall1=new THREE.Mesh(new THREE.PlaneGeometry(3.0,6.5), fallM); fall1.position.set(-279, groundY(-279,6)+2.2, 6); fall1.rotation.y=Math.PI/2; scene.add(fall1);
+    var foam1=new THREE.Mesh(new THREE.CircleGeometry(2.2,12), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.5})); foam1.rotation.x=-Math.PI/2; foam1.position.set(-279,.12,6); foam1.name='ground'; scene.add(foam1);
+    var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-279, groundY(-279,6)+6.4, 6); scene.add(fallLab);
     var sf=regionById('stonefall');
-    var fall2=new THREE.Mesh(new THREE.PlaneGeometry(3.4,11), fallM); fall2.position.set(sf.x+40, groundY(sf.x+40,sf.z+8)+3.4, sf.z+8); fall2.rotation.y=-Math.PI/2; scene.add(fall2);
+    var fall2=new THREE.Mesh(new THREE.PlaneGeometry(3.4,11), fallM); fall2.position.set(sf.x+120, groundY(sf.x+120,sf.z+24)+3.4, sf.z+24); fall2.rotation.y=-Math.PI/2; scene.add(fall2);
+    // Stonefall's cliffs — a wall of tall rock pillars along the
+    // mesa's southern face, so the region reads as big tall cliffs
+    // from the road, not gentle hills.
+    var cliffM=new THREE.MeshLambertMaterial({color:0x8a7f6d});
+    var cliffD=new THREE.MeshLambertMaterial({color:0x6e6355});
+    [[-40,120,26],[30,132,32],[100,118,24],[-110,96,20],[170,90,28],[60,150,22],[-150,20,24],[-130,-50,20]].forEach(function(cf, ci3){
+      var pillar=new THREE.Mesh(new THREE.CylinderGeometry(cf[2]*.62, cf[2], cf[2]*1.15, 7), ci3%2? cliffD : cliffM);
+      var cx2=sf.x+cf[0], cz2=sf.z+cf[1];
+      pillar.position.set(cx2, groundY(cx2,cz2)+cf[2]*.42, cz2);
+      pillar.rotation.y=ci3*1.3; scene.add(pillar);
+      colliders.push({x:cx2, z:cz2, r:cf[2]*.8});
+    });
+    // Embercrag's volcano — Ashen Crown: a broad dark cone with a
+    // glowing crater, and two lava flows running down its flanks as
+    // proper emissive rivers ending in the lava lake.
+    var ecR=regionById('embercrag');
+    var vx2=ecR.x+90, vz2=ecR.z+54, vBase=groundY(vx2, vz2);
+    var cone=new THREE.Mesh(new THREE.CylinderGeometry(8.5, 30, 24, 18), new THREE.MeshLambertMaterial({color:0x4a382e}));
+    cone.position.set(vx2, vBase+10.5, vz2); scene.add(cone);
+    var crater=new THREE.Mesh(new THREE.CircleGeometry(8.5, 18), new THREE.MeshLambertMaterial({color:0xff7a2c, emissive:0xa83c00}));
+    crater.rotation.x=-Math.PI/2; crater.position.set(vx2, vBase+22.6, vz2); scene.add(crater);
+    var smoke=new THREE.Mesh(new THREE.SphereGeometry(3.4,10,8), new THREE.MeshLambertMaterial({color:0x9a958c, transparent:true, opacity:.5}));
+    smoke.position.set(vx2, vBase+27, vz2); smoke.userData.baseY=vBase+27; scene.add(smoke); sanctuaryCrystals.push(smoke);
+    colliders.push({x:vx2, z:vz2, r:27});
+    [[[vx2,vz2],[ecR.x+55,ecR.z+40],[ecR.x+20,ecR.z+30],[ecR.x-15,ecR.z+38]],
+     [[vx2,vz2],[ecR.x+120,ecR.z+80],[ecR.x+90,ecR.z+130],[ecR.x+72,ecR.z+78]]].forEach(function(flow){
+      var fv=[], fi=[];
+      for(var fvi=0; fvi<flow.length; fvi++){
+        var fp=flow[fvi], fq=flow[Math.min(fvi+1, flow.length-1)], fo=flow[Math.max(fvi-1, 0)];
+        var fdx=fq[0]-fo[0], fdz=fq[1]-fo[1], fdl=Math.hypot(fdx, fdz)||1, fnx=-fdz/fdl*2.3, fnz=fdx/fdl*2.3;
+        fv.push(fp[0]+fnx, groundY(fp[0]+fnx, fp[1]+fnz)+.09, fp[1]+fnz, fp[0]-fnx, groundY(fp[0]-fnx, fp[1]-fnz)+.09, fp[1]-fnz);
+        if(fvi>0){ var fa=(fvi-1)*2; fi.push(fa, fa+1, fa+2, fa+1, fa+3, fa+2); }
+      }
+      var fg=new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
+      fg.setIndex(fi); fg.computeVertexNormals();
+      var fm=new THREE.Mesh(fg, new THREE.MeshLambertMaterial({color:0xe85d1e, emissive:0x7a2800, side:THREE.DoubleSide}));
+      scene.add(fm);
+    });
     // Duskmire — bare dead trees standing in the bog (on dry ground only)
     var dm=regionById('duskmire');
-    [[-14,30],[22,16],[-30,-4],[12,-30],[34,34]].forEach(function(off){
+    // A boardwalk over the boggiest ground by Mirelight Bog — planks
+    // following the terrain from the sanctuary toward Reedhollow.
+    for(var bw=0; bw<12; bw++){
+      var bwx=dm.x+14+bw*4.4, bwz=dm.z-6-bw*2.6;
+      var plank=new THREE.Mesh(new THREE.BoxGeometry(4.6,.22,2.6), woodM);
+      plank.position.set(bwx, groundY(bwx,bwz)+.35, bwz); plank.rotation.y=.53; scene.add(plank);
+    }
+    [[-42,90],[66,48],[-90,-12],[36,-90],[102,102]].forEach(function(off){
       var dp=findDry(dm.x+off[0], dm.z+off[1], dm.x, dm.z);
       var dg=new THREE.Group();
       var tr=new THREE.Mesh(new THREE.CylinderGeometry(.14,.3,3.6,6), new THREE.MeshLambertMaterial({color:0x4a423a})); tr.position.y=1.8; tr.rotation.z=.09; dg.add(tr);
@@ -2153,18 +2360,20 @@ function initWorld(){
   })();
 
   // Crosshaven plaza
-  var plaza=new THREE.Mesh(new THREE.CircleGeometry(38, 40), new THREE.MeshLambertMaterial({color:0x8a7a5c}));
+  var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), new THREE.MeshLambertMaterial({color:0x8a7a5c}));
   plaza.rotation.x=-Math.PI/2; plaza.position.y=.035; plaza.name='ground'; scene.add(plaza);
 
-  // Roads from Crosshaven to every region
+  // Roads — from Crosshaven's EDGE (the Grand Gate shore, where the
+  // bridges land) to every region. They no longer cut through the
+  // city: inside Crosshaven you walk the plaza on foot.
   var roadMat=new THREE.MeshLambertMaterial({color:0x9a8560});
   REGIONS.forEach(function(r){
-    var len=Math.hypot(r.x, r.z);
-    var geo=new THREE.PlaneGeometry(7, len);
+    var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len;
+    var geo=new THREE.PlaneGeometry(7, len-ROAD_START);
     geo.rotateX(-Math.PI/2);
     var road=new THREE.Mesh(geo, roadMat);
-    road.position.set(r.x/2, .045, r.z/2);
-    road.rotation.y=Math.atan2(-r.x/len, -r.z/len);
+    road.position.set((ux*ROAD_START+r.x)/2, .045, (uz*ROAD_START+r.z)/2);
+    road.rotation.y=Math.atan2(-ux, -uz);
     road.name='ground'; scene.add(road);
   });
 
@@ -2185,27 +2394,81 @@ function initWorld(){
     var door=new THREE.Mesh(doorGeo, doorMat); door.position.set(0,.85,2.03); h.add(door);
     h.position.set(x,groundY(x,z)-.12,z); h.rotation.y=rot; scene.add(h);
     colliders.push({x:x, z:z, r:3.4});
+    (window.__housePts=window.__housePts||[]).push([x,z]);
   }
-  for(var hi=0; hi<6; hi++){ var ha=hi/6*Math.PI*2+.35; house(Math.cos(ha)*25, Math.sin(ha)*25, -ha+Math.PI/2, hi); }
+  // Crosshaven houses sit in the wedges BETWEEN the eight gate roads
+  // (the Residential District side of the plaza) — never on a road or
+  // a gate approach, never in a canal, and clear of the citadel, the
+  // Great Sanctuary and the named facilities. The old ring placement
+  // dropped houses straight onto the diagonal roads.
+  (function crosshavenHouses(){
+    var angs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
+    var placedPts=[];
+    var done=0;
+    for(var bi=0; bi<angs.length && done<8; bi++){
+      var a1=angs[bi], a2=angs[(bi+1)%angs.length]+(bi===angs.length-1? Math.PI*2 : 0);
+      var mid=(a1+a2)/2;
+      var ok=false;
+      var radii=[81,88,74,95], offs=[0,.09,-.09,.17,-.17];
+      for(var oi=0; oi<offs.length && !ok; oi++) for(var rj=0; rj<radii.length && !ok; rj++){
+        var ang=mid+offs[oi], hx=Math.cos(ang)*radii[rj], hz=Math.sin(ang)*radii[rj];
+        if(distToRoadLine(hx, hz) < 10) continue;         // clear of every gate road
+        if(distToCanal(hx, hz) < 6) continue;             // clear of the canals
+        if(Math.hypot(hx-27, hz+27) < 12) continue;       // the citadel
+        if(Math.hypot(hx, hz) < 15) continue;             // the Great Sanctuary
+        if(Math.hypot(hx-72, hz-78) < 9) continue;        // the Research Hub
+        if(Math.hypot(hx+81, hz+87) < 9) continue;        // the Airship Port
+        if(isWet(hx, hz, 2.5)) continue;
+        var clash=false;
+        for(var pi2=0; pi2<placedPts.length; pi2++) if(Math.hypot(hx-placedPts[pi2][0], hz-placedPts[pi2][1])<11) clash=true;
+        if(clash) continue;
+        house(hx, hz, -ang+Math.PI/2, done);
+        placedPts.push([hx, hz]); done++; ok=true;
+      }
+    }
+  })();
   REGIONS.forEach(function(r, ri){
     for(var hj=0; hj<3; hj++){
-      var a=(hj/3)*Math.PI*2 + ri*.8 + .9, rr=24+hj*5;
-      var hx=r.x+Math.cos(a)*rr, hz=r.z+Math.sin(a)*rr;
-      if(isWet(hx, hz, 2.5)){ var hd=findDry(hx, hz, r.x, r.z); hx=hd[0]; hz=hd[1]; }
+      var a=(hj/3)*Math.PI*2 + ri*.8 + .9, rr=72+hj*15, hx=0, hz=0, placedH=false;
+      for(var attempt=0; attempt<12 && !placedH; attempt++){
+        hx=r.x+Math.cos(a)*rr; hz=r.z+Math.sin(a)*rr;
+        if(!isWet(hx, hz, 2.5) && distToRoad(hx, hz)>=8.5){ placedH=true; }
+        else a+=.55;
+      }
+      if(!placedH){ var hd=findDry(hx, hz, r.x, r.z); hx=hd[0]; hz=hd[1]; }
       house(hx, hz, -a, ri+hj);
+    }
+    // The region's main town — a small cluster of houses at its named
+    // main settlement, so every region has a lived-in town, not just
+    // a sanctuary in the wilds.
+    var ts=r.subs[(typeof r.townSub==='number' ? r.townSub : 1)], tx=r.x+ts[1], tz=r.z+ts[2];
+    for(var tj=0; tj<3; tj++){
+      var ta=tj*2.2 + ri*1.1, tr2=13+(tj%2)*6;
+      var thx=tx+Math.cos(ta)*tr2, thz=tz+Math.sin(ta)*tr2, tok=false;
+      for(var tat=0; tat<10 && !tok; tat++){
+        thx=tx+Math.cos(ta)*tr2; thz=tz+Math.sin(ta)*tr2;
+        // dry, off the road, clear of the sanctuary building and of
+        // the townsfolk who stand in these towns (Warden Tila and
+        // Sella in the Meadow Trail village, the region guides)
+        if(!isWet(thx, thz, 2.5) && distToRoad(thx, thz)>=8
+           && Math.hypot(thx-r.x, thz-r.z)>=13
+           && Math.hypot(thx-(r.x+27), thz-(r.z+27))>=7) tok=true; else ta+=.6;
+      }
+      if(!tok){ var td=findDry(thx, thz, tx, tz); thx=td[0]; thz=td[1]; }
+      house(thx, thz, -ta, ri*3+tj+1);
     }
   });
 
   // Decorative forest & rocks — instanced for performance
   var dummy=new THREE.Object3D();
-  var NT=650;
+  var NT=1500;
   var trunkIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.28,.42,2.4,6), new THREE.MeshLambertMaterial({color:0x5c422a}), NT);
   var crownIM=new THREE.InstancedMesh(new THREE.ConeGeometry(1.9,4.4,7), new THREE.MeshLambertMaterial({color:0xffffff}), NT);
   var placed=0, guard=0;
   var green=new THREE.Color(0x2f6b35), tmpC=new THREE.Color();
   while(placed<NT && guard<NT*30){
     guard++;
-    var p=scatterPos(40, WORLD_R-8); if(!p) continue;
+    var p=scatterPos(120, WORLD_R-24); if(!p) continue;
     (window.__treePts=window.__treePts||[]).push(p);
     var sc=.8+Math.random()*.9;
     dummy.position.set(p[0],groundY(p[0],p[1])+1.2*sc-.25,p[1]); dummy.scale.set(sc,sc,sc); dummy.rotation.set(0,Math.random()*3,0); dummy.updateMatrix();
@@ -2221,12 +2484,12 @@ function initWorld(){
   trunkIM.count=placed; crownIM.count=placed;
   trunkIM.castShadow=true; crownIM.castShadow=true;
   scene.add(trunkIM); scene.add(crownIM);
-  var NR=200;
+  var NR=460;
   var rockIM=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), new THREE.MeshLambertMaterial({color:0x8b8f8c}), NR);
   var rp=0; guard=0;
   while(rp<NR && guard<NR*30){
     guard++;
-    var p2=scatterPos(40, WORLD_R-8); if(!p2) continue;
+    var p2=scatterPos(120, WORLD_R-24); if(!p2) continue;
     (window.__rockPts=window.__rockPts||[]).push(p2);
     var s2=.6+Math.random()*1.1;
     dummy.position.set(p2[0],groundY(p2[0],p2[1])+.35*s2,p2[1]); dummy.scale.set(s2,s2,s2); dummy.rotation.set(Math.random(),Math.random()*3,Math.random()); dummy.updateMatrix();
@@ -2237,31 +2500,31 @@ function initWorld(){
   // Grass — thousands of small tufts so the ground reads as living
   // meadow, not a painted disc: varied greens everywhere, brightest in
   // Greenhollow, kept off the roads, the plaza and the water.
-  var NG=2400;
+  var NG=6000;
   var grassIM=new THREE.InstancedMesh(new THREE.ConeGeometry(.17,.6,5), new THREE.MeshLambertMaterial({color:0xffffff}), NG);
   var gp2=0; guard=0;
   var gA=new THREE.Color(0x69b455), gB=new THREE.Color(0x3f7a3a);
   while(gp2<NG && guard<NG*24){
     guard++;
-    var gp3=scatterPos(36, WORLD_R-10); if(!gp3) continue;
+    var gp3=scatterPos(110, WORLD_R-30); if(!gp3) continue;
     var gy3=groundY(gp3[0], gp3[1]); if(gy3<.25) continue;
     var gs=.8+Math.random()*1.1;
     dummy.position.set(gp3[0], gy3+.22*gs, gp3[1]); dummy.scale.set(gs,gs,gs); dummy.rotation.set((Math.random()-.5)*.25, Math.random()*3, (Math.random()-.5)*.25); dummy.updateMatrix();
     grassIM.setMatrixAt(gp2, dummy.matrix);
     tmpC.copy(gB).lerp(gA, Math.random());
-    if(Math.hypot(gp3[0]+150, gp3[1]-10)<85) tmpC.lerp(new THREE.Color(0x86cc62), .35);
+    if(Math.hypot(gp3[0]+450, gp3[1]-30)<255) tmpC.lerp(new THREE.Color(0x86cc62), .35);
     grassIM.setColorAt(gp2, tmpC);
     gp2++;
   }
   grassIM.count=gp2; scene.add(grassIM);
   // Meadow flowers dotted through Greenhollow
-  var NF=170;
+  var NF=340;
   var flowerIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,6,5), new THREE.MeshLambertMaterial({color:0xffffff}), NF);
   var fCols=[new THREE.Color(0xffffff), new THREE.Color(0xf2c96b), new THREE.Color(0xc99ae0), new THREE.Color(0xf29ac0)];
   for(var fi=0; fi<NF; fi++){
-    var fa=Math.random()*Math.PI*2, fr2=Math.sqrt(Math.random())*78;
-    var fx=-150+Math.cos(fa)*fr2, fz=10+Math.sin(fa)*fr2;
-    if(distToRoad(fx,fz)<4 || isWet(fx,fz,2.5)){ var fd=findDry(fx,fz,-150,10); fx=fd[0]; fz=fd[1]; }
+    var fa=Math.random()*Math.PI*2, fr2=Math.sqrt(Math.random())*234;
+    var fx=-450+Math.cos(fa)*fr2, fz=30+Math.sin(fa)*fr2;
+    if(distToRoad(fx,fz)<4 || isWet(fx,fz,2.5)){ var fd=findDry(fx,fz,-450,30); fx=fd[0]; fz=fd[1]; }
     var fs=.7+Math.random()*.9;
     dummy.position.set(fx, groundY(fx,fz)+.34*fs, fz); dummy.scale.set(fs,fs,fs); dummy.rotation.set(0,0,0); dummy.updateMatrix();
     flowerIM.setMatrixAt(fi, dummy.matrix);
@@ -2313,7 +2576,7 @@ function initWorld(){
     var placedN=0, triesN=0;
     while(placedN<10 && triesN<48){
       triesN++;
-      var a=Math.random()*Math.PI*2, rr=18+Math.random()*44;
+      var a=Math.random()*Math.PI*2, rr=54+Math.random()*132;
       var x=r.x+Math.cos(a)*rr, z=r.z+Math.sin(a)*rr;
       if(distToRoad(x,z)<5) continue;
       if(isWet(x,z,3.5)) continue;
@@ -2324,13 +2587,13 @@ function initWorld(){
   });
   // Starter grove — guaranteed wood & stone within a few steps of the
   // Meadow Trail spawn, so the very first quest can always be done.
-  makeTreeNode(-136, 32, 'Meadow Oak', false);
-  makeTreeNode(-149, 34, 'Meadow Oak', false);
-  makeTreeNode(-129, 41, 'Meadow Oak', false);
-  makeTreeNode(-156, 45, 'Meadow Oak', false);
-  makeRockNode(-148, 44, 'Field Stone', false, null);
-  makeRockNode(-130, 31, 'Field Stone', false, null);
-  makeRockNode(-153, 30, 'Field Stone', false, null);
+  makeTreeNode(-408, 96, 'Meadow Oak', false);
+  makeTreeNode(-447, 102, 'Meadow Oak', false);
+  makeTreeNode(-387, 123, 'Meadow Oak', false);
+  makeTreeNode(-468, 135, 'Meadow Oak', false);
+  makeRockNode(-444, 132, 'Field Stone', false, null);
+  makeRockNode(-390, 93, 'Field Stone', false, null);
+  makeRockNode(-459, 90, 'Field Stone', false, null);
 
   // ---- Road content: a named landmark, roadside gathering, wild Kinari and roaming shades on every road ----
   REGIONS.forEach(function(r){
@@ -2339,6 +2602,8 @@ function initWorld(){
     // Named landmark beside the road's midpoint (never in water)
     var lp=rp(.52, 10);
     if(isWet(lp[0], lp[1], 3)){ var lp2=rp(.52, -10); if(!isWet(lp2[0], lp2[1], 3)) lp=lp2; else lp=findDry(lp[0], lp[1], ux*len*.52, uz*len*.52); }
+    lp=offMoat(lp[0], lp[1]); // beside the road, on a shore — never in the moat
+    if(isWet(lp[0], lp[1], 2)) lp=findDry(lp[0], lp[1], ux*len*.52, uz*len*.52);
     var lg=new THREE.Group();
     var pilGeo=new THREE.BoxGeometry(.9,4.6,.9), pilMat=new THREE.MeshLambertMaterial({color:0x8a7a5c});
     var p1=new THREE.Mesh(pilGeo, pilMat); p1.position.set(-1.8,2.3,0); lg.add(p1);
@@ -2354,6 +2619,8 @@ function initWorld(){
     [[.28,-6.5,'tree'],[.46,6.5,'rock'],[.63,-7,'rock'],[.82,6.5,'tree']].forEach(function(spec){
       var gp=rp(spec[0], spec[1]);
       if(isWet(gp[0], gp[1], 2)){ var alt=rp(spec[0], -spec[1]); gp = isWet(alt[0], alt[1], 2) ? findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]) : alt; }
+      gp=offMoat(gp[0], gp[1]);
+      if(isWet(gp[0], gp[1], 2)) gp=findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]);
       if(spec[2]==='tree') makeTreeNode(gp[0], gp[1], TREE_NAMES[r.id], true);
       else makeRockNode(gp[0], gp[1], ROCK_NAMES[r.id], true, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
     });
@@ -2363,6 +2630,8 @@ function initWorld(){
     [[.24,7],[.44,-7],[.64,7],[.84,-7]].forEach(function(spec){
       var wp=rp(spec[0], spec[1]);
       if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
+      wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
+      if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]);
       var wm=makeKinariMesh(KINARI[r.kinari]); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
       var wl=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl.position.y=1.9; wm.add(wl);
       var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
@@ -2371,7 +2640,7 @@ function initWorld(){
       wildKinari.push({mesh:wm, ring:ring, species:r.kinari, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
     });
     // Wild Kinari roaming the region itself — two more per region
-    [[34,.7],[44,2.6]].forEach(function(spec){
+    [[102,.7],[132,2.6]].forEach(function(spec){
       var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
       if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
       var wm2=makeKinariMesh(KINARI[r.kinari]); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
@@ -2400,7 +2669,7 @@ function initWorld(){
     // to its road, set a few paces off the road's edge, at random
     // intervals along it, on a random side. No more fences scattered
     // at random angles across the land. The moat/bridge span (radius
-    // ~37–83) is skipped, so no fence stands in the water by a bridge,
+    // shore (past radius ~252) onward, so no fence stands in the moat,
     // and runs stop short of each region heart.
     var runs=[];
     REGIONS.forEach(function(r){
@@ -2408,9 +2677,8 @@ function initWorld(){
       var uxR=r.x/lenR, uzR=r.z/lenR;         // road direction
       var pxR=-uzR, pzR=uxR;                  // sideways, off the road
       var angR=Math.atan2(-uzR, uxR);         // run direction = road direction
-      var pos=15+Math.random()*10;
-      while(pos < lenR-26){
-        if(pos>37 && pos<84){ pos=84+Math.random()*8; continue; } // the moat crossing — bridges only
+      var pos=258+Math.random()*30;
+      while(pos < lenR-78){
         var runLen=8+Math.random()*8;
         var side=(Math.random()<.5? -1: 1), off=6.8+Math.random()*1.6;
         runs.push({x:uxR*pos+pxR*side*off, z:uzR*pos+pzR*side*off, ang:angR, len:runLen});
@@ -2421,7 +2689,7 @@ function initWorld(){
     runs.forEach(function(rn){
       var mx2=rn.x+Math.cos(rn.ang)*rn.len/2, mz2=rn.z-Math.sin(rn.ang)*rn.len/2;
       if(isWet(rn.x, rn.z, 1) || isWet(mx2, mz2, 1)) return;
-      if(Math.hypot(rn.x, rn.z)>318) return;
+      if(Math.hypot(rn.x, rn.z)>954) return;
       dryRuns.push(rn);
     });
     var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), new THREE.MeshLambertMaterial({color:0x6e5133}), Math.max(1,dryRuns.length*9));
@@ -2465,11 +2733,11 @@ function initWorld(){
     });
     lampIM.count=li2; orbIM.count=li2; scene.add(lampIM); scene.add(orbIM);
     // Bushes — soft green mounds scattered on dry wild land
-    var bushIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.8,9,7), new THREE.MeshLambertMaterial({color:0xffffff}), 260);
+    var bushIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.8,9,7), new THREE.MeshLambertMaterial({color:0xffffff}), 620);
     var bi2=0, bg2=0, bA=new THREE.Color(0x4d8a44), bB=new THREE.Color(0x2f6b35), tmpB=new THREE.Color();
-    while(bi2<260 && bg2<260*24){
+    while(bi2<620 && bg2<620*24){
       bg2++;
-      var bp=scatterPos(38, WORLD_R-12); if(!bp) continue;
+      var bp=scatterPos(114, WORLD_R-36); if(!bp) continue;
       var bs2=.7+Math.random()*1.2;
       dummy2.position.set(bp[0], groundY(bp[0],bp[1])+.32*bs2, bp[1]); dummy2.scale.set(bs2, bs2*.72, bs2); dummy2.rotation.set(0, Math.random()*3, 0); dummy2.updateMatrix();
       bushIM.setMatrixAt(bi2, dummy2.matrix);
@@ -2478,12 +2746,12 @@ function initWorld(){
     }
     bushIM.count=bi2; bushIM.castShadow=true; scene.add(bushIM);
     // Wildflower meadows continent-wide — region-tinted drifts
-    var wfIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.11,6,5), new THREE.MeshLambertMaterial({color:0xffffff}), 520);
+    var wfIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.11,6,5), new THREE.MeshLambertMaterial({color:0xffffff}), 1250);
     var wi2=0, wg2=0;
     var wfCols=[0xffffff,0xf2c96b,0xc99ae0,0xf29ac0,0xff9a6a,0x9fd8e8].map(function(c){ return new THREE.Color(c); });
-    while(wi2<520 && wg2<520*24){
+    while(wi2<1250 && wg2<1250*24){
       wg2++;
-      var wp2=scatterPos(38, WORLD_R-12); if(!wp2) continue;
+      var wp2=scatterPos(114, WORLD_R-36); if(!wp2) continue;
       var ws2=.7+Math.random()*1.1;
       dummy2.position.set(wp2[0], groundY(wp2[0],wp2[1])+.3*ws2, wp2[1]); dummy2.scale.set(ws2,ws2,ws2); dummy2.rotation.set(0,0,0); dummy2.updateMatrix();
       wfIM.setMatrixAt(wi2, dummy2.matrix);
@@ -2493,7 +2761,7 @@ function initWorld(){
       wi2++;
     }
     wfIM.count=wi2; scene.add(wfIM);
-    window.__flowerCount=170+wi2;
+    window.__flowerCount=340+wi2;
     // Per-region props, each on dry ground near the region heart
     function prop(mesh, r, ang, dist){
       var px5=r.x+Math.cos(ang)*dist, pz5=r.z+Math.sin(ang)*dist;
@@ -2502,26 +2770,26 @@ function initWorld(){
     }
     REGIONS.forEach(function(r, ri3){
       var a3=ri3*1.13+.6;
-      if(r.id==='embercrag'){ for(var ci=0;ci<3;ci++){ var coal=new THREE.Mesh(new THREE.DodecahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x3a2a22, emissive:0xd9541e})); coal.position.y=.4; var cg=new THREE.Group(); cg.add(coal); prop(cg, r, a3+ci*.5, 20+ci*3); } }
-      else if(r.id==='frostmere' || r.id==='skyridge'){ for(var ii2=0;ii2<3;ii2++){ var cry=new THREE.Mesh(new THREE.ConeGeometry(.5,1.9,6), new THREE.MeshPhongMaterial({color:KINARI[r.kinari].color, shininess:120, specular:0xffffff, transparent:true, opacity:.85})); cry.position.y=.95; var cg2=new THREE.Group(); cg2.add(cry); prop(cg2, r, a3+ii2*.55, 19+ii2*3); } }
-      else if(r.id==='azure'){ for(var ai2=0;ai2<3;ai2++){ var coral=new THREE.Mesh(new THREE.ConeGeometry(.45,1.3,7), new THREE.MeshLambertMaterial({color:0xf29ac0})); coral.position.y=.65; var cg3=new THREE.Group(); cg3.add(coral); prop(cg3, r, a3+ai2*.5, 21+ai2*3); } }
-      else if(r.id==='duskmire'){ for(var mi2=0;mi2<4;mi2++){ var mush=new THREE.Group(); var stem=new THREE.Mesh(new THREE.CylinderGeometry(.14,.2,.5,7), new THREE.MeshLambertMaterial({color:0xe8dcc2})); stem.position.y=.25; mush.add(stem); var cap=new THREE.Mesh(new THREE.SphereGeometry(.42,10,6,0,Math.PI*2,0,Math.PI/2), new THREE.MeshLambertMaterial({color:0x8a6fc9, emissive:0x2c1c5c})); cap.position.y=.48; mush.add(cap); prop(mush, r, a3+mi2*.45, 18+mi2*2.5); } }
-      else if(r.id==='stonefall'){ for(var hi2=0;hi2<2;hi2++){ var bale=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,1.2,12), new THREE.MeshLambertMaterial({color:0xc9a86a})); bale.rotation.z=Math.PI/2; bale.position.y=.8; var bg3=new THREE.Group(); bg3.add(bale); prop(bg3, r, a3+hi2*.7, 20+hi2*4); } }
-      else if(r.id==='stormvale'){ for(var si3=0;si3<2;si3++){ var pole=new THREE.Group(); var pm=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.4,7), new THREE.MeshLambertMaterial({color:0x8a5a2b})); pm.position.y=1.7; pole.add(pm); var tip=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8), new THREE.MeshLambertMaterial({color:0xf2d13c, emissive:0xa8860e})); tip.position.y=3.5; pole.add(tip); prop(pole, r, a3+si3*.7, 20+si3*4); } }
-      else { for(var gi2=0;gi2<3;gi2++){ var tuft=new THREE.Mesh(new THREE.ConeGeometry(.7,1.5,7), new THREE.MeshLambertMaterial({color:0x69b455})); tuft.position.y=.7; var gg2=new THREE.Group(); gg2.add(tuft); prop(gg2, r, a3+gi2*.5, 19+gi2*3); } }
+      if(r.id==='embercrag'){ for(var ci=0;ci<3;ci++){ var coal=new THREE.Mesh(new THREE.DodecahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x3a2a22, emissive:0xd9541e})); coal.position.y=.4; var cg=new THREE.Group(); cg.add(coal); prop(cg, r, a3+ci*.5, 60+ci*9); } }
+      else if(r.id==='frostmere' || r.id==='skyridge'){ for(var ii2=0;ii2<3;ii2++){ var cry=new THREE.Mesh(new THREE.ConeGeometry(.5,1.9,6), new THREE.MeshPhongMaterial({color:KINARI[r.kinari].color, shininess:120, specular:0xffffff, transparent:true, opacity:.85})); cry.position.y=.95; var cg2=new THREE.Group(); cg2.add(cry); prop(cg2, r, a3+ii2*.55, 57+ii2*9); } }
+      else if(r.id==='azure'){ for(var ai2=0;ai2<3;ai2++){ var coral=new THREE.Mesh(new THREE.ConeGeometry(.45,1.3,7), new THREE.MeshLambertMaterial({color:0xf29ac0})); coral.position.y=.65; var cg3=new THREE.Group(); cg3.add(coral); prop(cg3, r, a3+ai2*.5, 63+ai2*9); } }
+      else if(r.id==='duskmire'){ for(var mi2=0;mi2<4;mi2++){ var mush=new THREE.Group(); var stem=new THREE.Mesh(new THREE.CylinderGeometry(.14,.2,.5,7), new THREE.MeshLambertMaterial({color:0xe8dcc2})); stem.position.y=.25; mush.add(stem); var cap=new THREE.Mesh(new THREE.SphereGeometry(.42,10,6,0,Math.PI*2,0,Math.PI/2), new THREE.MeshLambertMaterial({color:0x8a6fc9, emissive:0x2c1c5c})); cap.position.y=.48; mush.add(cap); prop(mush, r, a3+mi2*.45, 54+mi2*7.5); } }
+      else if(r.id==='stonefall'){ for(var hi2=0;hi2<2;hi2++){ var bale=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,1.2,12), new THREE.MeshLambertMaterial({color:0xc9a86a})); bale.rotation.z=Math.PI/2; bale.position.y=.8; var bg3=new THREE.Group(); bg3.add(bale); prop(bg3, r, a3+hi2*.7, 60+hi2*12); } }
+      else if(r.id==='stormvale'){ for(var si3=0;si3<2;si3++){ var pole=new THREE.Group(); var pm=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.4,7), new THREE.MeshLambertMaterial({color:0x8a5a2b})); pm.position.y=1.7; pole.add(pm); var tip=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8), new THREE.MeshLambertMaterial({color:0xf2d13c, emissive:0xa8860e})); tip.position.y=3.5; pole.add(tip); prop(pole, r, a3+si3*.7, 60+si3*12); } }
+      else { for(var gi2=0;gi2<3;gi2++){ var tuft=new THREE.Mesh(new THREE.ConeGeometry(.7,1.5,7), new THREE.MeshLambertMaterial({color:0x69b455})); tuft.position.y=.7; var gg2=new THREE.Group(); gg2.add(tuft); prop(gg2, r, a3+gi2*.5, 57+gi2*9); } }
     });
   })();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
-  for(var j=0;j<300;j++){ pos.push((Math.random()-.5)*640, 1+Math.random()*7, (Math.random()-.5)*640); }
+  for(var j=0;j<500;j++){ pos.push((Math.random()-.5)*1920, 1+Math.random()*7, (Math.random()-.5)*1920); }
   pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
   scene.add(new THREE.Points(pGeo, new THREE.PointsMaterial({color:0xffe9a3, size:.5, transparent:true, opacity:.75})));
 
   // Ember Shards for "Rekindle the Ember" — around the Ashen Plateau & Cinder Fields
   var ec=regionById('embercrag');
   var shardMat=new THREE.MeshLambertMaterial({color:0xff8a3c, emissive:0xa83c00});
-  [[-30,-24],[-14,26],[18,-30]].forEach(function(off, i){
+  [[-90,-72],[-42,78],[54,-90]].forEach(function(off, i){
     var shd=findDry(ec.x+off[0], ec.z+off[1], ec.x, ec.z), shx=shd[0], shz=shd[1];
     var sm=new THREE.Mesh(new THREE.OctahedronGeometry(.65), shardMat);
     sm.position.set(shx, 1.1, shz); scene.add(sm);
@@ -2532,15 +2800,15 @@ function initWorld(){
   // NPCs
   var gh=regionById('greenhollow');
   var npcData=[
-    {name:'Warden Tila', role:'warden', x:gh.x+7, z:gh.z+22, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612},
-    {name:'Sella the Herbalist', role:'sella', x:gh.x-9, z:gh.z+30, skin:0xf2c9a0, tunic:0x33565e, hair:0x8a5a2b},
-    {name:'Crosshaven Keeper', role:'keeper', x:5, z:6, skin:0xe0ac7e, tunic:0x6b4a8a, hair:0xb8b0a4},
-    {name:'Unity Trials Herald', role:'herald', x:-6, z:-5, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d},
-    {name:'Elder Kaen', role:'kaen', x:ec.x+3, z:ec.z+10, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
+    {name:'Warden Tila', role:'warden', x:gh.x+21, z:gh.z+66, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612},
+    {name:'Sella the Herbalist', role:'sella', x:gh.x-27, z:gh.z+90, skin:0xf2c9a0, tunic:0x33565e, hair:0x8a5a2b},
+    {name:'Crosshaven Keeper', role:'keeper', x:15, z:18, skin:0xe0ac7e, tunic:0x6b4a8a, hair:0xb8b0a4},
+    {name:'Unity Trials Herald', role:'herald', x:-18, z:-15, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d},
+    {name:'Elder Kaen', role:'kaen', x:ec.x+9, z:ec.z+30, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
   ];
   REGIONS.forEach(function(r){
     if(r.id==='greenhollow' || r.id==='embercrag') return;
-    npcData.push({name:r.name+' Guide', role:'guide', region:r.id, x:r.x+9, z:r.z+9, skin:0xc9976f, tunic:0x2e4a6b, hair:0x201612});
+    npcData.push({name:r.name+' Guide', role:'guide', region:r.id, x:r.x+27, z:r.z+27, skin:0xc9976f, tunic:0x2e4a6b, hair:0x201612});
   });
   npcData.forEach(function(n){
     var nearR=REGIONS[0], ndist=1e9; REGIONS.forEach(function(rg){ var dd2=Math.hypot(n.x-rg.x, n.z-rg.z); if(dd2<ndist){ ndist=dd2; nearR=rg; } });
@@ -2563,7 +2831,7 @@ function initWorld(){
     {name:'Mira the Trader', road:'azure', f:.5, roam:18, skin:0xa06a42, tunic:0x33565e, hair:0x201612, hairStyle:'long',
      lines:['Salt fish, rope, lamp oil — I walk the Azure road with whatever the boats bring in. Fair prices, mostly.','The tide roads flood at the edges, so keep to the high path. The Kinari do.','Buy low in Crosshaven, sell high in Tidewatch. That is the whole of my philosophy.']},
     {name:'Joren the Scout', road:'stonefall', f:.55, roam:22, skin:0xe0ac7e, tunic:0x2e4a6b, hair:0x8a5a2b, hairStyle:'short',
-     lines:['Stonefall road is quiet today. Too quiet, some days — keep your Kinari close past Boulder Pass.','I scout for the Trials Herald. When the eight sanctuaries burn bright again, the Trials begin.','See a shade on the road? Drive it off. The roads stay safe because people like us bother.']},
+     lines:['Stonefall road is quiet today. Too quiet, some days — keep your Kinari close past the Great Quarry.','I scout for the Trials Herald. When the eight sanctuaries burn bright again, the Trials begin.','See a shade on the road? Drive it off. The roads stay safe because people like us bother.']},
     {name:'Sister Alba', road:'frostmere', f:.48, roam:18, skin:0xf2c9a0, tunic:0x6b4a8a, hair:0xb8b0a4, hairStyle:'long',
      lines:['I carry aurora-water from Frostmere to the sanctuaries. It keeps the crystals bright, they say.','Cold roads, warm hearts. That is Frostmere in a sentence.','Every attuned sanctuary is a lamp lit against Severance. Walk on, lamp-lighter.']},
     {name:'Old Fenwick', road:'duskmire', f:.52, roam:16, skin:0xc9976f, tunic:0x3a5a34, hair:0xb8b0a4, hairStyle:'short',
@@ -2573,20 +2841,20 @@ function initWorld(){
     {name:'Wren the Courier', road:'stormvale', f:.45, roam:20, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612, hairStyle:'knot',
      lines:['Letters for Voltstead, storm-glass for Crosshaven. My bag is never empty and my boots never dry.','Thunder Pass road — walk it briskly and do not wave anything metal about.','Fastest feet on the continent, me. Present company possibly excepted.']},
     {name:'Rurik the Smith', road:'embercrag', f:.5, roam:18, skin:0x7a4b2a, tunic:0x5c422a, hair:0x201612, hairStyle:'short',
-     lines:['Emberhold forge takes commissions, if your coin is good and your patience better.','Kaen keeps the plateau; I keep the fires under it. Fair division.','A shard from the Cinder Fields sings when it cools. Listen for it.']},
+     lines:['Cinderhold forge takes commissions, if your coin is good and your patience better.','Kaen keeps the plateau; I keep the fires under it. Fair division.','A shard from the Cinder Fields sings when it cools. Listen for it.']},
     {name:'Nia the Fisher', road:'azure', f:.78, roam:14, skin:0x54331d, tunic:0x2e6b8f, hair:0x201612, hairStyle:'long',
      lines:['The Sapphire Bay fish bite at dawn. Everything else is just feeding them, really.','Ripplekin stole my bait bucket once. We are friends now. That is how bonding works, I find.','Watch the water from the bridge — some days you can see straight to the Blue Grotto.']},
     {name:'Brother Cole', plaza:true, roam:13, skin:0xf2c9a0, tunic:0x8a6a2a, hair:0x4a2f1d, hairStyle:'short',
      lines:['The Great Sanctuary keeps a candle for every region. Eight candles, Explorer. Count them sometime.','Pilgrims walk all eight roads before the Trials. I am on my second circuit.','Attune a sanctuary and its light reaches further than you would think.']},
     {name:'Haldor the Pilgrim', road:'skyridge', f:.4, roam:16, skin:0xc9976f, tunic:0x33565e, hair:0xb8b0a4, hairStyle:'knot',
-     lines:['The Windward Steps climb toward Aerlith. My knees file a formal complaint every time.','They say the sky isles drift a hand-span a year. I intend to notice, eventually.','Breezebeak rides the updrafts over this road. Scan one if your heart is light.']},
+     lines:['The Skybridge Flats climb toward Aerlith. My knees file a formal complaint every time.','They say the sky isles drift a hand-span a year. I intend to notice, eventually.','Breezebeak rides the updrafts over this road. Scan one if your heart is light.']},
     {name:'Petra the Herbalist', home:true, roam:17, skin:0xe0ac7e, tunic:0x2e6b4f, hair:0x7a2e2e, hairStyle:'long',
      lines:['Greenhollow grows a remedy for everything except impatience. Still working on that one.','Sella taught me herbs; I teach the Kinari which berries are safe. Fair trade.','Gather from the gold-ringed trees, Explorer — the plain forest is habitat, not firewood.']}
   ];
   wanderData.forEach(function(wd, wi){
     var hx, hz, anchorR;
-    if(wd.plaza){ hx=(wi%2? -13:11); hz=(wi%2? 13:-15); anchorR={x:0,z:0}; }
-    else if(wd.home){ var ghR=regionById('greenhollow'); hx=ghR.x+26; hz=ghR.z+34; anchorR=ghR; }
+    if(wd.plaza){ hx=(wi%2? -39:33); hz=(wi%2? 39:-45); anchorR={x:0,z:0}; }
+    else if(wd.home){ var ghR=regionById('greenhollow'); hx=ghR.x+78; hz=ghR.z+102; anchorR=ghR; }
     else { var rr2=regionById(wd.road); hx=rr2.x*wd.f; hz=rr2.z*wd.f; anchorR=rr2; }
     var dryA=findDry(hx, hz, anchorR.x, anchorR.z); hx=dryA[0]; hz=dryA[1];
     var wm=humanoid(wd.skin, wd.tunic, wd.hair, wd.hairStyle||'short', 'standard', 'none');
@@ -2594,7 +2862,7 @@ function initWorld(){
     var wlab=labelSprite(wd.name, '#ffe9a3', 6.5); wlab.position.y=2.7; wm.add(wlab);
     scene.add(wm); enableShadows(wm);
     npcs.push({mesh:wm, name:wd.name, role:'wanderer', region:wd.road||null, x:hx, z:hz,
-      wander:true, hx:hx, hz:hz, tx:hx, tz:hz, roam:wd.roam||16,
+      wander:true, hx:hx, hz:hz, tx:hx, tz:hz, roam:(wd.roam||16)*2,
       state:'wait', wait:1+Math.random()*4, pauseT:0, speed:1.5+Math.random()*.8,
       walkPhase:Math.random()*6, moveBlend:0, lines:wd.lines, lineIdx:wi%wd.lines.length});
   });
@@ -2607,7 +2875,7 @@ function initWorld(){
       var sh=makeShade(r);
       var sx2=0, sz2=0, okS=false;
       for(var tr2=0; tr2<14 && !okS; tr2++){
-        var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
+        var a=Math.random()*Math.PI*2, rr=84+Math.random()*90;
         sx2=r.x+Math.cos(a)*rr; sz2=r.z+Math.sin(a)*rr;
         okS=!isWet(sx2, sz2, 2);
       }
@@ -2654,7 +2922,7 @@ function respawnShade(sh){
   var r=sh.userData.home || regionById('greenhollow');
   var nx=0, nz=0, okR=false;
   for(var tr3=0; tr3<14 && !okR; tr3++){
-    var a=Math.random()*Math.PI*2, rr=28+Math.random()*30;
+    var a=Math.random()*Math.PI*2, rr=84+Math.random()*90;
     nx=r.x+Math.cos(a)*rr; nz=r.z+Math.sin(a)*rr; okR=!isWet(nx, nz, 2);
   }
   if(!okR){ var dd3=findDry(nx, nz, r.x, r.z); nx=dd3[0]; nz=dd3[1]; }
@@ -3449,11 +3717,19 @@ function loop(){
     animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, seed:ni*1.7+1});
   });
 
-  // Kinari follows
+  // Kinari follows — but never through water. The follow lerp cuts
+  // corners, which used to drag the companion through the moat beside
+  // the bridges; now a wet step is pulled back toward the (dry)
+  // player, so the companion crosses on the deck like everything else.
   var kx=playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
   var kz=playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
-  kinariMesh.position.x += (kx-kinariMesh.position.x)*Math.min(1,dt*4);
-  kinariMesh.position.z += (kz-kinariMesh.position.z)*Math.min(1,dt*4);
+  var knx=kinariMesh.position.x + (kx-kinariMesh.position.x)*Math.min(1,dt*4);
+  var knz=kinariMesh.position.z + (kz-kinariMesh.position.z)*Math.min(1,dt*4);
+  if(isWet(knx, knz, .5) && !isWet(playerMesh.position.x, playerMesh.position.z, .5)){
+    var kDry=findDry(knx, knz, playerMesh.position.x, playerMesh.position.z);
+    knx=kDry[0]; knz=kDry[1];
+  }
+  kinariMesh.position.x=knx; kinariMesh.position.z=knz;
   kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.08+Math.abs(Math.sin(t*5))*.09;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2 + Math.PI;
   if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
@@ -3555,7 +3831,7 @@ function loop(){
     if(d<14 && d>1.7){ sh.position.x+=dx/d*dt*2.2; sh.position.z+=dz/d*dt*2.2; }
     else if(d>=14){ sh.position.x+=Math.sin(t*.6+sh.position.z)*dt*.5; sh.position.z+=Math.cos(t*.5+sh.position.x)*dt*.5; }
     if(isWet(sh.position.x, sh.position.z, .5)){ // shades never drift into water
-      var anchorW=sh.userData.anchor || (sh.userData.home ? {x:sh.userData.home.x, z:sh.userData.home.z} : {x:-150, z:10});
+      var anchorW=sh.userData.anchor || (sh.userData.home ? {x:sh.userData.home.x, z:sh.userData.home.z} : {x:-450, z:30});
       sh.position.x+=(anchorW.x-sh.position.x)*.25; sh.position.z+=(anchorW.z-sh.position.z)*.25;
     }
     sh.userData.atkT-=dt;
@@ -3574,7 +3850,7 @@ function loop(){
       toast('The shade strikes you for '+dmg+'!', 1300);
       if(player.hp<=0){
         player.hp=player.maxHp; player.unity=player.maxUnity;
-        playerMesh.position.set(0,0,10); moveTarget=null;
+        playerMesh.position.set(0,0,30); moveTarget=null;
         toast('The Hollow overwhelms you… Crosshaven\u2019s ward pulls you back to the Great Sanctuary. Health restored.', 4600);
         updateHUD();
       }
@@ -3626,26 +3902,52 @@ function loop(){
   if(miniT<=0){ miniT=.2; drawMinimap(); }
   renderer.render(scene,camera);
 }
+// Organic biome layer for the maps, rendered once to an offscreen
+// canvas: every cell of the continent is painted with its region's
+// colour by the same warped nearest-region rule the 3D terrain uses,
+// so the maps show interlocking regions that bend and flow into each
+// other — no circles, and no gaps between them.
+var biomeCache={};
+function biomeLayer(size, cell, alpha, pad){
+  var key=size+'_'+cell+'_'+pad;
+  if(biomeCache[key]) return biomeCache[key];
+  var oc=document.createElement('canvas'); oc.width=size; oc.height=size;
+  var og=oc.getContext('2d'), C=size/2, sc=size/(2*(WORLD_R+pad));
+  og.globalAlpha=alpha;
+  for(var py=0; py<size; py+=cell){
+    for(var px=0; px<size; px+=cell){
+      var wx2=(px+cell/2-C)/sc, wz2=(py+cell/2-C)/sc;
+      if(Math.hypot(wx2, wz2)>WORLD_R) continue;
+      var rg=regionAt(wx2, wz2);
+      og.fillStyle='#'+('000000'+rg.ground.toString(16)).slice(-6);
+      og.fillRect(px, py, cell, cell);
+    }
+  }
+  og.globalAlpha=1;
+  biomeCache[key]=oc;
+  return oc;
+}
 function drawMinimap(){
   var cv=byId('minimap'); if(!cv||!playerMesh) return;
   var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=W/(2*(WORLD_R+24));
   g.clearRect(0,0,W,W);
   g.fillStyle='#1d3325'; g.beginPath(); g.arc(C,C,C-2,0,7); g.fill();
   function dot(x,z,color,r){ g.fillStyle=color; g.beginPath(); g.arc(C+x*scale, C+z*scale, r, 0, 7); g.fill(); }
-  REGIONS.forEach(function(r){
-    g.fillStyle=KINARI[r.kinari].css; g.globalAlpha=.4;
-    g.beginPath(); g.arc(C+r.x*scale, C+r.z*scale, 98*scale, 0, 7); g.fill(); g.globalAlpha=1;
-  });
+  g.save();
+  g.beginPath(); g.arc(C,C,C-2,0,7); g.clip();
+  g.globalAlpha=.5; g.drawImage(biomeLayer(W, 5, .9, 24), 0, 0); g.globalAlpha=1;
+  g.restore();
+  g.strokeStyle='#3f8fc4'; g.globalAlpha=.85; g.lineWidth=Math.max(2, 94*scale);
+  g.beginPath(); g.arc(C, C, 177*scale, 0, 7); g.stroke(); g.globalAlpha=1;
   g.fillStyle='#3f8fc4'; g.globalAlpha=.85;
-  g.beginPath(); g.arc(C, C, 74*scale, 0, 7); g.fill();
-  g.beginPath(); g.arc(C+34*scale, C+172*scale, 26*scale, 0, 7); g.fill(); g.globalAlpha=1;
-  dot(-166, -14, '#3f8fc4', 3);
+  g.beginPath(); g.arc(C+102*scale, C+516*scale, 76*scale, 0, 7); g.fill(); g.globalAlpha=1;
+  dot(-498, -42, '#3f8fc4', 3);
   g.strokeStyle='#9a8560'; g.lineWidth=1.5;
-  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(C,C); g.lineTo(C+r.x*scale, C+r.z*scale); g.stroke(); });
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(C+r.x/rl*120*scale, C+r.z/rl*120*scale); g.lineTo(C+r.x*scale, C+r.z*scale); g.stroke(); });
   REGIONS.forEach(function(r){ dot(r.x, r.z, player && player.band[r.id] ? '#f2c96b' : '#8a8f8c', 3); });
   dot(0,0,'#8ad9c2',4);
   if(player && player.quest>=3 && player.quest<=5){
-    var ec=regionById('embercrag'); dot(ec.x+3, ec.z+10, '#ff8a3c', 3.5);
+    var ec=regionById('embercrag'); dot(ec.x+9, ec.z+30, '#ff8a3c', 3.5);
     if(player.quest===4) shardMeshes.forEach(function(s){ if(s.mesh.visible) dot(s.x, s.z, '#ffb27a', 2.5); });
   }
   landmarks.forEach(function(l){ dot(l.x,l.z,'#f2c96b',3); });
@@ -3668,17 +3970,18 @@ function drawFullMap(){
   function css(hex){ return '#'+('000000'+hex.toString(16)).slice(-6); }
   g.clearRect(0,0,W,W);
   g.fillStyle='#17384a'; g.fillRect(0,0,W,W);
-  // Continent disc + region biomes
+  // Continent disc + organic region biomes — interlocking shapes
+  // that bend into each other, painted by the shared biome layer
   g.fillStyle='#223d2a'; g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.fill();
-  REGIONS.forEach(function(r){
-    g.fillStyle=css(r.ground); g.globalAlpha=.85;
-    g.beginPath(); g.arc(X(r.x), Y(r.z), 98*scale, 0, 7); g.fill(); g.globalAlpha=1;
-  });
-  // Roads — Crosshaven to every region
+  g.save();
+  g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.clip();
+  g.drawImage(biomeLayer(W, 6, .92, 30), 0, 0);
+  g.restore();
+  // Roads — from Crosshaven's edge (the Grand Gate shore) to every region
   g.strokeStyle='#6e5c3e'; g.lineWidth=13; g.lineCap='round';
-  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(C,C); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(X(r.x/rl*120), Y(r.z/rl*120)); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
   g.strokeStyle='#b39b6d'; g.lineWidth=8;
-  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(C,C); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(X(r.x/rl*120), Y(r.z/rl*120)); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
   // Collision-aware labels: each label claims a rect (drawn on a soft
   // dark pill so text stays readable over biome colours), and a label
   // whose preferred spot is taken steps up/down until it finds clear
@@ -3732,15 +4035,16 @@ function drawFullMap(){
   // Water — Azure Reach's lagoon, Frostmere's frozen lake, Greenhollow's
   // pond and Duskmire's pools, so the map shows the world's waters too
   function waterDisc(x, z, r, color, alpha){ g.fillStyle=color; g.globalAlpha=alpha; g.beginPath(); g.arc(X(x), Y(z), r*scale, 0, 7); g.fill(); g.globalAlpha=1; }
-  waterDisc(0, 0, 74, '#3f8fc4', .9); // Crosshaven's lake moat
-  g.fillStyle='#8a7a5c'; g.beginPath(); g.arc(C, C, 46*scale, 0, 7); g.fill(); // the island itself
+  waterDisc(0, 0, 222, '#3f8fc4', .9); // Crosshaven's lake moat
+  g.fillStyle='#8a7a5c'; g.beginPath(); g.arc(C, C, 138*scale, 0, 7); g.fill(); // the island itself
   g.strokeStyle='#7a5c38'; g.lineWidth=5; // bridges across the moat
-  REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*44), Y(Math.cos(la)*44)); g.lineTo(X(Math.sin(la)*76), Y(Math.cos(la)*76)); g.stroke(); });
-  waterDisc(34, 172, 26, '#3f8fc4', .85);
-  waterDisc(75, 185, 20, '#3f8fc4', .8); waterDisc(-35, 195, 20, '#3f8fc4', .8); waterDisc(10, 248, 22, '#3f8fc4', .8);
-  waterDisc(221, -231, 26, '#d8ecf5', .9);
-  waterDisc(-166, -14, 13, '#3f8fc4', .85);
-  waterDisc(-150, 180, 9, '#51628c', .8); waterDisc(-189, 149, 7.5, '#51628c', .8); waterDisc(-140, 141, 8.5, '#51628c', .8);
+  REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*132), Y(Math.cos(la)*132)); g.lineTo(X(Math.sin(la)*228), Y(Math.cos(la)*228)); g.stroke(); });
+  waterDisc(102, 516, 84, '#3f8fc4', .85);
+  waterDisc(225, 555, 66, '#3f8fc4', .8); waterDisc(-135, 585, 66, '#3f8fc4', .8); waterDisc(30, 744, 72, '#3f8fc4', .8);
+  waterDisc(663, -693, 78, '#d8ecf5', .9);
+  waterDisc(-498, -42, 39, '#3f8fc4', .85);
+  waterDisc(-450, 540, 27, '#51628c', .8); waterDisc(-567, 447, 22.5, '#51628c', .8); waterDisc(-420, 423, 25.5, '#51628c', .8);
+  waterDisc(-435, 455, 24, '#51628c', .8); waterDisc(-565, 555, 24, '#51628c', .8); waterDisc(-465, 575, 22, '#51628c', .8); waterDisc(-535, 405, 22, '#51628c', .8);
   // Sanctuaries + region names — drawn first, so they get first pick of
   // label space and the smaller labels arrange themselves around them
   REGIONS.forEach(function(r){
@@ -3793,7 +4097,7 @@ function drawFullMap(){
   // markers instead of piling onto them and each other.
   CH_SUBS.forEach(function(cs){ placedRects.push({l:X(cs[1])-8, t:Y(cs[2])-8, r:X(cs[1])+8, b:Y(cs[2])+8}); });
   CH_SUBS.forEach(function(cs){ dot(cs[1], cs[2], '#bff0dd', 4); label(cs[0], cs[1], cs[2], 15, '#dff5e9', -14); });
-  label('Aerlith', 0, -150, 16, '#eaf6ff', -64);
+  label('Aerlith', 0, -450, 16, '#eaf6ff', -64);
   // Border transition zones where regions meet
   TRANSITIONS.forEach(function(tz){ dot(tz[1], tz[2], '#d9e8cf', 3.5); label(tz[0], tz[1], tz[2], 14, '#cfe0bd', -12); });
   // North marker + rim

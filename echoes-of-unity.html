@@ -285,6 +285,16 @@
   .fullmap-legend b{color:#fff}
   .fullmap-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
   .fullmap-hintline{text-align:center;color:var(--muted);font-size:12.5px;margin:8px auto 0}
+  /* ---------- Waypoint ---------- */
+  .waypoint-hint{display:none;margin-top:5px;background:rgba(13,28,24,.85);border:1px solid var(--gold);border-radius:999px;padding:4px 6px 4px 10px;font-size:12px;font-weight:800;color:var(--gold2);text-align:center;letter-spacing:.02em;align-items:center;justify-content:center;gap:6px;pointer-events:auto}
+  .waypoint-hint.show{display:flex}
+  .waypoint-hint .wp-arrow{display:inline-block;font-size:13px;line-height:1;color:#ffe9a3;transition:transform .15s linear}
+  .waypoint-hint .wp-clear{flex:0 0 auto;width:22px;height:22px;min-height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font-size:12px;font-weight:800;line-height:1;padding:0;display:grid;place-items:center;cursor:pointer}
+  .fullmap-wpbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;max-width:980px;margin:8px auto 0;width:100%}
+  .fullmap-wpbar .wp-status{font-size:13px;font-weight:700;color:#d7e4d7}
+  .fullmap-wpbar .wp-status b{color:var(--gold2)}
+  .fullmap-wpbar button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:#fff;font-weight:800;font-size:13.5px;padding:6px 14px;cursor:pointer}
+  .fullmap-wpbar button:disabled{opacity:.45;cursor:default}
   /* ---------- Modern character editor ---------- */
   .editor-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
   .editor-tab{border:1px solid rgba(255,255,255,.2);background:#10241d;color:var(--ink);border-radius:999px;padding:10px 18px;font-weight:700;min-height:48px}
@@ -627,6 +637,7 @@
     <canvas id="minimap" width="150" height="150" role="button" tabindex="0" title="Open the full Continent 1 map" aria-label="Minimap — tap to open the full Continent 1 map"></canvas>
     <div class="minimap-hint" aria-hidden="true">Tap map for full view</div>
     <div class="hud-clock" id="hudClock" role="status" aria-label="Time of day">☀ 08:00</div>
+    <div class="waypoint-hint" id="waypointHint" role="status" aria-label="Waypoint guidance"><span aria-hidden="true" style="color:#f2c96b">◆</span><span class="wp-arrow" id="wpArrow" aria-hidden="true">↑</span><span id="wpText">Waypoint</span><button type="button" class="wp-clear" id="wpClearBtn" aria-label="Clear waypoint" title="Clear waypoint">✕</button></div>
     <div class="quest-mini" id="questMini">Quest</div>
     <div class="quest-box">
       <h4 id="questTitle">Homeland</h4>
@@ -817,7 +828,7 @@
     <div class="fullmap-head">
       <div>
         <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
-        <p>Roads, sanctuaries, landmarks and every named place. North is up — Skyridge and Frostmere to the north, Greenhollow to the west, Azure Reach to the south. <span class="fullmap-clock" id="fullMapClock">☀ 08:00 · Morning</span></p>
+        <p>Roads, sanctuaries, landmarks and every named place. North is up — Skyridge and Frostmere to the north, Greenhollow to the west, Azure Reach to the south. <b style="color:var(--gold2)">Tap any spot to set a waypoint</b> — it appears on your minimap and as a gold beacon in the world. <span class="fullmap-clock" id="fullMapClock">☀ 08:00 · Morning</span></p>
       </div>
       <button class="btn primary" id="fullMapClose" type="button">✕ Close</button>
     </div>
@@ -830,9 +841,14 @@
       <span><span class="fullmap-dot" style="background:#f2c96b"></span>Sanctuary — gold when attuned</span>
       <span><span class="fullmap-dot" style="background:#ffe9a3"></span>Landmark</span>
       <span><span class="fullmap-dot" style="background:#ffffff"></span>Named place</span>
+      <span><span style="color:#f2c96b;font-size:14px;margin-right:4px" aria-hidden="true">◆</span><b>Waypoint</b></span>
+    </div>
+    <div class="fullmap-wpbar">
+      <span class="wp-status" id="fmWpStatus">No waypoint set — tap the map to place one.</span>
+      <button type="button" id="fmClearWaypoint" disabled>✕ Clear waypoint</button>
     </div>
     <div class="fullmap-zoom"><button type="button" id="fmZoomOut" aria-label="Zoom map out">−</button><button type="button" id="fmZoomReset" aria-label="Reset map zoom">1×</button><button type="button" id="fmZoomIn" aria-label="Zoom map in">+</button></div>
-    <p class="fullmap-hintline">Pinch or use + / − to zoom, drag to pan. Press Close or Esc to return to the game.</p>
+    <p class="fullmap-hintline">Tap the map to set or move your waypoint — tap the waypoint itself (or Clear) to remove it. Drag to pan when zoomed, pinch or use + / − to zoom. Press Close or Esc to return to the game.</p>
   </div>
 </section>
 
@@ -863,7 +879,8 @@
       <dt>Menu, Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open the midway menu — just five things: Sanctuaries, Kinari, Bag (Mend lives in the Bag), Quest and Map, one at a time. How to Play, the World Codex and Settings live behind the ? bubble in the menu's corner, out of the way. R also mends directly</dd>
       <dt>Attune a sanctuary</dt><dd>Every region has a sanctuary building — a stone temple with a great crystal — at its heart. Dormant ones are dim; visit in person, stand before it and press Interact to attune it. Attuning lights that region's segment on your Unity Band, wakes the building's crystal, and unlocks sanctuary transport to it — one more region reconnected</dd>
       <dt>Sanctuary transport</dt><dd>Unity Band menu (gold ✦ button) → Sanctuaries — every sanctuary is listed there with Linked / Not linked, the Kinari living at each one, and a Teleport button on the linked ones. T still opens the classic transport list. Travel is instant between attuned sanctuaries</dd>
-      <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap the map again, use Close, or press Esc to return</dd>
+      <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Use Close or press Esc to return</dd>
+      <dt>Waypoint</dt><dd>On the full map, tap any spot to set a gold waypoint (tap elsewhere to move it, tap the waypoint itself or Clear to remove it). It shows as a diamond on the minimap — on the rim when it is off the edge of the close view — as a gold beacon in the world, and as a distance + direction pill under the minimap. It is saved with your journey, and clears itself when you arrive</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two slim bars at the top left are labelled as you play — Health (red) and Unity (blue), each with its exact current / max value beside it, like 100/100</dd>
       <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel) at the top left — or Unity Band menu (gold ✦ button) → Profile — to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
@@ -1201,7 +1218,7 @@ function saveSig(p){
   var band = 0; for(var k in p.band) if(p.band[k]) band++;
   var cx = 0; if(p.codex) for(var c in p.codex) cx++;
   var collSig=''; if(p.collection) collSig=p.collection.map(function(i){ return i.species+':'+i.bondLevel+':'+Math.ceil(i.hp); }).join(',');
-  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig].join('|');
+  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
 function showSavedIndicator(){
   // Throttled: at most one pill per 15 seconds, however often autosave runs.
@@ -1244,7 +1261,8 @@ function saveGame(showIndicator){
                 timeHours: timeHours,
                 quest: player.quest, gathered: player.gathered, kills: player.kills,
                 shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {},
-                sanctuaryResidents: player.sanctuaryResidents || [], collection: player.collection || [], activeKinariId: player.activeKinariId || null },
+                sanctuaryResidents: player.sanctuaryResidents || [], collection: player.collection || [], activeKinariId: player.activeKinariId || null,
+                waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
       position: pos
     };
     // Only a real change to progress (level, quest, items, band, codex…)
@@ -1285,7 +1303,8 @@ function continueJourney(){
              shards: sp.shards || 0, flameCharm: !!sp.flameCharm,
              band: sp.band || defaultBand(), discovered: sp.discovered || {}, codex: sp.codex || {},
              sanctuaryResidents: sp.sanctuaryResidents || Object.keys(sp.codex || {}).filter(function(kk){ return sp.codex[kk]==='bonded'; }),
-             collection: sp.collection || null, activeKinariId: sp.activeKinariId || null };
+             collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
+             waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
   ensureCollection();
   timeHours = (typeof sp.timeHours === 'number' && isFinite(sp.timeHours)) ? ((sp.timeHours % 24) + 24) % 24 : 8;
   lastTimeSaveH = timeHours; lastClockText = '';
@@ -1463,7 +1482,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
   player = { name:name, level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
-             band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null };
+             band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; // every new journey begins at 08:00
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   player.activeKinariId=player.collection[0].id;
@@ -6987,6 +7006,7 @@ function loop(){
 
   miniT-=dt;
   if(miniT<=0){ miniT=.1; drawMinimap(); }
+  try{ updateWaypoint(dt, t); }catch(e){}
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -7047,6 +7067,153 @@ function mapWaterColor(x, z, r){
   if(x<-300 && z>300 && r<=45) return '#51628c'; // Duskmire bog pools
   return '#3f8fc4';
 }
+// ---------- WAYPOINT ----------
+// One gold waypoint, set by tapping the full-screen map. It lives on
+// player.waypoint ({x,z} or null), so it is written by saveGame(),
+// restored by Continue, and survives opening/closing either map. It
+// renders three ways, all from that one value: a diamond on the full
+// map, a diamond (or a rim marker, when off the close view) on the
+// heading-up minimap, and a beacon in the 3D world — a gold diamond
+// over a ring with a soft light shaft, built ONCE and only moved /
+// shown / hidden afterwards. It deliberately uses NO PointLight:
+// adding or removing a light mid-game recompiles every material in
+// the scene (that was the sanctuary-teleport freeze), and a beacon
+// reads perfectly well with bright emissive-style basic materials.
+var wpBeacon=null; // {group, diamond, inner, ring, beam, baseY}
+var wpHintT=0;
+function getWaypoint(){ return (player && player.waypoint) ? player.waypoint : null; }
+function waypointDist(){ var wp=getWaypoint(); if(!wp || !playerMesh) return null; return Math.hypot(wp.x-playerMesh.position.x, wp.z-playerMesh.position.z); }
+function waypointBearingDeg(){ // compass bearing, clockwise from north (-Z is north on both maps)
+  var wp=getWaypoint(); if(!wp || !playerMesh) return 0;
+  return Math.atan2(wp.x-playerMesh.position.x, -(wp.z-playerMesh.position.z))*180/Math.PI;
+}
+function waypointCardinal(deg){
+  var dirs=['N','NE','E','SE','S','SW','W','NW'];
+  return dirs[Math.round(((deg%360)+360)%360/45)%8];
+}
+function buildWaypointBeacon(){
+  if(wpBeacon || typeof THREE==='undefined' || !scene) return wpBeacon;
+  var grp=new THREE.Group(); grp.name='waypointBeacon'; grp.visible=false;
+  var gold=new THREE.MeshBasicMaterial({color:0xf2c96b});
+  var ring=new THREE.Mesh(new THREE.RingGeometry(2.3, 3.1, 40), new THREE.MeshBasicMaterial({color:0xf2c96b, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
+  ring.rotation.x=-Math.PI/2; ring.position.y=.14; grp.add(ring);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(2.3, 32), new THREE.MeshBasicMaterial({color:0xf2c96b, transparent:true, opacity:.16, depthWrite:false}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=.12; grp.add(disc);
+  var beam=new THREE.Mesh(new THREE.CylinderGeometry(.34, .6, 30, 12, 1, true), new THREE.MeshBasicMaterial({color:0xf2c96b, transparent:true, opacity:.3, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide}));
+  beam.position.y=15; grp.add(beam);
+  var diamond=new THREE.Mesh(new THREE.OctahedronGeometry(1.2), gold);
+  diamond.scale.set(1, 1.55, 1); diamond.position.y=5.4; grp.add(diamond);
+  var inner=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshBasicMaterial({color:0xfff3cf}));
+  inner.scale.set(1, 1.55, 1); inner.position.y=5.4; grp.add(inner);
+  var lab=labelSprite('◆ Waypoint', '#f2c96b', 8); lab.position.y=8.6; grp.add(lab);
+  scene.add(grp);
+  wpBeacon={group:grp, diamond:diamond, inner:inner, ring:ring, beam:beam, baseY:0};
+  return wpBeacon;
+}
+function syncWaypointBeacon(){
+  var wp=getWaypoint();
+  if(!wp){ if(wpBeacon) wpBeacon.group.visible=false; return; }
+  var b=buildWaypointBeacon(); if(!b) return;
+  var y=(typeof standY==='function') ? standY(wp.x, wp.z) : 0;
+  if(typeof isWet==='function' && isWet(wp.x, wp.z, 0)) y=Math.max(y, .8); // float over water/lava, never sunk in it
+  b.baseY=y;
+  b.group.position.set(wp.x, y, wp.z);
+  b.group.visible=true;
+}
+function refreshWaypointUI(){
+  var wp=getWaypoint();
+  var st=byId('fmWpStatus'), cb=byId('fmClearWaypoint');
+  if(st){
+    if(wp){ var d=waypointDist(); st.innerHTML='Waypoint set — <b>'+(d!==null ? Math.round(d)+'m · '+waypointCardinal(waypointBearingDeg()) : 'on the continent')+'</b>. Tap the map to move it, tap it to clear.'; }
+    else st.textContent='No waypoint set — tap the map to place one.';
+  }
+  if(cb) cb.disabled=!wp;
+  updateWaypointHint(true);
+  if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} }
+  if(typeof isFullMapOpen==='function' && isFullMapOpen() && typeof drawFullMap==='function'){ try{ drawFullMap(); }catch(e){} }
+}
+function setWaypoint(x, z, silent){
+  if(!player) return;
+  var r=Math.hypot(x, z), maxR=WORLD_R-8;
+  if(r>maxR){ x*=maxR/r; z*=maxR/r; }
+  player.waypoint={x:+x.toFixed(1), z:+z.toFixed(1)};
+  syncWaypointBeacon();
+  refreshWaypointUI();
+  if(typeof saveGame==='function') saveGame(false);
+  if(!silent && typeof toast==='function') toast('◆ Waypoint set — '+(waypointDist()!==null ? Math.round(waypointDist())+'m '+waypointCardinal(waypointBearingDeg()) : '')+'. Follow the gold beacon, or the ◆ on your minimap.', 2600);
+}
+function clearWaypoint(silent){
+  if(!player || !player.waypoint) return;
+  player.waypoint=null;
+  syncWaypointBeacon();
+  refreshWaypointUI();
+  if(typeof saveGame==='function') saveGame(false);
+  if(!silent && typeof toast==='function') toast('Waypoint cleared.', 1500);
+}
+function updateWaypointHint(force){
+  var hint=byId('waypointHint'); if(!hint) return;
+  var wp=getWaypoint();
+  if(!wp || !playerMesh){ hint.classList.remove('show'); return; }
+  hint.classList.add('show');
+  var d=waypointDist(), deg=waypointBearingDeg();
+  var txt=byId('wpText'); if(txt) txt.textContent='Waypoint · '+Math.round(d)+'m · '+waypointCardinal(deg);
+  var ar=byId('wpArrow');
+  if(ar && playerMesh){
+    // Arrow is relative to the way the explorer faces, so "up" always
+    // means "straight ahead" — turn until the arrow points up.
+    var facing=Math.atan2(Math.sin(playerMesh.rotation.y), -Math.cos(playerMesh.rotation.y))*180/Math.PI;
+    var rel=deg-facing;
+    ar.style.transform='rotate('+rel.toFixed(0)+'deg)';
+  }
+}
+// Per-frame (throttled where it touches the DOM): keep the beacon
+// bobbing and turning, keep the hint fresh, and arrive-clear when the
+// explorer walks right up to the marker.
+function updateWaypoint(dt, t){
+  var wp=getWaypoint();
+  if(!wp){ if(wpBeacon && wpBeacon.group.visible) wpBeacon.group.visible=false; var h0=byId('waypointHint'); if(h0) h0.classList.remove('show'); return; }
+  if(!wpBeacon || !wpBeacon.group.visible) syncWaypointBeacon();
+  if(wpBeacon){
+    wpBeacon.diamond.rotation.y+=dt*1.8; wpBeacon.inner.rotation.y-=dt*2.6;
+    var bobY=wpBeacon.baseY+5.4+Math.sin(t*2.1)*.38;
+    wpBeacon.diamond.position.y=bobY; wpBeacon.inner.position.y=bobY;
+    wpBeacon.beam.material.opacity=.26+.1*Math.sin(t*2.1);
+    var rs=1+.07*Math.sin(t*2.6); wpBeacon.ring.scale.set(rs, rs, 1);
+  }
+  wpHintT-=dt;
+  if(wpHintT<=0){
+    wpHintT=.15;
+    updateWaypointHint(false);
+    var st=byId('fmWpStatus');
+    if(st && typeof isFullMapOpen==='function' && isFullMapOpen()){
+      var d2=waypointDist();
+      if(d2!==null) st.innerHTML='Waypoint set — <b>'+Math.round(d2)+'m · '+waypointCardinal(waypointBearingDeg())+'</b>. Tap the map to move it, tap it to clear.';
+    }
+    var dd=waypointDist();
+    if(dd!==null && dd<6){ clearWaypoint(true); if(typeof toast==='function') toast('◆ Waypoint reached — nice exploring!', 2400); }
+  }
+}
+(function initWaypointUI(){
+  var cb=byId('wpClearBtn'); if(cb) cb.addEventListener('click', function(e){ e.stopPropagation(); clearWaypoint(false); });
+  var fm=byId('fmClearWaypoint'); if(fm) fm.addEventListener('click', function(e){ e.stopPropagation(); clearWaypoint(false); });
+})();
+// Test hook: set a waypoint, verify the beacon + save round-trip, restore.
+window.__testWaypoint=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  var prev=player.waypoint ? {x:player.waypoint.x, z:player.waypoint.z} : null;
+  setWaypoint(-300, -120, true);
+  var wp=getWaypoint(), d=waypointDist();
+  var beaconOk=!!(wpBeacon && wpBeacon.group.visible && Math.abs(wpBeacon.group.position.x-(-300))<.2 && Math.abs(wpBeacon.group.position.z-(-120))<.2);
+  var saved=null; try{ saved=JSON.parse(localStorage.getItem(SAVE_KEY)); }catch(e){}
+  var saveOk=!!(saved && saved.player && saved.player.waypoint && Math.abs(saved.player.waypoint.x-(-300))<.2);
+  var hintShown=!!(byId('waypointHint') && byId('waypointHint').classList.contains('show'));
+  clearWaypoint(true);
+  var cleared=!getWaypoint() && !(wpBeacon && wpBeacon.group.visible);
+  if(prev) setWaypoint(prev.x, prev.z, true);
+  return {ok:!!(wp && beaconOk && saveOk && hintShown && cleared), beaconOk:beaconOk, saveOk:saveOk, hintShown:hintShown, cleared:cleared, dist:(d===null?null:Math.round(d))};
+};
+window.__waypoint=function(){ var wp=getWaypoint(); return wp ? {x:wp.x, z:wp.z, dist:(waypointDist()===null?null:Math.round(waypointDist())), cardinal:waypointCardinal(waypointBearingDeg())} : null; };
+
 // ---------- MINIMAP — close-up, heading-up ----------
 // The corner minimap is a CLOSE view: MINI_VIEW_R world units from
 // the explorer to the rim, so nearby roads, water, trees, rocks and
@@ -7123,6 +7290,18 @@ function drawMinimap(){
   gatherNodes.forEach(function(n2){ if(n2.road && n2.mesh.visible && near(n2.x, n2.z, 0)) dot(n2.x,n2.z,'#aebfae',2.2); });
   npcs.forEach(function(n){ if(near(n.x, n.z, 0)) dot(n.x,n.z,'#ffe9a3',2.8); });
   shades.forEach(function(s){ if(!s.userData.dead && near(s.position.x, s.position.z, 0)) dot(s.position.x,s.position.z,'#ff5544',2.8); });
+  // Waypoint — a gold diamond in world space, so the heading-up
+  // rotation carries it exactly like every other marker. It pulses
+  // (Date.now, since this renderer has no clock of its own) and wears
+  // a pale ring so it never blends into a sanctuary diamond.
+  var wpM=getWaypoint();
+  if(wpM && near(wpM.x, wpM.z, 10)){
+    var pulse=.5+.5*Math.sin(Date.now()/280), wr=6.4+pulse*1.6;
+    g.fillStyle='#f2c96b'; g.strokeStyle='rgba(20,14,2,.85)'; g.lineWidth=1.1;
+    g.beginPath(); g.moveTo(wpM.x, wpM.z-wr); g.lineTo(wpM.x+wr*.72, wpM.z); g.lineTo(wpM.x, wpM.z+wr); g.lineTo(wpM.x-wr*.72, wpM.z); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle='rgba(255,243,207,'+(.55+.35*pulse)+')'; g.lineWidth=1.4;
+    g.beginPath(); g.arc(wpM.x, wpM.z, wr+3.4, 0, 7); g.stroke();
+  }
   g.restore();
   // ---- Screen-space overlays (never rotate) ----
   // Nearby place labels, upright on dark pills. Screen position comes
@@ -7148,6 +7327,23 @@ function drawMinimap(){
   g.beginPath(); g.arc(C+nx*nr2, C+ny*nr2, 7.5, 0, 7); g.fill();
   g.fillStyle='#12241c'; g.font='800 9px "Source Sans 3", sans-serif';
   g.fillText('N', C+nx*nr2, C+ny*nr2+3.2);
+  // Waypoint screen-space extras: an upright "Waypoint" label when it
+  // is in view, and a gold diamond pinned to the rim pointing toward
+  // it when it lies beyond the close view — so the player can always
+  // steer by the minimap alone.
+  if(wpM){
+    var ws=toScreen(wpM.x, wpM.z), wdx=ws[0]-C, wdy=ws[1]-C, wlen=Math.hypot(wdx, wdy);
+    if(wlen < C-16){
+      g.font='700 9px "Source Sans 3", sans-serif'; g.textAlign='center';
+      var wl2=g.measureText('Waypoint').width;
+      g.fillStyle='rgba(6,16,12,.6)'; g.fillRect(ws[0]-wl2/2-3.5, ws[1]+6, wl2+7, 11);
+      g.fillStyle='#f2c96b'; g.fillText('Waypoint', ws[0], ws[1]+14.5);
+    } else if(wlen>0.01){
+      var ex=C+wdx/wlen*(C-13), ey=C+wdy/wlen*(C-13), er=6;
+      g.fillStyle='#f2c96b'; g.strokeStyle='rgba(20,14,2,.85)'; g.lineWidth=1.2;
+      g.beginPath(); g.moveTo(ex, ey-er); g.lineTo(ex+er*.72, ey); g.lineTo(ex, ey+er); g.lineTo(ex-er*.72, ey); g.closePath(); g.fill(); g.stroke();
+    }
+  }
   // Player marker — fixed at the centre, pointing up (the facing way)
   g.fillStyle='#ffffff'; g.strokeStyle='#d9a441'; g.lineWidth=1.6;
   g.beginPath(); g.moveTo(C, C-7); g.lineTo(C-5, C+5); g.lineTo(C, C+2.2); g.lineTo(C+5, C+5); g.closePath(); g.fill(); g.stroke();
@@ -7292,6 +7488,21 @@ function drawFullMap(){
     placedRects.push({l:X(px)-15, t:Y(pz)-15, r:X(px)+15, b:Y(pz)+15}); // and the "You" ring
     label('You', px, pz, 20, '#ffffff', -24);
   }
+  // Waypoint — drawn before the landmark/sub labels so they arrange
+  // around it. A big gold diamond with a white core and a breathing
+  // ring; its label carries the live distance from the player.
+  var wpF=getWaypoint();
+  if(wpF){
+    placedRects.push({l:X(wpF.x)-16, t:Y(wpF.z)-16, r:X(wpF.x)+16, b:Y(wpF.z)+16});
+    var wpPulse=.5+.5*Math.sin(Date.now()/280);
+    g.strokeStyle='rgba(242,201,107,'+(.45+.4*wpPulse)+')'; g.lineWidth=3;
+    g.beginPath(); g.arc(X(wpF.x), Y(wpF.z), 17+wpPulse*5, 0, 7); g.stroke();
+    diamond(wpF.x, wpF.z, '#f2c96b', 13);
+    g.fillStyle='#fff3cf'; g.beginPath();
+    g.moveTo(X(wpF.x), Y(wpF.z)-6); g.lineTo(X(wpF.x)+4.3, Y(wpF.z)); g.lineTo(X(wpF.x), Y(wpF.z)+6); g.lineTo(X(wpF.x)-4.3, Y(wpF.z)); g.closePath(); g.fill();
+    var wpD=waypointDist();
+    label('◆ Waypoint'+(wpD!==null ? ' · '+Math.round(wpD)+'m' : ''), wpF.x, wpF.z, 19, '#f2c96b', -26);
+  }
   // Landmarks (one per road) — diamonds are registered as obstacles so
   // no label ever lands on top of one
   landmarks.forEach(function(l){ placedRects.push({l:X(l.x)-9, t:Y(l.z)-9, r:X(l.x)+9, b:Y(l.z)+9}); });
@@ -7334,7 +7545,7 @@ function openFullMap(){
   if(typeof closeBandMenu==='function') closeBandMenu();
   closeModals();
   var m=byId('fullMap'); if(!m) return;
-  m.classList.add('open'); drawFullMap();
+  m.classList.add('open'); refreshWaypointUI(); drawFullMap();
   if(fullMapTimer) clearInterval(fullMapTimer);
   fullMapTimer=setInterval(drawFullMap, 450);
 }
@@ -7366,13 +7577,41 @@ function closeFullMap(){
       if(fmZoom>1){ fmPanX+=dx*(900/Math.max(280,cv.clientWidth)); fmPanY+=dy*(900/Math.max(280,cv.clientWidth)); var lim=300*(fmZoom-1); fmPanX=Math.max(-lim,Math.min(lim,fmPanX)); fmPanY=Math.max(-lim,Math.min(lim,fmPanY)); drawFullMap(); }
       fmDrag.x=e.clientX; fmDrag.y=e.clientY;
     });
-    function fmEnd(e){ if(fmDrag && fmDrag.id===e.pointerId) fmDrag=null; }
+    // Tap-to-waypoint: a press that does not drag (fmMoved stays tiny)
+    // is a tap, not a pan. Convert the tap back through the same
+    // pan/zoom transform drawFullMap() draws with, into world coords.
+    function fmEventToWorld(e){
+      var rect=cv.getBoundingClientRect(); if(!rect.width) return null;
+      var dispX=(e.clientX-rect.left)*(cv.width/rect.width), dispY=(e.clientY-rect.top)*(cv.height/rect.height);
+      var C2=cv.width/2, sc2=cv.width/(2*(WORLD_R+30));
+      var px2=C2+(dispX-fmPanX-C2)/fmZoom, py2=C2+(dispY-fmPanY-C2)/fmZoom;
+      return {x:(px2-C2)/sc2, z:(py2-C2)/sc2, dispX:dispX, dispY:dispY};
+    }
+    function fmTap(e){
+      var w=fmEventToWorld(e); if(!w) return;
+      if(Math.hypot(w.x, w.z)>WORLD_R) return; // the sea margin is not a place
+      var wp=getWaypoint();
+      if(wp){
+        var C2=cv.width/2, sc2=cv.width/(2*(WORLD_R+30));
+        var wpx=C2+wp.x*sc2, wpy=C2+wp.z*sc2;
+        var dispX2=fmPanX+C2+fmZoom*(wpx-C2), dispY2=fmPanY+C2+fmZoom*(wpy-C2);
+        if(Math.hypot(w.dispX-dispX2, w.dispY-dispY2)<28){ clearWaypoint(false); return; } // tapped the waypoint itself
+      }
+      setWaypoint(w.x, w.z, false);
+    }
+    function fmEnd(e){
+      if(fmDrag && fmDrag.id===e.pointerId){
+        var wasPinch=!!fmDrag.pinch; fmDrag=null;
+        if(!wasPinch && fmMoved<6 && e.type==='pointerup') fmTap(e);
+      }
+    }
     cv.addEventListener('pointerup', fmEnd); cv.addEventListener('pointercancel', fmEnd);
     // Two-finger pinch via touch events (pointer pairs are fiddly in webviews)
     var pinchD=0;
     cv.addEventListener('touchstart', function(e){ if(e.touches.length===2){ pinchD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); fmMoved=99; } }, {passive:true});
     cv.addEventListener('touchmove', function(e){ if(e.touches.length===2 && pinchD>0){ var nd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); if(Math.abs(nd-pinchD)>8){ fmSetZoom(fmZoom*nd/pinchD); pinchD=nd; } e.preventDefault(); } }, {passive:false});
-    cv.addEventListener('click', function(){ if(fmMoved<6 && fmZoom===1) closeFullMap(); });
+    // (Taps on the canvas set/move/clear the waypoint via fmTap above;
+    // the map closes with the Close button or Esc, as the hint line says.)
   }
   addEventListener('keydown', function(e){
     if(!byId('gameScreen').classList.contains('active')) return;

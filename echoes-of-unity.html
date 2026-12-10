@@ -364,11 +364,30 @@
   /* A compact floating panel that rises above the gold button — not a
      long sheet. One thing at a time: a row of five destinations, then
      only the panel you picked. Help & settings live in bubbles. */
-  #bandMenuSheet{left:50%;transform:translateX(-50%);bottom:calc(94px + var(--bottom-pad));width:min(560px,94vw);max-height:min(80vh,640px);overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:24px;padding:16px 16px 16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
-  #bandMenuSheet .bm-panel.active{overflow-y:auto;min-height:0;padding-right:2px}
-  #bandMenuSheet .sanct-list{gap:7px}
+  #bandMenuSheet{left:50%;transform:translateX(-50%);bottom:calc(94px + var(--bottom-pad));width:min(560px,94vw);max-height:min(88vh,860px);max-height:min(calc(100dvh - 118px),860px);overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:24px;padding:16px 16px 16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+  #bandMenuSheet .bm-panel.active{flex:1 1 auto;overflow-y:auto;min-height:0;padding-right:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+  /* Sanctuaries: the list itself is the scroll region. The panel turns
+     into a flex column so the heading and hint stay put while all nine
+     sanctuary cards scroll through the tall area the sheet now gives
+     them — touch momentum and mouse wheel alike, with the scroll kept
+     inside the list instead of chaining to the page behind. */
+  #bandMenuSheet .bm-panel[data-bmpanel="sanct"].active{display:flex;flex-direction:column;overflow:hidden}
+  #bandMenuSheet .sanct-list{gap:7px;flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:2px 4px 8px 0;scrollbar-width:thin;scrollbar-color:rgba(217,164,65,.6) transparent}
+  #bandMenuSheet .sanct-list::-webkit-scrollbar{width:8px}
+  #bandMenuSheet .sanct-list::-webkit-scrollbar-thumb{background:rgba(217,164,65,.55);border-radius:99px}
+  #bandMenuSheet .sanct-list::-webkit-scrollbar-track{background:transparent}
   #bandMenuSheet .sanct-card{padding:9px 11px}
-  @media(max-width:640px){#bandMenuSheet{bottom:calc(92px + var(--bottom-pad));max-height:64vh}}
+  @media(max-width:640px){#bandMenuSheet{bottom:calc(92px + var(--bottom-pad));max-height:86vh;max-height:calc(100dvh - 108px - var(--bottom-pad))}}
+  /* Short viewports: slim the fixed chrome (nav, player strip, sheet
+     padding) so the panel — and the sanctuary list inside it — keeps
+     as much of the screen as possible. */
+  @media(max-height:620px){
+    #bandMenuSheet{padding:12px 14px}
+    #bandMenuSheet .bm-nav{margin:9px 0 2px}
+    #bandMenuSheet .bm-nav-btn{min-height:52px;padding:6px 2px 5px}
+    #bandMenuSheet .bm-nav-btn .bm-nav-icon{font-size:19px}
+    #bandMenuSheet .bm-playerstrip{padding:6px 10px;margin-top:8px}
+  }
   .bm-grab{width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.28);margin:0 auto 10px}
   .bm-toprow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
   .bm-toprow h2{text-align:left !important;font-size:21px}

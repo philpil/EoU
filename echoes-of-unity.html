@@ -2839,7 +2839,47 @@ function refreshSanctuaryVisuals(){
 /* ---------- UNITY BAND PORTAL ----------
    A ring of affinity light that opens at a bond spot (and again at the
    home sanctuary when the Kinari arrives). Purely an effect: it spins
-   up, holds, and fades — the loop drives it via the effects list. */
+   up, holds, and fades — the loop drives it via the effects list.
+   FREEZE FIX: the portal's PointLight is NOT created per portal. In
+   Three.js, adding or removing a light changes the scene's light
+   count, which forces EVERY MeshStandardMaterial in the world to
+   recompile its shader — in a scene this size that stalls the main
+   thread for a long moment, and a single bond fired it up to five
+   times (portal opens, portal fades, arrival portal opens, the new
+   resident's own glow light, arrival portal fades), which is why the
+   game seemed to freeze while a Kinari teleported. Instead, a small
+   pool of portal lights is created ONCE when the world builds (see
+   initWorld) and simply moved/recoloured/faded per portal, so the
+   light count never changes after the first frame. If every pooled
+   light is busy, the portal still plays — ring and disc only. */
+var portalLightPool=[];
+function initPortalLights(){
+  if(!scene || portalLightPool.length) return;
+  for(var i=0;i<4;i++){
+    var pl=new THREE.PointLight(0xffffff, 0, 9);
+    scene.add(pl);
+    portalLightPool.push({light:pl, busy:false});
+  }
+}
+function acquirePortalLight(x, y, z, colorHex){
+  initPortalLights(); // safety net — normally already built by initWorld
+  for(var i=0;i<portalLightPool.length;i++){
+    var slot=portalLightPool[i];
+    if(!slot.busy){
+      slot.busy=true;
+      slot.light.color.setHex(colorHex);
+      slot.light.position.set(x, y, z);
+      slot.light.intensity=1.3;
+      return slot;
+    }
+  }
+  return null;
+}
+function releasePortalLight(slot){
+  if(!slot) return;
+  slot.light.intensity=0;
+  slot.busy=false;
+}
 function spawnPortal(x, z, colorHex, dur){
   if(!scene) return;
   var g=new THREE.Group();
@@ -2848,10 +2888,11 @@ function spawnPortal(x, z, colorHex, dur){
   var ring=new THREE.Mesh(new THREE.TorusGeometry(1.15,.09,10,36), ringMat); ring.position.y=1.15; g.add(ring);
   var discMat=new THREE.MeshBasicMaterial({color:colorHex, transparent:true, opacity:.38, side:THREE.DoubleSide}); discMat.userData.baseOp=.38;
   var disc=new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), discMat); disc.position.y=1.15; g.add(disc);
-  var light=new THREE.PointLight(colorHex, 1.3, 9); light.position.y=1.3; g.add(light);
-  g.position.set(x, groundY(x,z), z);
+  var gy=groundY(x,z);
+  var slot=acquirePortalLight(x, gy+1.3, z, colorHex);
+  g.position.set(x, gy, z);
   scene.add(g);
-  effects.push({group:g, t:0, dur:dur||1.6, mats:[ringMat, discMat], light:light});
+  effects.push({group:g, t:0, dur:dur||1.6, mats:[ringMat, discMat], light:slot?slot.light:null, lightSlot:slot});
 }
 /* ---------- SANCTUARY RESIDENTS ----------
    Bonded wild Kinari live at the player's home-region sanctuary.
@@ -2862,7 +2903,13 @@ function spawnResident(inst){
   for(var i=0;i<residents.length;i++) if(residents[i].instanceId===inst.id) return residents[i];
   var home=regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
   var a=Math.random()*Math.PI*2;
-  var m=makeKinariMesh(k); m.scale.set(.85,.85,.85);
+  // noGlow=true, like the wild Kinari: a resident must not bring its
+  // own PointLight into the scene. Each one added mid-game changed
+  // the light count and forced a full shader recompile of the whole
+  // world on the exact frame the bonded Kinari arrived — the other
+  // half of the teleport freeze. The sanctuary's own light and
+  // crystal light the residents.
+  var m=makeKinariMesh(k, true); m.scale.set(.85,.85,.85);
   var spot=findDry(home.x+Math.cos(a)*3.4, home.z+Math.sin(a)*3.4, home.x, home.z);
   var x=spot[0], z=spot[1];
   m.position.set(x, groundY(x,z), z);
@@ -4434,6 +4481,10 @@ async function initWorld(){
   // darkness falls, so the player and their Kinari stay readable at
   // night and nearby ground pools with light. Off by day.
   var lantern=new THREE.PointLight(0xffb36b, 0, 21, 1.6); scene.add(lantern); window.__lantern=lantern;
+  // Portal lights live here from the very first frame (intensity 0
+  // until a portal borrows one), so opening/closing a portal later
+  // never changes the scene's light count — see spawnPortal.
+  initPortalLights();
 
   // ---- Sky — a real sky, not a flat backdrop: a gradient dome
   // (deep zenith blue melting through soft mid-sky to a warm, hazy
@@ -6623,7 +6674,14 @@ function loop(){
     var eop = ep<.65 ? 1 : 1-(ep-.65)/.35;
     ef.mats.forEach(function(mt){ mt.opacity=eop*mt.userData.baseOp; });
     if(ef.light) ef.light.intensity=1.3*eop;
-    if(ep>=1){ scene.remove(ef.group); effects.splice(ei,1); }
+    if(ep>=1){
+      // Return the pooled light (never remove it — the scene's light
+      // count must stay constant) and dispose the ring/disc geometry
+      // and materials so repeated portals don't leak GPU resources.
+      releasePortalLight(ef.lightSlot);
+      ef.group.traverse(function(o){ if(o.isMesh){ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); } });
+      scene.remove(ef.group); effects.splice(ei,1);
+    }
   }
   // Kinari departures — a bonded Kinari rises, shrinks and spins into
   // the portal, then arrives at the home sanctuary through a second one

@@ -7299,7 +7299,14 @@ function doMend(){
    the sun by day and the moon by night, the sky-dome palette, fog,
    hemisphere/ambient/fill light, clouds, stars, the moon sprite
    and the explorer's lantern all follow — no extra lights are
-   added beyond the one lantern, so night costs almost nothing. */
+   added beyond the one lantern, so night costs almost nothing.
+   Night ambient lift (18:00–06:00): an extra boost is added to
+   the existing hemisphere/ambient/fill lights only, ramped in
+   smoothly through dusk (18:00→19:48) and out through dawn
+   (04:12→06:00) so there is no jump at 18:00 or 06:00. Daytime
+   (06:00–18:00) is untouched. The lift keeps the world, player
+   and Kinari readable anywhere at night while the sky, stars
+   and moon stay night-dark, and lamps still read as brightest. */
 var timeHours = 8;
 var lastClockText = '', lastTimeSaveH = 8;
 function fmtClock(h){ var hh=Math.floor(h)%24, mm=Math.floor((h-Math.floor(h))*60); return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm; }
@@ -7335,6 +7342,14 @@ function updateDayNight(dt){
   var dayF = smoothstep(-0.14, 0.52, elev);          // wide band: light falls gradually through dusk, not off a cliff after 18:00
   var nightF = smoothstep(0.10, -0.34, elev);        // 0 by day → 1 in full night
   var duskF = Math.max(0, 1 - Math.abs(elev)/0.42);  // peaks as the sun crosses the horizon
+  // Night ambient lift — clock-based, 18:00→06:00 only. 0 all day
+  // (06:00–18:00, so daytime lighting is exactly as before), ramps
+  // 0→1 through dusk 18:00→19:48, holds 1 through deep night, then
+  // ramps 1→0 through dawn 04:12→06:00. Smoothstepped both ends,
+  // so no visible jump at 18:00 or 06:00.
+  var nightLift = 0;
+  if(t >= 18) nightLift = smoothstep(18, 19.8, t);
+  else if(t < 6) nightLift = t < 4.2 ? 1 : 1 - smoothstep(4.2, 6, t);
   var sun = window.__sun;
   if(sun && playerMesh){
     var sunI = 1.52 * smoothstep(-0.10, 0.55, elev); // high-key midday sun (board reference)
@@ -7367,15 +7382,24 @@ function updateDayNight(dt){
     window.__moonMat.opacity = nightF * 0.95;
   }
   if(window.__hemi){
-    window.__hemi.intensity = 0.46 + dayF*0.62;
+    // Base 0.46 at night / 1.08 by day, plus the night lift (+0.34
+    // at full night → 0.80) so ground and foliage never go near-
+    // black, while staying clearly below daytime brightness.
+    window.__hemi.intensity = 0.46 + dayF*0.62 + nightLift*0.34;
     window.__hemi.color.copy(DN.tmpA.copy(DN.hemiSkyNight).lerp(DN.hemiSkyDay, dayF));
     window.__hemi.groundColor.copy(DN.tmpA.copy(DN.hemiGndNight).lerp(DN.hemiGndDay, dayF));
+    // Lift the hemisphere ground colour a touch with the boost too,
+    // so upward-facing ground bounce doesn't stay near-black in woods.
+    if(nightLift > 0) window.__hemi.groundColor.lerp(DN.tmpB.set(0x24344d), nightLift*0.45);
   }
   if(window.__amb){
-    window.__amb.intensity = 0.17 + dayF*0.08;
+    // Base 0.17 at night / 0.25 by day, plus the night lift (+0.28
+    // at full night → 0.45) in the existing cool night-blue, so the
+    // player and Kinari stay readable with no lamp or lantern nearby.
+    window.__amb.intensity = 0.17 + dayF*0.08 + nightLift*0.28;
     window.__amb.color.copy(DN.tmpA.copy(DN.ambNight).lerp(DN.ambDay, dayF));
   }
-  if(window.__fill) window.__fill.intensity = 0.06 + dayF*0.22;
+  if(window.__fill) window.__fill.intensity = 0.06 + dayF*0.22 + nightLift*0.12;
   if(window.__cloudMats){
     window.__cloudMats[0].color.copy(DN.tmpA.copy(DN.cloudNight).lerp(DN.cloudDay, dayF));
     window.__cloudMats[1].color.copy(DN.tmpA.copy(DN.cloudShNight).lerp(DN.cloudShDay, dayF));

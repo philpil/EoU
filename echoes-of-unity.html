@@ -249,7 +249,11 @@
      current / max value, readable at a glance. The circular
      character picture on the left — a real render of your 3D
      explorer — and the whole panel open your player profile. */
-  .hud-topleft{width:228px !important;min-width:0 !important;padding:9px 11px 10px !important;border-radius:14px;background:rgba(13,28,24,.82);display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+  .hud-topleft{width:228px !important;min-width:0 !important;padding:9px 11px 10px !important;border-radius:14px;background:rgba(13,28,24,.82);display:flex;gap:10px;align-items:flex-start;cursor:pointer;transition:transform .12s ease, box-shadow .12s ease}
+  .hud-topleft:active{transform:scale(.98)}
+  .hud-topleft:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  #hudAvatarBtn{cursor:pointer}
+  #hudAvatarBtn:active{transform:scale(.94)}
   .hud-topleft .hud-sub,.hud-topleft .hud-band{display:none !important}
   .hud-topleft .hud-name{display:block !important;font-size:14.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .hud-topleft .bar-label:not(.xp-label){display:flex !important;justify-content:space-between;align-items:baseline;font-size:11.5px;font-weight:700;color:#cfe0cf;margin:5px 0 3px;letter-spacing:.02em}
@@ -263,7 +267,7 @@
   #hudAvatarBtn .hud-avatar-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;color:var(--gold2);font-family:Cinzel,serif}
   #hudAvatarBtn .hud-level-badge{position:absolute;right:-5px;bottom:-5px;background:var(--gold);color:#231806;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 7px;border:1.5px solid #0d201b;line-height:1.25}
   .hud-profile-hint{font-size:10.5px;color:var(--muted);margin-top:5px;font-weight:700}
-  @media(max-width:640px){.hud-topleft{width:196px !important;padding:8px 9px 9px !important}#hudAvatarBtn{width:46px;height:46px;min-height:46px}.hud-profile-hint{display:none}}
+  @media(max-width:640px){.hud-topleft{width:196px !important;padding:8px 9px 9px !important}#hudAvatarBtn{width:46px;height:46px;min-height:46px}.hud-profile-hint{font-size:10px;margin-top:4px}}
   /* ---------- Minimap affordance ---------- */
   #minimap{cursor:pointer}
   .minimap-hint{margin-top:5px;background:rgba(13,28,24,.78);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;color:var(--gold2);text-align:center;pointer-events:none}
@@ -371,8 +375,11 @@
   @media(max-width:640px){#sprintBtn{left:34px;bottom:calc(162px + var(--bottom-pad))}}
   /* ---------- Midway Band menu (Pokémon Go style) ---------- */
   /* A compact floating panel that rises above the gold button — not a
-     long sheet. One thing at a time: a row of five destinations, then
-     only the panel you picked. Help & settings live in bubbles. */
+     long sheet. Sub-pages, not tabs: opening the menu shows one clean
+     home page of large destination choices; tapping one opens that
+     destination as its own full sub-page with a Back button to the
+     menu home. No tab bar, no player/profile strip — the profile
+     lives on the HUD vitals panel instead. */
   #bandMenuSheet{left:50%;transform:translateX(-50%);bottom:calc(94px + var(--bottom-pad));width:min(560px,94vw);max-height:min(88vh,860px);max-height:min(calc(100dvh - 118px),860px);overflow:hidden;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:24px;padding:16px 16px 16px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
   #bandMenuSheet .bm-panel.active{flex:1 1 auto;overflow-y:auto;min-height:0;padding-right:2px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
   /* Sanctuaries: the list itself is the scroll region. The panel turns
@@ -392,10 +399,8 @@
      as much of the screen as possible. */
   @media(max-height:620px){
     #bandMenuSheet{padding:12px 14px}
-    #bandMenuSheet .bm-nav{margin:9px 0 2px}
-    #bandMenuSheet .bm-nav-btn{min-height:52px;padding:6px 2px 5px}
-    #bandMenuSheet .bm-nav-btn .bm-nav-icon{font-size:19px}
-    #bandMenuSheet .bm-playerstrip{padding:6px 10px;margin-top:8px}
+    #bandMenuSheet .bm-home-btn{min-height:56px;padding:9px 14px}
+    #bandMenuSheet .bm-home-btn .bm-home-icon{font-size:24px}
   }
   .bm-grab{width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.28);margin:0 auto 10px}
   .bm-toprow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
@@ -403,12 +408,20 @@
   .bm-bubbles{display:flex;gap:8px;flex:0 0 auto}
   .bm-bubble{width:44px;height:44px;min-height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:#fff;font-size:19px;display:grid;place-items:center;padding:0}
   .bm-bubble.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
-  .bm-playerstrip{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;background:var(--panel2);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:8px 11px;margin-top:10px;font-size:13.5px;color:#d7e4d7;line-height:1.4}
-  .bm-playerstrip b{color:#fff}
-  .bm-nav{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0 4px}
-  .bm-nav-btn{border:1px solid rgba(255,255,255,.16);background:var(--panel2);color:#fff;border-radius:16px;padding:9px 2px 7px;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;font-size:11.5px;line-height:1.15}
-  .bm-nav-btn .bm-nav-icon{font-size:22px;line-height:1}
-  .bm-nav-btn.sel{border-color:var(--gold);background:#234534;box-shadow:0 0 0 1px var(--gold) inset;color:var(--gold2)}
+  /* Menu home — one clean list of large destination choices */
+  .bm-home-list{display:flex;flex-direction:column;gap:9px;padding-top:12px}
+  .bm-home-btn{display:flex;align-items:center;gap:14px;width:100%;min-height:68px;text-align:left;border:1px solid rgba(255,255,255,.16);background:var(--panel2);color:#fff;border-radius:16px;padding:12px 16px;cursor:pointer;touch-action:manipulation}
+  .bm-home-btn:active{transform:scale(.99);border-color:var(--gold)}
+  .bm-home-btn .bm-home-icon{font-size:28px;line-height:1;flex:0 0 auto;width:38px;text-align:center}
+  .bm-home-btn .bm-home-text{flex:1;min-width:0}
+  .bm-home-btn .bm-home-name{display:block;font-weight:800;font-size:17.5px;line-height:1.2}
+  .bm-home-btn .bm-home-desc{display:block;color:var(--muted);font-size:13px;line-height:1.35;margin-top:2px}
+  .bm-home-btn .bm-home-arrow{flex:0 0 auto;color:var(--gold2);font-size:20px;font-weight:800}
+  /* Sub-page header — a clear Back to the menu home, beside the title */
+  .bm-subhead{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .bm-subhead h3{flex:1;min-width:0}
+  .bm-back{flex:0 0 auto;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--gold2);font-weight:800;font-size:14px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+  .bm-back:active{transform:scale(.97)}
   .bm-panel{display:none;padding-top:8px}
   .bm-panel.active{display:block}
   .bm-panel h3{margin:4px 0 8px !important}
@@ -464,8 +477,6 @@
   .sanct-empty-note{color:var(--muted);font-size:13.5px;line-height:1.55;background:var(--panel2);border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:11px 13px}
   .bm-help-list{display:flex;flex-direction:column;gap:8px}
   .bm-help-list button{min-height:48px;text-align:left}
-  .bm-playerstrip{cursor:pointer}
-  .bm-strip-avatar{width:30px;height:30px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold);vertical-align:-9px;margin-right:2px;background:#122b23}
   /* ---------- Player profile (Pokémon Go style) ---------- */
   .profile-card{max-width:760px;max-height:94vh;padding:18px 20px}
   #profileModal .prof-portrait{width:128px;height:128px}
@@ -774,9 +785,12 @@
   <button id="bandMenuBtn" type="button" aria-label="Open Unity Band menu" aria-haspopup="true"><span class="band-star">✦</span></button>
 
   <!-- Unity Band midway menu — Pokémon Go style. Tapping the gold ✦
-       button opens this compact floating panel, not a long sheet:
-       five destinations up top, one panel at a time below, and
-       Help / Settings tucked into bubbles in the corner. -->
+       button opens this compact floating panel. Sub-pages, not tabs:
+       the menu opens on one clean home page of large destination
+       choices; tapping one opens that destination as its own
+       sub-page using the full menu area, with a Back button to the
+       menu home. No profile bits here — your profile opens from the
+       character picture / vitals panel on the game HUD. -->
   <div id="bandMenu" role="dialog" aria-label="Unity Band menu">
     <div id="bandMenuBackdrop"></div>
     <div id="bandMenuSheet">
@@ -784,52 +798,36 @@
       <div class="bm-toprow">
         <div>
           <h2>✦ Unity Band</h2>
-          <p id="bandMenuSub" style="color:var(--muted);margin:3px 0 0;font-size:13.5px">Sanctuaries, Kinari and the road ahead.</p>
+          <p style="color:var(--muted);margin:3px 0 0;font-size:13.5px">Where to?</p>
         </div>
         <div class="bm-bubbles">
-          <button class="bm-bubble" id="bmHelpBubble" type="button" aria-label="Help and settings" title="Help &amp; Settings">?</button>
           <button class="bm-bubble" id="bmCloseBubble" type="button" aria-label="Close menu" title="Close">✕</button>
         </div>
       </div>
 
-      <div class="bm-playerstrip" id="bmPlayerStrip" role="button" tabindex="0" title="Open your player profile" aria-label="Your status — tap to open your player profile">
-        <span><img class="bm-strip-avatar" id="bmStripAvatar" alt="" style="display:none"><b id="bmStripName">Explorer</b></span>
-        <span id="bmHealthLine">Health —</span>
-        <span>◉ <b id="bmStripCoins">25</b> coins</span>
-        <span>Band <b id="bmStripBand">0/8</b> lit</span>
-      </div>
-
-      <nav class="bm-nav" aria-label="Menu sections">
-        <button class="bm-nav-btn" type="button" data-bmpanel="profile"><span class="bm-nav-icon">👤</span>Profile</button>
-        <button class="bm-nav-btn sel" type="button" data-bmpanel="sanct"><span class="bm-nav-icon">⛩</span>Sanctuaries</button>
-        <button class="bm-nav-btn" type="button" data-bmpanel="kinari"><span class="bm-nav-icon">◈</span>Kinari</button>
-        <button class="bm-nav-btn" type="button" data-bmpanel="bag"><span class="bm-nav-icon">▣</span>Bag</button>
-        <button class="bm-nav-btn" type="button" data-bmpanel="quest"><span class="bm-nav-icon">✦</span>Quest</button>
-        <button class="bm-nav-btn" type="button" data-bmpanel="map"><span class="bm-nav-icon">◎</span>Map</button>
-      </nav>
-
-      <!-- Profile — your explorer at a glance, and the door to the
-           full profile screen (outfit, skills tree, companion). -->
-      <section class="bm-panel" data-bmpanel="profile" aria-label="Profile">
-        <h3>👤 Profile</h3>
-        <div class="bag-item" style="margin-bottom:8px"><span id="bmProfLine">Explorer</span><b id="bmProfBond">—</b></div>
-        <div class="bag-item" style="margin-bottom:8px"><span>♥ Health</span><b id="bmProfHp">—</b></div>
-        <div class="bag-item" style="margin-bottom:8px"><span>✦ Unity</span><b id="bmProfUnity">—</b></div>
-        <p class="bm-panel-hint">Your character picture, name, level and XP — plus changing your outfit, your skills tree, and your active companion with all its stats.</p>
-        <button class="btn primary" id="bmOpenProfile" type="button" style="width:100%">👤 Open Player Profile</button>
+      <!-- Menu home — just the destinations, as large clear choices -->
+      <section class="bm-panel active" data-bmpanel="home" aria-label="Menu home">
+        <div class="bm-home-list">
+          <button class="bm-home-btn" type="button" data-bmpanel="sanct"><span class="bm-home-icon">⛩</span><span class="bm-home-text"><span class="bm-home-name">Sanctuaries</span><span class="bm-home-desc">Teleport to linked sanctuaries, see who lives there, put residents to work</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="kinari"><span class="bm-home-icon">◈</span><span class="bm-home-text"><span class="bm-home-name">Kinari</span><span class="bm-home-desc">Your bonded Kinari and the Collection</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="bag"><span class="bm-home-icon">▣</span><span class="bm-home-text"><span class="bm-home-name">Bag</span><span class="bm-home-desc">Items you've gathered — and Mend to heal</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="quest"><span class="bm-home-icon">✦</span><span class="bm-home-text"><span class="bm-home-name">Quest</span><span class="bm-home-desc">Your current quest and what to do next</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="map"><span class="bm-home-icon">◎</span><span class="bm-home-text"><span class="bm-home-name">Map</span><span class="bm-home-desc">The full map of Continent 1</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="help"><span class="bm-home-icon">?</span><span class="bm-home-text"><span class="bm-home-name">Help &amp; Settings</span><span class="bm-home-desc">How to Play, the Codex, and pause &amp; settings</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+        </div>
       </section>
 
-      <!-- Sanctuaries — the default view: linked or not, who lives
-           there, and teleport to the linked ones from right here. -->
-      <section class="bm-panel active" data-bmpanel="sanct" aria-label="Sanctuaries">
-        <h3>⛩ Sanctuaries</h3>
+      <!-- Sanctuaries sub-page: linked or not, who lives there, and
+           teleport to the linked ones from right here. -->
+      <section class="bm-panel" data-bmpanel="sanct" aria-label="Sanctuaries">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>⛩ Sanctuaries</h3></div>
         <p class="bm-panel-hint" id="bmSanctHint">Linked sanctuaries can be travelled to instantly. Visit a dormant sanctuary in person and attune it (Interact) to link it. <b style="color:var(--gold2)">Tap a sanctuary</b> to see the Kinari living there and put them to work.</p>
         <div class="sanct-list" id="bmSanctList"></div>
         <div class="sanct-detail" id="bmSanctDetail" style="display:none" aria-label="Sanctuary detail"></div>
       </section>
 
       <section class="bm-panel" data-bmpanel="kinari" aria-label="Kinari">
-        <h3>◈ Kinari</h3>
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>◈ Kinari</h3></div>
         <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
         <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
         <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
@@ -842,7 +840,7 @@
       </section>
 
       <section class="bm-panel" data-bmpanel="bag" aria-label="Bag and items">
-        <h3>▣ Bag — Items</h3>
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>▣ Bag — Items</h3></div>
         <div class="bag-grid">
           <div class="bag-item"><span>🪵 Wood</span><b id="bmWood">0</b></div>
           <div class="bag-item"><span>🪨 Stone</span><b id="bmStone">0</b></div>
@@ -861,7 +859,7 @@
       </section>
 
       <section class="bm-panel" data-bmpanel="quest" aria-label="Current quest">
-        <h3>✦ Quest</h3>
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>✦ Quest</h3></div>
         <div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
           <div id="bmQuestTitle" style="font-weight:800;color:var(--gold2)">Homeland</div>
           <div id="bmQuestText" style="color:#d7e4d7;font-size:14px;line-height:1.5;margin-top:4px">Gather provisions in Greenhollow.</div>
@@ -869,23 +867,20 @@
       </section>
 
       <section class="bm-panel" data-bmpanel="map" aria-label="Map">
-        <h3>◎ Map</h3>
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>◎ Map</h3></div>
         <p class="bm-panel-hint">The full Continent 1 map — every region, sanctuary, town and road, with your position marked.</p>
         <button class="btn primary" id="bmOpenMap" type="button" style="width:100%">◎ Open Full Map</button>
       </section>
 
-      <!-- Help & Settings — behind the ? bubble, off the main menu -->
+      <!-- Help & Settings sub-page — a destination on the menu home -->
       <section class="bm-panel" data-bmpanel="help" aria-label="Help and settings">
-        <h3>? Help &amp; Settings</h3>
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>? Help &amp; Settings</h3></div>
         <div class="bm-help-list">
           <button class="btn" id="bmHow" type="button">? How to Play — controls &amp; guide</button>
           <button class="btn" id="bmWorld" type="button">🌍 Codex — regions, lore &amp; Kinari</button>
           <button class="btn" id="bmPause" type="button">⚙ Settings &amp; Pause — resume, re-create, save &amp; quit</button>
-          <button class="btn" id="bmBackMain" type="button">← Back to Sanctuaries</button>
         </div>
       </section>
-
-      <button class="btn primary" id="bmClose" type="button" style="width:100%;margin-top:14px">Close Menu</button>
     </div>
   </div>
 
@@ -958,7 +953,7 @@
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap a sanctuary's diamond for travel options; tap anywhere else to set your waypoint. Use Close or press Esc to return</dd>
       <dt>Waypoint</dt><dd>On the full map, tap any spot to set a gold waypoint (tap elsewhere to move it, tap the waypoint itself or Clear to remove it). It shows as a diamond on the minimap — on the rim when it is off the edge of the close view — as a gold beacon in the world, and as a distance + direction pill under the minimap. It is saved with your journey, and clears itself when you arrive</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two slim bars at the top left are labelled as you play — Health (red) and Unity (blue), each with its exact current / max value beside it, like 100/100</dd>
-      <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel) at the top left — or Unity Band menu (gold ✦ button) → Profile — to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats</dd>
+      <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel with your Health and Unity bars) at the top left to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats. The Unity Band menu doesn't hold your profile — it's just for Sanctuaries, Kinari, Bag, Quest and the Map</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
       <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
       <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its species, affinity, home region, Bond level, health and where it lives. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
@@ -6761,7 +6756,6 @@ function bindWorldInput(){
   var ib=byId('interactBtn'); if(ib) ib.addEventListener('click', doContextInteract);
   var bb=byId('bandMenuBtn'); if(bb) bb.addEventListener('click', function(e){ e.stopPropagation(); toggleBandMenu(); });
   var bd=byId('bandMenuBackdrop'); if(bd) bd.addEventListener('click', closeBandMenu);
-  var bc=byId('bmClose'); if(bc) bc.addEventListener('click', closeBandMenu);
   var bm=byId('bmMend'); if(bm) bm.addEventListener('click', function(){ doMend(); renderBandMenu(); });
   var bmi=byId('bmMendInfo'); if(bmi) bmi.addEventListener('click', function(){ toast('Mend costs '+(getKinari().id==='ripplekin'?10:15)+' Unity and restores 30 Health. Unity refills as you explore.'); });
   var bks=byId('bmKinariSkill'); if(bks) bks.addEventListener('click', function(){ closeBandMenu(); doSkill(); });
@@ -6772,10 +6766,9 @@ function bindWorldInput(){
   var bpa=byId('bmPause'); if(bpa) bpa.addEventListener('click', function(){ closeBandMenu(); byId('btnPause').click(); });
   var bcol=byId('bmCollection'); if(bcol) bcol.addEventListener('click', function(){ openCollection(); });
   var spb=byId('sprintBtn'); if(spb) spb.addEventListener('click', function(e){ e.stopPropagation(); toggleSprint(); });
-  document.querySelectorAll('#bandMenuSheet .bm-nav-btn').forEach(function(nb){ nb.addEventListener('click', function(){ setBandPanel(nb.getAttribute('data-bmpanel')); }); });
-  var bhb=byId('bmHelpBubble'); if(bhb) bhb.addEventListener('click', function(){ setBandPanel('help'); });
+  document.querySelectorAll('#bandMenuSheet .bm-home-btn').forEach(function(nb){ nb.addEventListener('click', function(){ setBandPanel(nb.getAttribute('data-bmpanel')); }); });
+  document.querySelectorAll('#bandMenuSheet .bm-back').forEach(function(bb2){ bb2.addEventListener('click', function(){ setBandPanel('home'); }); });
   var bcb=byId('bmCloseBubble'); if(bcb) bcb.addEventListener('click', closeBandMenu);
-  var bbm=byId('bmBackMain'); if(bbm) bbm.addEventListener('click', function(){ setBandPanel('sanct'); });
   var bom=byId('bmOpenMap'); if(bom) bom.addEventListener('click', function(){ closeBandMenu(); openFullMap(); });
   var bct=byId('btnConfirmTransfer'); if(bct) bct.addEventListener('click', doTransfer);
   var bxt=byId('btnCancelTransfer'); if(bxt) bxt.addEventListener('click', function(){ pendingTransferId=null; closeModals(); openCollection(); });
@@ -6910,31 +6903,21 @@ function renderBandMenu(){
   var rn=getCollection().filter(function(i){ return i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
   set('bmResidents', rn.length ? rn.join(' · ') : 'None yet');
   set('bmCollectionCount', player.collection.length+' Kinari');
-  set('bmHealthLine', '♥ '+Math.ceil(player.hp)+' / '+player.maxHp+' · Unity '+Math.floor(player.unity)+' / '+player.maxUnity);
   var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
-  var sub=byId('bandMenuSub'); if(sub) sub.textContent=player.name+' · Level '+player.level+' Explorer of '+getRegion().name+' · '+currentAreaName();
   var ks=byId('bmKinariSkill'); if(ks) ks.textContent=k.skill+(cds.skill>0?' ('+cds.skill.toFixed(1)+'s)':'');
   var sg=byId('bmSurge'); if(sg) sg.textContent=k.surge+(cds.surge>0?' ('+cds.surge.toFixed(1)+'s)':' · 25 Unity');
-  set('bmStripName', player.name+' · Lv '+player.level);
-  set('bmStripCoins', player.gold);
-  set('bmStripBand', bandCount()+'/8');
-  set('bmProfLine', player.name+' · Level '+player.level+' Explorer of '+getRegion().name);
-  set('bmProfHp', Math.ceil(player.hp)+' / '+player.maxHp);
-  set('bmProfUnity', Math.floor(player.unity)+' / '+player.maxUnity);
-  set('bmProfBond', actI ? (k.name+' · Bond Lv '+(actI.bondLevel||1)) : '');
   renderSanctuariesList();
 }
-function openBandMenu(){ renderBandMenu(); showSanctListView(); setBandPanel('sanct'); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
+function openBandMenu(){ renderBandMenu(); showSanctListView(); setBandPanel('home'); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
 function closeBandMenu(){ stopSanctDetailTimer(); var m=byId('bandMenu'); if(m) m.classList.remove('open'); }
 function toggleBandMenu(){ if(isBandMenuOpen()) closeBandMenu(); else openBandMenu(); }
-// Midway menu panels — only one shows at a time, so opening the menu
-// never dumps everything on the player at once.
+// Midway menu sub-pages — only one page shows at a time. The menu
+// opens on its home page (just the destinations); each destination
+// is its own sub-page with a Back button returning here.
 function setBandPanel(name){
   document.querySelectorAll('#bandMenuSheet .bm-panel').forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-bmpanel')===name); });
-  document.querySelectorAll('#bandMenuSheet .bm-nav-btn').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-bmpanel')===name); });
-  var hb=byId('bmHelpBubble'); if(hb) hb.classList.toggle('sel', name==='help');
   if(name!=='sanct') stopSanctDetailTimer();
-  if(name==='sanct') renderSanctuariesList();
+  if(name==='sanct'){ showSanctListView(); renderSanctuariesList(); }
 }
 function kinariAtSanctuary(regionId){
   // Kinari live at the player's home-region sanctuary (they arrive
@@ -9096,7 +9079,6 @@ function refreshPortraits(force){
   if(_charPortraitURL){
     setPortraitImg('hudAvatarImg', _charPortraitURL, 'hudAvatarFallback');
     setPortraitImg('profCharImg', _charPortraitURL, 'profCharFallback');
-    setPortraitImg('bmStripAvatar', _charPortraitURL, null);
   }
   var act=(typeof getActiveInstance==='function') ? getActiveInstance() : null;
   var ks=act ? act.species : '';
@@ -9276,18 +9258,16 @@ window.__testProfile=function(){
     appearanceControls:document.querySelectorAll('#profAppearance .sw, #profAppearance .seg button').length };
 };
 (function wireProfile(){
+  // The profile's only entry point: the character picture / vitals
+  // panel on the game HUD. The Unity Band menu carries no profile
+  // bits at all.
   var hv=byId('hudVitals');
   if(hv){
     hv.addEventListener('click', function(){ openProfile(); });
-    hv.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); openProfile(); } });
+    hv.addEventListener('keydown', function(e){ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); openProfile(); } });
   }
-  var bop=byId('bmOpenProfile');
-  if(bop) bop.addEventListener('click', function(){ openProfile(); });
-  var strip=byId('bmPlayerStrip');
-  if(strip){
-    strip.addEventListener('click', function(){ openProfile(); });
-    strip.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); openProfile(); } });
-  }
+  var av=byId('hudAvatarBtn');
+  if(av) av.addEventListener('click', function(e){ e.stopPropagation(); openProfile(); });
 })();
 
 // ---------- INIT ----------

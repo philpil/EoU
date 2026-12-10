@@ -97,6 +97,7 @@
       .section-head { max-width: 680px; }
       .section-head h2 { font-size: clamp(1.55rem, 4vw, 2.1rem); margin: 0 0 6px; color: var(--navy); }
       .section-head p { margin: 0; color: var(--ink-soft); }
+      .section-head p + p { margin-top: 8px; }
 
       /* ---------- Filters ---------- */
       .filters { margin: 20px 0 6px; display: grid; gap: 12px; }
@@ -145,6 +146,14 @@
       .swatch-row { display: flex; align-items: center; gap: 8px; }
       .swatch { width: 26px; height: 14px; border-radius: 4px; background: var(--c); border: 1px solid rgba(0,0,0,.18); flex: none; }
       .card-note { margin: 0; font-size: .87rem; color: var(--ink-soft); border-top: 1px dashed var(--line); padding-top: 9px; }
+      .card-desc { margin: 0; font-size: .93rem; }
+      .badge {
+        font-family: "Nunito", sans-serif; font-size: .6rem; font-weight: 800; letter-spacing: .09em;
+        text-transform: uppercase; padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+        vertical-align: middle; margin-left: 8px; text-shadow: none;
+      }
+      .badge-new { background: var(--gold-bright); color: #14242f; }
+      .badge-starter { background: rgba(255,255,255,.22); color: #fff; border: 1px solid rgba(255,255,255,.55); }
       .empty {
         border: 1.5px dashed var(--line); border-radius: var(--radius); padding: 26px;
         text-align: center; color: var(--ink-soft); background: var(--panel);
@@ -275,8 +284,9 @@
       <!-- ================= THE EIGHT KINARI ================= -->
       <section id="kinari" aria-labelledby="kinari-h">
         <div class="section-head">
-          <h2 id="kinari-h">The Eight Starter Kinari</h2>
-          <p>One canonical starter for each region of Continent&nbsp;1. Filter by affinity or by home region &mdash; each Kinari belongs to exactly one of each.</p>
+          <h2 id="kinari-h">The Sixteen Kinari</h2>
+          <p>Eight canonical starters plus eight new Kinari &mdash; one new species for each region of Continent&nbsp;1. Filter by affinity or by home region &mdash; each Kinari belongs to exactly one of each.</p>
+          <p>Each region now has two Kinari: its starter, and a second, entirely different species with its own body plan and movement.</p>
         </div>
 
         <div class="filters">
@@ -376,7 +386,7 @@
           <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3A2.6 2.6 0 0 1 12 8c1.4 0 2.5 1 2.5 2.2 0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17.2" r=".4" fill="currentColor"/></svg>Not yet decided in the docs</h3>
           <ul>
             <li><strong>Currency is undecided.</strong> The direction in the docs is gold/silver &mdash; it is <em>not</em> shards, and no final currency is settled.</li>
-            <li><strong>Individual Kinari detail is undocumented.</strong> The docs name the eight starters, their affinities, and their home regions &mdash; they do not give per-Kinari stats, move lists, or personalities, so this guide leaves those blank rather than inventing them.</li>
+            <li><strong>Kinari detail comes from two sources.</strong> The eight starters are documented in the EoU docs, while the eight new Kinari&rsquo;s details &mdash; skills, surges, bond gifts and scan clues &mdash; come from the game build itself. Each new species is its own design with its own body plan, not a recolour of a starter.</li>
             <li><strong>Continent 2 Kinari are unnamed.</strong> Light, Metal, Cosmic, and Psychic are confirmed as later affinities, but no Kinari for them appear in the docs yet.</li>
           </ul>
         </div>
@@ -404,14 +414,78 @@
       };
 
       var KINARI = [
-        { name: "Leafkit",    affinity: "Verdant", region: "Greenhollow", colourName: "Verdant green",  c: "#3e9b4f", c2: "#7cc46a", icon: "leaf"  },
-        { name: "Cinderpup",  affinity: "Ember",   region: "Embercrag",   colourName: "Ember orange",   c: "#e8641e", c2: "#f59a3c", icon: "flame" },
-        { name: "Ripplekin",  affinity: "Tide",    region: "Azure Reach", colourName: "Azure blue",     c: "#1e7fb8", c2: "#45a8d8", icon: "wave"  },
-        { name: "Cragkid",    affinity: "Terra",   region: "Stonefall",   colourName: "Stonefall ochre",c: "#9a6b3f", c2: "#c09a67", icon: "peak"  },
-        { name: "Breezebeak", affinity: "Gale",    region: "Skyridge",    colourName: "Sky teal",       c: "#2fa8a0", c2: "#6fc9bd", icon: "wind"  },
-        { name: "Flurrynx",   affinity: "Frost",   region: "Frostmere",   colourName: "Frostmere ice",  c: "#4aa3c7", c2: "#93cfe8", icon: "snow"  },
-        { name: "Rumblecalf", affinity: "Storm",   region: "Stormvale",   colourName: "Storm violet",   c: "#7a5fd0", c2: "#a58ae8", icon: "bolt"  },
-        { name: "Mirekip",    affinity: "Umbral",  region: "Duskmire",    colourName: "Duskmire shadow",c: "#4b3a6b", c2: "#77649e", icon: "moon"  }
+        { name: "Leafkit",    affinity: "Verdant", region: "Greenhollow", colourName: "Verdant green",  c: "#3e9b4f", c2: "#7cc46a", icon: "leaf", starter: true,
+          desc: "A shy fawn-kin crowned with living branches. The forest itself seems to lean toward it.",
+          skill: "Vine Lash", surge: "Bloom Surge", gift: "Double Essence from gathering, and felled trees regrow faster",
+          approach: "Care & food", clue: "It keeps sniffing toward your ration pack. A quiet offering of food, given with care, is the way in." },
+        { name: "Cinderpup",  affinity: "Ember",   region: "Embercrag",   colourName: "Ember orange",   c: "#e8641e", c2: "#f59a3c", icon: "flame", starter: true,
+          desc: "A bold pup of living ember. First into every fight, and the last to leave your side.",
+          skill: "Ember Bite", surge: "Flame Howl", gift: "+5 Attack",
+          approach: "Challenge", clue: "It respects strength shown fairly. A friendly challenge is the way in." },
+        { name: "Ripplekin",  affinity: "Tide",    region: "Azure Reach", colourName: "Azure blue",     c: "#1e7fb8", c2: "#45a8d8", icon: "wave", starter: true,
+          desc: "A gentle serpent of river-light. Calm, patient, and quietly impossible to shake.",
+          skill: "Tide Lash", surge: "Riptide Surge", gift: "+25 Health, a slow healing presence, and Mend costs less Unity",
+          approach: "Help it", clue: "It wants its pool clear and its road safe. Help it — drive off any shade troubling this stretch first, then lend a hand." },
+        { name: "Cragkid",    affinity: "Terra",   region: "Stonefall",   colourName: "Stonefall ochre",c: "#9a6b3f", c2: "#c09a67", icon: "peak", starter: true,
+          desc: "A sure-footed kid with horns of living stone. Nothing in Stonefall has ever knocked it down.",
+          skill: "Rock Headbutt", surge: "Quake Stomp", gift: "+4 Defence and +10 Health",
+          approach: "Challenge", clue: "It yields only to someone who stands firm. A friendly challenge is the way in." },
+        { name: "Breezebeak", affinity: "Gale",    region: "Skyridge",    colourName: "Sky teal",       c: "#2fa8a0", c2: "#6fc9bd", icon: "wind", starter: true,
+          desc: "A bright-eyed kestrel-kin that rides the Skyridge winds and always finds the way home.",
+          skill: "Gale Peck", surge: "Cyclone Dive", gift: "+3 Speed",
+          approach: "Help it", clue: "Its nest is down. Help set things right — make sure no shade is lurking near, then lend a hand." },
+        { name: "Flurrynx",   affinity: "Frost",   region: "Frostmere",   colourName: "Frostmere ice",  c: "#4aa3c7", c2: "#93cfe8", icon: "snow", starter: true,
+          desc: "A silent lynx-kin with snow in its fur, born under Frostmere’s aurora.",
+          skill: "Frost Nip", surge: "Blizzard Pounce", gift: "+3 Attack and +15 Health",
+          approach: "Help it", clue: "Something nearby troubles it. Drive off any shade on this road, then help it feel safe." },
+        { name: "Rumblecalf", affinity: "Storm",   region: "Stormvale",   colourName: "Storm violet",   c: "#7a5fd0", c2: "#a58ae8", icon: "bolt", starter: true,
+          desc: "A calf-kin with thunder in its step. Stormvale’s storms calm when it lows.",
+          skill: "Spark Charge", surge: "Thunder Stomp", gift: "+4 Attack",
+          approach: "Challenge", clue: "It bonds through play-fighting. A friendly challenge is the way in." },
+        { name: "Mirekip",    affinity: "Umbral",  region: "Duskmire",    colourName: "Duskmire shadow",c: "#4b3a6b", c2: "#77649e", icon: "moon", starter: true,
+          desc: "A quiet bog-kin that glows faintly in Duskmire’s gloom and fears nothing in the dark.",
+          skill: "Shadow Splash", surge: "Gloom Burst", gift: "+20 Unity",
+          approach: "Care & food", clue: "Gentle care wins it over. Offer food slowly, and let it come to you." },
+        { name: "Magmole",    affinity: "Ember",   region: "Embercrag",   colourName: "Ember clay",     c: "#d98a63", c2: "#eda87e", sw: "#d98a63", icon: "flame", starter: false,
+          desc: "A round, dome-shelled digger that tunnels through Embercrag’s warm earth and surfaces in a puff of ash.",
+          skill: "Magma Dig", surge: "Eruption Burrow", gift: "+3 Defence and +15 Health",
+          approach: "Help it", clue: "Its burrow is blocked. Help it — clear the trouble on this stretch first, then lend a hand with the digging.",
+          move: "Walks on four legs" },
+        { name: "Tideback",   affinity: "Tide",    region: "Azure Reach", colourName: "Seafoam green",  c: "#57b28a", c2: "#7fc7a5", sw: "#7fc7a5", icon: "wave", starter: false,
+          desc: "A slow, ancient shell-back that paddles the Azure shallows and carries a garden of coral on its dome.",
+          skill: "Shell Slam", surge: "Breaker Surge", gift: "+25 Health and +3 Defence",
+          approach: "Care & food", clue: "It has all the time in the world, and so must you. A quiet offering of food, given with care, is the way in.",
+          move: "Paddles on flippers" },
+        { name: "Strideroot", affinity: "Verdant", region: "Greenhollow", colourName: "Sapling green",  c: "#84b35c", c2: "#a4c47c", sw: "#a4c47c", icon: "leaf", starter: false,
+          desc: "An upright sapling-kin that walks on root-feet and waves its branch-arms at everyone it meets.",
+          skill: "Root Whip", surge: "Canopy Call", gift: "+2 Attack and +3 Speed",
+          approach: "Help it", clue: "It needs a hand untangling itself. Make sure no shade is lurking near, then help it free.",
+          move: "Walks upright on two root-legs. Also helps find gatherables" },
+        { name: "Volthare",   affinity: "Storm",   region: "Stormvale",   colourName: "Storm lilac",    c: "#9a8ad4", c2: "#bdb4e2", sw: "#bdb4e2", icon: "bolt", starter: false,
+          desc: "A long-legged hare-kin whose tall ears end in copper rods. It hops toward thunder, never away from it.",
+          skill: "Static Kick", surge: "Thunder Leap", gift: "+3 Attack and +3 Speed",
+          approach: "Challenge", clue: "It bonds through contests of speed and nerve. A friendly challenge is the way in.",
+          move: "Hops — gallops at any speed" },
+        { name: "Shardwyrm",  affinity: "Terra",   region: "Stonefall",   colourName: "Scree beige",    c: "#a68f68", c2: "#c4b49a", sw: "#c4b49a", icon: "peak", starter: false,
+          desc: "A legless wyrm of jointed stone segments that flows through Stonefall’s scree like a slow river of rock.",
+          skill: "Shard Bite", surge: "Avalanche Coil", gift: "+5 Defence and +10 Health",
+          approach: "Challenge", clue: "It respects only what can shift it. A friendly challenge — a test of standing firm — is the way in.",
+          move: "Slithers — no legs" },
+        { name: "Aurorowl",   affinity: "Frost",   region: "Frostmere",   colourName: "Aurora ice",     c: "#8fb0c2", c2: "#dceef7", sw: "#dceef7", icon: "snow", starter: false,
+          desc: "A round, silent owl-kin that hovers a hand’s breadth off the snow, watching Frostmere with enormous eyes.",
+          skill: "Silent Swoop", surge: "Aurora Veil", gift: "+2 Attack and +10 Health",
+          approach: "Help it", clue: "Something small nearby is in trouble. Drive off any shade on this road, then help it feel the way is safe.",
+          move: "Hovers and flaps" },
+        { name: "Zephyray",   affinity: "Gale",    region: "Skyridge",    colourName: "Sky pale blue",  c: "#84aec4", c2: "#d3e9f5", sw: "#d3e9f5", icon: "wind", starter: false,
+          desc: "A broad-winged sky-ray that glides the Skyridge currents on wings wider than it is long, trailing a ribbon tail.",
+          skill: "Wing Gust", surge: "Skyfall Glide", gift: "+4 Speed",
+          approach: "Care & food", clue: "Sudden moves scatter it. Offer food with care and let it settle to you in its own time.",
+          move: "Glides — no legs" },
+        { name: "Gloomweaver",affinity: "Umbral",  region: "Duskmire",    colourName: "Dusk violet",    c: "#6d5a8f", c2: "#8d7bab", sw: "#8d7bab", icon: "moon", starter: false,
+          desc: "A six-legged weaver that strings silk lanterns through Duskmire’s trees and watches the road with four patient eyes.",
+          skill: "Silk Snare", surge: "Nightmare Web", gift: "+4 Attack and +10 Unity",
+          approach: "Care & food", clue: "It is drawn to gentle light and gentle hands. Offer food slowly, and let it come down to you.",
+          move: "Walks on six jointed legs" }
       ];
 
       // ---- Build the Kinari cards ----
@@ -423,17 +497,29 @@
         card.dataset.region = k.region;
         card.style.setProperty("--c", k.c);
         card.style.setProperty("--c2", k.c2);
+        var badge = k.starter
+          ? '<span class="badge badge-starter">Starter</span>'
+          : '<span class="badge badge-new">New</span>';
+        var swatchStyle = k.sw ? ' style="background:' + k.sw + '"' : '';
+        var moveRow = k.move ? '<div class="row"><dt>Movement</dt><dd>' + k.move + '</dd></div>' : '';
         card.innerHTML =
           '<div class="card-top">' +
             '<div class="medallion">' + ICONS[k.icon] + '</div>' +
-            '<div><p class="aff">' + k.affinity + '</p><h3>' + k.name + '</h3></div>' +
+            '<div><p class="aff">' + k.affinity + '</p><h3>' + k.name + badge + '</h3></div>' +
           '</div>' +
-          '<div class="card-body"><dl>' +
+          '<div class="card-body">' +
+          '<p class="card-desc">' + k.desc + '</p>' +
+          '<dl>' +
             '<div class="row"><dt>Home region</dt><dd>' + k.region + '</dd></div>' +
-            '<div class="row"><dt>Element colour</dt><dd class="swatch-row"><span class="swatch" aria-hidden="true"></span>' + k.colourName + '</dd></div>' +
+            '<div class="row"><dt>Element colour</dt><dd class="swatch-row"><span class="swatch" aria-hidden="true"' + swatchStyle + '></span>' + k.colourName + '</dd></div>' +
+            '<div class="row"><dt>Skill</dt><dd>' + k.skill + '</dd></div>' +
+            '<div class="row"><dt>Surge</dt><dd>' + k.surge + '</dd></div>' +
+            '<div class="row"><dt>Bond gift</dt><dd>' + k.gift + '</dd></div>' +
+            '<div class="row"><dt>Scan approach</dt><dd>' + k.approach + '</dd></div>' +
+            moveRow +
             '<div class="row"><dt>Unity Band</dt><dd>' + k.region + ' segment</dd></div>' +
           '</dl>' +
-          '<p class="card-note">Starter Kinari of ' + k.region + '. Attune the ' + k.region + ' sanctuary to light this segment of the band.</p></div>';
+          '<p class="card-note"><strong>Scan clue:</strong> &ldquo;' + k.clue + '&rdquo;</p></div>';
         grid.appendChild(card);
       });
 
@@ -443,6 +529,7 @@
       var emptyEl = document.getElementById("empty-state");
 
       function buildChips(containerId, values, isAffinity) {
+        values = values.filter(function (v, i) { return values.indexOf(v) === i; });
         var box = document.getElementById(containerId);
         var label = document.createElement("span");
         label.className = "flabel";
@@ -482,8 +569,8 @@
         });
         emptyEl.hidden = shown !== 0;
         countEl.textContent = shown === KINARI.length
-          ? "Showing all 8 starter Kinari."
-          : "Showing " + shown + " of 8 starter Kinari.";
+          ? "Showing all " + KINARI.length + " Kinari."
+          : "Showing " + shown + " of " + KINARI.length + " Kinari.";
       }
       document.getElementById("clear-filters").addEventListener("click", function () {
         activeAffinity = "All"; activeRegion = "All";
@@ -500,7 +587,16 @@
       var bandLegend = document.getElementById("band-legend");
       var lit = {};
 
+      // One segment per region — eight total, in region order.
+      // KINARI now holds two species per region, so dedupe by region
+      // and keep the first (starter) entry for each region's colour/icon.
+      var BAND = [];
+      var bandSeen = {};
       KINARI.forEach(function (k) {
+        if (!bandSeen[k.region]) { bandSeen[k.region] = true; BAND.push(k); }
+      });
+
+      BAND.forEach(function (k) {
         var seg = document.createElement("button");
         seg.type = "button";
         seg.className = "seg";
@@ -526,7 +622,7 @@
         } else if (n === 8) {
           bandLegend.textContent = "The band is complete: all eight essence crystals lit, sanctuary transport open to every region. Continent 1 is reconnected.";
         } else {
-          var names = KINARI.filter(function (k) { return lit[k.region]; }).map(function (k) { return k.region; });
+          var names = BAND.filter(function (k) { return lit[k.region]; }).map(function (k) { return k.region; });
           bandLegend.textContent = "Sanctuary transport unlocked to: " + names.join(", ") + ". " + (8 - n) + " segment" + (8 - n === 1 ? "" : "s") + " still dark.";
         }
       }
@@ -535,7 +631,7 @@
         strip.querySelectorAll(".seg").forEach(function (s, i) {
           s.classList.remove("lit");
           s.setAttribute("aria-pressed", "false");
-          s.setAttribute("aria-label", KINARI[i].region + " segment (" + KINARI[i].affinity + ") — not attuned");
+          s.setAttribute("aria-label", BAND[i].region + " segment (" + BAND[i].affinity + ") — not attuned");
         });
         updateBand();
       });

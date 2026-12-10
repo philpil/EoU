@@ -861,7 +861,7 @@
     <h3 style="color:var(--gold2);font-family:Cinzel,serif;margin:18px 0 4px">Kinari Codex — Wild Kinari of the Roads</h3>
     <p style="margin:0 0 6px">Every road out of Crosshaven has its wild Kinari. Scan one with the Unity Band to record its behaviour here, then bond by care and food, by a friendly challenge, or by helping it.</p>
     <div id="codexKinari"></div>
-    <div class="region"><span class="lock">Central hub</span><h3>Crosshaven</h3><p>The hub at the continent's heart, under the compass-star emblem. Roads run from its plaza to all eight regions, and its great sanctuary holds all eight crystals.</p></div>
+    <div class="region"><span class="lock">Central hub</span><h3>Crosshaven</h3><p>A castle city at the continent's heart, under the compass-star emblem: stone walls and towers ring the plaza, a gatehouse opens on every region road, and a moat circles the walls, crossed by a bridge at each gate. The castle keep rises over the Upper Terrace, and its great sanctuary holds all eight crystals.</p></div>
     <div class="region"><span class="lock">Antagonists</span><h3>Severance</h3><p>Those who would keep the regions apart. Their shades stalk the wilds between sanctuaries — drive them off wherever you find them.</p></div>
     <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
   </div>
@@ -1055,7 +1055,7 @@ var WILD_INFO = {
   mirekip:   {approach:'care',      behaviour:'Timid and faintly glowing — it hides in the mist, one eye on your lantern-light.', clue:'Gentle care wins it over. Offer food slowly, and let it come to you.'}
 };
 // One named landmark per road, and roadside gathering flavours per region.
-var CH_SUBS = [['Grand Gate',0,150],['Market Street',-33,12],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',66,84],['Shops',-75,81]];
+var CH_SUBS = [['Grand Gate',7,121],['Market Street',-33,12],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',66,84],['Shops',-75,81]];
 var TRANSITIONS = [['Volcanic Shores',321,585],['River Deltas',-210,291],['Cliffside Forests',-501,-261],['Thunder Pass',-120,-285],['Highland Canyons',606,-291],['Windcarved Peaks',306,-531],['Mistbound Cliffs',-246,21],['Sootpath Bog',60,714]];
 var LANDMARKS = {greenhollow:'Mossgate Arch', duskmire:'The Lantern Keeper’s Post', azure:'Tidebell Waystone', stonefall:'The Milestone Cairn', stormvale:'The Lightning Spire', embercrag:'Cinderwatch Tower', skyridge:'The Windrose Pylon', frostmere:'The Aurora Beacon'};
 var TREE_NAMES = {greenhollow:'Meadow Oak', duskmire:'Bog Willow', azure:'Driftwood Palm', stonefall:'Highland Pine', stormvale:'Storm Pine', embercrag:'Cinder Pine', skyridge:'Wind Pine', frostmere:'Snow Pine'};
@@ -3233,6 +3233,24 @@ window.__testBridge=function(){
     onDeck: standY(bx,bz) >= BRIDGE_TOP-0.01 && standY(bx,bz) > groundY(bx,bz)+0.3,
     offBridgeDeck: deckY(ux*60, uz*60) };
 };
+// Test hook: the castle — gates on every road, the wall solid
+// between gates and open at them, the keep standing inside.
+window.__testCastle=function(){
+  var WR=window.__wallR||121, gs=window.__gatePts||[];
+  var gate=null; gs.forEach(function(g){ if(g.id==='greenhollow') gate=g; }); gate=gate||gs[0];
+  var wax=Math.cos(2.0)*WR, waz=Math.sin(2.0)*WR; // a wedge midpoint — wall, not a gate
+  var wallBlocked=false, gateBlocked=false, keepOk=false;
+  colliders.forEach(function(c){
+    if(Math.hypot(wax-c.x, waz-c.z)<c.r+1) wallBlocked=true;
+    if(gate && Math.hypot(gate.x-c.x, gate.z-c.z)<c.r+0.5) gateBlocked=true;
+    if(Math.hypot(27-c.x, -27-c.z)<2 && c.r>=10) keepOk=true;
+  });
+  return { gates:gs.length, gatePts:gs, wallStats:window.__wallStats||null,
+    wallBlocked:wallBlocked, gateOpen:!!gate && !gateBlocked,
+    gateStand: gate? +standY(gate.x, gate.z).toFixed(2) : null,
+    gateGround: gate? +groundY(gate.x, gate.z).toFixed(2) : null,
+    keepOk:keepOk, colliders:colliders.length };
+};
 /* ---------- WATER — nothing spawns in it ----------
    Every water body in the world: the sea rim, Azure Reach's lagoon,
    Frostmere's frozen lake, Greenhollow's pond and stream corridor,
@@ -3352,6 +3370,7 @@ function scatterPos(minR, maxR){
     var a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR);
     var x=Math.cos(a)*r, z=Math.sin(a)*r;
     if(Math.hypot(x,z)<102) continue; // Crosshaven's island shore — no scatter in the city or its moat
+    var rrC=Math.hypot(x,z); if(rrC>111 && rrC<136) continue; // the castle wall ring and the moat's inner bank stay clear of scatter
     var nearCentre=false;
     REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<45) nearCentre=true; });
     if(nearCentre) continue;
@@ -4872,16 +4891,174 @@ async function initWorld(){
       bg.position.set(Math.sin(ang)*177, LAND_LIFT, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
       foamDisc(Math.sin(ang)*177, Math.cos(ang)*177, 6.4, .07, .5); // foam swirling where the bridge crosses the moat
     });
-    // Citadel + central tower (Upper Terrace side)
+    // ---- THE CASTLE — walls, gates, a true moat, and the keep ----
+    // Crosshaven is a castle now, not an open plaza town: a stone
+    // curtain wall rings the island at WALL_R, with battlements, a
+    // tower at every wedge midpoint between roads, and a gatehouse
+    // on every road where it leaves the city — the Grand Gate (the
+    // Azure road, south) grander than the rest. Every bridge starts
+    // at its gate and crosses the moat, and the moat's banks are
+    // faced in stone so the water reads as a dug moat hugging the
+    // walls, not a vague lake. Repeated pieces share geometries and
+    // materials throughout, and the merlons are one InstancedMesh.
+    var WALL_R=121;
+    window.__wallR=WALL_R;
+    var wallMat=stoneM2;
+    var trimMat=ART.stoneMat(0xcfc4ae, .95);
+    var slateMat=new THREE.MeshLambertMaterial({color:0x2e4a6b});
+    var goldMat=new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x6a4a08});
+    var unitBox=new THREE.BoxGeometry(1,1,1);
+    var gateDirs=REGIONS.map(function(r){ var l=Math.hypot(r.x, r.z); return {ux:r.x/l, uz:r.z/l, id:r.id, name:r.name}; });
+    window.__gatePts=gateDirs.map(function(gd){ return {id:gd.id, x:+(gd.ux*WALL_R).toFixed(1), z:+(gd.uz*WALL_R).toFixed(1)}; });
+    // Moat revetment — vertical stone faces at both true waterlines
+    // (foam rings already lap there), so the moat reads as a
+    // channelled ring: an inner bank under the walls, an outer bank
+    // on the far shore, water held between them.
+    [159.5, 198.5].forEach(function(rr9){
+      var revMat=ART.stoneMat(0xbfb49c, .97); revMat.side=THREE.DoubleSide;
+      var rev=new THREE.Mesh(new THREE.CylinderGeometry(rr9, rr9, 2.3, 128, 1, true), revMat);
+      rev.position.y=-.15; rev.name='ground'; scene.add(rev);
+    });
+    // Curtain wall — chord segments with a parapet, instanced
+    // merlons along the outer lip, and a chain of colliders so the
+    // wall is solid: the gates (and their bridges) are the only
+    // way in or out.
+    var wallSegCount=0;
+    (function buildWall(){
+      var step=0.098, WALL_H=6.4;
+      for(var a=0; a<Math.PI*2-0.001; a+=step){
+        var mid=a+step/2, mx=Math.cos(mid)*WALL_R, mz=Math.sin(mid)*WALL_R;
+        if(distToRoadLine(mx, mz)<8.6) continue; // a gate opening
+        var segLen=2*WALL_R*Math.sin(step/2)+0.7, gy=groundY(mx, mz);
+        var seg=new THREE.Mesh(unitBox, wallMat);
+        seg.scale.set(segLen, WALL_H, 2.4); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=-mid-Math.PI/2; scene.add(seg);
+        var par=new THREE.Mesh(unitBox, trimMat);
+        par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; scene.add(par);
+        wallSegCount++;
+      }
+      var merlonAngs=[];
+      for(var ma=0; ma<Math.PI*2; ma+=0.0182){
+        if(distToRoadLine(Math.cos(ma)*WALL_R, Math.sin(ma)*WALL_R)<8.8) continue;
+        merlonAngs.push(ma);
+      }
+      var merlonIM=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,.95,.55), trimMat, merlonAngs.length);
+      var dummy=new THREE.Object3D();
+      merlonAngs.forEach(function(ma2, mi2){
+        dummy.position.set(Math.cos(ma2)*(WALL_R+1.05), groundY(Math.cos(ma2)*WALL_R, Math.sin(ma2)*WALL_R)+6.78, Math.sin(ma2)*(WALL_R+1.05));
+        dummy.rotation.set(0, -ma2-Math.PI/2, 0); dummy.updateMatrix();
+        merlonIM.setMatrixAt(mi2, dummy.matrix);
+      });
+      merlonIM.count=merlonAngs.length; scene.add(merlonIM);
+      var colCount=0;
+      for(var ca=0; ca<Math.PI*2; ca+=0.038){
+        var cx=Math.cos(ca)*WALL_R, cz=Math.sin(ca)*WALL_R;
+        if(distToRoadLine(cx, cz)<7.6) continue; // the gate gaps stay open
+        colliders.push({x:cx, z:cz, r:2.9}); colCount++;
+      }
+      window.__wallStats={segments:wallSegCount, merlons:merlonAngs.length, colliders:colCount};
+    })();
+    // Wall towers — shared geometry, slate roofs, gold finials.
+    var towerBodyGeo=new THREE.CylinderGeometry(1, 1.18, 1, 10);
+    var towerRimGeo=new THREE.CylinderGeometry(1.22, 1.22, .5, 10);
+    var towerRoofGeo=new THREE.ConeGeometry(1.55, 2.3, 10);
+    function wallTower(x, z, h, rr){
+      var g=new THREE.Group();
+      var body=new THREE.Mesh(towerBodyGeo, wallMat); body.scale.set(rr, h, rr); body.position.y=h/2-.4; g.add(body);
+      var rim=new THREE.Mesh(towerRimGeo, trimMat); rim.scale.set(rr, 1, rr); rim.position.y=h-.35; g.add(rim);
+      var roof=new THREE.Mesh(towerRoofGeo, slateMat); roof.scale.set(rr, 1, rr); roof.position.y=h+.8; g.add(roof);
+      var fin=new THREE.Mesh(new THREE.OctahedronGeometry(.32), goldMat); fin.position.y=h+2.1; g.add(fin);
+      g.position.set(x, groundY(x, z), z); scene.add(g);
+      colliders.push({x:x, z:z, r:rr+.5});
+      return g;
+    }
+    // A tower at every wedge midpoint between gates.
+    var gateAngles=gateDirs.map(function(gd){ return Math.atan2(gd.uz, gd.ux); }).sort(function(a,b){ return a-b; });
+    for(var wi=0; wi<gateAngles.length; wi++){
+      var wa1=gateAngles[wi], wa2=gateAngles[(wi+1)%gateAngles.length]+(wi===gateAngles.length-1? Math.PI*2 : 0);
+      var midA=(wa1+wa2)/2;
+      wallTower(Math.cos(midA)*WALL_R, Math.sin(midA)*WALL_R, 10, 2.7);
+    }
+    // Gatehouses — one per road: twin towers flanking the wall gap,
+    // a battlemented lintel over the bridge deck (opening 9+ wide
+    // and 5.5+ high, so the deck and the explorer pass cleanly),
+    // hanging banners, and the compass-star in gold over the arch.
+    // Each bridge now visibly starts at its gate.
+    var bannerMats=[new THREE.MeshLambertMaterial({color:0xb8432c, side:THREE.DoubleSide}), new THREE.MeshLambertMaterial({color:0x2e6b6e, side:THREE.DoubleSide})];
+    gateDirs.forEach(function(gd, gi){
+      var grand=gd.id==='azure';
+      var s=grand? 1.25 : 1;
+      var gx=gd.ux*WALL_R, gz=gd.uz*WALL_R, gy=groundY(gx, gz);
+      var tx=-gd.uz, tz=gd.ux; // the wall's tangent at this gate
+      wallTower(gx+tx*7.8*s, gz+tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
+      wallTower(gx-tx*7.8*s, gz-tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
+      var g=new THREE.Group();
+      [-1,1].forEach(function(sd){
+        var post=new THREE.Mesh(unitBox, wallMat);
+        post.scale.set(1.7*s, 5.9*s, 3.3); post.position.set(sd*5.35*s, 5.9*s/2-.3, 0); g.add(post);
+        var pcap=new THREE.Mesh(unitBox, trimMat);
+        pcap.scale.set(2.1*s, .55, 3.7); pcap.position.set(sd*5.35*s, 5.9*s-.05, 0); g.add(pcap);
+      });
+      var lintel=new THREE.Mesh(unitBox, wallMat);
+      lintel.scale.set(12.6*s, 1.55*s, 3.4); lintel.position.y=6.65*s-.3; g.add(lintel);
+      var lstep=new THREE.Mesh(unitBox, trimMat);
+      lstep.scale.set(10.6*s, .8, 3.0); lstep.position.y=7.8*s-.3; g.add(lstep);
+      for(var mi3=-2; mi3<=2; mi3++){
+        var mer=new THREE.Mesh(unitBox, trimMat);
+        mer.scale.set(1.05, .85, .5); mer.position.set(mi3*2.35*s, 8.2*s+.12, 1.25); g.add(mer);
+      }
+      var star=new THREE.Mesh(new THREE.CylinderGeometry(.95*s, .95*s, .3, 8), goldMat);
+      star.rotation.x=Math.PI/2; star.position.set(0, 6.65*s-.3, 1.8); g.add(star);
+      [-1,1].forEach(function(sd2){
+        var ban=new THREE.Mesh(new THREE.PlaneGeometry(1.15*s, 2.3*s), bannerMats[gi%2]);
+        ban.position.set(sd2*3.3*s, 4.1*s, 1.72); g.add(ban);
+      });
+      g.position.set(gx, gy, gz); g.rotation.y=Math.atan2(gd.ux, gd.uz);
+      scene.add(g);
+      if(gd.id!=='azure'){ // the south gate is the Grand Gate — its label rides in CH_SUBS
+        var gl=labelSprite(gd.name+' Gate', '#dff5e9', 6.5);
+        gl.position.set(gx, gy+10.8, gz); scene.add(gl);
+      }
+    });
+    // The Castle — Crosshaven's keep on the Upper Terrace side,
+    // replacing the old lone citadel tower: a great stone keep with
+    // battlements, four corner towers, a taller central tower
+    // carrying the sanctuary crystal, a gabled great hall facing
+    // the plaza, banners, and lamplit windows that glow at dusk
+    // with the rest of the city's windows.
     var cit=new THREE.Group();
-    var keep=new THREE.Mesh(new THREE.BoxGeometry(7.5,5,7.5), stoneM2); keep.position.y=2.5; cit.add(keep);
-    [[-3.4,-3.4],[3.4,-3.4],[-3.4,3.4],[3.4,3.4]].forEach(function(cn){ var tw=new THREE.Mesh(new THREE.CylinderGeometry(.85,1.0,7,8), stoneM2); tw.position.set(cn[0],3.5,cn[1]); cit.add(tw); var rf=new THREE.Mesh(new THREE.ConeGeometry(1.25,1.8,8), new THREE.MeshLambertMaterial({color:0x6e3b2a})); rf.position.set(cn[0],7.9,cn[1]); cit.add(rf); });
-    var tower=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.5,13,10), stoneM2); tower.position.y=6.5; cit.add(tower);
-    var tRoof=new THREE.Mesh(new THREE.ConeGeometry(1.9,2.6,10), new THREE.MeshLambertMaterial({color:0x2e4a6b})); tRoof.position.y=14.3; cit.add(tRoof);
-    var tCry=new THREE.Mesh(new THREE.OctahedronGeometry(.5), new THREE.MeshLambertMaterial({color:0x8ad9c2, emissive:0x2c7a64})); tCry.position.y=16.2; tCry.userData.baseY=16.2; cit.add(tCry); sanctuaryCrystals.push(tCry);
-    cit.position.set(27, groundY(27,-27), -27); scene.add(cit);
-    colliders.push({x:27, z:-27, r:5.6});
-    var citLab=labelSprite('Crosshaven Citadel', '#bff0dd', 10); citLab.position.set(27, 15.5, -27); scene.add(citLab);
+    var plat=new THREE.Mesh(unitBox, trimMat); plat.scale.set(21, 1, 21); plat.position.y=.5; cit.add(plat);
+    var keep=new THREE.Mesh(unitBox, wallMat); keep.scale.set(13, 9, 11); keep.position.y=5.5; cit.add(keep);
+    [[0,-5.3,13.4,.6],[0,5.3,13.4,.6],[-6.3,0,.6,11.2],[6.3,0,.6,11.2]].forEach(function(pw){
+      var par2=new THREE.Mesh(unitBox, trimMat); par2.scale.set(pw[2], .9, pw[3]); par2.position.set(pw[0], 10.45, pw[1]); cit.add(par2);
+    });
+    for(var km=-5; km<=5; km+=2){ [-5.3, 5.3].forEach(function(kz){ var mer2=new THREE.Mesh(unitBox, trimMat); mer2.scale.set(1.1, .8, .5); mer2.position.set(km, 11.3, kz); cit.add(mer2); }); }
+    [[-6.5,-5.5],[6.5,-5.5],[-6.5,5.5],[6.5,5.5]].forEach(function(cn){
+      var tw=new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 13.5, 10), wallMat); tw.position.set(cn[0], 7.75, cn[1]); cit.add(tw);
+      var trim=new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, .55, 10), trimMat); trim.position.set(cn[0], 14.2, cn[1]); cit.add(trim);
+      var rf=new THREE.Mesh(new THREE.ConeGeometry(2.9, 3.4, 10), slateMat); rf.position.set(cn[0], 16.1, cn[1]); cit.add(rf);
+      var fin2=new THREE.Mesh(new THREE.OctahedronGeometry(.34), goldMat); fin2.position.set(cn[0], 18.1, cn[1]); cit.add(fin2);
+    });
+    var tower=new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.0, 16.5, 12), wallMat); tower.position.y=9.25; cit.add(tower);
+    var tTrim=new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.85, .6, 12), trimMat); tTrim.position.y=17.2; cit.add(tTrim);
+    var tRoof=new THREE.Mesh(new THREE.ConeGeometry(3.6, 4.6, 12), slateMat); tRoof.position.y=19.8; cit.add(tRoof);
+    var tCry=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x8ad9c2, emissive:0x2c7a64})); tCry.position.y=23; tCry.userData.baseY=23; cit.add(tCry); sanctuaryCrystals.push(tCry);
+    var hall=new THREE.Mesh(unitBox, wallMat); hall.scale.set(9.5, 5.5, 7); hall.position.set(0, 3.75, 8.6); cit.add(hall);
+    var slabGeoK=new THREE.BoxGeometry(6.4, .18, 8.2);
+    var hsl1=new THREE.Mesh(slabGeoK, slateMat); hsl1.position.set(-2.35, 8.6, 8.6); hsl1.rotation.z=.68; cit.add(hsl1);
+    var hsl2=new THREE.Mesh(slabGeoK, slateMat); hsl2.position.set(2.35, 8.6, 8.6); hsl2.rotation.z=-.68; cit.add(hsl2);
+    var doorK=new THREE.Mesh(unitBox, ART.woodMat(0x6e4a2c, .8)); doorK.scale.set(1.9, 3.1, .18); doorK.position.set(0, 2.55, 12.2); cit.add(doorK);
+    var paneMK=ART.std(0x9fb4c4, {rough:.25, emissive:0xa86f14, emissiveIntensity:.04});
+    (window.__winMats=window.__winMats||[]).push(paneMK);
+    [[-3.6,12.16],[3.6,12.16]].forEach(function(wp2){ var win=new THREE.Mesh(unitBox, paneMK); win.scale.set(1.0, 1.3, .12); win.position.set(wp2[0], 4.4, wp2[1]); cit.add(win); });
+    [[-4.2,-5.56],[4.2,-5.56]].forEach(function(wp3){ var win2=new THREE.Mesh(unitBox, paneMK); win2.scale.set(1.0, 1.3, .12); win2.position.set(wp3[0], 6.4, wp3[1]); cit.add(win2); });
+    [[-6.56,-2],[6.56,2]].forEach(function(wp4){ var win3=new THREE.Mesh(unitBox, paneMK); win3.scale.set(.12, 1.3, 1.0); win3.position.set(wp4[0], 6.4, wp4[1]); cit.add(win3); });
+    [-1,1].forEach(function(sd3){
+      var ban2=new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.6), bannerMats[sd3<0? 0 : 1]);
+      ban2.position.set(sd3*1.9, 3.6, 12.24); cit.add(ban2);
+    });
+    cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
+    colliders.push({x:27, z:-27, r:12.5});
+    var citLab=labelSprite('Crosshaven Castle', '#bff0dd', 10); citLab.position.set(27, groundY(27,-27)+24.5, -27); scene.add(citLab);
     // Harbour on the south shore — docks reaching into the moat, two boats
     var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,20), woodM); dock.position.set(-18,.3,198); scene.add(dock);
     var dock2=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,16), woodM); dock2.position.set(21,.3,195); scene.add(dock2);
@@ -4933,7 +5110,7 @@ async function initWorld(){
     ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
     colliders.push({x:-81, z:-87, r:2.6});
     // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
-    CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], 4.6, cs[2]); scene.add(lb); });
+    CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : 4.6, cs[2]); scene.add(lb); });
     // Skyridge — floating islands above the northern approach, bobbing gently
     var sky=regionById('skyridge');
     [[-96,-24,12.5],[84,-66,15],[18,-120,13],[-54,48,16.5],[108,36,11.5],[-132,78,14]].forEach(function(isl){
@@ -5169,7 +5346,7 @@ async function initWorld(){
         var ang=mid+offs[oi], hx=Math.cos(ang)*radii[rj], hz=Math.sin(ang)*radii[rj];
         if(distToRoadLine(hx, hz) < 10) continue;         // clear of every gate road
         if(distToCanal(hx, hz) < 6) continue;             // clear of the canals
-        if(Math.hypot(hx-27, hz+27) < 12) continue;       // the citadel
+        if(Math.hypot(hx-27, hz+27) < 17) continue;       // the castle keep
         if(Math.hypot(hx, hz) < 15) continue;             // the Great Sanctuary
         if(Math.hypot(hx-72, hz-78) < 9) continue;        // the Research Hub
         if(Math.hypot(hx+81, hz+87) < 9) continue;        // the Airship Port
@@ -7085,8 +7262,8 @@ function biomeLayer(size, cell, alpha, pad){
       var idx=py*size+px, o=idx*4;
       if(rr>WORLD_R){ ids[idx]=-1; data[o+3]=0; continue; }
       var rgb;
-      if(rr>129 && rr<231){ ids[idx]=-2; rgb=MOAT; }        // Crosshaven's moat ring
-      else if(rr<=129){ ids[idx]=-3; rgb=HUB; }             // the island city itself
+      if(rr>147 && rr<211){ ids[idx]=-2; rgb=MOAT; }        // Crosshaven's moat — the true water band, hugging the castle walls (the wall ring itself is drawn over this by both map renderers)
+      else if(rr<=147){ ids[idx]=-3; rgb=HUB; }             // the island city and its banks
       else { var ri=REGIONS.indexOf(regionAt(wx2, wz2)); ids[idx]=ri; rgb=regionRGB[ri]; }
       data[o]=rgb[0]; data[o+1]=rgb[1]; data[o+2]=rgb[2]; data[o+3]=255;
     }
@@ -7310,6 +7487,17 @@ function drawMinimap(){
   REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(r.x/rl*118, r.z/rl*118); g.lineTo(r.x/rl*238, r.z/rl*238); g.stroke(); });
   g.strokeStyle='#b39b6d'; g.lineWidth=7;
   REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(r.x/Math.hypot(r.x, r.z)*120, r.z/Math.hypot(r.x, r.z)*120); g.lineTo(r.x, r.z); g.stroke(); });
+  // Crosshaven's castle — the wall ring with a gap at every gate,
+  // gold gate markers, and the keep, drawn as they stand in the world.
+  g.strokeStyle='#d8d2c6'; g.lineWidth=3.4; g.lineCap='butt';
+  var mgAngs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
+  for(var mgi=0; mgi<mgAngs.length; mgi++){
+    var ma1=mgAngs[mgi]+0.075, ma2=(mgi===mgAngs.length-1 ? mgAngs[0]+Math.PI*2 : mgAngs[mgi+1])-0.075;
+    g.beginPath(); g.arc(0, 0, 121, ma1, ma2); g.stroke();
+  }
+  g.fillStyle='#f2c96b';
+  REGIONS.forEach(function(r){ var mrl=Math.hypot(r.x, r.z); g.fillRect(r.x/mrl*121-2.6, r.z/mrl*121-2.6, 5.2, 5.2); });
+  g.fillStyle='#e6dfd2'; g.fillRect(27-4, -27-4, 8, 8);
   // Trees and rocks around the player — the scatter the world itself
   // planted, so the close view shows the actual woodland and stone.
   var tp=window.__treePts||[];
@@ -7522,6 +7710,17 @@ function drawFullMap(){
     var ny=label(r.name, r.x, r.z, 30, '#ffffff', 46);
     label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+28);
   });
+  // Crosshaven's castle — the wall ring with a gap at every gate,
+  // gold gate markers, and the keep, as they stand in the world (the
+  // moat ring itself is painted into the biome layer beneath).
+  g.strokeStyle='#d8d2c6'; g.lineWidth=3; g.lineCap='butt';
+  var fgAngs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
+  for(var fgi=0; fgi<fgAngs.length; fgi++){
+    var fa1=fgAngs[fgi]+0.075, fa2=(fgi===fgAngs.length-1 ? fgAngs[0]+Math.PI*2 : fgAngs[fgi+1])-0.075;
+    g.beginPath(); g.arc(C, C, 121*scale, fa1, fa2); g.stroke();
+  }
+  REGIONS.forEach(function(r){ var frl=Math.hypot(r.x, r.z); dot(r.x/frl*121, r.z/frl*121, '#f2c96b', 3.4); });
+  g.fillStyle='#e6dfd2'; g.fillRect(X(27)-4, Y(-27)-4, 8, 8);
   // Crosshaven
   dot(0, 0, '#8ad9c2', 11);
   g.strokeStyle='#ffffff'; g.lineWidth=2; g.beginPath(); g.arc(C, C, 15, 0, 7); g.stroke();

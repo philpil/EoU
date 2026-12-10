@@ -1040,7 +1040,37 @@ var KINARI = {
               bond:'Bond gift: +4 Attack. Its surge calls the storm down on every shade near you.', skill:'Spark Charge', surge:'Thunder Stomp', atk:4},
   mirekip:   {id:'mirekip',   name:'Mirekip',   species:'Umbral Kinari', element:'Umbral', color:0x8a6fc9, css:'#a68ae0', dark:'#5f439e',
               desc:'A quiet bog-kin that glows faintly in Duskmire\u2019s gloom and fears nothing in the dark.',
-              bond:'Bond gift: +20 Unity. The bond runs deep where the light runs thin.', skill:'Shadow Splash', surge:'Gloom Burst', unity:20}
+              bond:'Bond gift: +20 Unity. The bond runs deep where the light runs thin.', skill:'Shadow Splash', surge:'Gloom Burst', unity:20},
+  // ---- Second wave: one new species per region, each its own body
+  // plan (never a recolour) — a burrowing dome-shelled digger, a
+  // flippered shell-back, an upright biped sapling, a hopping rod-eared
+  // hare, a legless stone wyrm, a hovering owl, a gliding sky-ray and
+  // a six-legged weaver. plan selects the builder + gait in
+  // makeKinariMesh / updateKinariGait.
+  magmole:   {id:'magmole',   name:'Magmole',   species:'Ember Kinari', element:'Ember', color:0x9c5a44, css:'#d98a63', dark:'#6e3a26', plan:'quad',
+              desc:'A round, dome-shelled digger that tunnels through Embercrag\u2019s warm earth and surfaces in a puff of ash.',
+              bond:'Bond gift: +3 Defence and +15 Health. Shades break on it like waves on a cooling lava dome.', skill:'Magma Dig', surge:'Eruption Burrow', def:3, hp:15},
+  tideback:  {id:'tideback',  name:'Tideback',  species:'Tide Kinari', element:'Tide', color:0x63a583, css:'#7fc7a5', dark:'#3d7a5f', plan:'paddle',
+              desc:'A slow, ancient shell-back that paddles the Azure shallows and carries a garden of coral on its dome.',
+              bond:'Bond gift: +25 Health and +3 Defence. Nothing hurries it, and nothing needs to.', skill:'Shell Slam', surge:'Breaker Surge', hp:25, def:3},
+  strideroot:{id:'strideroot',name:'Strideroot',species:'Verdant Kinari', element:'Verdant', color:0x86a860, css:'#a4c47c', dark:'#5d7d3c', plan:'biped',
+              desc:'An upright sapling-kin that walks on root-feet and waves its branch-arms at everyone it meets.',
+              bond:'Bond gift: +2 Attack and +3 Speed. It strides beside you and points out every gatherable thing on the road.', skill:'Root Whip', surge:'Canopy Call', atk:2, spd:3, gather:true},
+  volthare:  {id:'volthare',  name:'Volthare',  species:'Storm Kinari', element:'Storm', color:0x9a92c4, css:'#bdb4e2', dark:'#6a619c', plan:'hop',
+              desc:'A long-legged hare-kin whose tall ears end in copper rods. It hops toward thunder, never away from it.',
+              bond:'Bond gift: +3 Attack and +3 Speed. Every hop lands with a crackle.', skill:'Static Kick', surge:'Thunder Leap', atk:3, spd:3},
+  shardwyrm: {id:'shardwyrm', name:'Shardwyrm', species:'Terra Kinari', element:'Terra', color:0xa89880, css:'#c4b49a', dark:'#77694f', plan:'slither',
+              desc:'A legless wyrm of jointed stone segments that flows through Stonefall\u2019s scree like a slow river of rock.',
+              bond:'Bond gift: +5 Defence and +10 Health. It coils around trouble and simply outlasts it.', skill:'Shard Bite', surge:'Avalanche Coil', def:5, hp:10},
+  aurorowl:  {id:'aurorowl',  name:'Aurorowl',  species:'Frost Kinari', element:'Frost', color:0xcfe0ea, css:'#dceef7', dark:'#8fb0c2', plan:'hover',
+              desc:'A round, silent owl-kin that hovers a hand\u2019s breadth off the snow, watching Frostmere with enormous eyes.',
+              bond:'Bond gift: +2 Attack and +10 Health. Its gaze misses nothing, even at night.', skill:'Silent Swoop', surge:'Aurora Veil', atk:2, hp:10},
+  zephyray:  {id:'zephyray',  name:'Zephyray',  species:'Gale Kinari', element:'Gale', color:0xbfd9e8, css:'#d3e9f5', dark:'#84aec4', plan:'glide',
+              desc:'A broad-winged sky-ray that glides the Skyridge currents on wings wider than it is long, trailing a ribbon tail.',
+              bond:'Bond gift: +4 Speed. Roads feel shorter with a ray riding the wind above you.', skill:'Wing Gust', surge:'Skyfall Glide', spd:4},
+  gloomweaver:{id:'gloomweaver',name:'Gloomweaver',species:'Umbral Kinari', element:'Umbral', color:0x5a4a72, css:'#8d7bab', dark:'#3a2d4d', plan:'hex',
+              desc:'A six-legged weaver that strings silk lanterns through Duskmire\u2019s trees and watches the road with four patient eyes.',
+              bond:'Bond gift: +4 Attack and +10 Unity. Its snares slow every shade that stumbles into them.', skill:'Silk Snare', surge:'Nightmare Web', atk:4, unity:10}
 };
 
 // Wild Kinari behaviour — revealed by scanning; one recommended approach each.
@@ -1052,7 +1082,15 @@ var WILD_INFO = {
   breezebeak:{approach:'help',      behaviour:'Bright-eyed and restless — it keeps hopping to a fallen nest at the roadside and calling out.', clue:'Its nest is down. Help set things right — make sure no shade is lurking near, then lend a hand.'},
   flurrynx:  {approach:'help',      behaviour:'Silent and watchful — it keeps its distance, ears turning toward every sound on the road.', clue:'Something nearby troubles it. Drive off any shade on this road, then help it feel safe.'},
   rumblecalf:{approach:'challenge', behaviour:'Playful thunder — it stamps and snorts, inviting a game of push-and-shove.', clue:'It bonds through play-fighting. A friendly challenge is the way in.'},
-  mirekip:   {approach:'care',      behaviour:'Timid and faintly glowing — it hides in the mist, one eye on your lantern-light.', clue:'Gentle care wins it over. Offer food slowly, and let it come to you.'}
+  mirekip:   {approach:'care',      behaviour:'Timid and faintly glowing — it hides in the mist, one eye on your lantern-light.', clue:'Gentle care wins it over. Offer food slowly, and let it come to you.'},
+  magmole:   {approach:'help',      behaviour:'Half-buried and snuffling — it keeps digging at a collapsed burrow mouth, then looking back at the rubble.', clue:'Its burrow is blocked. Help it — clear the trouble on this stretch first, then lend a hand with the digging.'},
+  tideback:  {approach:'care',      behaviour:'Unhurried and ancient — it paddles in a slow circle, blinking at you over the coral garden on its shell.', clue:'It has all the time in the world, and so must you. A quiet offering of food, given with care, is the way in.'},
+  strideroot:{approach:'help',      behaviour:'Friendly and fidgety — it waves a branch-arm at you, then points at its own foot, tangled in fallen briar.', clue:'It needs a hand untangling itself. Make sure no shade is lurking near, then help it free.'},
+  volthare:  {approach:'challenge', behaviour:'Electric and eager — it thumps a hind foot, ears crackling, daring you to a hopping race.', clue:'It bonds through contests of speed and nerve. A friendly challenge is the way in.'},
+  shardwyrm: {approach:'challenge', behaviour:'Slow and immovable — it coils across the path, crystal spikes raised, and does not move an inch.', clue:'It respects only what can shift it. A friendly challenge — a test of standing firm — is the way in.'},
+  aurorowl:  {approach:'help',      behaviour:'Silent and hovering — it drifts above the snow, head turning toward a faint cheeping somewhere off the road.', clue:'Something small nearby is in trouble. Drive off any shade on this road, then help it feel the way is safe.'},
+  zephyray:  {approach:'care',      behaviour:'Graceful and skittish — it glides in wide circles overhead and lands only when the road is quiet.', clue:'Sudden moves scatter it. Offer food with care and let it settle to you in its own time.'},
+  gloomweaver:{approach:'care',     behaviour:'Patient and still — it hangs in its web of silk lanterns, four eyes following your light.', clue:'It is drawn to gentle light and gentle hands. Offer food slowly, and let it come down to you.'}
 };
 // One named landmark per road, and roadside gathering flavours per region.
 var CH_SUBS = [['Grand Gate',7,121],['Market Street',-33,12],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',66,84],['Shops',-75,81]];
@@ -1069,28 +1107,28 @@ var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral 
 // the start) and Stormvale north-west. Each region's four sub-locations
 // run Early -> Main -> Mid -> Late, outward from Crosshaven.
 var REGIONS = [
-  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', x:-450, z:30, ground:0x3f7a44, townSub:1,
+  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', kinari2:'strideroot', x:-450, z:30, ground:0x3f7a44, townSub:1,
    subs:[['Fernbridge',108,12],['Meadow Trail',24,84],['Willowmere',-48,-72],["The Ancients' Grove",-114,30]],
    desc:'Dense ancient forest in the west — a river runs east from Willowmere, past Mosslight Falls, to Crosshaven. Your journey begins on the Meadow Trail.'},
-  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', x:-495, z:495, ground:0x3a3348, townSub:1,
+  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', kinari2:'gloomweaver', x:-495, z:495, ground:0x3a3348, townSub:1,
    subs:[['Reedhollow',90,-78],['Mirelight Bog',12,12],['The Mirewoods',-72,-48],['The Sunken Temple',-102,78]],
    desc:'Misty swamp and bog on the south-west coast — dark water, boardwalks, dead trees, and glowing purple crystals and mushrooms in the gloom.'},
-  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', x:30, z:555, ground:0x3d7a8a, townSub:0,
+  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', kinari2:'tideback', x:30, z:555, ground:0x3d7a8a, townSub:0,
    subs:[['Tidewatch',0,-108],['Sapphire Bay',48,-18],['Coral Spire',90,60],['The Blue Grotto',-72,90]],
    desc:'Mostly open water — a bay and archipelago of green islands, cliffs and sand beaches in the southern sea, joined by a bridge and sea routes between the isles.'},
-  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', x:600, z:30, ground:0x7a6a4d, townSub:1,
+  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', kinari2:'shardwyrm', x:600, z:30, ground:0x7a6a4d, townSub:1,
    subs:[['Stonebridge',-102,24],['Terrace Fields',-30,-48],['The Great Quarry',36,54],['Ruined Bastion',90,-42]],
    desc:'Towering cliffs, canyons and the Great Quarry in the east, where a waterfall spills off the cliffs and Cragkid never loses its footing.'},
-  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', x:-555, z:-555, ground:0x5d6b8a, townSub:1,
+  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', kinari2:'volthare', x:-555, z:-555, ground:0x5d6b8a, townSub:1,
    subs:[['Thunder Moor',96,90],['Voltstead',24,30],['Stormwatch Tower',-48,-24],['The Conductor Spire',-96,-90]],
    desc:'Dark storm highlands in the north-west — jagged peaks, rolling thunder, and Voltstead\u2019s conductor tower drinking the lightning.'},
-  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', x:615, z:615, ground:0x6e4530, townSub:2,
+  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', kinari2:'magmole', x:615, z:615, ground:0x6e4530, townSub:2,
    subs:[['Cinder Fields',-96,-90],['Ashen Plateau',0,18],['Cinderhold',-78,66],['Ashen Crown',90,54],['Emberwatch',-60,110]],
    desc:'A volcanic massif in the far south-east — lava rivers, Cinderhold\u2019s forges, and the smoking cone of Ashen Crown. Elder Kaen keeps the Ashen Plateau.'},
-  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', x:0, z:-450, ground:0x6f9a8a, townSub:1,
+  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', kinari2:'zephyray', x:0, z:-450, ground:0x6f9a8a, townSub:1,
    subs:[['Windrest',0,102],['Aerlith',0,12],['Skybridge Flats',72,-42],['Cloudspire Peak',-24,-96]],
    desc:'Floating islands in the sky above the northern approach, joined by bridges — the city of Aerlith rides the winds, with no ground beneath it but cloud.'},
-  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', x:615, z:-615, ground:0xb9cdd6, townSub:1,
+  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', kinari2:'aurorowl', x:615, z:-615, ground:0xb9cdd6, townSub:1,
    subs:[['Icetide Ruins',-96,96],['Pinewhite',-24,30],['Aurora Lake',48,-78],['Glacierpoint',90,-96],['Frosthollow',-84,48]],
    desc:'The highest ground on the continent, far north-east — a snowy mountain range, glaciers and frozen lakes under the aurora.'}
 ];
@@ -1179,12 +1217,12 @@ function ensureCollection(){
   var seen={}; seen[starterSpecies]=1;
   (player.sanctuaryResidents||[]).forEach(function(sp){
     if(!KINARI[sp]) return;
-    var org=null; REGIONS.forEach(function(r){ if(r.kinari===sp) org=r.id; });
+    var org=null; REGIONS.forEach(function(r){ if(r.kinari===sp || r.kinari2===sp) org=r.id; });
     coll.push(makeKinariInstance(sp, {homeRegion:draft.homeRegion, originRegion:org}));
   });
   if(player.codex){ Object.keys(player.codex).forEach(function(sp){
     if(player.codex[sp]==='bonded' && !seen[sp] && KINARI[sp]){
-      var org2=null; REGIONS.forEach(function(r){ if(r.kinari===sp) org2=r.id; });
+      var org2=null; REGIONS.forEach(function(r){ if(r.kinari===sp || r.kinari2===sp) org2=r.id; });
       coll.push(makeKinariInstance(sp, {homeRegion:draft.homeRegion, originRegion:org2}));
     }
   }); }
@@ -1397,7 +1435,7 @@ function buildAllChoices(){
   var cx = byId('codexRegions'); cx.innerHTML='';
   REGIONS.forEach(function(rg){
     var d=document.createElement('div'); d.className='region';
-    d.innerHTML = '<span class="lock">'+rg.affinity+' · Sanctuary</span><h3>'+rg.name+'</h3><p>'+rg.desc+'<br>Places: '+rg.subs.map(function(s){return s[0];}).join(' · ')+'<br>Starter Kinari: '+KINARI[rg.kinari].name+'</p>';
+    d.innerHTML = '<span class="lock">'+rg.affinity+' · Sanctuary</span><h3>'+rg.name+'</h3><p>'+rg.desc+'<br>Places: '+rg.subs.map(function(s){return s[0];}).join(' · ')+'<br>Starter Kinari: '+KINARI[rg.kinari].name+(rg.kinari2 ? ' · Also native here: '+KINARI[rg.kinari2].name : '')+'</p>';
     cx.appendChild(d);
   });
 }
@@ -1449,7 +1487,7 @@ function renderCodexKinari(){
     var k=KINARI[id], info=WILD_INFO[id];
     var st = (player && player.codex) ? (player.codex[id]||'') : '';
     var road='';
-    REGIONS.forEach(function(r){ if(r.kinari===id) road=r.name; });
+    REGIONS.forEach(function(r){ if(r.kinari===id || r.kinari2===id) road=r.name; });
     var d=document.createElement('div'); d.className='region';
     d.innerHTML='<span class="lock">'+(st==='bonded'?'Bonded':st==='scanned'?'Scanned':'Not yet met')+'</span><h3 style="color:'+k.css+'">'+k.name+' — '+k.species+'</h3><p>'
       + (st ? ('<b>Behaviour:</b> '+info.behaviour+'<br><i>'+info.clue+'</i>') : ('A wild '+k.name+' roams the road to '+road+'. Find it on the road and scan it with the Unity Band to learn its behaviour.'))
@@ -2535,6 +2573,202 @@ function animateHumanoid(mesh, dt, o){
   rig.torso.scale.y = 1 + .018*breath*(1-amp);
 }
 
+/* ---------- KINARI — special body plans ----------
+   Five of the second-wave species cannot stand on the quadruped rig:
+   Strideroot walks upright on two root-legs, Shardwyrm has no legs
+   at all and swims through scree in jointed stone segments,
+   Aurorowl hovers on small wings, Zephyray IS a wing with a ribbon
+   tail, and Gloomweaver picks its way on six jointed legs. Each is
+   built here as its own hierarchy with its own rig {mode, ...};
+   updateKinariGait has a matching branch per mode. Forward is +X,
+   same as every other Kinari. No per-Kinari lights beyond the single
+   companion glow the quadruped builder already adds (wilds and
+   residents pass noGlow, exactly as before). */
+function buildSpecialKinari(k, noGlow){
+  var grp = new THREE.Group();
+  var base = new THREE.Color(k.color);
+  var bellyHex = base.clone().lerp(new THREE.Color(0xffffff), .42).getHex();
+  var darkHex = base.clone().multiplyScalar(.55).getHex();
+  var bodyM = ART.std(k.color, {rough:.82});
+  var bellyM = ART.std(bellyHex, {rough:.9});
+  var darkM = ART.std(darkHex, {rough:.85});
+  var whiteM = ART.std(0xf6f1e7, {rough:.35});
+  var irisM = ART.std(0x2a1a10, {rough:.25});
+  var features = [];
+  var bodyG = new THREE.Group(); grp.add(bodyG);
+  function B(r, m, sx, sy, sz, x, y, z, parent){
+    var ms = ART.sball(r, m, sx, sy, sz, x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function cone(r, h, m, x, y, z, parent, seg){
+    var ms = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg || 8), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function capS(r, len, m, x, y, z, parent){
+    var ms = new THREE.Mesh(ART.capsule(r, len), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function eye(parent, x, y, z, r){
+    var eg = new THREE.Group(); eg.position.set(x, y, z); parent.add(eg);
+    var w = new THREE.Mesh(ART.ball(r, 12, 10), whiteM); w.scale.set(.62, 1, 1); eg.add(w);
+    var ir = new THREE.Mesh(ART.ball(r*.55, 10, 8), irisM); ir.position.x = r*.42; eg.add(ir);
+    var gl = new THREE.Mesh(ART.ball(r*.22, 6, 5), new THREE.MeshBasicMaterial({color:0xffffff})); gl.position.set(r*.5, r*.35, r*.3); eg.add(gl);
+    return eg;
+  }
+  function jointLeg(parent, x, y, z, r, upperLen, lowerLen, mat, footMat){
+    var hip = new THREE.Group(); hip.position.set(x, y, z); parent.add(hip);
+    var upper = new THREE.Mesh(ART.capsule(r, upperLen), mat); upper.position.y = -upperLen/2 - r/2; hip.add(upper);
+    var knee = new THREE.Group(); knee.position.y = -(upperLen + r); hip.add(knee);
+    var lower = new THREE.Mesh(ART.capsule(r*.8, lowerLen), footMat || mat); lower.position.y = -lowerLen/2 - r/2; knee.add(lower);
+    return {hip:hip, knee:knee};
+  }
+  var head = null, tailG = null, rig = null;
+
+  if(k.id === 'strideroot'){ // ---- BIPED: an upright sapling that walks on root-feet
+    features.push('upright biped stance', 'root-feet with toe roots', 'branch arms with leaf hands', 'acorn cap and sprout', 'big round eyes');
+    var barkM = ART.std(0x8a6a48, {rough:.9, map:ART.woodTex});
+    var leafM = ART.std(0x5da24f, {rough:.85});
+    B(.26, bodyM, .92, 1.25, .92, 0, .78, 0);                    // round seed-body torso, standing tall
+    B(.20, bellyM, .85, 1.0, .8, .06, .68, 0);                   // pale belly patch
+    var legL = jointLeg(grp, 0, .55, .11, .05, .22, .18, barkM, barkM);
+    var legR = jointLeg(grp, 0, .55, -.11, .05, .22, .18, barkM, barkM);
+    [legL, legR].forEach(function(lg){ // toe roots splay from each foot (knee sits .27 up; the foot is .23 below it)
+      for(var tr = -1; tr <= 1; tr++){ var toe = capS(.016, .07, barkM, .05, -.21, tr*.045, lg.knee); toe.rotation.z = 1.35; toe.rotation.y = tr*.4; }
+    });
+    function branchArm(side){ // branch arm: shoulder pivot at the torso, twig fingers + a leaf hand
+      var sh = new THREE.Group(); sh.position.set(-.02, .95, side*.24); bodyG.add(sh);
+      var up = new THREE.Mesh(ART.capsule(.038, .16), barkM); up.position.y = -.12; sh.add(up);
+      var el = new THREE.Group(); el.position.y = -.26; sh.add(el);
+      var fo = new THREE.Mesh(ART.capsule(.03, .13), barkM); fo.position.y = -.1; el.add(fo);
+      var lf = new THREE.Mesh(new THREE.IcosahedronGeometry(.075, 0), leafM); lf.position.set(0, -.22, 0); lf.scale.set(1, .55, 1); el.add(lf);
+      sh.rotation.x = side*.25;
+      return {hip:sh, knee:el};
+    }
+    var armL = branchArm(1), armR = branchArm(-1);
+    head = new THREE.Group(); head.position.set(.04, 1.22, 0); bodyG.add(head);
+    B(.20, bodyM, .98, .92, .95, 0, 0, 0, head);                 // round head, nearly as wide as the torso
+    B(.09, bellyM, 1.1, .75, .85, .13, -.07, 0, head);           // small muzzle-cheek patch
+    eye(head, .11, .05, .105, .048); eye(head, .11, .05, -.105, .048); // big, friendly, forward eyes
+    var cap = B(.155, ART.std(0xa4713a, {rough:.7}), 1, .55, 1, -.015, .145, 0, head); // acorn cap
+    var stem = capS(.014, .05, barkM, -.02, .24, 0, head);
+    var sprout = cone(.05, .13, leafM, -.02, .33, 0, head); sprout.rotation.z = -.3; // the sprout it is proudest of
+    tailG = new THREE.Group(); tailG.position.set(-.22, .62, 0); bodyG.add(tailG); // a root-tail for balance
+    var rt = capS(.03, .18, barkM, -.08, -.02, 0, tailG); rt.rotation.z = 1.1;
+    rig = {mode:'biped', bodyG:bodyG, head:head, tail:tailG, legL:legL, legR:legR, armL:armL, armR:armR, baseY:0};
+  }
+
+  if(k.id === 'shardwyrm'){ // ---- SLITHER: a legless wyrm of jointed stone segments
+    features.push('legless segmented stone body', 'crystal spikes on every segment', 'crystal head horn', 'forked tongue', 'slithering gait');
+    var stoneM = ART.stoneMat(0xffffff, .95);
+    var stoneD = ART.stoneMat(0x8f8474, .95);
+    var crysM = ART.std(0xd8b25e, {rough:.3, metal:.15, emissive:0x6b4a00, emissiveIntensity:.5});
+    var segs = [];
+    var segR = [.30, .285, .26, .225, .185, .14];
+    for(var si = 0; si < segR.length; si++){
+      var sg = new THREE.Group(); sg.position.set(.42 - si*.30, .30, 0); bodyG.add(sg);
+      var sm = new THREE.Mesh(ART.ball(segR[si], 14, 11), si % 2 ? stoneD : stoneM); sm.scale.set(1.15, .92, .98); sg.add(sm);
+      var spike = cone(.045, .20 - si*.018, crysM, 0, segR[si]*.95, 0, sg); spike.rotation.z = -.35; // crystal spike rides each segment
+      if(si > 0 && si < 5){ var side = cone(.032, .12, crysM, -.04, segR[si]*.6, segR[si]*.85, sg); side.rotation.x = .8; }
+      segs.push(sg);
+    }
+    head = segs[0];
+    B(.13, stoneD, 1.25, .7, .95, .22, .02, 0, head);            // blunt stone jaw-head, wider than tall
+    eye(head, .16, .09, .14, .036); eye(head, .16, .09, -.14, .036);
+    var horn = cone(.05, .26, crysM, .02, .30, 0, head); horn.rotation.z = -.5; // forehead crystal horn
+    var tongueM = ART.std(0xc94f6d, {rough:.5});
+    [.03, -.03].forEach(function(tz){ var tg = capS(.008, .09, tongueM, .42, -.06, tz, head); tg.rotation.z = 1.5; tg.rotation.y = tz*3; }); // forked tongue
+    tailG = segs[segs.length - 1];
+    rig = {mode:'slither', bodyG:bodyG, head:head, tail:tailG, segs:segs, baseY:0};
+  }
+
+  if(k.id === 'aurorowl'){ // ---- HOVER: a round owl that never quite lands
+    features.push('round hovering body', 'huge forward eyes in a face disc', 'ice ear tufts', 'crescent ice crest', 'small flapping wings', 'dangling feet');
+    var faceM = ART.std(0xf2ede2, {rough:.9});
+    var aurM = ART.std(0x7fd8c8, {rough:.4, emissive:0x2c7a68, emissiveIntensity:.55});
+    var iceM = ART.std(0xbfe6f5, {rough:.18, transparent:true, opacity:.88, emissive:0x2c5a74, emissiveIntensity:.35});
+    B(.30, bodyM, .95, 1.05, .95, 0, .52, 0);                    // one round feather-ball of a body
+    B(.235, bellyM, .8, .95, .85, .07, .44, 0);                  // pale belly
+    head = new THREE.Group(); head.position.set(.13, .68, 0); bodyG.add(head);
+    B(.185, faceM, .75, .95, 1.05, .04, 0, 0, head);             // heart-shaped face disc
+    eye(head, .15, .03, .085, .052); eye(head, .15, .03, -.085, .052); // enormous eyes, close together
+    var beak = cone(.032, .09, ART.std(0xf2a93c, {rough:.4}), .20, -.05, 0, head); beak.rotation.z = -Math.PI/2; // tiny beak between them
+    [.5, -.5].forEach(function(sz){ var tuft = cone(.04, .20, iceM, -.06, .16, sz*1.5, head); tuft.rotation.x = sz*.9; tuft.rotation.z = -.3; }); // ice ear tufts
+    var crest = new THREE.Mesh(new THREE.TorusGeometry(.09, .02, 6, 14, Math.PI), aurM); // aurora crescent crest
+    crest.position.set(-.02, .17, 0); crest.rotation.y = Math.PI/2; crest.rotation.z = .4; head.add(crest);
+    function owlWing(side){
+      var wp = new THREE.Group(); wp.position.set(-.05, .58, side*.26); bodyG.add(wp);
+      var w1 = B(.15, bodyM, 1.3, .3, .8, -.06, 0, side*.10, wp); w1.rotation.x = side*.3;
+      var w2 = B(.11, darkM, 1.2, .26, .7, -.14, -.03, side*.16, wp); w2.rotation.x = side*.35;
+      return wp;
+    }
+    var wingL = owlWing(1), wingR = owlWing(-1);
+    [.09, -.09].forEach(function(fz){ var foot = B(.045, ART.std(0xf2a93c, {rough:.5}), 1.2, .5, .9, .08, .20, fz); }); // feet dangle, never used
+    tailG = new THREE.Group(); tailG.position.set(-.27, .45, 0); bodyG.add(tailG);
+    for(var tf = -1; tf <= 1; tf++){ var tfm2 = cone(.035, .2, darkM, -.08, 0, tf*.045, tailG); tfm2.rotation.z = 1.5; tfm2.scale.z = .4; } // short fan tail
+    rig = {mode:'hover', bodyG:bodyG, head:head, tail:tailG, wingL:wingL, wingR:wingR, hoverH:.16};
+  }
+
+  if(k.id === 'zephyray'){ // ---- GLIDE: a sky-ray — the wings are the body
+    features.push('wing-body glider plan', 'no legs at all', 'ribbon tail with feather fin', 'eyes on top of the head', 'slow deep wingbeats');
+    var topM = ART.std(k.color, {rough:.7});
+    B(.30, topM, 1.35, .42, .9, 0, .52, 0);                      // low, flat central body
+    B(.24, bellyM, 1.2, .35, .8, .02, .47, 0);                   // white underside
+    head = new THREE.Group(); head.position.set(.30, .56, 0); bodyG.add(head);
+    B(.15, topM, 1.15, .6, .95, 0, 0, 0, head);                  // smooth ray head, no muzzle, no ears
+    eye(head, .05, .075, .085, .034); eye(head, .05, .075, -.085, .034); // eyes ride on TOP, looking up-forward
+    function rayWing(side){ // each wing: two tapering feather-plates on a shoulder pivot
+      var wp = new THREE.Group(); wp.position.set(-.02, .53, side*.18); bodyG.add(wp);
+      var w1 = B(.30, topM, 1.15, .16, 1.5, -.04, 0, side*.38, wp); w1.rotation.x = side*.12;
+      var w2 = B(.24, darkM, 1.05, .13, 1.15, -.08, -.015, side*.72, wp); w2.rotation.x = side*.18;
+      return wp;
+    }
+    var wingL2 = rayWing(1), wingR2 = rayWing(-1);
+    tailG = new THREE.Group(); tailG.position.set(-.36, .52, 0); bodyG.add(tailG);
+    var tailSegs = [];
+    for(var ts = 0; ts < 3; ts++){ // whip-ribbon tail in three swaying joints
+      var tg2 = new THREE.Group(); tg2.position.set(ts === 0 ? 0 : -.20, 0, 0); (ts === 0 ? tailG : tailSegs[ts-1]).add(tg2);
+      var tm = capS(.026 - ts*.006, .16, darkM, -.1, 0, 0, tg2); tm.rotation.z = 1.5;
+      tailSegs.push(tg2);
+    }
+    var fin = cone(.05, .22, ART.std(0x5fa8bf, {rough:.7}), -.24, .02, 0, tailSegs[2]); fin.rotation.z = 1.5; fin.scale.z = .35; // feather fin at the very tip
+    rig = {mode:'glide', bodyG:bodyG, head:head, tail:tailG, wingL:wingL2, wingR:wingR2, tailSegs:tailSegs, hoverH:.22};
+  }
+
+  if(k.id === 'gloomweaver'){ // ---- HEX: a six-legged weaver with a lantern lure
+    features.push('six jointed legs', 'great round abdomen', 'four eyes', 'hanging lantern lure', 'silk spinnerets', 'tripod gait');
+    var abdM = ART.std(0x4a3a5e, {rough:.6});
+    var glowM = ART.std(0xd8b4ff, {rough:.35, emissive:0x8a5ae0, emissiveIntensity:1.1});
+    B(.34, abdM, 1.15, 1.05, 1.05, -.30, .52, 0);                // the great round abdomen behind
+    [[-.18,.24],[ -.42,.18],[-.3,.3]].forEach(function(gs2){ var gsp = new THREE.Mesh(ART.ball(.024, 8, 6), glowM); gsp.position.set(gs2[0], .52 + gs2[1], (gs2[0] % .17) * 1.4); bodyG.add(gsp); }); // glow spots on the abdomen
+    B(.20, bodyM, 1.05, .85, .9, .16, .46, 0);                   // cephalothorax, lower and forward
+    head = new THREE.Group(); head.position.set(.32, .50, 0); bodyG.add(head);
+    B(.115, bodyM, 1, .85, .95, 0, 0, 0, head);
+    eye(head, .07, .03, .055, .038); eye(head, .07, .03, -.055, .038);       // two big eyes…
+    eye(head, .085, .085, .028, .02); eye(head, .085, .085, -.028, .02);     // …and two small ones above
+    [.3, -.3].forEach(function(fz){ var fang = cone(.014, .06, whiteM, .10, -.07, fz, head); fang.rotation.z = 2.6; }); // small silk fangs
+    var lureStalk = capS(.012, .16, darkM, .10, .12, 0, head); lureStalk.rotation.z = -.5; // the lantern lure, on a stalk over the head
+    var lure = new THREE.Mesh(ART.ball(.042, 10, 8), glowM); lure.position.set(.19, .22, 0); head.add(lure);
+    var legs = [];
+    [.22, .02, -.18].forEach(function(lx, li){ // three long jointed legs per side, splayed wide
+      [1, -1].forEach(function(side){
+        var hipG = new THREE.Group(); hipG.position.set(lx, .44, side*.16); bodyG.add(hipG);
+        hipG.rotation.x = side*.62; // splay the hip outward; the knee bends back down toward the ground
+        var lg = jointLeg(hipG, 0, 0, 0, .028, .24, .28, darkM, darkM);
+        lg.knee.rotation.x = -side*.95;
+        legs.push({hip:lg.hip, knee:lg.knee, side:side, idx:li});
+      });
+    });
+    tailG = new THREE.Group(); tailG.position.set(-.62, .55, 0); bodyG.add(tailG); // spinnerets, where a tail would be
+    [.04, -.04].forEach(function(sz){ var sp3 = cone(.02, .07, bellyM, -.02, 0, sz, tailG); sp3.rotation.z = 1.8; });
+    rig = {mode:'hex', bodyG:bodyG, head:head, tail:tailG, legs:legs, baseY:0};
+  }
+
+  if(!noGlow){ var glow = new THREE.PointLight(k.color, .7, 5); glow.position.y = .6; grp.add(glow); }
+  grp.userData.rig = rig;
+  grp.userData.artFeatures = features;
+  grp.userData.gSeed = Math.random() * 10;
+  return grp;
+}
+
 /* ---------- KINARI — quadruped body ----------
    Kinari run on all fours: a horizontal body on four jointed legs
    (hip → knee → paw), a neck and head with muzzle and ears, and a
@@ -2544,8 +2778,15 @@ function animateHumanoid(mesh, dt, o){
    together, spine pitching) as it speeds up to keep pace with the
    player — so feet plant instead of gliding. Forward is +X. */
 function makeKinariMesh(k, noGlow){
+  // Species whose body plan cannot stand on the quadruped rig at all
+  // — the biped, the legless wyrm, the hovering owl, the gliding ray
+  // and the six-legged weaver — are built by buildSpecialKinari with
+  // their own rigs and gaits (see updateKinariGait's mode branches).
+  if(k.plan === 'biped' || k.plan === 'slither' || k.plan === 'hover' || k.plan === 'glide' || k.plan === 'hex'){
+    return buildSpecialKinari(k, noGlow);
+  }
   /* ==========================================================
-     KINARI — eight species, eight body plans.
+     KINARI — sixteen species, sixteen body plans.
      Every species starts from its own proportions (body length,
      bulk, neck, head size, ear style, leg thickness) and then
      grows signature anatomy for its affinity — antlers and leaf
@@ -2580,6 +2821,9 @@ function makeKinariMesh(k, noGlow){
     case 'flurrynx':  P.len = 1.34; P.r = .31;  P.y = .55;  P.hx = .53; P.hy = .71; P.headR = .20;  P.legR = .05;  P.ear = 'tuft'; break;
     case 'rumblecalf':P.len = 1.06; P.r = .385; P.y = .535; P.hx = .47; P.hy = .66; P.headR = .245; P.headSX = 1.0; P.headSZ = 1.12; P.legR = .066; P.pawW = 1.2; P.ear = 'cow'; P.muzzle = 1.3; break;
     case 'mirekip':   P.len = .96;  P.r = .36;  P.y = .50;  P.hx = .46; P.hy = .63; P.headR = .235; P.headSZ = 1.28; P.headSY = .82; P.legR = .05;  P.ear = 'droop'; P.muzzle = 1.25; break;
+    case 'magmole':   P.len = .92;  P.r = .42;  P.y = .44;  P.hx = .42; P.hy = .54; P.headR = .24;  P.headSY = .85; P.headSZ = 1.05; P.legR = .07;  P.pawW = 1.5; P.ear = 'none'; P.muzzle = 1.35; break; // round and low: a dome that digs
+    case 'tideback':  P.len = 1.25; P.r = .40;  P.y = .47;  P.hx = .55; P.hy = .60; P.headR = .165; P.legR = .05;  P.pawW = 2.0; P.ear = 'none'; P.muzzle = .8; P.neckTilt = -1.15; break; // long neck, small head, shell does the talking
+    case 'volthare':  P.len = 1.0;  P.r = .275; P.y = .58;  P.hx = .48; P.hy = .74; P.headR = .185; P.legR = .045; P.pawW = 1.3; P.ear = 'none'; P.muzzle = .7; break; // lean and springy; ears built as rods below
   }
   function B(r, m, sx, sy, sz, x, y, z, parent){
     var ms = ART.sball(r, m, sx, sy, sz, x, y, z); (parent || bodyG).add(ms); return ms;
@@ -2780,6 +3024,67 @@ function makeKinariMesh(k, noGlow){
     var mcap = B(.11, capM, 1, .55, 1, -.12, P.y+.44, .1, bodyG);
     B(.02, glowM, 1, .5, 1, -.16, P.y+.485, .1, bodyG);
   }
+  if(k.id === 'magmole'){
+    features.push('obsidian dome shell', 'glowing lava cracks', 'shovel snout', 'digging claws', 'ember nose');
+    var shellM = ART.std(0x3d3230, {rough:.55});
+    var lavaM = ART.std(0xff8a3c, {rough:.4, emissive:0xe85a10, emissiveIntensity:1.15});
+    var dome = B(.40, shellM, 1.15, .78, 1.02, -.04, P.y+.13, 0); dome.rotation.z = .06; // the dome IS the silhouette
+    [.30, .02, -.26].forEach(function(cx, ci){ // glowing cracks ring the dome like cooling lava seams
+      var crack = new THREE.Mesh(new THREE.TorusGeometry(.335 - ci*.045, .013, 6, 22), lavaM);
+      crack.position.set(cx, P.y+.16, 0); crack.rotation.y = Math.PI/2; crack.scale.set(1, .8, 1); bodyG.add(crack);
+    });
+    var noseGlow = new THREE.Mesh(ART.ball(.035, 8, 6), lavaM); noseGlow.position.set(P.headR*1.42, -P.headR*.1, 0); head.add(noseGlow); // ember nose tip
+    var ridge = B(.30, darkM, .9, .3, .9, .02, P.headR*.72, 0, head); ridge.scale.y = .45; // heavy brow ridge over tiny eyes
+    [.17, -.17].forEach(function(sz){ // oversized front digging claws, planted at the front paws
+      for(var cl = -1; cl <= 1; cl++){
+        var claw = cone(.026, .17, ART.std(0xe8dcc2, {rough:.5}), P.len*.30 + .13, .05, sz + cl*.055, bodyG); claw.rotation.z = 1.9; claw.rotation.y = cl*.3;
+      }
+    });
+    B(.16, bellyM, .9, .6, .9, .1, P.y-.22, 0); // soot-pale underside, close to the ground
+    var stub = cone(.05, .14, darkM, -.06, .02, 0, tailG); stub.rotation.z = 1.7; // barely a tail at all
+  }
+  if(k.id === 'tideback'){
+    features.push('domed shell with ridge plates', 'coral garden', 'flipper limbs', 'long neck', 'barnacle spots');
+    var shellM2 = ART.std(0x4d7a63, {rough:.6});
+    var shellRim = ART.std(0x8a6f4d, {rough:.8});
+    var dome2 = B(.42, shellM2, 1.28, .72, 1.04, -.03, P.y+.10, 0); // a shell, not a back
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(.46, .045, 8, 24), shellRim);
+    rim.rotation.x = Math.PI/2; rim.position.set(-.03, P.y+.06, 0); rim.scale.set(1.28, 1.04, 1); bodyG.add(rim);
+    [[.18,.30],[-.08,.33],[-.32,.28]].forEach(function(pl2){ // scute ridge plates down the dome
+      var pm2 = new THREE.Mesh(new THREE.DodecahedronGeometry(.13), shellM2);
+      pm2.position.set(pl2[0], P.y + pl2[1], 0); pm2.scale.set(1.2, .45, .9); bodyG.add(pm2);
+    });
+    var coralM = ART.std(0xe88aa0, {rough:.7}), coralM2 = ART.std(0xf2c96b, {rough:.7});
+    [[.05,.40,.12],[-.18,.38,-.1],[.22,.36,-.14]].forEach(function(cp, ci2){ // the coral garden it carries
+      var cor = cone(.035, .14 + ci2*.03, ci2 % 2 ? coralM2 : coralM, cp[0], P.y + cp[1], cp[2]); cor.rotation.z = -.2; cor.rotation.x = cp[2];
+    });
+    [[.3,.2],[-.05,-.24],[.12,.26],[-.28,-.18]].forEach(function(bn){ // barnacle dots
+      B(.028, ART.std(0xe8e2d2, {rough:.9}), 1, .6, 1, bn[0], P.y+.26, bn[1], bodyG);
+    });
+    var neck2 = capS(.085, .3, bodyM, P.hx-.02, P.y+.12, 0); neck2.rotation.z = -1.0; // a real neck, reaching out of the shell
+    B(.07, bellyM, 1, .8, 1, -.1, .02, 0, tailG); // small paddle tail
+  }
+  if(k.id === 'volthare'){
+    features.push('lightning-rod ears', 'copper ear bands', 'zigzag chest bolt', 'long hind feet', 'powder-puff tail');
+    var rodM = ART.std(0xd9a441, {rough:.3, metal:.85});
+    var orbM = ART.std(0xffe066, {rough:.35, emissive:0xd9a410, emissiveIntensity:1.0});
+    [.42, -.42].forEach(function(sz){ // tall ears ending in copper rods with glowing tips — built to drink lightning
+      var ear = capS(.038, .34, bodyM, -P.headR*.15, P.headR*1.35, sz*1.05, head); ear.rotation.x = sz*.28;
+      var band = new THREE.Mesh(new THREE.TorusGeometry(.045, .012, 6, 12), rodM);
+      band.position.set(-P.headR*.15, P.headR*1.62, sz*1.28); band.rotation.x = Math.PI/2 - sz*.28; head.add(band);
+      var rod = capS(.012, .14, rodM, -P.headR*.15, P.headR*1.95, sz*1.45, head); rod.rotation.x = sz*.28;
+      var orb = new THREE.Mesh(ART.ball(.028, 8, 6), orbM); orb.position.set(-P.headR*.15, P.headR*2.12, sz*1.52); head.add(orb);
+      var cheek = B(.07, bellyM, .7, 1, .7, -P.headR*.3, -P.headR*.3, sz*1.05, head); // cheek fur tufts
+    });
+    for(var zb = 0; zb < 3; zb++){ // a zigzag bolt blazed down the chest
+      var zbar = new THREE.Mesh(new THREE.BoxGeometry(.03, .12, .012), orbM);
+      zbar.position.set(P.len*.30 + .13, P.y+.08 - zb*.07, (zb % 2 ? .05 : -.05)); zbar.rotation.z = .55; zbar.rotation.y = Math.PI/2; bodyG.add(zbar);
+    }
+    [.17, -.17].forEach(function(sz){ // long hind feet, planted behind — the spring in the hop
+      B(.075, darkM, 2.1, .45, .8, -P.len*.30 - .06, .045, sz, bodyG);
+    });
+    B(.105, whiteM, 1, 1, 1, -.1, .05, 0, tailG); // powder-puff tail
+  }
   if(k.id === 'cragkid'){ // the one species with a plain short tail — a deliberate contrast
     var t1 = capS(.04, .2, darkM, -.09, .03, 0, tailG); t1.rotation.z = 1.15;
     var t2 = B(.055, darkM, 1.2, 1, 1, -.2, .07, 0, tailG);
@@ -2791,13 +3096,19 @@ function makeKinariMesh(k, noGlow){
     var knee = new THREE.Group(); knee.position.y = -.27; hip.add(knee);
     var lower = new THREE.Mesh(ART.capsule(P.legR * .82, .15), darkM); lower.position.y = -.125; knee.add(lower);
     var pawM = (k.id === 'cragkid') ? ART.stoneMat(0x8a7f6d, .9) : darkM;
-    var paw = ART.sball(.055, pawM, 1.15 * P.pawW, .5, .95, .03, -.265, 0); knee.add(paw);
+    var paw = (k.id === 'tideback') // Tideback walks on flippers, not paws: wide, flat paddles
+      ? ART.sball(.06, darkM, 2.3, .3, 1.45, .05, -.27, 0)
+      : ART.sball(.055, pawM, 1.15 * P.pawW, .5, .95, .03, -.265, 0);
+    knee.add(paw);
     return {hip:hip, knee:knee};
   }
   var legFL = quadLeg(P.len * .30, -1), legFR = quadLeg(P.len * .30, 1),
       legBL = quadLeg(-P.len * .30, -1), legBR = quadLeg(-P.len * .30, 1);
   if(!noGlow){ var glow = new THREE.PointLight(k.color, .7, 5); glow.position.y = .6; grp.add(glow); }
   grp.userData.rig = { bodyG:bodyG, head:head, tail:tailG, legFL:legFL, legFR:legFR, legBL:legBL, legBR:legBR };
+  if(k.id === 'tideback'){ grp.userData.rig.ampMul = .45; grp.userData.rig.bobMul = .5; } // flippers paddle slowly; the shell barely bobs
+  if(k.id === 'volthare'){ grp.userData.rig.hop = true; } // a hare never trots — the gait runs in full gallop at any speed
+  if(k.id === 'magmole'){ grp.userData.rig.ampMul = .6; grp.userData.rig.bobMul = .4; } // short legs under a heavy dome: small steps, little bounce
   grp.userData.artFeatures = features;
   grp.userData.gSeed = Math.random() * 10;
   return grp;
@@ -2838,7 +3149,74 @@ function updateKinariGait(mesh, dt, t){
   if(dist>0.0001) u.gPh += dist*Math.PI/stride;
   var envT=Math.min(1, spd/1.1);
   u.gEnv += (envT-u.gEnv)*Math.min(1,dt*7);
-  var env=u.gEnv, ph=u.gPh, A=amp*env;
+  var env=u.gEnv, ph=u.gPh;
+  if(rig.hop) runF=Math.max(runF, .85); // Volthare: gallop phasing at any speed — it hops, it never trots
+  var A=amp*env*(rig.ampMul||1);
+  // ---- Special body plans: each moves the way its body says it should ----
+  if(rig.mode === 'slither'){
+    // No legs: a travelling wave runs down the stone segments, phase-
+    // lagged front to back, so the wyrm swims through the scree. The
+    // wave never fully stops — a resting wyrm still breathes sideways.
+    var wave = ph*1.6 + t*.7;
+    for(var sgi=0; sgi<rig.segs.length; sgi++){
+      var sg2=rig.segs[sgi];
+      sg2.rotation.y = Math.sin(wave - sgi*.85 + (u.gSeed||0)) * (.10 + .24*env);
+      sg2.position.y = .30 + Math.sin(wave - sgi*.85 - .7) * .028 * env;
+    }
+    rig.bodyG.position.y = .012*Math.sin(t*1.8+(u.gSeed||0))*(1-env);
+    return;
+  }
+  if(rig.mode === 'biped'){
+    // Two root-legs stride alternately; the branch arms swing against
+    // them, and the whole sapling bobs twice per stride and sways
+    // side to side like something still learning to be a tree.
+    var bA=.8*env;
+    rig.legL.hip.rotation.z = bA*Math.sin(ph);
+    rig.legR.hip.rotation.z = bA*Math.sin(ph+Math.PI);
+    rig.legL.knee.rotation.z = -(.10 + .85*Math.pow(Math.max(0,-Math.cos(ph)),1.5)*env);
+    rig.legR.knee.rotation.z = -(.10 + .85*Math.pow(Math.max(0,-Math.cos(ph+Math.PI)),1.5)*env);
+    rig.armL.hip.rotation.z = -.65*bA*Math.sin(ph+Math.PI);
+    rig.armR.hip.rotation.z = -.65*bA*Math.sin(ph);
+    rig.armL.knee.rotation.z = -.3 - .25*env*Math.max(0,Math.sin(ph));
+    rig.armR.knee.rotation.z = -.3 - .25*env*Math.max(0,Math.sin(ph+Math.PI));
+    rig.bodyG.position.y = Math.abs(Math.sin(ph))*.05*env + .012*Math.sin(t*2.1+(u.gSeed||0))*(1-env);
+    rig.bodyG.rotation.x = .055*Math.sin(ph)*env;
+    rig.bodyG.rotation.z = -.04*env;
+    rig.head.rotation.z = .03*Math.sin(t*1.6+(u.gSeed||0))*(1-env) - .02*env;
+    rig.tail.rotation.y = .4*Math.sin(ph)*env + .2*Math.sin(t*1.9+(u.gSeed||0))*(1-env);
+    return;
+  }
+  if(rig.mode === 'hover' || rig.mode === 'glide'){
+    // Wings, not legs: the body rides at hover height and the wings
+    // beat — fast and shallow for the little owl, slow and deep for
+    // the ray, which mostly glides and only rows the air to climb.
+    var fs = rig.mode==='hover' ? 8.5 : 2.6, fa = rig.mode==='hover' ? .6 : .48;
+    var f = Math.sin(t*fs*(0.75+0.5*env) + (u.gSeed||0)) * fa * (rig.mode==='glide' ? (.45+.55*env) : 1);
+    rig.wingL.rotation.x = -f; rig.wingR.rotation.x = f;
+    rig.bodyG.position.y = (rig.hoverH||.18) + Math.sin(t*2.2+(u.gSeed||0))*.04 + .05*env;
+    rig.bodyG.rotation.z = -.14*env + .02*Math.sin(t*1.7+(u.gSeed||0))*(1-env); // lean into travel
+    rig.bodyG.rotation.x = .04*Math.sin(t*fs*(0.75+0.5*env) + (u.gSeed||0)) * (1-env*.5);
+    rig.head.rotation.z = .14*env*.6 + .04*Math.sin(t*1.3+(u.gSeed||0))*(1-env); // head stays level while the body leans
+    rig.tail.rotation.y = .3*Math.sin(t*2.0+(u.gSeed||0))*(1-env*.4);
+    if(rig.tailSegs) for(var tsi=0; tsi<rig.tailSegs.length; tsi++) rig.tailSegs[tsi].rotation.y = Math.sin(t*2.4 - tsi*.8 + (u.gSeed||0))*.22;
+    return;
+  }
+  if(rig.mode === 'hex'){
+    // Tripod gait: two alternating groups of three legs, the way real
+    // six-legged things walk — the body stays low and level, rolling
+    // a fraction with each tripod change.
+    for(var lgi=0; lgi<rig.legs.length; lgi++){
+      var lg2=rig.legs[lgi];
+      var tri = ((lg2.idx + (lg2.side>0?0:1)) % 2 === 0) ? 0 : Math.PI;
+      lg2.hip.rotation.z = .5*env*Math.sin(ph + tri);
+      lg2.knee.rotation.z = -.4*env*Math.pow(Math.max(0,-Math.cos(ph + tri)), 1.3);
+    }
+    rig.bodyG.position.y = .012*Math.abs(Math.sin(ph))*env + .008*Math.sin(t*1.9+(u.gSeed||0))*(1-env);
+    rig.bodyG.rotation.x = .035*Math.sin(ph)*env;
+    rig.head.rotation.y = .15*Math.sin(t*.9+(u.gSeed||0))*(1-env); // four eyes, always scanning
+    rig.tail.rotation.y = .25*Math.sin(t*2.2+(u.gSeed||0));
+    return;
+  }
   function qleg(leg, uu){
     leg.hip.rotation.z = A*Math.sin(uu);
     var fold=Math.pow(Math.max(0,-Math.cos(uu)), 1.5); // lower leg folds back through the swing
@@ -2848,7 +3226,7 @@ function updateKinariGait(mesh, dt, t){
   qleg(rig.legFR, ph + Math.PI*(1-runF) + .35*runF);
   qleg(rig.legBL, ph + Math.PI);
   qleg(rig.legBR, ph + (Math.PI+.35)*runF);
-  rig.bodyG.position.y = env*(-.028*Math.abs(Math.sin(ph))*(1-runF) + .05*runF*Math.sin(ph+.6));
+  rig.bodyG.position.y = (rig.bobMul||1) * env*(-.028*Math.abs(Math.sin(ph))*(1-runF) + .05*runF*Math.sin(ph+.6));
   rig.bodyG.rotation.z = env*(.03*Math.sin(ph*2)*(1-runF) + .10*runF*Math.sin(ph+.9));
   rig.bodyG.scale.y = 1 + .02*Math.sin(t*2.1+(u.gSeed||0))*(1-env);
   rig.head.rotation.z = -rig.bodyG.rotation.z*.6 + .03*Math.sin(t*1.4+(u.gSeed||0))*(1-env);
@@ -5763,28 +6141,34 @@ async function initWorld(){
     // Wild Kinari roaming the road — FOUR per road now, so every stretch
     // holds several of the region's species and duplicates are there to
     // be bonded. Each one respawns ~20s after it leaves through a portal.
-    [[.24,7],[.44,-7],[.64,7],[.84,-7]].forEach(function(spec){
+    [[.24,7],[.44,-7],[.64,7],[.84,-7]].forEach(function(spec, slot){
+      // Two species share every road now: the starter Kinari takes
+      // slots 0 and 2, the region's second species slots 1 and 3 —
+      // same dry-land placement rules for both.
+      var sp2 = (slot % 2 === 1 && r.kinari2) ? r.kinari2 : r.kinari;
       var wp=rp(spec[0], spec[1]);
       if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
       wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
       if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]);
-      var wm=makeKinariMesh(KINARI[r.kinari], true); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
-      var wl=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl.position.y=1.9; wm.add(wl);
+      var wm=makeKinariMesh(KINARI[sp2], true); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
+      var wl=labelSprite('Wild '+KINARI[sp2].name, KINARI[sp2].css, 5.5); wl.position.y=1.9; wm.add(wl);
       var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
       ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; wm.add(ring);
       scene.add(wm);
-      wildKinari.push({mesh:wm, ring:ring, species:r.kinari, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
+      wildKinari.push({mesh:wm, ring:ring, species:sp2, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
     });
     // Wild Kinari roaming the region itself — two more per region
-    [[102,.7],[132,2.6]].forEach(function(spec){
+    [[102,.7],[132,2.6]].forEach(function(spec, slot){
+      // One of the region's starter species, one of its second species
+      var sp3 = (slot === 1 && r.kinari2) ? r.kinari2 : r.kinari;
       var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
       if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
-      var wm2=makeKinariMesh(KINARI[r.kinari], true); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
-      var wl2=labelSprite('Wild '+KINARI[r.kinari].name, KINARI[r.kinari].css, 5.5); wl2.position.y=1.9; wm2.add(wl2);
+      var wm2=makeKinariMesh(KINARI[sp3], true); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
+      var wl2=labelSprite('Wild '+KINARI[sp3].name, KINARI[sp3].css, 5.5); wl2.position.y=1.9; wm2.add(wl2);
       var ring2=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
       ring2.rotation.x=Math.PI/2; ring2.position.y=.12; ring2.visible=false; wm2.add(ring2);
       scene.add(wm2);
-      wildKinari.push({mesh:wm2, ring:ring2, species:r.kinari, region:r.id, ax:wx, az:wz, x:wx, z:wz, phase:Math.random()*6, respawnAt:0});
+      wildKinari.push({mesh:wm2, ring:ring2, species:sp3, region:r.id, ax:wx, az:wz, x:wx, z:wz, phase:Math.random()*6, respawnAt:0});
     });
     // Roaming Hollow shades on the road (kept on dry road)
     [[.56,3],[.87,-3]].forEach(function(spec){

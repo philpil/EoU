@@ -1938,17 +1938,25 @@ var ART = (function(){
     speckle(g, S, 380, ['#4a3319', '#8a6844', '#5d4126'], 78, .2);
   }, [1, 2]);
   var stoneTex = canvasTex('stone', 256, function(g, S){
-    g.fillStyle = '#b3aa9c'; g.fillRect(0, 0, S, S);
-    speckle(g, S, 1500, ['#8f8678', '#c6bfae', '#7a7264', '#d2cbbc'], 99, .22);
+    // Smooth pale dressed stone, painterly finish (board reference):
+    // clean unweathered blocks, each with a whisper of its own tint,
+    // soft joints, almost no surface noise — detail comes from the
+    // block pattern and the light, not from grime or cracks.
+    g.fillStyle = '#c2bba9'; g.fillRect(0, 0, S, S);
     var r = rng(100);
-    g.strokeStyle = 'rgba(90,82,68,.4)'; g.lineWidth = 1.2;
-    for(var i = 0; i < 7; i++){ // hairline cracks
-      var x = r() * S, y = r() * S; g.beginPath(); g.moveTo(x, y);
-      for(var s2 = 0; s2 < 5; s2++){ x += (r() - .5) * 34; y += r() * 22; g.lineTo(x, y); }
-      g.stroke();
-    }
-    // ashlar block joints — dressed stone, not rubble
-    g.strokeStyle = 'rgba(80,72,58,.5)'; g.lineWidth = 3;
+    var blockTints = ['rgba(255,250,238,.10)', 'rgba(214,204,182,.10)', 'rgba(238,232,216,.08)', 'rgba(198,190,168,.08)'];
+    [[0, 0, .5, .5], [.5, 0, .5, .5], [.25, .5, .5, .5], [.75, .5, .25, .5], [0, .5, .25, .5]].forEach(function(b, bi){
+      g.fillStyle = blockTints[bi % blockTints.length];
+      g.fillRect(b[0] * S, b[1] * S, b[2] * S, b[3] * S);
+    });
+    speckle(g, S, 620, ['#b0a892', '#cdc5b2', '#a89f88'], 99, .11);
+    // a soft sheen band across the top of each course — cut stone
+    // catching the sun, the way the reference's pale masonry reads
+    var sheen = g.createLinearGradient(0, 0, 0, S * .5);
+    sheen.addColorStop(0, 'rgba(255,252,240,.13)'); sheen.addColorStop(.5, 'rgba(255,252,240,0)'); sheen.addColorStop(1, 'rgba(120,110,90,.05)');
+    g.fillStyle = sheen; g.fillRect(0, 0, S, S * .5); g.fillRect(0, S * .5, S, S * .5);
+    // ashlar block joints — dressed stone, not rubble; softer now
+    g.strokeStyle = 'rgba(96,88,72,.34)'; g.lineWidth = 2.4;
     g.beginPath(); g.moveTo(0, S * .5); g.lineTo(S, S * .5); g.moveTo(S * .5, 0); g.lineTo(S * .5, S * .5); g.moveTo(S * .25, S * .5); g.lineTo(S * .25, S); g.moveTo(S * .75, S * .5); g.lineTo(S * .75, S); g.stroke();
   }, [1, 1]);
   var fabricTex = canvasTex('fabric', 128, function(g, S){
@@ -1965,8 +1973,8 @@ var ART = (function(){
     for(var i = 0; i < 9; i++){ var y = r() * S; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(S * .3, y + 5, S * .7, y - 5, S, y); g.stroke(); }
   }, [1, 1]);
   var plasterTex = canvasTex('plaster', 128, function(g, S){
-    g.fillStyle = '#e9e1d2'; g.fillRect(0, 0, S, S);
-    speckle(g, S, 700, ['#d5c9b2', '#f4eee0', '#c9bb9e'], 31, .14);
+    g.fillStyle = '#ede5d5'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 520, ['#ddd0b8', '#f7f1e2', '#d2c3a6'], 31, .1);
   }, [1, 1]);
   var roofTex = canvasTex('roof', 128, function(g, S){
     g.fillStyle = '#cfc8bd'; g.fillRect(0, 0, S, S);
@@ -1982,8 +1990,21 @@ var ART = (function(){
     speckle(g, S, 200, ['#a89d8a', '#e2dccf'], 55, .12);
   }, [3, 2]);
   var leafTex = canvasTex('leaf', 128, function(g, S){
-    g.fillStyle = '#d3dec9'; g.fillRect(0, 0, S, S);
-    speckle(g, S, 800, ['#aebfa0', '#e6efdb', '#9db48d'], 61, .2);
+    // Plush billowing foliage (board reference): big soft overlapping
+    // leaf-masses with sunlit tops and shaded bellies, not speckle —
+    // crowns read as rounded cushions of green at a glance.
+    g.fillStyle = '#c9dcba'; g.fillRect(0, 0, S, S);
+    var r = rng(61);
+    for(var i = 0; i < 52; i++){
+      var bx2 = r() * S, by2 = r() * S, br = 9 + r() * 17;
+      var grad = g.createRadialGradient(bx2 - br * .3, by2 - br * .35, br * .15, bx2, by2, br);
+      grad.addColorStop(0, 'rgba(240,248,224,.34)');
+      grad.addColorStop(.55, 'rgba(168,192,146,.16)');
+      grad.addColorStop(1, 'rgba(110,138,96,.20)');
+      g.fillStyle = grad;
+      g.beginPath(); g.ellipse(bx2, by2, br, br * .82, r() * 3, 0, 7); g.fill();
+    }
+    speckle(g, S, 320, ['#aebfa0', '#e6efdb', '#9db48d'], 61, .13);
   }, [1, 1]);
   var skinTex = canvasTex('skin', 128, function(g, S){
     g.fillStyle = '#e8ddda'; g.fillRect(0, 0, S, S);
@@ -3245,8 +3266,45 @@ window.__testCastle=function(){
     if(gate && Math.hypot(gate.x-c.x, gate.z-c.z)<c.r+0.5) gateBlocked=true;
     if(Math.hypot(27-c.x, -27-c.z)<2 && c.r>=10) keepOk=true;
   });
+  // Visual gap check — the reported bug was SEE-THROUGH slits beside
+  // the gates: the collider chain was solid but the wall MESH wasn't.
+  // For every gate, walk the wall circle on both sides of the opening
+  // (arc offsets 5→20 units) and require every sample to be covered
+  // by a visible wall piece (a curtain segment or a gate cheek,
+  // within its half-length) or by the gate tower itself. Also
+  // require a collider near every covered sample, so sight and
+  // solidity agree, and no collider inside the clear opening.
+  var segs=window.__wallSegPts||[];
+  var visualGaps=[], colliderGaps=[];
+  gs.forEach(function(g){
+    var ga=Math.atan2(g.z, g.x), s=(g.id==='azure')? 1.25 : 1;
+    var ux=Math.cos(ga), uz=Math.sin(ga), tx=-uz, tz=ux;
+    [-1,1].forEach(function(sd){
+      for(var off=5; off<=20.01; off+=1){
+        var a2=ga + sd*off/WR, px=Math.cos(a2)*WR, pz=Math.sin(a2)*WR;
+        var covered=false;
+        for(var si=0; si<segs.length && !covered; si++){
+          if(Math.hypot(px-segs[si].x, pz-segs[si].z) < segs[si].len/2 + 1.3) covered=true;
+        }
+        if(!covered){ // the gate tower: centre at tangent ±7.8·s, rim reaches ~3.3·s
+          var twx=g.x+tx*sd*7.8*s, twz=g.z+tz*sd*7.8*s;
+          if(Math.hypot(px-twx, pz-twz) < 3.3*s + .6) covered=true;
+        }
+        if(!covered) visualGaps.push(g.id+(sd<0?'L':'R')+'@'+off);
+        else {
+          var solid=false;
+          for(var ci=0; ci<colliders.length && !solid; ci++){
+            if(Math.hypot(px-colliders[ci].x, pz-colliders[ci].z) < colliders[ci].r + 1.2) solid=true;
+          }
+          if(!solid) colliderGaps.push(g.id+(sd<0?'L':'R')+'@'+off);
+        }
+      }
+    });
+  });
   return { gates:gs.length, gatePts:gs, wallStats:window.__wallStats||null,
     wallBlocked:wallBlocked, gateOpen:!!gate && !gateBlocked,
+    visualGaps:visualGaps.length, visualGapList:visualGaps.slice(0,12),
+    colliderGaps:colliderGaps.length, colliderGapList:colliderGaps.slice(0,12),
     gateStand: gate? +standY(gate.x, gate.z).toFixed(2) : null,
     gateGround: gate? +groundY(gate.x, gate.z).toFixed(2) : null,
     keepOk:keepOk, colliders:colliders.length };
@@ -4608,14 +4666,14 @@ async function initWorld(){
   var wrap=byId('gameCanvasWrap'); wrap.innerHTML='';
   scene=new THREE.Scene();
   scene.background=new THREE.Color(0x9fc8e8);
-  scene.fog=new THREE.Fog(0xcfe4d2, 280, 1400);
+  scene.fog=new THREE.Fog(0xbdd9ea, 300, 1500); // pale blue atmospheric haze (board reference) — distance melts into sky, not green
   camera=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 3600);
   renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setSize(innerWidth, innerHeight);
   renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth<820 ? 1.6 : 2)); // phones render fewer pixels per frame — the biggest single frame-rate win there
   // Richer rendering: sRGB output, filmic tone mapping, soft shadows
   if('outputEncoding' in renderer) renderer.outputEncoding=THREE.sRGBEncoding;
-  if('toneMapping' in renderer){ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.12; }
+  if('toneMapping' in renderer){ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.2; } // brighter high-key daylight
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   wrap.appendChild(renderer.domElement);
@@ -4924,6 +4982,8 @@ async function initWorld(){
     // wall is solid: the gates (and their bridges) are the only
     // way in or out.
     var wallSegCount=0;
+    var wallSegPts=[]; // every visible wall piece (segments + gate cheeks), for __testCastle's gap check
+    window.__wallSegPts=wallSegPts;
     (function buildWall(){
       var step=0.098, WALL_H=6.4;
       for(var a=0; a<Math.PI*2-0.001; a+=step){
@@ -4934,6 +4994,7 @@ async function initWorld(){
         seg.scale.set(segLen, WALL_H, 2.4); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=-mid-Math.PI/2; scene.add(seg);
         var par=new THREE.Mesh(unitBox, trimMat);
         par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; scene.add(par);
+        wallSegPts.push({x:mx, z:mz, len:segLen});
         wallSegCount++;
       }
       var merlonAngs=[];
@@ -4984,6 +5045,15 @@ async function initWorld(){
     // hanging banners, and the compass-star in gold over the arch.
     // Each bridge now visibly starts at its gate.
     var bannerMats=[new THREE.MeshLambertMaterial({color:0xb8432c, side:THREE.DoubleSide}), new THREE.MeshLambertMaterial({color:0x2e6b6e, side:THREE.DoubleSide})];
+    // Gate planters — shared geometry/materials: a dressed-stone box,
+    // a plush shrub and a trio of flower heads, the board reference's
+    // foreground dressing, flanking every gate inside the walls.
+    var shrubM=ART.std(0x4d8a4f, {rough:.95, map:ART.leafTex});
+    var flowerMats=[0xf5efdd, 0xf2c14e, 0xe2703a].map(function(c){ return new THREE.MeshLambertMaterial({color:c}); });
+    var planterBoxGeo=new THREE.BoxGeometry(1.7,.62,1.0);
+    var shrubGeo=new THREE.IcosahedronGeometry(.52,1);
+    var flowerGeo=new THREE.IcosahedronGeometry(.11,0);
+    var cheekCount=0;
     gateDirs.forEach(function(gd, gi){
       var grand=gd.id==='azure';
       var s=grand? 1.25 : 1;
@@ -4991,6 +5061,50 @@ async function initWorld(){
       var tx=-gd.uz, tz=gd.ux; // the wall's tangent at this gate
       wallTower(gx+tx*7.8*s, gz+tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
       wallTower(gx-tx*7.8*s, gz-tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
+      // WALL CHEEKS — the gap fix. The curtain wall is built from
+      // chord segments on a fixed angular grid and skips any segment
+      // whose centre falls in the gate opening; depending on how a
+      // gate's angle lands on that grid, the first surviving segment
+      // could start up to ~14 units from the road line while the
+      // gate tower's rim only reaches ~11 — a see-through slit
+      // beside the gate (the collider chain, on a finer grid, stayed
+      // solid, so the wall LOOKED open where it was actually shut).
+      // Each gate now gets a cheek wall on BOTH sides: a full-height
+      // wall piece centred on the circle between tower and curtain
+      // wall, spanning from inside the tower's rim to well past the
+      // worst-case first segment, built a touch proud (radius +0.06,
+      // thickness 2.55 vs 2.4) so it reads as a reinforced gate cheek
+      // and never z-fights the segments it overlaps. Its colliders
+      // sit on the same span, so sight and solidity agree exactly.
+      var gateAng=Math.atan2(gd.uz, gd.ux);
+      [-1,1].forEach(function(sd){
+        var cOff=sd*12.8*s, cLen=16.4*s;
+        var ca=gateAng + cOff/WALL_R;
+        var cx2=Math.cos(ca)*(WALL_R+.06), cz2=Math.sin(ca)*(WALL_R+.06);
+        var cgy=groundY(cx2, cz2);
+        var cheek=new THREE.Mesh(unitBox, wallMat);
+        cheek.scale.set(cLen, 6.4, 2.55); cheek.position.set(cx2, cgy+6.4/2-.5, cz2); cheek.rotation.y=-ca-Math.PI/2; scene.add(cheek);
+        var cpar=new THREE.Mesh(unitBox, trimMat);
+        cpar.scale.set(cLen, .8, 3.25); cpar.position.set(cx2, cgy+6.4-.1, cz2); cpar.rotation.y=-ca-Math.PI/2; scene.add(cpar);
+        wallSegPts.push({x:cx2, z:cz2, len:cLen});
+        [-cLen/4, 0, cLen/4].forEach(function(off){
+          var a2=ca + off/WALL_R;
+          colliders.push({x:Math.cos(a2)*WALL_R, z:Math.sin(a2)*WALL_R, r:2.9});
+        });
+        cheekCount++;
+        // A flower planter just inside the wall beside each gate
+        // tower — the gate every traveller passes, dressed.
+        var px=gd.ux*(WALL_R-6)+tx*sd*7.6*s, pz=gd.uz*(WALL_R-6)+tz*sd*7.6*s;
+        var pgy=groundY(px, pz);
+        var pg=new THREE.Group();
+        var pbox=new THREE.Mesh(planterBoxGeo, trimMat); pbox.position.y=.31; pg.add(pbox);
+        var shrub=new THREE.Mesh(shrubGeo, shrubM); shrub.position.y=.88; shrub.scale.y=.8; pg.add(shrub);
+        [[-.45,.95,.1],[.4,1.02,-.12],[.02,1.12,.28]].forEach(function(fp, fi2){
+          var fl=new THREE.Mesh(flowerGeo, flowerMats[(gi+fi2)%3]); fl.position.set(fp[0], fp[1], fp[2]); pg.add(fl);
+        });
+        pg.position.set(px, pgy, pz); pg.rotation.y=Math.atan2(gd.ux, gd.uz); scene.add(pg);
+        colliders.push({x:px, z:pz, r:1.15});
+      });
       var g=new THREE.Group();
       [-1,1].forEach(function(sd){
         var post=new THREE.Mesh(unitBox, wallMat);
@@ -5019,6 +5133,7 @@ async function initWorld(){
         gl.position.set(gx, gy+10.8, gz); scene.add(gl);
       }
     });
+    if(window.__wallStats) window.__wallStats.cheeks=cheekCount;
     // The Castle — Crosshaven's keep on the Upper Terrace side,
     // replacing the old lone citadel tower: a great stone keep with
     // battlements, four corner towers, a taller central tower
@@ -5047,7 +5162,7 @@ async function initWorld(){
     var hsl1=new THREE.Mesh(slabGeoK, slateMat); hsl1.position.set(-2.35, 8.6, 8.6); hsl1.rotation.z=.68; cit.add(hsl1);
     var hsl2=new THREE.Mesh(slabGeoK, slateMat); hsl2.position.set(2.35, 8.6, 8.6); hsl2.rotation.z=-.68; cit.add(hsl2);
     var doorK=new THREE.Mesh(unitBox, ART.woodMat(0x6e4a2c, .8)); doorK.scale.set(1.9, 3.1, .18); doorK.position.set(0, 2.55, 12.2); cit.add(doorK);
-    var paneMK=ART.std(0x9fb4c4, {rough:.25, emissive:0xa86f14, emissiveIntensity:.04});
+    var paneMK=ART.std(0xa9c8e2, {rough:.16, metal:.3, emissive:0xa86f14, emissiveIntensity:.04});
     (window.__winMats=window.__winMats||[]).push(paneMK);
     [[-3.6,12.16],[3.6,12.16]].forEach(function(wp2){ var win=new THREE.Mesh(unitBox, paneMK); win.scale.set(1.0, 1.3, .12); win.position.set(wp2[0], 4.4, wp2[1]); cit.add(win); });
     [[-4.2,-5.56],[4.2,-5.56]].forEach(function(wp3){ var win2=new THREE.Mesh(unitBox, paneMK); win2.scale.set(1.0, 1.3, .12); win2.position.set(wp3[0], 6.4, wp3[1]); cit.add(win2); });
@@ -5058,6 +5173,27 @@ async function initWorld(){
     });
     cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
     colliders.push({x:27, z:-27, r:12.5});
+    // The plaza fountain — the board reference's centrepiece (a
+    // circular fountain plaza): a dressed-stone basin ring with a
+    // raised rim, still water, a two-tier centrepiece and the gold
+    // compass-star floating over it, in the open wedge between the
+    // east and south-east gate roads, clear of roads, canals, the
+    // keep and the sanctuary.
+    (function buildFountain(){
+      var fx=52, fz=-14, fgy=groundY(fx, fz);
+      var fg=new THREE.Group();
+      var basin=new THREE.Mesh(new THREE.CylinderGeometry(4.7, 5.0, .95, 24, 1, true), wallMat); basin.position.y=.48; fg.add(basin);
+      var rim=new THREE.Mesh(new THREE.TorusGeometry(4.7, .3, 10, 28), trimMat); rim.rotation.x=Math.PI/2; rim.position.y=.98; fg.add(rim);
+      var floor=new THREE.Mesh(new THREE.CylinderGeometry(4.75, 4.75, .18, 24), trimMat); floor.position.y=.1; fg.add(floor);
+      var fwater=new THREE.Mesh(new THREE.CircleGeometry(4.45, 24), waterM); fwater.rotation.x=-Math.PI/2; fwater.position.y=.8; fwater.name='ground'; fg.add(fwater);
+      var ped=new THREE.Mesh(new THREE.CylinderGeometry(.55, .8, 1.7, 12), wallMat); ped.position.y=1.55; fg.add(ped);
+      var bowl=new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.15, .5, 16), trimMat); bowl.position.y=2.45; fg.add(bowl);
+      var bwater=new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), waterM); bwater.rotation.x=-Math.PI/2; bwater.position.y=2.68; bwater.name='ground'; fg.add(bwater);
+      var fstar=new THREE.Mesh(new THREE.OctahedronGeometry(.5), goldMat); fstar.position.y=3.6; fstar.userData.baseY=3.6; fg.add(fstar); sanctuaryCrystals.push(fstar);
+      fg.position.set(fx, fgy, fz); scene.add(fg);
+      colliders.push({x:fx, z:fz, r:5.3});
+      var flab=labelSprite('Compass Fountain', '#dff5e9', 6.5); flab.position.set(fx, fgy+6.4, fz); scene.add(flab);
+    })();
     var citLab=labelSprite('Crosshaven Castle', '#bff0dd', 10); citLab.position.set(27, groundY(27,-27)+24.5, -27); scene.add(citLab);
     // Harbour on the south shore — docks reaching into the moat, two boats
     var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,20), woodM); dock.position.set(-18,.3,198); scene.add(dock);
@@ -5079,6 +5215,27 @@ async function initWorld(){
       var cwat=new THREE.Mesh(new THREE.BoxGeometry(66,.07,2.4), waterM); cwat.position.y=.05; cwat.name='ground'; cg.add(cwat);
       [-1.5,1.5].forEach(function(boff){
         var bank=new THREE.Mesh(new THREE.BoxGeometry(66,.17,.55), stoneM2); bank.position.set(0,.1,boff); cg.add(bank);
+      });
+      // Stone balustrade along both banks (the reference's canal-side
+      // dressing): one InstancedMesh of balusters per canal plus a
+      // smooth top rail each side, with a gap at the midpoint where
+      // the paths cross the channel.
+      var balIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.72,.13), trimMat, 40);
+      var bdum=new THREE.Object3D(), bidx=0;
+      for(var bx2=-31.5; bx2<=31.5; bx2+=3.15){
+        if(Math.abs(bx2)<2.6) continue; // the crossing gap
+        [-1.92,1.92].forEach(function(boff2){
+          if(bidx>=40) return;
+          bdum.position.set(bx2, .55, boff2); bdum.rotation.set(0,0,0); bdum.updateMatrix();
+          balIM.setMatrixAt(bidx++, bdum.matrix);
+        });
+      }
+      balIM.count=bidx; cg.add(balIM);
+      [-1.92,1.92].forEach(function(boff3){
+        [-17.6,17.6].forEach(function(rcx){
+          var rail=new THREE.Mesh(unitBox, trimMat);
+          rail.scale.set(29.5, .11, .2); rail.position.set(rcx, .95, boff3); cg.add(rail);
+        });
       });
       [-33,33].forEach(function(eoff){
         var cap=new THREE.Mesh(new THREE.BoxGeometry(.55,.17,3.55), stoneM2); cap.position.set(eoff,.1,0); cg.add(cap);
@@ -5310,8 +5467,21 @@ async function initWorld(){
     arch.position.set(-.8, 2.375, 2.04); h.add(arch);
     var knob = new THREE.Mesh(ART.ball(.045, 8, 6), ART.std(0xd9a441, {rough:.3, metal:.85})); knob.position.set(-.45, 1.5, 2.1); h.add(knob);
     var step = new THREE.Mesh(new THREE.BoxGeometry(1.5, .18, .7), foundM); step.position.set(-.8, .68, 2.35); h.add(step);
-    // Windows: timber frames, cross muntins, warm lamplight panes
-    var paneM = ART.std(0x9fb4c4, {rough:.25, emissive:0xa86f14, emissiveIntensity:.04});
+    // Door awning + flower planters — the board reference's cottage
+    // dressing: a sloped matte-cloth awning over the door (coral,
+    // red and teal in rotation) and a dressed-stone planter with a
+    // plush shrub flanking the step on both sides.
+    var awnM = ART.std([0xd96f4a, 0xb8432c, 0x2e6b6e][mi % 3], {rough:.92, map:ART.fabricTex});
+    var awn = new THREE.Mesh(new THREE.BoxGeometry(1.8, .07, 1.0), awnM); awn.position.set(-.8, 2.78, 2.42); awn.rotation.x = .42; h.add(awn);
+    var shrubCM = (regH.id==='frostmere') ? 0x9fc4ae : (regH.id==='embercrag' ? 0x66713c : 0x4d8a4f);
+    var shrubM2 = ART.std(shrubCM, {rough:.95, map:ART.leafTex});
+    [-2.05, .5].forEach(function(px2){
+      var pbox = new THREE.Mesh(new THREE.BoxGeometry(.95, .42, .55), foundM); pbox.position.set(px2, .82, 2.28); h.add(pbox);
+      var shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(.44, 1), shrubM2); shrub.position.set(px2, 1.22, 2.28); shrub.scale.y = .78; h.add(shrub);
+    });
+    // Windows: timber frames, cross muntins, warm lamplight panes —
+    // reflective blue-tinted glass by day (board reference)
+    var paneM = ART.std(0xa9c8e2, {rough:.16, metal:.3, emissive:0xa86f14, emissiveIntensity:.04});
     (window.__winMats=window.__winMats||[]).push(paneM);
     function window_(wx, wz, ry){
       var wg = new THREE.Group();
@@ -6755,12 +6925,12 @@ function phaseName(h){
   if(h<18.75) return 'Golden Hour'; if(h<20) return 'Dusk'; if(h<22) return 'Evening'; return 'Night';
 }
 var DN = { // pre-allocated palette — the cycle lerps between these, no per-frame allocation
-  zenDay:new THREE.Color(0.19,0.40,0.74), zenNight:new THREE.Color(0.012,0.028,0.085),
-  midDay:new THREE.Color(0.50,0.72,0.91), midNight:new THREE.Color(0.045,0.085,0.19),
-  horDay:new THREE.Color(0.90,0.96,0.88), horNight:new THREE.Color(0.09,0.13,0.23),
+  zenDay:new THREE.Color(0.15,0.37,0.79), zenNight:new THREE.Color(0.012,0.028,0.085),
+  midDay:new THREE.Color(0.47,0.71,0.93), midNight:new THREE.Color(0.045,0.085,0.19),
+  horDay:new THREE.Color(0.86,0.93,0.99), horNight:new THREE.Color(0.09,0.13,0.23),
   horDusk:new THREE.Color(0.99,0.52,0.24),
   sunHigh:new THREE.Color(0xffdf9e), sunLow:new THREE.Color(0xff9a4d), moonCol:new THREE.Color(0x93b4e6),
-  fogDay:new THREE.Color(0xcfe4d2), fogNight:new THREE.Color(0x0d1626), fogDusk:new THREE.Color(0xdfa06a),
+  fogDay:new THREE.Color(0xbdd9ea), fogNight:new THREE.Color(0x0d1626), fogDusk:new THREE.Color(0xdfa06a),
   hemiSkyDay:new THREE.Color(0xfff3d6), hemiSkyNight:new THREE.Color(0x2c3e63),
   hemiGndDay:new THREE.Color(0x3a5c40), hemiGndNight:new THREE.Color(0x0c1420),
   ambDay:new THREE.Color(0xffe9c4), ambNight:new THREE.Color(0x8fa8d8),
@@ -6783,7 +6953,7 @@ function updateDayNight(dt){
   var duskF = Math.max(0, 1 - Math.abs(elev)/0.42);  // peaks as the sun crosses the horizon
   var sun = window.__sun;
   if(sun && playerMesh){
-    var sunI = 1.3 * smoothstep(-0.10, 0.55, elev);
+    var sunI = 1.52 * smoothstep(-0.10, 0.55, elev); // high-key midday sun (board reference)
     var moonI = 0.34 * nightF;
     if(sunI >= moonI){
       DN.lightDir.copy(DN.sunDir);
@@ -6813,7 +6983,7 @@ function updateDayNight(dt){
     window.__moonMat.opacity = nightF * 0.95;
   }
   if(window.__hemi){
-    window.__hemi.intensity = 0.44 + dayF*0.51;
+    window.__hemi.intensity = 0.46 + dayF*0.62;
     window.__hemi.color.copy(DN.tmpA.copy(DN.hemiSkyNight).lerp(DN.hemiSkyDay, dayF));
     window.__hemi.groundColor.copy(DN.tmpA.copy(DN.hemiGndNight).lerp(DN.hemiGndDay, dayF));
   }
@@ -6825,8 +6995,8 @@ function updateDayNight(dt){
   if(window.__cloudMats){
     window.__cloudMats[0].color.copy(DN.tmpA.copy(DN.cloudNight).lerp(DN.cloudDay, dayF));
     window.__cloudMats[1].color.copy(DN.tmpA.copy(DN.cloudShNight).lerp(DN.cloudShDay, dayF));
-    window.__cloudMats[0].opacity = 0.55 + dayF*0.35;
-    window.__cloudMats[1].opacity = 0.5 + dayF*0.35;
+    window.__cloudMats[0].opacity = 0.58 + dayF*0.38; // fuller, brighter cumulus by day
+    window.__cloudMats[1].opacity = 0.52 + dayF*0.36;
   }
   if(scene && scene.fog){
     scene.fog.color.copy(DN.tmpA.copy(DN.fogNight).lerp(DN.fogDay, dayF)).lerp(DN.fogDusk, duskF*0.35);

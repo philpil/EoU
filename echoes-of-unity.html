@@ -3203,6 +3203,7 @@ window.__dryAudit=function(){
   npcs.forEach(function(n){ chk('npc',n.x,n.z); });
   shardMeshes.forEach(function(sm){ chk('shard',sm.x,sm.z); });
   (window.__housePts||[]).forEach(function(p){ chk('house',p[0],p[1]); });
+  (window.__lampPts||[]).forEach(function(p){ if(!p.platform) chk('lamp',p.x,p.z); });
   return {checked:tot, wet:bad.length, bad:bad.slice(0,24)};
 };
 function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh && !o.userData.noCast){ o.castShadow=true; } }); }
@@ -3501,6 +3502,226 @@ function buildGroundTexture(){
   propIM(new THREE.DodecahedronGeometry(.17), ART.std(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), lavaPeb, null, 'lavaPebbles');
   propIM(new THREE.ConeGeometry(.2, 1.25, 5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), reeds, reedCol, 'reeds');
   window.__groundTexCounts = counts;
+}
+/* ================================================================
+   STREET LAMPS — Crosshaven, the roads and every town, lit at
+   night while the wilds stay dark.
+   ----------------------------------------------------------------
+   The old dressing pass put four lanterns on each road and
+   nothing in the towns, so night fell evenly everywhere. This
+   pass places lamps where people actually live and walk:
+   • every road out of Crosshaven, a lamp roughly every 33 units,
+     alternating sides, plus a lamp at each Grand Gate shore;
+   • Crosshaven's plaza in three rings, flanking every named
+     facility (Market Street, Canal Walk, the Research Hub, the
+     harbour shore…), and along both canal banks;
+   • a ring around every sanctuary, Crosshaven's included;
+   • every town and named place in every region — a ring of five
+     around each main settlement, a pair at each smaller place,
+     and four lamps standing on Sapphire Bay's harbour platform.
+   Styles follow the region: warm lantern gold in Crosshaven and
+   Greenhollow, violet glow in Duskmire, storm-yellow in
+   Stormvale, ember orange in Embercrag, ice-crystal cyan in
+   Frostmere, pale sky-gold in Skyridge.
+   Performance: everything visual is SIX InstancedMeshes (base,
+   post, cap, glass, halo, ground pool) sharing materials — the
+   glass is an unlit material whose brightness, the halo opacity
+   and the pool opacity are all driven from the day/night clock
+   in updateDayNight(), so lamps are dim glass by day and glow
+   from dusk. Real light comes from a POOL of six PointLights
+   that updateDayNight() keeps re-assigning to the lamps nearest
+   the player — never one light per lamp. Every placement is
+   dry-checked, kept off the road surface, and kept clear of
+   every collider and house (Sapphire Bay's platform lamps are
+   the one deliberate exception: they stand on the harbour
+   platform over the water, like its houses).
+   ================================================================ */
+function buildStreetLamps(){
+  if(!scene) return;
+  var STYLE = {
+    crosshaven:{glass:0xffd98a, post:0x4a3826, cap:0x2e4a6b},
+    greenhollow:{glass:0xffd98a, post:0x4a3826, cap:0x3d5c34},
+    duskmire:{glass:0xc9a0ff, post:0x39334a, cap:0x2c2440},
+    azure:{glass:0xffe9b0, post:0x5c4a34, cap:0xc45a7a},
+    stonefall:{glass:0xffd98a, post:0x54483a, cap:0x6e3b2a},
+    stormvale:{glass:0xf7e86b, post:0x3d4657, cap:0x2e3a4d},
+    embercrag:{glass:0xff9a3c, post:0x2c2320, cap:0x1f1a17},
+    skyridge:{glass:0xfff3cf, post:0x6b6252, cap:0x7a94a8},
+    frostmere:{glass:0xaee9ff, post:0x8fa5b5, cap:0xd6ecf7}
+  };
+  var pts = [];
+  function clearOf(x, z){
+    for(var i = 0; i < colliders.length; i++){
+      var c = colliders[i], dx = x - c.x, dz = z - c.z, rr = c.r + 1.1;
+      if(dx*dx + dz*dz < rr*rr) return false;
+    }
+    var hp = window.__housePts || [];
+    for(var j = 0; j < hp.length; j++){
+      var hx = x - hp[j][0], hz = z - hp[j][1];
+      if(hx*hx + hz*hz < 30) return false;
+    }
+    for(var k = 0; k < pts.length; k++){
+      var lx = x - pts[k].x, lz = z - pts[k].z;
+      if(lx*lx + lz*lz < 49) return false; // lamps never crowd: 7+ units apart
+    }
+    return true;
+  }
+  function okLamp(x, z, roadLamp){
+    if(isWet(x, z, 1.2)) return false;
+    if(groundY(x, z) < 0.2) return false;
+    if(distToCanal(x, z) < 4) return false;
+    if(distToRoad(x, z) < 4.4) return false; // beside the road, never on it
+    if(!roadLamp && Math.hypot(x, z) < 130 && distToRoadLine(x, z) < 6) return false; // Crosshaven gate approaches stay clear
+    return clearOf(x, z);
+  }
+  function tryAdd(x, z, st, ax, az, roadLamp){
+    var cx = x, cz = z;
+    if(!okLamp(cx, cz, roadLamp)){
+      var d = findDry(cx, cz, ax, az); cx = d[0]; cz = d[1];
+      if(!okLamp(cx, cz, roadLamp)){
+        var placed = false;
+        for(var rr = 3; rr <= 9 && !placed; rr += 3){
+          for(var aa = 0; aa < 8 && !placed; aa++){
+            var nx = x + Math.cos(aa/8*6.283)*rr, nz = z + Math.sin(aa/8*6.283)*rr;
+            if(okLamp(nx, nz, roadLamp)){ cx = nx; cz = nz; placed = true; }
+          }
+        }
+        if(!placed) return false;
+      }
+    }
+    pts.push({x:cx, z:cz, y:groundY(cx, cz), glass:st.glass, post:st.post, cap:st.cap, platform:false});
+    return true;
+  }
+  function ring(cx, cz, st, n, rad, phase, ax, az){
+    for(var i = 0; i < n; i++){
+      var a = phase + i/n*Math.PI*2;
+      tryAdd(cx + Math.cos(a)*rad, cz + Math.sin(a)*rad, st, ax, az, false);
+    }
+  }
+  var chSt = STYLE.crosshaven;
+  // ---- The roads: a lamp every ~33 units, alternating sides,
+  // plus one at each Grand Gate shore (plaza side and wild side).
+  REGIONS.forEach(function(r){
+    var st = STYLE[r.id] || chSt;
+    var len = Math.hypot(r.x, r.z), ux = r.x/len, uz = r.z/len, px = -uz, pz = ux;
+    var side = 1;
+    for(var d = 246; d < len - 52; d += 33){
+      side = -side;
+      if(!tryAdd(ux*d + px*5.6*side, uz*d + pz*5.6*side, st, r.x, r.z, true)){
+        tryAdd(ux*d - px*5.6*side, uz*d - pz*5.6*side, st, r.x, r.z, true);
+      }
+    }
+    [112, 240].forEach(function(gd, gi){
+      var gs = gi === 0 ? 1 : -1;
+      tryAdd(ux*gd + px*5.8*gs, uz*gd + pz*5.8*gs, chSt, ux*gd, uz*gd, true);
+    });
+  });
+  // ---- Crosshaven: plaza rings, facility lamps, harbour shore,
+  // and lamps along both canal banks.
+  [[26, 8, .3], [52, 12, .55], [86, 14, .15]].forEach(function(rg){
+    for(var i = 0; i < rg[1]; i++){
+      var a = rg[2] + i/rg[1]*Math.PI*2;
+      tryAdd(Math.cos(a)*rg[0], Math.sin(a)*rg[0], chSt, 0, 0, false);
+    }
+  });
+  CH_SUBS.forEach(function(cs){
+    tryAdd(cs[1] + 6.5, cs[2] + 2, chSt, cs[1], cs[2], false);
+    tryAdd(cs[1] - 6.5, cs[2] - 2, chSt, cs[1], cs[2], false);
+  });
+  tryAdd(-18, 121, chSt, -18, 108, false); // the harbour shore
+  tryAdd(21, 120, chSt, 21, 108, false);
+  CANAL_SEGS.forEach(function(seg){
+    var mx = (seg.ax + seg.bx)/2, mz = (seg.az + seg.bz)/2;
+    var vx = seg.bx - seg.ax, vz = seg.bz - seg.az, vl = Math.hypot(vx, vz) || 1;
+    var nx = -vz/vl, nz = vx/vl;
+    [.3, .7].forEach(function(f){
+      var qx = seg.ax + vx*f, qz = seg.az + vz*f;
+      tryAdd(qx + nx*4.6, qz + nz*4.6, chSt, qx, qz, false);
+      tryAdd(qx - nx*4.6, qz - nz*4.6, chSt, qx, qz, false);
+    });
+  });
+  // ---- Sanctuaries: a welcoming ring at every temple.
+  ring(0, 0, chSt, 6, 12.5, .4, 0, 0);
+  REGIONS.forEach(function(r){ ring(r.x, r.z, STYLE[r.id] || chSt, 4, 11.5, (r.x % 7)*.3, r.x, r.z); });
+  // ---- Towns and named places: a ring of five around each main
+  // settlement, a pair at every smaller named place.
+  REGIONS.forEach(function(r){
+    var st = STYLE[r.id] || chSt;
+    var townIdx = (typeof r.townSub === 'number' ? r.townSub : 1);
+    r.subs.forEach(function(s, si){
+      var cx = r.x + s[1], cz = r.z + s[2];
+      if(si === townIdx) ring(cx, cz, st, 5, 11, si*1.3 + .5, r.x, r.z);
+      else { tryAdd(cx + 8, cz + 3, st, r.x, r.z, false); tryAdd(cx - 7, cz - 5, st, r.x, r.z, false); }
+    });
+  });
+  // ---- Sapphire Bay: four lamps on the harbour platform itself,
+  // standing on its deck like the houses do (fixed deck height).
+  (function(){
+    var az = regionById('azure'), bay = null;
+    az.subs.forEach(function(s){ if(s[0] === 'Sapphire Bay') bay = [az.x + s[1], az.z + s[2]]; });
+    if(!bay) return;
+    [[-9, -7], [9.5, -5], [-4, 9.5], [10.5, 8]].forEach(function(off){
+      var x = bay[0] + off[0], z = bay[1] + off[1], clash = false;
+      for(var k = 0; k < pts.length; k++){ var dx = x - pts[k].x, dz = z - pts[k].z; if(dx*dx + dz*dz < 49) clash = true; }
+      if(!clash) pts.push({x:x, z:z, y:.55, glass:STYLE.azure.glass, post:STYLE.azure.post, cap:STYLE.azure.cap, platform:true});
+    });
+  })();
+  if(!pts.length) return;
+  window.__lampPts = pts;
+  window.__lampCount = pts.length;
+  // ---- Instanced lamp furniture: flared base, tapered post,
+  // lantern cap, glowing glass, soft halo, pool of light.
+  var dummy = new THREE.Object3D(), tmpC = new THREE.Color();
+  var N = pts.length;
+  var baseIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.17, .22, .34, 8), ART.stoneMat(0xffffff, .95), N);
+  var postIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.06, .095, 2.7, 7), ART.woodMat(0xffffff, .8), N);
+  var capIM  = new THREE.InstancedMesh(new THREE.ConeGeometry(.44, .42, 8), ART.std(0xffffff, {rough:.55, metal:.35}), N);
+  var glassMat = new THREE.MeshBasicMaterial({color:0xffffff});
+  glassMat.color.setScalar(.25); // dim glass until the first dusk
+  var glassIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.23, 10, 8), glassMat, N);
+  var haloMat = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
+  var haloIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 10, 8), haloMat, N);
+  var poolCv = document.createElement('canvas'); poolCv.width = poolCv.height = 128;
+  var pg = poolCv.getContext('2d');
+  var grad = pg.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,.85)'); grad.addColorStop(.45, 'rgba(255,255,255,.32)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  pg.fillStyle = grad; pg.fillRect(0, 0, 128, 128);
+  var poolTex = new THREE.CanvasTexture(poolCv);
+  var poolMat = new THREE.MeshBasicMaterial({map:poolTex, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
+  poolMat.polygonOffset = true; poolMat.polygonOffsetFactor = -3; poolMat.polygonOffsetUnits = -3;
+  var poolIM = new THREE.InstancedMesh(new THREE.CircleGeometry(6.2, 20), poolMat, N);
+  poolIM.renderOrder = 2;
+  pts.forEach(function(p, i){
+    dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+    dummy.position.set(p.x, p.y + .17, p.z); dummy.updateMatrix(); baseIM.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(p.x, p.y + 1.62, p.z); dummy.updateMatrix(); postIM.setMatrixAt(i, dummy.matrix);
+    tmpC.setHex(p.post); baseIM.setColorAt(i, tmpC); postIM.setColorAt(i, tmpC);
+    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.updateMatrix(); glassIM.setMatrixAt(i, dummy.matrix);
+    tmpC.setHex(p.glass); glassIM.setColorAt(i, tmpC); haloIM.setColorAt(i, tmpC); poolIM.setColorAt(i, tmpC);
+    dummy.position.set(p.x, p.y + 3.38, p.z); dummy.updateMatrix(); capIM.setMatrixAt(i, dummy.matrix);
+    tmpC.setHex(p.cap); capIM.setColorAt(i, tmpC);
+    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); haloIM.setMatrixAt(i, dummy.matrix);
+    dummy.rotation.set(-Math.PI/2, 0, 0);
+    var ps = p.platform ? .55 : (.9 + (i % 5)*.07);
+    dummy.scale.set(ps, ps, ps);
+    dummy.position.set(p.x, p.y + .1, p.z); dummy.updateMatrix(); poolIM.setMatrixAt(i, dummy.matrix);
+    dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+  });
+  baseIM.count = postIM.count = capIM.count = glassIM.count = haloIM.count = poolIM.count = N;
+  postIM.castShadow = true;
+  scene.add(baseIM); scene.add(postIM); scene.add(capIM); scene.add(glassIM); scene.add(haloIM); scene.add(poolIM);
+  window.__lampMats = {glass:glassMat, pool:poolMat, halo:haloMat};
+  // ---- The pooled real lights: six PointLights that
+  // updateDayNight() keeps moving to the lamps nearest the
+  // player, so lit streets cost six lights however many lamps
+  // there are.
+  window.__lampLights = [];
+  for(var li = 0; li < 6; li++){
+    var pl = new THREE.PointLight(0xffd98a, 0, 21, 1.7);
+    pl.userData.on = false;
+    scene.add(pl);
+    window.__lampLights.push(pl);
+  }
 }
 function buildWorldDetail(){
   if(!scene) return;
@@ -5079,6 +5300,9 @@ async function initWorld(){
   await buildStep(90, 'Wearing in the roads and shores…');
   buildGroundTexture();
 
+  await buildStep(91, 'Lighting the streets…');
+  buildStreetLamps();
+
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
   for(var j=0;j<500;j++){ pos.push((Math.random()-.5)*1920, 1+Math.random()*7, (Math.random()-.5)*1920); }
@@ -6131,6 +6355,47 @@ function updateDayNight(dt){
   if(window.__lantern && playerMesh){
     window.__lantern.intensity = nightF*1.35 + duskF*0.35;
     window.__lantern.position.set(playerMesh.position.x, playerMesh.position.y + 2.4, playerMesh.position.z);
+  }
+  // Street lamps follow the same clock: dim glass by day, then
+  // from dusk the glass brightens, the halos and the pools of
+  // light on the ground fade up, and the six pooled PointLights
+  // are re-assigned (a few times a second) to the lamps nearest
+  // the player — so Crosshaven, the roads and the towns are
+  // genuinely lit at night while the wilds stay dark, for the
+  // cost of six lights however many lamps there are.
+  var lampGlow = Math.max(nightF, duskF*0.55);
+  window.__lampGlow = lampGlow;
+  if(window.__lampMats){
+    window.__lampMats.glass.color.setScalar(0.22 + lampGlow*0.95);
+    window.__lampMats.pool.opacity = lampGlow*0.5;
+    window.__lampMats.halo.opacity = lampGlow*0.3;
+  }
+  if(window.__lampLights && window.__lampPts && playerMesh){
+    DN.lampT = (DN.lampT || 0) + dt;
+    var lampOn = lampGlow > 0.03;
+    if(DN.lampT > 0.22 || !lampOn){
+      DN.lampT = 0;
+      var usedL = {};
+      for(var li = 0; li < window.__lampLights.length; li++){
+        var L = window.__lampLights[li], bestI = -1, bestD = 1e18;
+        for(var pi = 0; pi < window.__lampPts.length; pi++){
+          if(usedL[pi]) continue;
+          var lp = window.__lampPts[pi];
+          var dd = (lp.x - playerMesh.position.x)*(lp.x - playerMesh.position.x) + (lp.z - playerMesh.position.z)*(lp.z - playerMesh.position.z);
+          if(dd < bestD){ bestD = dd; bestI = pi; }
+        }
+        if(bestI >= 0){
+          usedL[bestI] = 1;
+          var bp = window.__lampPts[bestI];
+          L.position.set(bp.x, bp.y + 3.05, bp.z);
+          L.color.setHex(bp.glass);
+          L.userData.on = lampOn && bestD < 3600; // a pooled light only burns within 60 units
+        } else L.userData.on = false;
+      }
+    }
+    for(var lj = 0; lj < window.__lampLights.length; lj++){
+      window.__lampLights[lj].intensity = window.__lampLights[lj].userData.on ? lampGlow*1.25 : 0;
+    }
   }
   // HUD clock + full-map clock — text updates only when the minute changes
   var ct = fmtClock(t);

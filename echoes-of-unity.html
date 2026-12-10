@@ -1632,6 +1632,32 @@ function gainXP(n){
 var scene, camera, renderer, clock, animId=null, worldBuilt=false;
 var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
 var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.42, camDist=13;
+// ---- Camera auto-follow: swing behind the direction of travel ----
+// When the player walks/runs steadily, camYaw eases toward directly
+// behind the character so the view faces the way they are moving and
+// they don't have to drag the camera round by hand. It only engages
+// after the travel direction has been steady for a moment AND no
+// manual camera drag has happened recently (camHoldT, refreshed by
+// the drag handler), so looking around — standing still or moving —
+// is never fought; once the player keeps moving steadily after
+// letting go, the camera eases back in behind them.
+var camHoldT=0;          // seconds of manual-camera grace remaining
+var camSteadyT=0;        // how long the travel direction has been steady
+var camSteadyYaw=null;   // smoothed travel direction being tracked
+function camAngleDiff(a, b){ var d=a-b; while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2; return d; }
+function updateCamFollow(dt, moving, travelYaw){
+  if(camHoldT>0) camHoldT=Math.max(0, camHoldT-dt);
+  if(!moving){ camSteadyT=0; camSteadyYaw=null; return; }
+  if(camSteadyYaw===null){ camSteadyYaw=travelYaw; camSteadyT=0; return; }
+  var dd=camAngleDiff(travelYaw, camSteadyYaw);
+  if(Math.abs(dd)>0.45){ camSteadyYaw=travelYaw; camSteadyT=0; return; } // sharp turn — re-settle before aligning
+  camSteadyYaw+=dd*Math.min(1, dt*6);
+  camSteadyT+=dt;
+  if(camHoldT>0 || camSteadyT<0.35) return; // respect recent manual look; require steady travel
+  var diff=camAngleDiff(camSteadyYaw+Math.PI, camYaw); // camera belongs opposite the travel direction
+  if(Math.abs(diff)<0.01) return;
+  camYaw+=diff*Math.min(1, dt*2.4); // gentle swing — most of the way round in about a second
+}
 var LABEL_SPRITES=[]; // every floating 3D label — rescaled/faded per frame by camera distance (see updateLabels)
 var joyVec={x:0,y:0};
 var sprintToggle=false; // phone sprint toggle — tap the SPRINT button once, no holding
@@ -5807,10 +5833,29 @@ function bindWorldInput(){
     if(!dragging || e.pointerId!==camDragId) return;
     if(typeof joyActive!=='undefined' && joyActive && e.pointerId===joyId) return;
     var dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
-    if(Math.abs(dx)+Math.abs(dy)>2){ camYaw-=dx*.005; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004)); moveTarget=null; }
+    if(Math.abs(dx)+Math.abs(dy)>2){ camYaw-=dx*.005; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004)); moveTarget=null; camHoldT=1.6; }
   });
   // Exposed for testing the joystick/camera separation.
   window.__getCam=function(){ return {yaw:camYaw, pitch:camPitch, dist:camDist, dragging:dragging, dragId:camDragId}; };
+  window.__testCamFollow=function(){
+    // Steps the real auto-follow logic with synthetic frames:
+    // 1) steady travel must swing the camera to behind the character;
+    // 2) a recent manual drag must block alignment completely;
+    // 3) constantly changing direction must never build up alignment.
+    var sYaw=camYaw, sHold=camHoldT, sSteady=camSteadyT, sSY=camSteadyYaw;
+    camYaw=0; camHoldT=0; camSteadyT=0; camSteadyYaw=null;
+    for(var i=0;i<240;i++) updateCamFollow(1/60, true, 0); // travel yaw 0 -> camera belongs at PI
+    var aligned=Math.abs(camAngleDiff(Math.PI, camYaw))<0.05, yawAfterAlign=camYaw;
+    camYaw=0; camHoldT=1.6; camSteadyT=1; camSteadyYaw=0;
+    for(var j=0;j<30;j++) updateCamFollow(1/60, true, 0); // 0.5s, all inside the manual grace period
+    var heldStill=(camYaw===0);
+    camYaw=0.3; camHoldT=0; camSteadyT=0; camSteadyYaw=null;
+    for(var k=0;k<120;k++) updateCamFollow(1/60, true, (k%2)? 2.6 : -2.6); // zig-zag: never steady
+    var noFight=(camYaw===0.3);
+    camYaw=sYaw; camHoldT=sHold; camSteadyT=sSteady; camSteadyYaw=sSY;
+    return { ok:!!(aligned&&heldStill&&noFight), aligned:aligned, yawAfterAlign:+yawAfterAlign.toFixed(3),
+      heldStill:heldStill, noFight:noFight, restored:camYaw===sYaw };
+  };
   window.__testJoystickCamera=function(){
     // Drives the real joystick handlers with synthetic pointer events —
     // a hard push down on the stick — and reports whether the camera
@@ -6993,6 +7038,10 @@ function loop(){
   else if(ctxNow.kind==='gather'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
   else if(ctxNow.kind==='strike'||ctxNow.kind==='skill'||ctxNow.kind==='surge'){ promptEl.textContent='Interact — '+ctxNow.label+' the shade'; promptEl.classList.add('show'); }
   else promptEl.classList.remove('show');
+
+  // Camera auto-follow — ease behind the direction of travel when the
+  // player is moving steadily and hasn't dragged the camera recently
+  updateCamFollow(dt, moving, playerMesh.rotation.y);
 
   // Camera follow — rides the terrain with the player and never dips
   // under a hillside behind them

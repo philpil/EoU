@@ -8504,7 +8504,7 @@ function renderKinariMenu(force){
   var wrap=byId('bmKinariMenu'); if(!wrap||!player) return;
   ensureCollection();
   var coll=getCollection().slice();
-  var sig=[coll.map(function(i){return i.id+i.bondLevel+Math.ceil(i.hp)+(i.heldItem||'');}).join(','),player.activeKinariId,b2UI.kinSort,b2UI.kinFilter,b2UI.kinSel,b2UI.kinTab,player.gold,JSON.stringify(player.bondActivities),player.items.trailTreat];
+  var sig=[coll.map(function(i){return i.id+i.species+i.bondLevel+Math.ceil(i.hp)+Math.floor(i.exp||0)+(i.heldItem||'');}).join(','),player.activeKinariId,b2UI.kinSort,b2UI.kinFilter,b2UI.kinSel,b2UI.kinTab,player.gold,player.essence,JSON.stringify(player.bondActivities),player.items.trailTreat];
   if(!force&&!b2Sig('kin',sig)) return; b2Sigs.kin=JSON.stringify(sig);
   var capacity=24;
   var filtered=coll.filter(function(inst){
@@ -8623,15 +8623,8 @@ function wireKinariDetail(wrap,sel){
     toast(KINARI[sel.species].name+' — '+act+' done. Bond grows.',2200);
     updateHUD(); renderKinariMenu(true);
   }); });
-  wrap.querySelectorAll('[data-evolve]').forEach(function(b){ b.addEventListener('click',function(){
-    var res=performEvolution(sel.id,false);
-    if(!res.ok) toast('Resonance has not aligned yet — Experience, Bond and Essence must all be ready.',4200);
-    renderKinariMenu(true); renderBandMenu();
-  }); });
-  wrap.querySelectorAll('[data-mount-companion]').forEach(function(b){ b.addEventListener('click',function(){
-    if(sel.id!==player.activeKinariId) setActiveCompanion(sel.id);
-    toggleMount(); renderKinariMenu(true);
-  }); });
+  /* Evolve/Mount buttons: handled by the delegated listener below batch3BondHTML,
+     which also covers the Profile > Companion copy of the same buttons. */
 }
 
 function renderInventory(force){
@@ -9565,13 +9558,51 @@ function batch3BondHTML(inst){
     var r=ev.req,h=ev.have;
     evo='<div class="b3-evo"><b>✦ Resonance Shift → '+r.nextName+'</b>'
       +'<small>Experience '+Math.min(h.exp,r.exp)+' / '+r.exp+' · Bond Lv '+h.bond+' / '+r.bond+' · Essence '+h.essence+' / '+r.essence+'</small>'
-      +'<button type="button" class="btn primary" data-evolve="1" '+(ev.ready?'':'disabled')+'>'+(ev.ready?'Resonance Shift — Evolve!':'Resonance not yet aligned')+'</button></div>';
+      +'<button type="button" class="btn primary'+(ev.ready?'':' not-ready')+'" data-evolve="1" data-evolve-inst="'+inst.id+'" aria-disabled="'+(ev.ready?'false':'true')+'">'+(ev.ready?'Resonance Shift — Evolve!':'Resonance not yet aligned')+'</button></div>';
   }
   var mel=mountEligible(inst);
   return '<div class="b3-status"><span>Mood<b>'+st.moodLabel+' '+st.mood+'</b></span><span>Energy<b>'+st.energyLabel+' '+st.energy+'</b></span>'
     +'<span>Talent<b>'+(def.talent||AFFINITY_TALENT[def.element])+'</b></span><span>Mount<b>'+(def.mountAbility||AFFINITY_MOUNT[def.element])+'</b></span></div>'
     +'<div class="b3-perks">'+perks+'</div>'+evo
-    +'<div class="b2-actions"><button type="button" class="btn" data-mount-companion="1" '+(mel.ok?'':'disabled')+'>🐾 '+(mel.ok?'Mount '+def.name:'Mount — '+mel.reason)+'</button></div>';
+    +'<div class="b2-actions"><button type="button" class="btn'+(mel.ok?'':' not-ready')+'" data-mount-companion="1" data-mount-inst="'+inst.id+'" aria-disabled="'+(mel.ok?'false':'true')+'">🐾 '+(mel.ok?'Mount '+def.name:'Mount — '+mel.reason)+'</button></div>';
+}
+
+/* Resonance Shift + Mount buttons are rendered by batch3BondHTML in two
+   places: the Kinari menu Bond tab and Profile > Companion. One delegated
+   handler wires both — the old per-render binding in wireKinariDetail never
+   reached the profile copy, so its Evolve button did nothing when tapped
+   (Phil, 2026-12-11). Delegation also survives panel re-renders. */
+if(!window.__b3BondDelegated){
+  window.__b3BondDelegated=true;
+  document.addEventListener('click',function(e){
+    if(!e.target||!e.target.closest||!player) return;
+    var eb=e.target.closest('[data-evolve]');
+    var mb=eb?null:e.target.closest('[data-mount-companion]');
+    if(!eb&&!mb) return;
+    var id=(eb||mb).getAttribute(eb?'data-evolve-inst':'data-mount-inst');
+    var inst=(id&&typeof findInstance==='function')?findInstance(id):null;
+    if(!inst&&typeof getActiveInstance==='function') inst=getActiveInstance();
+    if(!inst) return;
+    if(eb){
+      var res;
+      try{ res=performEvolution(inst.id,false); }
+      catch(err){ res={ok:false,reason:'error'}; if(window.console) console.error('Resonance Shift failed',err); }
+      if(!res.ok){
+        var st=(typeof evolutionState==='function')?evolutionState(inst):null;
+        if(st&&st.final) toast(KINARI[inst.species].name+' is already in its final form.',3600);
+        else if(st&&st.req) toast('Resonance has not aligned yet — Experience '+Math.min(st.have.exp,st.req.exp)+'/'+st.req.exp+' · Bond Lv '+st.have.bond+'/'+st.req.bond+' · Essence '+st.have.essence+'/'+st.req.essence+'.',4600);
+        else toast('Resonance Shift could not start — try again from Band → Kinari → Bond.',4200);
+      }
+    } else {
+      var mel=(typeof mountEligible==='function')?mountEligible(inst):{ok:false,reason:'not yet'};
+      if(!mel.ok){ toast('Mount — '+mel.reason,3600); return; }
+      if(inst.id!==player.activeKinariId) setActiveCompanion(inst.id);
+      toggleMount();
+    }
+    if(typeof renderKinariMenu==='function') renderKinariMenu(true);
+    if(typeof renderBandMenu==='function'&&typeof isBandMenuOpen==='function'&&isBandMenuOpen()) renderBandMenu();
+    if(typeof renderProfile==='function'&&byId('profileModal')&&byId('profileModal').classList.contains('open')) renderProfile(true);
+  });
 }
 
 /* ================= BATCH 4 (items 18-23) =================

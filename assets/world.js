@@ -497,6 +497,10 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   var hairM = ART.std(hairColor, {rough:.48});
   var hairDarkM = ART.std(new THREE.Color(hairColor).multiplyScalar(.7).getHex(), {rough:.55});
   var bf = (bodyId==='slim' ? .84 : bodyId==='sturdy' ? 1.2 : 1) * buildF;
+  var gender = opts.gender || 'boy';
+  var shF = gender==='girl' ? .92 : 1.05;   // shoulder breadth
+  var hipF = gender==='girl' ? 1.07 : 1;    // pelvis width
+  var jawF = gender==='girl' ? .92 : 1;     // slimmer jaw
   function part(mesh, p){ mesh.userData.part = p; return mesh; }
   function box(w, h, d, m, x, y, z){ var ms = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); ms.position.set(x||0, y||0, z||0); return ms; }
   function ball(r, m, x, y, z, sx, sy, sz){ return ART.sball(r, m, sx, sy, sz, x, y, z); }
@@ -504,7 +508,7 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
 
   // ---- Hips / pelvis (root of the body chain) ----
   var hips = new THREE.Group(); hips.position.y = .98; grp.add(hips);
-  var pelvis = part(ball(.295, clothM, 0, .0, 0, 1.12*bf, .74, .88), 'cloth'); hips.add(pelvis);
+  var pelvis = part(ball(.295, clothM, 0, .0, 0, 1.12*bf*hipF, .74, .88), 'cloth'); hips.add(pelvis);
   // Flared tunic skirt — an open lathed cone, not two flat slabs
   var skirtPts = [];
   [[.365,-.24],[.345,-.12],[.325,.02],[.30,.14]].forEach(function(p){ skirtPts.push(new THREE.Vector2(p[0]*bf, p[1])); }); // fitted overskirt — a short, close hem over the belt line, not a flared skirt
@@ -527,8 +531,8 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   var chest = part(new THREE.Mesh(new THREE.LatheGeometry(lathePts, 22), tunicM), 'tunic');
   chest.scale.z = .8; chest.position.y = .02; torso.add(chest);
   // Shoulder masses flow out of the torso silhouette
-  var shPadL = part(ball(.125, tunicM, -.315*bf, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadL);
-  var shPadR = part(ball(.125, tunicM, .315*bf, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadR);
+  var shPadL = part(ball(.125, tunicM, -.315*bf*shF, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadL);
+  var shPadR = part(ball(.125, tunicM, .315*bf*shF, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadR);
   // Front chest panel — a curved shell following the lathe, with a
   // diagonal leather strap and gold buttons down its centre
   var panel = part(new THREE.Mesh(new THREE.CylinderGeometry(.352*bf, .335*bf, .36, 14, 1, true, -.58, 1.16), tunicDarkM), 'tunicDark');
@@ -550,7 +554,7 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   // brow ridge, lidded eyes with iris and glint, a bridged nose ----
   var head = new THREE.Group(); head.position.y = .78; torso.add(head);
   var skull = part(ball(.285, skinM, 0, .175, -.01, .96, 1.06, .94), 'skin'); head.add(skull);
-  var jaw = part(ball(.195, skinM, 0, .045, .045, .98, .78, .88), 'skin'); head.add(jaw);
+  var jaw = part(ball(.195, skinM, 0, .045, .045, .98*jawF, .78, .88), 'skin'); head.add(jaw);
   var chin = ball(.055, skinM, 0, -.015, .155, 1, .68, .8); head.add(chin);
   var cheekboneL = ball(.07, skinM, -.175, .115, .155, 1, .75, .8); head.add(cheekboneL);
   var cheekboneR = ball(.07, skinM, .175, .115, .155, 1, .75, .8); head.add(cheekboneR);
@@ -587,7 +591,7 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   function brow(x, ang){
     var b = cap(.012, .062, browM, x, .288, .252); b.rotation.z = Math.PI/2 + ang; b.rotation.y = x < 0 ? .18 : -.18; return b;
   }
-  var lipM = ART.std(0xa85a4c, {rough:.5});
+  var lipM = ART.std(gender==='girl' ? 0xc06a72 : 0xa85a4c, {rough:.5});
   if(face==='calm'){
     head.add(brow(-.10, .06)); head.add(brow(.10, -.06));
     var mouthC = cap(.009, .045, lipM, 0, .045, .243); mouthC.rotation.z = Math.PI/2; head.add(mouthC);
@@ -603,7 +607,7 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   var cheekL = ball(.052, cheekM, -.15, .082, .228); cheekL.scale.set(1, .68, .42); head.add(cheekL);
   var cheekR = ball(.052, cheekM, .15, .082, .228); cheekR.scale.set(1, .68, .42); head.add(cheekR);
   var lip = ball(.036, lipM, 0, .05, .238, 1.05, .42, .5); head.add(lip);
-  if(face!=='calm'){
+  if(face!=='calm' || gender==='girl'){
     var lashM = new THREE.MeshBasicMaterial({color:0x1c1512});
     var lashL = box(.09, .013, .01, lashM, -.10, .246, .256); lashL.rotation.z = .12; head.add(lashL);
     var lashR = box(.09, .013, .01, lashM, .10, .246, .256); lashR.rotation.z = -.12; head.add(lashR);
@@ -635,6 +639,29 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
     var fringeK2 = part(cap(.03, .28, hairM, 0, .325, .235), 'hair'); fringeK2.rotation.z = Math.PI/2; fringeK2.rotation.x = .3; hairG.add(fringeK2);
     var sideKL = part(cap(.035, .12, hairM, -.282, .15, .01), 'hair'); hairG.add(sideKL);
     var sideKR = part(cap(.035, .12, hairM, .282, .15, .01), 'hair'); hairG.add(sideKR);
+  } else if(hairStyle==='ponytail'){ // canon girl: swept-back hair, tied tail down the back
+    hairG.add(hairCap(.298, .60));
+    var fringeP = part(cap(.03, .3, hairM, 0, .335, .235), 'hair'); fringeP.rotation.z = Math.PI/2; fringeP.rotation.x = .3; hairG.add(fringeP);
+    var sidePL = part(cap(.04, .16, hairM, -.278, .08, .02), 'hair'); hairG.add(sidePL);
+    var sidePR = part(cap(.04, .16, hairM, .278, .08, .02), 'hair'); hairG.add(sidePR);
+    var tieP = new THREE.Mesh(new THREE.TorusGeometry(.075, .022, 8, 16), ART.std(0x2e7f86, {rough:.7}));
+    tieP.position.set(0, .40, -.235); tieP.rotation.x = .7; hairG.add(tieP);
+    var tailPts = [[0,.38,-.26,.085],[.01,.20,-.33,.078],[-.01,0,-.36,.068],[.01,-.20,-.35,.056],[0,-.38,-.31,.042]];
+    tailPts.forEach(function(p, pi){
+      var seg = part(ball(p[3], pi % 2 ? hairDarkM : hairM, p[0], p[1], p[2], .9, 1.25, .9), 'hair');
+      hairG.add(seg);
+    });
+  } else if(hairStyle==='cap'){ // canon boy: explorer cap with leaf emblem over short hair
+    hairG.add(hairCap(.292, .48));
+    var sideCL = part(cap(.038, .1, hairM, -.283, .155, 0), 'hair'); hairG.add(sideCL);
+    var sideCR = part(cap(.038, .1, hairM, .283, .155, 0), 'hair'); hairG.add(sideCR);
+    var napeC = part(cap(.04, .2, hairDarkM, 0, .06, -.245), 'hair'); napeC.rotation.z = Math.PI/2; hairG.add(napeC);
+    var capM = ART.std(tunic, {rough:.85, map:ART.fabricTex});
+    var capDome = part(ball(.305, capM, 0, .225, -.02, 1.0, .78, .98), 'tunic'); hairG.add(capDome);
+    var brim = part(ball(.19, capM, 0, .285, .30, 1.25, .16, 1.0), 'tunic'); hairG.add(brim);
+    var emblem = part(ball(.055, ART.std(0x58a83e, {rough:.6}), 0, .345, .265, .75, 1.15, .35), 'tunic');
+    emblem.rotation.z = .5; hairG.add(emblem);
+    var capBtn = ball(.032, capM, 0, .465, -.02); hairG.add(capBtn);
   } else { // short — cropped cap with separated fringe strands
     hairG.add(hairCap(.292, .48)); // a higher hairline — a cap of hair, not a bowl pulled down over the skull
     for(var st2 = 0; st2 < 7; st2++){ // separated fringe strands, varied lengths and tones
@@ -694,7 +721,7 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   // ---- Arms: shoulder → elbow → hand. Rounded capsule limbs,
   // a palm with four capsule fingers and a thumb ----
   function makeArm(side){
-    var sh = new THREE.Group(); sh.position.set(side*.40*bf, .58, 0); torso.add(sh);
+    var sh = new THREE.Group(); sh.position.set(side*.40*bf*shF, .58, 0); torso.add(sh);
     var pad = part(ball(.115, tunicM, 0, .01, 0, 1, .9, 1), 'tunic'); sh.add(pad);
     var upper = part(cap(.082, .26, tunicM, 0, -.21, 0), 'tunic'); sh.add(upper);
     var el = new THREE.Group(); el.position.y = -.42; sh.add(el); // longer upper arm — hands now fall to mid-thigh, not the waist
@@ -3378,6 +3405,7 @@ async function initWorld(){
     if(typeof buildBatch4World==='function') buildBatch4World();
     if(typeof buildBatch5World==='function') buildBatch5World();
     if(typeof buildBatch6World==='function') buildBatch6World();
+    if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
     startGameLoop(); return;
   }
@@ -3398,6 +3426,7 @@ async function initWorld(){
   if('toneMapping' in renderer){ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.2; } // brighter high-key daylight
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  if(window.Sculpt && Sculpt.envLighting) Sculpt.envLighting(renderer, scene); // V1 foundations: PMREM sky bounce, no new lights
   wrap.appendChild(renderer.domElement);
   clock=new THREE.Clock();
 
@@ -4658,6 +4687,7 @@ async function initWorld(){
   if(typeof buildBatch4World==='function') buildBatch4World();
   if(typeof buildBatch5World==='function') buildBatch5World();
   if(typeof buildBatch6World==='function') buildBatch6World();
+  if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
@@ -6926,6 +6956,7 @@ function loop(){
   try{ updateBatch3(dt,t); }catch(e){}
   try{ updateBatch4(dt,t); }catch(e){}
   try{ updateBatch5(dt,t); }catch(e){}
+  if(window.__v1Tick) __v1Tick(dt,t); // V1 foundations: GLB mixers + showcase idle
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -7945,6 +7976,19 @@ function buildProfileAppearance(){
     });
     parent.appendChild(row);
   }
+  (function(){ // Boy / Girl — sets canon defaults, everything stays adjustable
+    var row=document.createElement('div'); row.className='seg';
+    GENDERS.forEach(function(it){
+      var b=document.createElement('button'); b.type='button'; b.textContent=it.name;
+      b.setAttribute('data-gender', it.id);
+      if(draft.gender===it.id) b.className='sel';
+      b.addEventListener('click', function(){
+        if(draft.gender!==it.id){ applyGender(it.id); onProfileAppearanceChange(); }
+      });
+      row.appendChild(b);
+    });
+    group('Explorer').appendChild(row);
+  })();
   swatches(group('Outfit colour'), TUNICS, 'tunic');
   swatches(group('Hair colour'), HAIR_COLORS, 'hairColor');
   swatches(group('Skin tone'), SKINS, 'skin');
@@ -8342,7 +8386,7 @@ function buyEquipment(id){
   return true;
 }
 function playerHumanoidOpts(){
-  var o={face:draft.face,height:draft.height,build:draft.build};
+  var o={face:draft.face,height:draft.height,build:draft.build,gender:draft.gender||'boy'};
   if(player){ ensureBatch2(player);
     var tr=equipmentDef(player.equipment.trousers), bo=equipmentDef(player.equipment.boots), gl=equipmentDef(player.equipment.gloves);
     if(tr&&tr.color!=null)o.trouserColor=tr.color;

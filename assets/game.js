@@ -144,12 +144,53 @@ var STARTER_GEAR = [
 ];
 var SKINS = ['#f2c9a0','#e0ac7e','#c9976f','#a06a42','#7a4b2a','#54331d'];
 var HAIR_COLORS = ['#201612','#4a2f1d','#8a5a2b','#c98a3d','#b8b0a4','#7a2e2e','#2e4a6b'];
-var TUNICS = ['#2e6b4f','#7a2e2e','#2e4a6b','#6b4a8a','#8a6a2a','#33565e'];
-var HAIR_STYLES = [{id:'short',name:'Short'},{id:'long',name:'Long'},{id:'knot',name:'Topknot'}];
+var TUNICS = ['#2e6b4f','#7a2e2e','#2e4a6b','#6b4a8a','#8a6a2a','#33565e','#d96c2c','#2e7f86']; // last two: canon boy orange / girl teal jackets
+var HAIR_STYLES = [{id:'short',name:'Short'},{id:'long',name:'Long'},{id:'knot',name:'Topknot'},{id:'ponytail',name:'Ponytail'},{id:'cap',name:'Explorer Cap'}];
+var GENDERS = [{id:'boy',name:'♂ Boy'},{id:'girl',name:'♀ Girl'}];
+/* Canon art: boy = orange hooded jacket + cap, broader build;
+   girl = teal jacket + ponytail, slimmer build. Selecting a
+   gender sets these defaults; every slider/swatch/style
+   stays adjustable afterwards. */
+var GENDER_DEFAULTS = {
+  boy:  { hairStyle:'cap',      tunic:'#d96c2c', face:'bold',   build:1.05, height:1.0 },
+  girl: { hairStyle:'ponytail', tunic:'#2e7f86', face:'bright', build:0.92, height:0.98 }
+};
+function applyGender(g){
+  if(g!=='boy' && g!=='girl') g='boy';
+  draft.gender=g;
+  var d=GENDER_DEFAULTS[g];
+  draft.hairStyle=d.hairStyle; draft.tunic=d.tunic; draft.face=d.face;
+  draft.build=d.build; draft.height=d.height;
+  if(typeof syncSliders==='function') syncSliders();
+  if(typeof buildAllChoices==='function') buildAllChoices();
+  if(typeof refreshPreview==='function') refreshPreview();
+  return draft.gender;
+}
+function buildGenderRow(){
+  ['genderRow','genderRowBody'].forEach(function(id){
+    var wrap=byId(id); if(!wrap) return;
+    wrap.innerHTML='';
+    GENDERS.forEach(function(it){
+      var b=document.createElement('button'); b.type='button'; b.textContent=it.name;
+      b.setAttribute('data-gender', it.id);
+      if(draft.gender===it.id) b.className='sel';
+      b.addEventListener('click', function(){ applyGender(it.id); });
+      wrap.appendChild(b);
+    });
+  });
+}
+window.__testGender=function(opts){
+  opts=opts||{};
+  if(opts.select) applyGender(opts.select);
+  return { gender:draft.gender, hairStyle:draft.hairStyle, tunic:draft.tunic,
+           face:draft.face, build:draft.build, height:draft.height,
+           selectorButtons:document.querySelectorAll('[data-gender]').length,
+           selected:document.querySelectorAll('[data-gender].sel').length };
+};
 
 // ---------- CHARACTER STATE ----------
-var draft = { name:'', homeRegion:'greenhollow', body:'standard', face:'bright', accessory:'pendant',
-              skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:TUNICS[0], height:1, build:1 };
+var draft = { name:'', gender:'boy', homeRegion:'greenhollow', body:'standard', face:'bold', accessory:'pendant',
+              skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'cap', tunic:'#d96c2c', height:1, build:1.05 };
 var player = null;
 var SPAWN = {x:-426, z:114}; // the Meadow Trail, Greenhollow — every journey starts here
 
@@ -296,7 +337,7 @@ function saveGame(showIndicator){
     else if(lastSavedPos){ pos = lastSavedPos; }
     var data = {
       version: 2, savedAt: Date.now(),
-      draft: { name: draft.name || player.name, homeRegion: draft.homeRegion, body: draft.body, face: draft.face,
+      draft: { name: draft.name || player.name, gender: draft.gender || 'boy', homeRegion: draft.homeRegion, body: draft.body, face: draft.face,
                accessory: draft.accessory, skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic,
                height: draft.height || 1, build: draft.build || 1 },
       player: { name: player.name, level: player.level, xp: player.xp, hp: player.hp, maxHp: player.maxHp,
@@ -335,7 +376,8 @@ function defaultBand(){ var b = {}; REGIONS.forEach(function(r){ b[r.id] = false
 function continueJourney(){
   var s = readSave();
   if(!s){ refreshMenuSaveUI(); return; }
-  draft = { name: s.draft.name, homeRegion: s.draft.homeRegion, body: s.draft.body || 'standard', face: s.draft.face || 'bright',
+  draft = { name: s.draft.name, gender: (s.draft.gender==='girl'||s.draft.gender==='boy') ? s.draft.gender : ((s.draft.hairStyle==='long'||s.draft.hairStyle==='ponytail') ? 'girl' : 'boy'), /* old-save backfill: infer from hair, else boy */
+            homeRegion: s.draft.homeRegion, body: s.draft.body || 'standard', face: s.draft.face || 'bright',
             accessory: s.draft.accessory || 'pendant', skin: s.draft.skin, hairColor: s.draft.hairColor,
             hairStyle: s.draft.hairStyle, tunic: s.draft.tunic,
             height: (typeof s.draft.height === 'number' ? s.draft.height : 1), build: (typeof s.draft.build === 'number' ? s.draft.build : 1) };
@@ -343,7 +385,7 @@ function continueJourney(){
   syncSliders();
   buildAllChoices(); refreshPreview();
   var sp = s.player;
-  player = { name: sp.name, level: sp.level, xp: sp.xp, hp: sp.hp, maxHp: sp.maxHp,
+  player = { name: sp.name, gender: draft.gender, level: sp.level, xp: sp.xp, hp: sp.hp, maxHp: sp.maxHp,
              unity: sp.unity, maxUnity: sp.maxUnity, atk: sp.atk, def: sp.def, spd: sp.spd,
              wood: sp.wood || 0, stone: sp.stone || 0, essence: sp.essence || 0,
              gold: (sp.gold != null ? sp.gold : 25), quest: sp.quest || 0,
@@ -428,6 +470,7 @@ function bandPipsHTML(band){
   return out;
 }
 function buildAllChoices(){
+  buildGenderRow();
   buildChoices('regionRow', REGIONS, 'homeRegion', function(r){
     var k = KINARI[r.kinari];
     return '<b style="color:'+k.css+'">'+r.name+' · '+r.affinity+'</b><small>'+r.desc+'</small><span class="statline">First bond: '+k.name+', the '+k.species+'</span>';
@@ -533,7 +576,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
   if(!name){ name='Unnamed Explorer'; draft.name=name; }
   byId('nameErr').textContent=''; byId('createErr').textContent='';
   var s=computedStats();
-  player = { name:name, level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
+  player = { name:name, gender:draft.gender || 'boy', level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
              band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null,

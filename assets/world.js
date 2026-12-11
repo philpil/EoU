@@ -3375,6 +3375,8 @@ async function initWorld(){
     enableShadows(playerMesh); enableShadows(kinariMesh);
     shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
     refreshSanctuaryVisuals(); syncResidents();
+    if(typeof buildBatch4World==='function') buildBatch4World();
+    if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
     startGameLoop(); return;
   }
   worldBuilt=true;
@@ -4650,6 +4652,9 @@ async function initWorld(){
   await buildStep(91, 'Lighting the streets…');
   buildStreetLamps();
 
+  await buildStep(93, 'Raising resonance waypoints, roosts and harbours…');
+  if(typeof buildBatch4World==='function') buildBatch4World();
+
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
   for(var j=0;j<500;j++){ pos.push((Math.random()-.5)*1920, 1+Math.random()*7, (Math.random()-.5)*1920); }
@@ -4783,6 +4788,7 @@ async function initWorld(){
     pendingSpawn=null;
     syncShardVisibility();
   }
+  if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
   bindWorldInput();
   setBuildProgress(100, 'Welcome to Continent 1');
   if(wlEl) wlEl.classList.remove('on');
@@ -6051,6 +6057,7 @@ function doAttune(r){
   sanctState(r.id).harmony+=5;
   spawnPortal(r.x, r.z, KINARI[r.kinari].color, 1.8);
   refreshSanctuaryVisuals();
+  if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
   gainXP(15); tone(980,.3);
   toast(r.name+' Sanctuary attuned — its crystal wakes, the '+r.affinity+' segment of your Unity Band lights up, and sanctuary transport is open! ('+bandCount()+'/8 regions reconnected)', 5200);
   if(r.id===draft.homeRegion) setTimeout(function(){ toast('This is your home sanctuary — your bonded Kinari live here, sent through the portal when you bond them.', 4200); }, 5400);
@@ -6070,6 +6077,7 @@ function contextAction(){
   if(res0) return {icon:'♥', label:'Greet', sub:KINARI[res0.species].name+' · Sanctuary', kind:'resident', target:res0};
   var wk=nearestWild(3.8);
   if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
+  if(typeof nearestBatch4==='function'){ var b4=nearestBatch4(6.2); if(b4) return b4; }
   var shard=nearestShard(3.2);
   if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
   if(typeof nearestVeil==='function'){ var veil=nearestVeil(5.2); if(veil) return {icon:'◈', label:'Pass Veil', sub:'Veilwalk / Veil Sense', kind:'veil', target:veil}; }
@@ -6104,6 +6112,7 @@ function doContextInteract(){
   if(ctx.kind==='attune'){ doAttune(ctx.target); return; }
   if(ctx.kind==='resident'){ openResidentPanel(ctx.target); return; }
   if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
+  if(ctx.kind==='b4'){ doBatch4Interact(ctx.target); return; }
   if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
   if(ctx.kind==='veil'){ passVeil(ctx.target); return; }
   if(ctx.kind==='talent'){ useTalent(ctx.target); return; }
@@ -6255,6 +6264,8 @@ function talkTo(npc){
     else showDialogue('Warden Tila','Greenhollow breathes easier because of you, '+player.name+'. The Ancient Grove is quiet again. Walk the east road when you are ready — Crosshaven waits.');
   } else if(npc.role==='sella'){
     showDialogue('Sella the Herbalist','Your '+k.species+' looks bright-eyed — a good sign. If you are hurt, Mend with R; it draws on your Unity. And remember how bonding truly works out there: scan a wild Kinari, learn its ways, then bond by care and food, by challenge, or by helping it — never by combat alone.');
+  } else if(npc.role==='flightkeeper'){
+    if(typeof talkFlightKeeper==='function') talkFlightKeeper(npc);
   } else if(npc.role==='guide'){
     var r=regionById(npc.region);
     showDialogue(npc.name,'Welcome to '+r.name+', Explorer. '+r.desc+' Our sanctuary — the stone temple with the great crystal — stands at the region\u2019s heart. Visit it and attune it with Interact, and your Unity Band will light its '+r.affinity+' segment and open a transport link back here. A dormant sanctuary is dim; an attuned one burns bright. Wild '+KINARI[r.kinari].name+' roam these parts, if your bond ever seeks company.');
@@ -6839,6 +6850,7 @@ function loop(){
   else if(ctxNow.kind==='resident'){ promptEl.textContent='Interact — Greet '+KINARI[ctxNow.target.species].name+' at your sanctuary'; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='wild'){ promptEl.textContent='Interact — '+ctxNow.label+' '+KINARI[ctxNow.target.species].name; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='shard'){ promptEl.textContent='Interact — Ember Shard'; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='b4'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
   else if(ctxNow.kind==='gather'||ctxNow.kind==='talent'||ctxNow.kind==='veil'||ctxNow.kind==='mount'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
   else if(ctxNow.kind==='strike'||ctxNow.kind==='skill'||ctxNow.kind==='surge'){ promptEl.textContent='Interact — '+ctxNow.label+' the shade'; promptEl.classList.add('show'); }
   else promptEl.classList.remove('show');
@@ -6865,6 +6877,7 @@ function loop(){
   try{ updateProgressTick(dtRaw); }catch(e){}
   try{ updateBatch2HUD(dt); }catch(e){}
   try{ updateBatch3(dt,t); }catch(e){}
+  try{ updateBatch4(dt,t); }catch(e){}
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -7160,6 +7173,7 @@ function drawMinimap(){
   gatherNodes.forEach(function(n2){ if(n2.road && n2.mesh.visible && near(n2.x, n2.z, 0)) dot(n2.x,n2.z,'#aebfae',2.2); });
   npcs.forEach(function(n){ if(near(n.x, n.z, 0)) dot(n.x,n.z,'#ffe9a3',2.8); });
   shades.forEach(function(s){ if(!s.userData.dead && near(s.position.x, s.position.z, 0)) dot(s.position.x,s.position.z,'#ff5544',2.8); });
+  if(typeof drawBatch4Minimap==='function'){ try{ drawBatch4Minimap(g, near, dot); }catch(e){} }
   // Waypoint — a gold diamond in world space, so the heading-up
   // rotation carries it exactly like every other marker. It pulses
   // (Date.now, since this renderer has no clock of its own) and wears
@@ -7336,12 +7350,23 @@ function drawFullMap(){
   [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(X(skr2.x+o[0]), Y(skr2.z+o[1]), 26*scale, 0, 7); g.fill(); });
   g.strokeStyle='#7a5c38'; g.lineWidth=5; // bridges across the moat
   REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*118), Y(Math.cos(la)*118)); g.lineTo(X(Math.sin(la)*238), Y(Math.cos(la)*238)); g.stroke(); });
+  // Fog of war — unvisited, unrevealed regions lie under cloud.
+  // Activating a region's resonance waypoint reveals it (Batch 4);
+  // home and Crosshaven are always known. Sanctuary diamonds stay
+  // tappable under the fog, but names/places stay hidden.
+  if(typeof drawMapFog==='function'){ try{ drawMapFog(g, X, Y, scale); }catch(e){} }
   // Sanctuaries + region names — drawn first, so they get first pick of
   // label space and the smaller labels arrange themselves around them
   REGIONS.forEach(function(r){
     var attuned = player && player.band && player.band[r.id];
+    var known = (typeof mapKnown!=='function') || mapKnown(r.id);
     placedRects.push({l:X(r.x)-11, t:Y(r.z)-11, r:X(r.x)+11, b:Y(r.z)+11}); // the diamond itself is an obstacle
     diamond(r.x, r.z, attuned ? '#f2c96b' : '#9aa39c', 10);
+    if(!known){
+      label('???', r.x, r.z, 34, '#e8eef2', 48);
+      label('🔒 Unvisited region', r.x, r.z, 16, '#c8d4c8', 78);
+      return;
+    }
     var ny=label(r.name, r.x, r.z, 30, '#ffffff', 46);
     label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+28);
   });
@@ -7398,19 +7423,22 @@ function drawFullMap(){
   }
   // Landmarks (one per road) — diamonds are registered as obstacles so
   // no label ever lands on top of one
-  landmarks.forEach(function(l){ placedRects.push({l:X(l.x)-9, t:Y(l.z)-9, r:X(l.x)+9, b:Y(l.z)+9}); });
+  landmarks.forEach(function(l){ if(typeof mapKnown==='function' && l.region && !mapKnown(l.region)) return; placedRects.push({l:X(l.x)-9, t:Y(l.z)-9, r:X(l.x)+9, b:Y(l.z)+9}); });
   landmarks.forEach(function(l){
+    if(typeof mapKnown==='function' && l.region && !mapKnown(l.region)) return;
     diamond(l.x, l.z, '#ffe9a3', 7);
     label(l.name, l.x, l.z, 17, '#ffe9a3', 24);
   });
   // Sub-locations — last, so their labels fill the gaps that remain;
   // every sub dot is an obstacle too, so text never sits on a marker
   REGIONS.forEach(function(r){
+    if(typeof mapKnown==='function' && !mapKnown(r.id)) return;
     r.subs.forEach(function(sb){
       placedRects.push({l:X(r.x+sb[1])-8, t:Y(r.z+sb[2])-8, r:X(r.x+sb[1])+8, b:Y(r.z+sb[2])+8});
     });
   });
   REGIONS.forEach(function(r){
+    if(typeof mapKnown==='function' && !mapKnown(r.id)) return;
     r.subs.forEach(function(sb){
       var sx=r.x+sb[1], sz=r.z+sb[2];
       dot(sx, sz, '#ffffff', 4);
@@ -7424,10 +7452,20 @@ function drawFullMap(){
   // markers instead of piling onto them and each other.
   CH_SUBS.forEach(function(cs){ placedRects.push({l:X(cs[1])-8, t:Y(cs[2])-8, r:X(cs[1])+8, b:Y(cs[2])+8}); });
   CH_SUBS.forEach(function(cs){ dot(cs[1], cs[2], '#bff0dd', 4); label(cs[0], cs[1], cs[2], 16, '#dff5e9', -14, 'center', true); });
-  label('Aerlith', 0, -450, 16, '#eaf6ff', -64);
+  if(typeof mapKnown!=='function' || mapKnown('skyridge')) label('Aerlith', 0, -450, 16, '#eaf6ff', -64);
   // Border transition zones where regions meet
-  TRANSITIONS.forEach(function(tz){ dot(tz[1], tz[2], '#d9e8cf', 3.5); label(tz[0], tz[1], tz[2], 15, '#cfe0bd', -12, 'center', true); });
+  TRANSITIONS.forEach(function(tz){ var tr=regionAt(tz[1],tz[2]); if(typeof mapKnown==='function' && tr && !mapKnown(tr.id)) return; dot(tz[1], tz[2], '#d9e8cf', 3.5); label(tz[0], tz[1], tz[2], 15, '#cfe0bd', -12, 'center', true); });
+  if(typeof drawBatch4FullMap==='function'){ try{ drawBatch4FullMap(g, X, Y, scale, label, dot, diamond); }catch(e){} }
   g.restore();
+  // Scale bar (screen space, zoom-aware): 200 world metres.
+  (function(){ var bw=200*scale*fmZoom, bx=W-bw-26, by=W-30;
+    g.fillStyle='rgba(6,16,12,.62)'; g.fillRect(bx-8, by-20, bw+16, 34);
+    g.strokeStyle='#f2c96b'; g.lineWidth=3; g.beginPath(); g.moveTo(bx,by); g.lineTo(bx+bw/2,by); g.stroke();
+    g.strokeStyle='#ffffff'; g.beginPath(); g.moveTo(bx+bw/2,by); g.lineTo(bx+bw,by); g.stroke();
+    g.fillStyle='#eef3ec'; g.font='700 13px "Source Sans 3", sans-serif'; g.textAlign='center';
+    g.fillText('0', bx, by-7); g.fillText('100m', bx+bw/2, by-7); g.fillText('200m', bx+bw, by-7);
+  })();
+  if(typeof updateFmQuestPanel==='function'){ try{ updateFmQuestPanel(); }catch(e){} }
   // North marker + rim
   g.fillStyle='#f2c96b'; g.font='900 30px Cinzel, serif'; g.textAlign='center'; g.fillText('N', C, 38);
   g.beginPath(); g.moveTo(C, 46); g.lineTo(C-8, 62); g.lineTo(C+8, 62); g.closePath(); g.fill();
@@ -7440,7 +7478,7 @@ function openFullMap(){
   fmSanctSel=null;
   var pop0=byId('fmSanctPop'); if(pop0) pop0.classList.remove('show');
   var m=byId('fullMap'); if(!m) return;
-  m.classList.add('open'); refreshWaypointUI(); drawFullMap();
+  m.classList.add('open'); refreshWaypointUI(); if(typeof updateFmQuestPanel==='function') updateFmQuestPanel(true); drawFullMap();
   if(fullMapTimer) clearInterval(fullMapTimer);
   fullMapTimer=setInterval(drawFullMap, 450);
 }
@@ -8084,7 +8122,8 @@ function buildProfileRegions(){
     var firstVisited=REGIONS.filter(function(r){ return regionVisited(r.id); })[0];
     profRegionSel=firstVisited ? firstVisited.id : draft.homeRegion;
   }
-  var html='<div class="sanct-sec-title">Regional Progress</div><div class="region-list">';
+  var b4conn=(typeof regionsConnected==='function')?regionsConnected():bandCount();
+  var html='<div class="sanct-sec-title">Regional Progress — '+b4conn+' / 8 regions connected</div><div class="region-list">';
   REGIONS.forEach(function(r){
     var visited=regionVisited(r.id), pts=honourPoints(r.id), lvl=honourLevel(r.id);
     var k=KINARI[r.kinari];
@@ -8101,6 +8140,7 @@ function buildProfileRegions(){
     + (selVisited
         ? '<p class="sr-status" style="color:#d7e4d7">Honour Level <b>'+honourLevel(sel.id)+'</b> · '+honourPoints(sel.id).toLocaleString()+' / 1,000 honour · Sanctuary '+(player.band && player.band[sel.id] ? 'attuned, Level '+sanctState(sel.id).level : 'not yet attuned')+'</p>'
         : '<p class="sr-status" style="color:var(--muted)">Not yet unlocked — travel to '+sel.name+' to open its regional progress. Its sanctuary, Kinari and people are waiting.</p>')
+    + ((typeof restorationHTML==='function')?restorationHTML(sel.id):'')
     + '<div class="sanct-sec-title">Region Rewards</div><ul class="region-rewards">'
     + '<li>Access to '+sel.name+' Mounts</li><li>Unique Kinari Discoveries</li>'
     + '<li>Special Items &amp; Crafting Recipes</li><li>New Quests</li></ul>'
@@ -9465,3 +9505,755 @@ function batch3BondHTML(inst){
     +'<div class="b3-perks">'+perks+'</div>'+evo
     +'<div class="b2-actions"><button type="button" class="btn" data-mount-companion="1" '+(mel.ok?'':'disabled')+'>🐾 '+(mel.ok?'Mount '+def.name:'Mount — '+mel.reason)+'</button></div>';
 }
+
+/* ================= BATCH 4 (items 18-23) =================
+   Fog-of-war map, resonance waypoint structures, flight network,
+   restoration sites, settlement growth/signposts, airship + sea travel.
+   Save state lives in player.batch4 (see ensureBatch4); old saves gain
+   it on Continue. No new point lights anywhere in this section. */
+
+var B4_ACCENT={greenhollow:0x4caf50,duskmire:0x8e6cc8,azure:0x2196c9,stonefall:0xb07a3c,stormvale:0xf2c230,embercrag:0xe4572e,skyridge:0x7fd4e8,frostmere:0xa8d8f0,crosshaven:0xd9a441};
+var B4_WAYPOINT_OFFSET={greenhollow:[42,-38],duskmire:[52,28],azure:[-58,-52],stonefall:[-64,-34],stormvale:[58,54],embercrag:[-52,-58],skyridge:[46,52],frostmere:[-58,44]};
+var B4_FLIGHT_OFFSET={greenhollow:[30,44],duskmire:[66,-30],azure:[66,6],stonefall:[-84,44],stormvale:[44,52],embercrag:[-64,84],skyridge:[16,26],frostmere:[-44,58]};
+var RESTORATION_DEFS=[
+ {id:'embercrag-water',region:'embercrag',name:'Bring Water Back',off:[-38,-30],need:'Tide',talent:'Water Jet',
+  steps:['Clear the blocked channel','Ask a Tide Kinari to call the water','Restore the terrace garden'],
+  done:'Water runs down the Ashen terraces again, and green shoots line the channel.'},
+ {id:'greenhollow-grove',region:'greenhollow',name:'Wake the Sleeping Grove',off:[-70,52],need:'Tide',talent:'Water Jet',
+  steps:['Clear the fallen branches','Ask a Tide Kinari to water the roots','Plant the heartberry beds'],
+  done:'The old grove drinks deep and new leaves unfurl over the beds.'},
+ {id:'azure-tidepools',region:'azure',name:'Mend the Tide Pools',off:[-30,44],need:'Verdant',talent:'Grow',
+  steps:['Clear the storm wrack','Ask a Verdant Kinari to root the banks','Restore the coral nursery'],
+  done:'Clear pools mirror the sky, and young coral glows at the edges.'},
+ {id:'stonefall-quarry',region:'stonefall',name:'Green the Old Quarry',off:[58,34],need:'Verdant',talent:'Grow',
+  steps:['Shift the loose rubble','Ask a Verdant Kinari to seed the ledges','Restore the quarry garden'],
+  done:'Grass and wildflowers soften the quarry ledges.'},
+ {id:'stormvale-moor',region:'stormvale',name:'Calm the Scorched Moor',off:[30,-16],need:'Frost',talent:'Freeze',
+  steps:['Bank the smouldering peat','Ask a Frost Kinari to cool the ground','Restore the heather beds'],
+  done:'Cool mist settles on the moor and heather blooms purple.'},
+ {id:'frostmere-spring',region:'frostmere',name:'Free the Frozen Spring',off:[20,58],need:'Ember',talent:'Flame',
+  steps:['Chip the ice dam','Ask an Ember Kinari to warm the spring','Restore the aurora garden'],
+  done:'The spring bubbles free, steaming gently in the cold air.'},
+ {id:'skyridge-garden',region:'skyridge',name:'Raise the Sky Garden',off:[-42,30],need:'Storm',talent:'Electric Bolt',
+  steps:['Rebuild the fallen terraces','Ask a Storm Kinari to charge the rain bells','Restore the cloudplum beds'],
+  done:'Rain bells chime and cloudplum blossom drifts on the wind.'},
+ {id:'duskmire-lanterns',region:'duskmire',name:'Relight the Mire Lanterns',off:[34,52],need:'Ember',talent:'Flame',
+  steps:['Dredge the silted boardwalk','Ask an Ember Kinari to kindle the lanterns','Restore the mooncap beds'],
+  done:'Warm lantern light pools on the boardwalk and mooncaps glow.'}
+];
+var SEA_PORTS=[
+ {id:'crosshaven-harbour',name:'Crosshaven Harbour',region:null,x:0,z:148,icon:'⛵'},
+ {id:'sapphire-bay',name:'Sapphire Bay',region:'azure',x:82,z:534,icon:'⛵'},
+ {id:'tidewatch',name:'Tidewatch',region:'azure',x:30,z:452,icon:'⛵'},
+ {id:'coral-spire',name:'Coral Spire',region:'azure',x:116,z:612,icon:'⛵'},
+ {id:'blue-grotto',name:'The Blue Grotto',region:'azure',x:-38,z:642,icon:'⛵'}
+];
+var AIRSHIP_PORTS=[
+ {id:'crosshaven-airship',name:'Crosshaven Airship Port',region:null,x:-70,z:-74,icon:'🎈'},
+ {id:'aerlith-airship',name:'Aerlith Sky Docks',region:'skyridge',x:24,z:-424,icon:'🎈'},
+ {id:'sapphire-airship',name:'Sapphire Bay Airship Mast',region:'azure',x:96,z:520,icon:'🎈'},
+ {id:'stonebridge-airship',name:'Stonebridge Airship Mast',region:'stonefall',x:486,z:66,icon:'🎈'},
+ {id:'cinderhold-airship',name:'Cinderhold Airship Mast',region:'embercrag',x:526,z:694,icon:'🎈'},
+ {id:'pinewhite-airship',name:'Pinewhite Airship Mast',region:'frostmere',x:580,z:-572,icon:'🎈'}
+];
+
+function ensureBatch4(p){
+  if(!p) return;
+  if(!p.batch4||typeof p.batch4!=='object') p.batch4={};
+  var b=p.batch4;
+  ['waypoints','mapRevealed','flightKeepers','flightRoutes','restoration','travelUnlocked','bannerSeen'].forEach(function(k){
+    if(!b[k]||typeof b[k]!=='object') b[k]={};
+  });
+  var home=p.homeRegion||(typeof draft!=='undefined'&&draft?draft.homeRegion:null);
+  if(home) b.mapRevealed[home]=true;
+  if(p.visitedRegions) Object.keys(p.visitedRegions).forEach(function(id){ if(p.visitedRegions[id]) b.mapRevealed[id]=true; });
+  if(p.band) Object.keys(p.band).forEach(function(id){ if(p.band[id]) b.mapRevealed[id]=true; });
+}
+function b4(){ ensureBatch4(player); return player.batch4; }
+function mapKnown(id){
+  if(!player) return false;
+  if(id==='crosshaven') return true;
+  ensureBatch4(player);
+  return !!(player.visitedRegions&&player.visitedRegions[id])||!!player.batch4.mapRevealed[id]||player.homeRegion===id||(typeof draft!=='undefined'&&draft&&draft.homeRegion===id);
+}
+function regionsConnected(){ return bandCount(); }
+function restorationStep(siteId){ var v=b4().restoration[siteId]; return (typeof v==='number')?v:0; }
+function restorationDoneCount(){ var n=0; RESTORATION_DEFS.forEach(function(d){ if(restorationStep(d.id)>=3) n++; }); return n; }
+function regionHarmony(id){
+  var h=0;
+  if(player&&player.band&&player.band[id]) h+=40;
+  var site=null; RESTORATION_DEFS.forEach(function(d){ if(d.region===id) site=d; });
+  if(site) h+=restorationStep(site.id)*15;
+  var s=(player&&player.sanctuaries&&player.sanctuaries[id])||null;
+  if(s&&s.harmony) h+=Math.min(15,s.harmony/4);
+  return Math.min(100,Math.round(h));
+}
+function restorationHTML(regionId){
+  var site=null; RESTORATION_DEFS.forEach(function(d){ if(d.region===regionId) site=d; });
+  if(!site) return '';
+  var step=restorationStep(site.id), harm=regionHarmony(regionId);
+  var steps=site.steps.map(function(s,i){
+    var st=i<step?'✓':(i===step?'▸':'🔒');
+    return '<li>'+st+' '+s+'</li>';
+  }).join('');
+  return '<div class="sanct-sec-title">Restoration — '+site.name+' ('+Math.min(step,3)+' / 3)</div>'
+    +'<div>Regional harmony <b>'+harm+'%</b></div><div class="harmony-bar"><i style="width:'+harm+'%"></i></div>'
+    +'<ul class="region-rewards">'+steps+'</ul>'
+    +(step>=3?'<p style="color:var(--muted)">'+site.done+'</p>':'<p style="color:var(--muted)">Visit the site in '+regionById(regionId).name+' and press Interact. Step 2 needs a '+site.need+' companion ('+site.talent+').</p>');
+}
+var regionBannerTimer=null;
+function showRegionBanner(id){
+  var el=byId('regionBanner'); if(!el||!player) return;
+  ensureBatch4(player);
+  if(player.batch4.bannerSeen[id]) return;
+  player.batch4.bannerSeen[id]=true;
+  var name, motto;
+  if(id==='crosshaven'){ name='Crosshaven'; motto='A meeting place for a brighter tomorrow.'; }
+  else { var r=regionById(id); name=r.name; motto=r.motto||r.affinity; }
+  el.innerHTML='<div class="rb-name">'+name+'</div><div class="rb-motto">'+motto+'</div>';
+  el.classList.add('show');
+  clearTimeout(regionBannerTimer);
+  regionBannerTimer=setTimeout(function(){ el.classList.remove('show'); },3400);
+}
+var fmPanelSig='';
+function updateFmQuestPanel(force){
+  var el=byId('fmQuestPanel'); if(!el||typeof questDefs!=='function') return;
+  var defs=questDefs(), active=defs.filter(function(q){ return q.status==='active'; });
+  var main=active.filter(function(q){ return q.kind==='Main'; })[0]||null;
+  function objText(q){ return q.objectives.map(function(o){ return o.t+' '+o.n+'/'+o.of; }).join(' · '); }
+  var sig=active.map(function(q){ return q.id+objText(q); }).join('|')+bandCount()+restorationDoneCount();
+  if(!force&&sig===fmPanelSig) return;
+  fmPanelSig=sig;
+  var html='<h3>Active Quests</h3>';
+  if(!active.length) html+='<div class="fm-q">No active quests — talk to people in Crosshaven and the regions.</div>';
+  active.slice(0,4).forEach(function(q){
+    html+='<div class="fm-q">'+(q.kind==='Main'?'✦':'•')+' <b>'+q.title+'</b><br><small>'+objText(q)+'</small></div>';
+  });
+  html+='<div class="fm-goal">Next Main Goal<br><b>'+(main?main.title+' — '+objText(main):'Reconnect the eight regions ('+bandCount()+' / 8).')+'</b>'
+    +'<br><small>'+regionsConnected()+' / 8 regions connected · '+restorationDoneCount()+' / 8 restorations complete</small></div>';
+  el.innerHTML=html;
+}
+function drawMapFog(g,X,Y,scale){
+  REGIONS.forEach(function(r){
+    if(mapKnown(r.id)) return;
+    var cx=X(r.x), cy=Y(r.z), rad=330*scale;
+    var grad=g.createRadialGradient(cx,cy,rad*.15,cx,cy,rad);
+    grad.addColorStop(0,'rgba(196,208,216,.92)');
+    grad.addColorStop(.72,'rgba(170,186,198,.86)');
+    grad.addColorStop(1,'rgba(170,186,198,0)');
+    g.fillStyle=grad; g.beginPath(); g.arc(cx,cy,rad,0,7); g.fill();
+    g.fillStyle='rgba(240,246,250,.30)';
+    for(var i=0;i<9;i++){
+      var a=i*2.399, d=rad*(.25+.6*((i*37)%10)/10);
+      g.beginPath(); g.ellipse(cx+Math.cos(a)*d,cy+Math.sin(a)*d,rad*.30,rad*.17,a,0,7); g.fill();
+    }
+  });
+}
+function b4MarkerPts(){
+  var pts=[];
+  (window.__b4Waypoints||[]).forEach(function(w){ pts.push({x:w.x,z:w.z,region:w.region,kind:'waypoint',on:!!b4().waypoints[w.id],label:w.name}); });
+  (window.__b4Flights||[]).forEach(function(f){ pts.push({x:f.x,z:f.z,region:f.region,kind:'flight',label:f.name}); });
+  RESTORATION_DEFS.forEach(function(d){ var p=(window.__b4RestorationPts||{})[d.id]; if(p) pts.push({x:p[0],z:p[1],region:d.region,kind:'restoration',on:restorationStep(d.id)>=3,label:d.name}); });
+  SEA_PORTS.forEach(function(p){ pts.push({x:p.x,z:p.z,region:p.region||'azure',kind:'sea',label:p.name}); });
+  AIRSHIP_PORTS.forEach(function(p){ pts.push({x:p.x,z:p.z,region:p.region,kind:'airship',label:p.name}); });
+  return pts;
+}
+function drawBatch4FullMap(g,X,Y,scale,label,dot,diamond){
+  b4MarkerPts().forEach(function(p){
+    if(p.region&&!mapKnown(p.region)) return;
+    if(p.kind==='waypoint'){ diamond(p.x,p.z,p.on?'#f2c96b':'#8fa39a',7); }
+    else if(p.kind==='flight'){ dot(p.x,p.z,'#bfe8ff',5); label('🕊',p.x,p.z,16,'#bfe8ff',-10); }
+    else if(p.kind==='restoration'){ dot(p.x,p.z,p.on?'#7fc97f':'#c9a86a',5); label(p.on?'🌱':'🌱?',p.x,p.z,15,'#d8f0d0',-10); }
+    else if(p.kind==='sea'){ dot(p.x,p.z,'#7fd4e8',4.5); }
+    else if(p.kind==='airship'){ dot(p.x,p.z,'#ffd9a3',4.5); }
+  });
+  // Tracked quest marker
+  try{
+    var tq=(typeof trackedQuestDef==='function')?trackedQuestDef():null;
+    if(tq&&tq.target){ label('✦',tq.target.x,tq.target.z,26,'#f2c96b',-16); }
+  }catch(e){}
+  // Resonance travel list hint (DOM panel carries quests; list opens from map button)
+  if(typeof ensureFmTravelBtn==='function') ensureFmTravelBtn();
+}
+function drawBatch4Minimap(g,near,dot){
+  b4MarkerPts().forEach(function(p){
+    if(!near(p.x,p.z,150)) return;
+    if(p.kind==='waypoint') dot(p.x,p.z,p.on?'#f2c96b':'#9fb4aa',3.4);
+    else if(p.kind==='flight') dot(p.x,p.z,'#bfe8ff',3);
+    else if(p.kind==='restoration') dot(p.x,p.z,p.on?'#7fc97f':'#c9a86a',3);
+    else dot(p.x,p.z,'#ffd9a3',2.6);
+  });
+}
+
+/* ---- Batch 4 travel: one card-list UI for waypoints/flight/airship/sea ---- */
+var b4Travel=null; // scenic journey in progress {t,dur,from,to,label,onArrive}
+function journeySeconds(x1,z1,x2,z2){ return Math.round(Math.max(25,Math.min(110,Math.hypot(x2-x1,z2-z1)/9))); }
+function fmtJourney(sec){ return Math.floor(sec/60)+'m '+('0'+(sec%60)).slice(-2)+'s'; }
+function openTravelUI(title,sub,cards){
+  byId('travelTitle').textContent=title;
+  byId('travelSub').textContent=sub;
+  var list=byId('travelList'); list.innerHTML='';
+  var exWrap=document.createElement('label'); exWrap.className='travel-express';
+  exWrap.innerHTML='<input type="checkbox" id="travelExpress"> Express — double fare, instant arrival';
+  list.appendChild(exWrap);
+  cards.forEach(function(c){
+    var btn=document.createElement('button'); btn.type='button';
+    btn.className='travel-dest'+(c.locked?' locked':'');
+    btn.innerHTML='<span class="td-icon">'+c.icon+'</span><span class="td-main"><b>'+c.name+'</b><small>'+c.sub+'</small></span>'
+      +'<span class="td-fare">'+(c.here?'📍 Here':(c.locked?'🔒 Locked':(c.fare>0?c.fare+' silver coins':'Free')))+'<small>'+(c.journey||'')+'</small></span>';
+    if(!c.locked) btn.addEventListener('click',function(){
+      var ex=byId('travelExpress')&&byId('travelExpress').checked;
+      closeModals(); c.go(!!ex);
+    });
+    list.appendChild(btn);
+  });
+  openModal('travelModal');
+}
+function startScenicTravel(dest,label,fare,express,onArrive){
+  if(!player||!playerMesh) return false;
+  if(fare>0){
+    var cost=express?fare*2:fare;
+    if(player.coins<cost){ toast('You need '+cost+' silver coins for that journey — you have '+player.coins+'. Quests, jobs and selling surplus earn more.',4200); return false; }
+    player.coins-=cost;
+  }
+  var dry=findDry(dest[0],dest[1],dest[0],dest[1]);
+  var to=[dry[0],dry[1]];
+  if(express||fare===0){
+    playerMesh.position.set(to[0],standY(to[0],to[1]),to[1]); moveTarget=null;
+    if(kinariMesh) kinariMesh.position.set(to[0]-1.4,standY(to[0]-1.4,to[1]+1),to[1]+1);
+    toast(label+' — you arrive'+(express?' by express':'')+'.',3200);
+    if(onArrive) onArrive();
+    updateHUD(); saveGame(false); return true;
+  }
+  b4Travel={t:0,dur:7,from:[playerMesh.position.x,playerMesh.position.z],to:to,label:label,onArrive:onArrive};
+  toast(label+' — sit back and enjoy the journey…',3600);
+  updateHUD();
+  return true;
+}
+function updateB4Travel(dt){
+  if(!b4Travel||!playerMesh) return;
+  b4Travel.t+=dt;
+  var f=Math.min(1,b4Travel.t/b4Travel.dur), e=f*f*(3-2*f);
+  var x=b4Travel.from[0]+(b4Travel.to[0]-b4Travel.from[0])*e;
+  var z=b4Travel.from[1]+(b4Travel.to[1]-b4Travel.from[1])*e;
+  var lift=Math.sin(f*Math.PI)*26;
+  playerMesh.position.set(x,Math.max(groundY(x,z),0)+lift,z);
+  playerMesh.rotation.y=Math.atan2(b4Travel.to[0]-b4Travel.from[0],b4Travel.to[1]-b4Travel.from[1]);
+  if(kinariMesh) kinariMesh.position.set(x-1.4,playerMesh.position.y,z+1);
+  if(f>=1){
+    var done=b4Travel; b4Travel=null;
+    playerMesh.position.set(done.to[0],standY(done.to[0],done.to[1]),done.to[1]); moveTarget=null;
+    if(kinariMesh) kinariMesh.position.set(done.to[0]-1.4,standY(done.to[0]-1.4,done.to[1]+1),done.to[1]+1);
+    toast(done.label+' — you arrive safely.',3400);
+    if(done.onArrive) done.onArrive();
+    updateHUD(); saveGame(false);
+  }
+}
+
+/* ---- 19. Resonance waypoint structures ---- */
+function waypointDefs(){
+  var defs=[{id:'wp-crosshaven',region:null,name:'Crosshaven Resonance Waypoint',x:58,z:-38}];
+  REGIONS.forEach(function(r){
+    var o=B4_WAYPOINT_OFFSET[r.id];
+    defs.push({id:'wp-'+r.id,region:r.id,name:r.name+' Resonance Waypoint',x:r.x+o[0],z:r.z+o[1]});
+  });
+  return defs;
+}
+function activateWaypoint(w){
+  var b=b4();
+  if(b.waypoints[w.id]){ openWaypointTravel(w); return; }
+  b.waypoints[w.id]=true;
+  if(w.region){ b.mapRevealed[w.region]=true; gainHonour(w.region,25,'waypoint'); }
+  bumpStat('waypointStructures',1); checkAchievements();
+  syncBatch4Visuals(true);
+  toast('✦ '+w.name+' activated! '+(w.region?regionById(w.region).name+' is revealed on your map. ':'')+'Travel between activated waypoints is free — press Interact here again.',5200);
+  tone(880,.35); updateHUD(); saveGame(false);
+  openWaypointTravel(w);
+}
+function openWaypointTravel(fromW){
+  var defs=waypointDefs(), b=b4();
+  var cards=defs.map(function(w){
+    var on=!!b.waypoints[w.id];
+    var here=fromW&&w.id===fromW.id;
+    return {icon:'◇',name:w.name,here:here,locked:!on||here,
+      sub:here?'You are here':(on?'Activated — free resonance travel':'Not activated yet — find this structure in '+(w.region?regionById(w.region).name:'Crosshaven')+' and press Interact'),
+      fare:0,journey:on&&!here?fmtJourney(journeySeconds(playerMesh.position.x,playerMesh.position.z,w.x,w.z)):'',
+      go:function(){ startScenicTravel([w.x+3,w.z+3],w.name,0,true,function(){ bumpStat('waypointTrips',1); }); }};
+  });
+  openTravelUI('Resonance Waypoints','Free travel between activated structures. Activating one reveals its region on your map.',cards);
+}
+function ensureFmTravelBtn(){
+  var bar=document.querySelector('.fm-waypoint-bar'); if(!bar||byId('fmTravelBtn')) return;
+  var btn=document.createElement('button'); btn.className='btn'; btn.id='fmTravelBtn'; btn.type='button';
+  btn.textContent='◇ Resonance travel';
+  btn.addEventListener('click',function(){ openWaypointTravel(null); });
+  bar.appendChild(btn);
+}
+
+/* ---- 20. Flight network ---- */
+function flightDefs(){
+  var defs=[{id:'flight-crosshaven',region:null,name:'Crosshaven Airship Port Roost',x:-70,z:-66,keeper:'Flight Keeper of Crosshaven'}];
+  REGIONS.forEach(function(r){
+    var o=B4_FLIGHT_OFFSET[r.id];
+    defs.push({id:'flight-'+r.id,region:r.id,name:(r.id==='skyridge'?'Aerlith Sky Docks':r.name+' Flight Roost'),x:r.x+o[0],z:r.z+o[1],keeper:'Flight Keeper of '+r.name});
+  });
+  return defs;
+}
+function flightUnlocked(f){
+  var b=b4();
+  return !f.region||!!b.flightKeepers[f.id]||!!(player.visitedRegions&&player.visitedRegions[f.region])||!!b.flightRoutes[f.id];
+}
+function talkFlightKeeper(npc){
+  var b=b4(), defs=flightDefs(), mine=null;
+  defs.forEach(function(f){ if(f.id===npc.flightId) mine=f; });
+  if(mine&&!b.flightKeepers[mine.id]){
+    b.flightKeepers[mine.id]=true; b.flightRoutes[mine.id]=true;
+    if(mine.region) gainHonour(mine.region,10,'flight keeper');
+    toast(npc.name+': “Route opened, Explorer. Twelve silver coins a flight, wherever the roosts reach — express is double and instant.”',5200);
+    saveGame(false);
+  }
+  openFlightUI(mine);
+}
+function openFlightUI(fromF){
+  var defs=flightDefs();
+  var cards=defs.map(function(f){
+    var un=flightUnlocked(f), here=fromF&&f.id===fromF.id;
+    return {icon:'🕊',name:f.name,here:here,locked:!un||here,
+      sub:here?'You are here':(un?'Available — keeper met':'🔒 Meet the flight keeper in '+(f.region?regionById(f.region).name:'Crosshaven')+' first'),
+      fare:12,journey:un&&!here?fmtJourney(journeySeconds(playerMesh.position.x,playerMesh.position.z,f.x,f.z)):'',
+      go:function(express){
+        if(startScenicTravel([f.x+3,f.z+3],'Flight to '+f.name,12,express,function(){
+          bumpStat('flights',1); b4().flightRoutes[f.id]=true; if(f.region) gainHonour(f.region,5,'flight'); checkAchievements();
+        })) saveGame(false);
+      }};
+  });
+  openTravelUI('Flight Network','Fare 12 silver coins. Express is double and instant; standard flights are a short scenic ride.',cards);
+}
+
+/* ---- 23. Airship + sea travel ---- */
+function portUnlocked(p){ return !p.region||!!(player.visitedRegions&&player.visitedRegions[p.region])||!!b4().travelUnlocked[p.id]; }
+function openPortUI(kind,fromP){
+  var ports=kind==='airship'?AIRSHIP_PORTS:SEA_PORTS;
+  var fare=kind==='airship'?18:8;
+  var cards=ports.map(function(p){
+    var un=portUnlocked(p), here=fromP&&p.id===fromP.id;
+    return {icon:p.icon,name:p.name,here:here,locked:!un||here,
+      sub:here?'You are here':(un?'Available':'🔒 Visit '+(p.region?regionById(p.region).name:'Crosshaven')+' first to open this route'),
+      fare:fare,journey:un&&!here?fmtJourney(journeySeconds(playerMesh.position.x,playerMesh.position.z,p.x,p.z)):'',
+      go:function(express){
+        if(startScenicTravel([p.x,p.z],(kind==='airship'?'Airship to ':'Boat to ')+p.name,fare,express,function(){
+          bumpStat(kind==='airship'?'airshipTrips':'seaTrips',1); b4().travelUnlocked[p.id]=true;
+          if(p.region) gainHonour(p.region,5,kind); checkAchievements();
+        })) saveGame(false);
+      }};
+  });
+  openTravelUI(kind==='airship'?'Airship Routes':'Sea Routes',
+    (kind==='airship'?'Airships link Crosshaven, Aerlith and the regional masts.':'Boats sail the dashed sea routes between Crosshaven Harbour and the Azure Reach islands.')
+    +' Fare '+fare+' silver coins; express double, instant.',cards);
+}
+
+/* ---- 21. Restoration ---- */
+function companionAffinity(){ var d=getCompanionDef(); return d?d.element:null; }
+function doRestoration(site){
+  var step=restorationStep(site.id);
+  if(step>=3){ toast(site.name+' — restored. '+site.done,4600); return; }
+  if(step===1&&companionAffinity()!==site.need){
+    toast(site.name+' — step 2 of 3: “'+site.steps[1]+'”. Your companion is '+(companionAffinity()||'none')+'; bring a '+site.need+' Kinari ('+site.talent+') as your companion. Steps unlock in order: 1 ✓ Clear · 2 🔒 '+site.need+' help · 3 🔒 Restore.',6200);
+    return;
+  }
+  b4().restoration[site.id]=step+1;
+  var r=regionById(site.region);
+  if(step+1>=3){
+    player.essence=(player.essence||0)+10; player.coins+=60;
+    gainHonour(site.region,80,'restoration'); bumpStat('restorations',1); checkAchievements();
+    syncBatch4Visuals(true);
+    toast('🌱 '+site.name+' complete! '+site.done+' +10 Essence, +60 silver coins, '+r.name+' harmony '+regionHarmony(site.region)+'%. '+restorationDoneCount()+' / 8 restorations · '+regionsConnected()+' / 8 regions connected.',7000);
+    tone(1046,.4);
+  } else {
+    gainHonour(site.region,20,'restoration step');
+    toast('🌱 '+site.name+' — step '+(step+1)+' of 3 done: “'+site.steps[step]+'”. Next: “'+site.steps[step+1]+'”'+(step===0?' (needs a '+site.need+' companion)':'')+'.',5600);
+    tone(784,.3);
+  }
+  syncBatch4Visuals(true); updateHUD(); saveGame(false);
+}
+
+/* ---- Batch 4 world building (instanced where repeated; no new lights) ---- */
+var b4Built=false, b4CrystalMats={}, b4GrowthGroups=[], b4TownGroups={}, b4RestoreGroups={}, b4GrowthSig='';
+function b4Mat(color,opts){ opts=opts||{}; return new THREE.MeshStandardMaterial({color:color,roughness:opts.rough!=null?opts.rough:.85,metalness:opts.metal||0,emissive:opts.emissive||0x000000,emissiveIntensity:opts.ei||0,flatShading:!!opts.flat}); }
+var B4_STONE=b4Mat(0x9a938a,{rough:.95}), B4_STONE_D=b4Mat(0x6f6a62,{rough:.95}),
+    B4_WOOD=b4Mat(0x7a5230,{rough:.9}), B4_WOOD_D=b4Mat(0x54381f,{rough:.9}),
+    B4_GOLD=b4Mat(0xd9a441,{rough:.4,metal:.55});
+function b4Box(parent,mat,w,h,d,x,y,z,ry){ var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); if(ry)m.rotation.y=ry; m.castShadow=true; parent.add(m); return m; }
+function b4Cyl(parent,mat,r1,r2,h,seg,x,y,z){ var m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg),mat); m.position.set(x,y,z); m.castShadow=true; parent.add(m); return m; }
+function b4Dry(x,z){ var d=findDry(x,z,x,z); return d; }
+
+function buildBatch4World(){
+  if(b4Built||typeof scene==='undefined'||!scene) return;
+  b4Built=true;
+  window.__b4Interact=[]; window.__b4Waypoints=[]; window.__b4Flights=[]; window.__b4RestorationPts={};
+
+  // Resonance waypoint structures: stone ring, leaning pillars, affinity crystal
+  waypointDefs().forEach(function(w){
+    var d=b4Dry(w.x,w.z); w.x=d[0]; w.z=d[1];
+    var g=new THREE.Group(); var gy=groundY(w.x,w.z); g.position.set(w.x,gy,w.z);
+    var accent=B4_ACCENT[w.region||'crosshaven'];
+    b4Cyl(g,B4_STONE_D,3.4,3.8,.5,18,0,.25,0);
+    b4Cyl(g,B4_STONE,2.7,3.0,.35,18,0,.62,0);
+    for(var i=0;i<5;i++){
+      var a=i/5*Math.PI*2;
+      var pil=b4Box(g,B4_STONE,.62,3.4+((i*37)%3)*.5,.62,Math.cos(a)*2.55,2.0,Math.sin(a)*2.55,a);
+      pil.rotation.z=Math.cos(a)*.07; pil.rotation.x=-Math.sin(a)*.07;
+      b4Box(g,b4Mat(accent,{rough:.6}),.7,.34,.7,Math.cos(a)*2.55,3.85+((i*37)%3)*.5,Math.sin(a)*2.55,a);
+    }
+    b4Cyl(g,B4_STONE_D,.55,.85,1.5,8,0,1.5,0);
+    var cm=b4Mat(0x8fa39a,{rough:.25,emissive:accent,ei:.12,flat:true});
+    var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.95),cm);
+    cry.position.y=3.1; cry.scale.y=1.55; cry.castShadow=true; g.add(cry);
+    b4CrystalMats[w.id]={mat:cm,mesh:cry,accent:accent};
+    var ring=new THREE.Mesh(new THREE.TorusGeometry(1.5,.07,8,28),B4_GOLD);
+    ring.position.y=3.1; ring.rotation.x=Math.PI/2.4; g.add(ring);
+    var lb=labelSprite('◇ '+w.name.replace(' Resonance Waypoint',' Waypoint'),'#ffe9a3',7); lb.position.y=5.6; g.add(lb);
+    scene.add(g);
+    colliders.push({x:w.x,z:w.z,r:2.2});
+    window.__b4Waypoints.push(w);
+    window.__b4Interact.push({x:w.x,z:w.z,kind:'waypoint',ref:w,icon:'◇',
+      label:function(){ return b4().waypoints[w.id]?'Resonance travel':'Activate waypoint'; },
+      sub:function(){ return w.name+(b4().waypoints[w.id]?' — activated':' — free, reveals '+(w.region?regionById(w.region).name:'Crosshaven')+' on your map'); }});
+  });
+
+  // Flight roosts + keeper NPCs
+  flightDefs().forEach(function(f){
+    var d=b4Dry(f.x,f.z); f.x=d[0]; f.z=d[1];
+    var g=new THREE.Group(); g.position.set(f.x,groundY(f.x,f.z),f.z);
+    var accent=B4_ACCENT[f.region||'crosshaven'];
+    b4Cyl(g,B4_WOOD_D,1.7,2.0,.4,12,0,.2,0);
+    b4Cyl(g,B4_WOOD,.16,.22,4.6,8,0,2.5,0);
+    b4Box(g,B4_WOOD,3.4,.18,.18,0,4.55,0);
+    b4Box(g,B4_WOOD,.18,.18,2.2,0,4.15,0);
+    var flag=b4Box(g,b4Mat(accent,{rough:.8}),1.5,.85,.06,.85,3.9,0); flag.rotation.z=.05;
+    b4Box(g,B4_WOOD_D,1.5,.8,.7,0,.8,1.25);
+    var lb=labelSprite('🕊 '+f.name,'#bfe8ff',7); lb.position.y=6.0; g.add(lb);
+    scene.add(g);
+    colliders.push({x:f.x,z:f.z,r:1.4});
+    window.__b4Flights.push(f);
+    // keeper stands beside the roost (talk opens the flight cards)
+    var kd=b4Dry(f.x+2.6,f.z+1.6);
+    var m=humanoid(0xc9976f,accent,0x201612,'short','standard','none');
+    m.position.set(kd[0],groundY(kd[0],kd[1]),kd[1]); m.rotation.y=Math.atan2(f.x-kd[0],f.z-kd[1]);
+    var kl=labelSprite(f.keeper,'#bfe8ff',6.5); kl.position.y=2.7; m.add(kl);
+    scene.add(m);
+    npcs.push({mesh:m,name:f.keeper,role:'flightkeeper',flightId:f.id,region:f.region,x:kd[0],z:kd[1]});
+    colliders.push({x:kd[0],z:kd[1],r:.8});
+    window.__b4Interact.push({x:f.x,z:f.z,kind:'flight',ref:f,icon:'🕊',
+      label:function(){ return 'Flight network'; },
+      sub:function(){ return f.name+' — 12 silver coins, express double'; }});
+  });
+
+  // Airship masts + sea dock posts (boarding points)
+  AIRSHIP_PORTS.forEach(function(p){
+    var d=b4Dry(p.x,p.z); p.x=d[0]; p.z=d[1];
+    var g=new THREE.Group(); g.position.set(p.x,groundY(p.x,p.z),p.z);
+    b4Cyl(g,B4_WOOD_D,.22,.34,7.5,8,0,3.75,0);
+    b4Box(g,B4_WOOD,2.6,.16,.16,0,6.9,0);
+    b4Box(g,b4Mat(0xb8432c,{rough:.8}),1.7,1.0,.06,.95,6.25,0);
+    b4Cyl(g,B4_STONE,1.6,1.9,.45,12,0,.22,0);
+    var lb=labelSprite('🎈 '+p.name,'#ffd9a3',7); lb.position.y=8.6; g.add(lb);
+    scene.add(g); colliders.push({x:p.x,z:p.z,r:1.2});
+    window.__b4Interact.push({x:p.x,z:p.z,kind:'airship',ref:p,icon:'🎈',
+      label:function(){ return 'Board airship'; }, sub:function(){ return p.name+' — routes from 18 silver coins'; }});
+  });
+  SEA_PORTS.forEach(function(p){
+    var d=b4Dry(p.x,p.z); p.x=d[0]; p.z=d[1];
+    var g=new THREE.Group(); g.position.set(p.x,groundY(p.x,p.z),p.z);
+    b4Box(g,B4_WOOD,3.6,.28,1.8,0,.55,0);
+    [-1.5,1.5].forEach(function(off){ b4Cyl(g,B4_WOOD_D,.14,.14,1.6,7,off,.1,.7); b4Cyl(g,B4_WOOD_D,.14,.14,1.6,7,off,.1,-.7); });
+    b4Cyl(g,B4_WOOD,.13,.18,3.6,8,1.7,2.2,0);
+    b4Box(g,b4Mat(0x2196c9,{rough:.8}),1.3,.8,.06,2.35,3.55,0);
+    var lb=labelSprite('⛵ '+p.name,'#bff0dd',7); lb.position.y=5.0; g.add(lb);
+    scene.add(g); colliders.push({x:p.x,z:p.z,r:1.3});
+    window.__b4Interact.push({x:p.x,z:p.z,kind:'sea',ref:p,icon:'⛵',
+      label:function(){ return 'Board boat'; }, sub:function(){ return p.name+' — sea routes from 8 silver coins'; }});
+  });
+
+  // Restoration sites: marker stone + dressing that appears as steps complete
+  RESTORATION_DEFS.forEach(function(site){
+    var r=regionById(site.region);
+    var d=b4Dry(r.x+site.off[0],r.z+site.off[1]);
+    site.x=d[0]; site.z=d[1];
+    window.__b4RestorationPts[site.id]=[site.x,site.z];
+    var g=new THREE.Group(); g.position.set(site.x,groundY(site.x,site.z),site.z);
+    var accent=B4_ACCENT[site.region];
+    b4Cyl(g,B4_STONE_D,2.6,3.1,.45,16,0,.22,0);
+    var stone=b4Box(g,B4_STONE,1.0,2.2,.55,0,1.45,0,.4);
+    b4Box(g,b4Mat(accent,{rough:.5,emissive:accent,ei:.25}),.55,.55,.12,0,1.9,.3,.4);
+    var lb=labelSprite('🌱 '+site.name,'#d8f0d0',7); lb.position.y=3.9; g.add(lb);
+    scene.add(g); colliders.push({x:site.x,z:site.z,r:1.6});
+    // restored dressing (hidden until complete; partial at step 2)
+    var dg=new THREE.Group(); dg.position.copy(g.position);
+    var flowerGeo=new THREE.SphereGeometry(.17,7,6);
+    var flowers=new THREE.InstancedMesh(flowerGeo,b4Mat(0xffffff,{rough:.7}),54);
+    var dummy=new THREE.Object3D(), col=new THREE.Color();
+    var palette=[0xff8fb3,0xffd166,0xffffff,accent,0xc39bd3];
+    for(var i=0;i<54;i++){
+      var a=i*2.399, dist=1.6+((i*53)%40)/10;
+      var fx=Math.cos(a)*dist, fz=Math.sin(a)*dist;
+      dummy.position.set(fx,.42+((i*29)%10)/28,fz); dummy.scale.setScalar(.8+((i*17)%10)/14);
+      dummy.updateMatrix(); flowers.setMatrixAt(i,dummy.matrix);
+      flowers.setColorAt(i,col.setHex(palette[i%palette.length]));
+    }
+    dg.add(flowers);
+    var tuftGeo=new THREE.ConeGeometry(.34,1.0,6);
+    var tufts=new THREE.InstancedMesh(tuftGeo,b4Mat(0x4e9a4e,{rough:.9,flat:true}),36);
+    for(var j=0;j<36;j++){
+      var a2=j*2.7, d2=1.4+((j*41)%44)/10;
+      dummy.position.set(Math.cos(a2)*d2,.5,Math.sin(a2)*d2);
+      dummy.scale.setScalar(.8+((j*13)%10)/12); dummy.rotation.set(0,a2,0); dummy.updateMatrix();
+      tufts.setMatrixAt(j,dummy.matrix);
+    }
+    dg.add(tufts);
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(2.1,20),
+      new THREE.MeshStandardMaterial({color:0x3fa7c9,roughness:.15,metalness:.1,transparent:true,opacity:.85}));
+    pool.rotation.x=-Math.PI/2; pool.position.set(3.4,.14,2.2); dg.add(pool);
+    for(var k=0;k<5;k++){
+      var cr=new THREE.Mesh(new THREE.OctahedronGeometry(.3),b4Mat(accent,{rough:.3,emissive:accent,ei:.7,flat:true}));
+      var a3=k/5*Math.PI*2; cr.position.set(Math.cos(a3)*2.9,.65,Math.sin(a3)*2.9); cr.scale.y=1.6; dg.add(cr);
+    }
+    dg.visible=false; scene.add(dg);
+    b4RestoreGroups[site.id]=dg;
+    window.__b4Interact.push({x:site.x,z:site.z,kind:'restoration',ref:site,icon:'🌱',
+      label:function(){ var s=restorationStep(site.id); return s>=3?site.name+' — restored':'Restore: '+site.name; },
+      sub:function(){ var s=restorationStep(site.id); return s>=3?'Harmony '+regionHarmony(site.region)+'%':'Step '+(s+1)+' of 3 — '+site.steps[s]; }});
+  });
+
+  buildGrowthAndSignposts();
+  syncBatch4Visuals(true);
+}
+
+function buildGrowthAndSignposts(){
+  // Crosshaven growth tiers: one group per reconnected region (0..8).
+  // Instanced planters/banners keep draw calls flat; groups toggle visible.
+  var bannerCols=[0x4caf50,0x8e6cc8,0x2196c9,0xb07a3c,0xf2c230,0xe4572e,0x7fd4e8,0xa8d8f0];
+  for(var tier=0;tier<8;tier++){
+    var g=new THREE.Group();
+    var a0=tier/8*Math.PI*2+.35;
+    // two banner poles flanking a plaza approach
+    [-0.16,0.16].forEach(function(da){
+      var a=a0+da, px=Math.cos(a)*46, pz=Math.sin(a)*46;
+      var d=b4Dry(px,pz);
+      var pole=new THREE.Group(); pole.position.set(d[0],groundY(d[0],d[1]),d[1]);
+      b4Cyl(pole,B4_WOOD_D,.11,.15,5.6,7,0,2.8,0);
+      b4Box(pole,b4Mat(bannerCols[tier],{rough:.85}),1.15,2.3,.06,.62,4.15,0);
+      b4Box(pole,B4_GOLD,.2,.2,.2,0,5.75,0);
+      g.add(pole);
+    });
+    // a market stall appears from tier 2, a harbour boat from tier 4
+    if(tier>=2){
+      var sa=a0+.9, sx=Math.cos(sa)*58, sz=Math.sin(sa)*58, sd=b4Dry(sx,sz);
+      var stall=new THREE.Group(); stall.position.set(sd[0],groundY(sd[0],sd[1]),sd[1]); stall.rotation.y=-sa;
+      b4Box(stall,B4_WOOD,3.2,.95,1.5,0,.55,0);
+      var awn=b4Box(stall,b4Mat(bannerCols[tier],{rough:.85}),3.7,.13,2.1,0,2.25,0); awn.rotation.z=.07;
+      [-1.55,1.55].forEach(function(off){ b4Cyl(stall,B4_WOOD_D,.07,.07,2.3,6,off,1.15,.8); });
+      g.add(stall); colliders.push({x:sd[0],z:sd[1],r:1.9});
+    }
+    if(tier>=4){
+      var ba=.5+tier*.55, bx2=Math.cos(ba)*168, bz2=Math.sin(ba)*168;
+      var boat=new THREE.Group(); boat.position.set(bx2,.15,bz2); boat.rotation.y=ba+1.2;
+      b4Box(boat,B4_WOOD_D,1.8,.75,4.6,0,.2,0);
+      b4Cyl(boat,B4_WOOD_D,.06,.06,3.6,6,0,2.1,0);
+      b4Box(boat,b4Mat(0xf2ead6,{rough:.9}),.06,2.3,1.8,0,2.0,.35);
+      g.add(boat);
+    }
+    // instanced planters ring segment for this tier
+    var planterGeo=new THREE.CylinderGeometry(.55,.42,.7,9);
+    var planters=new THREE.InstancedMesh(planterGeo,b4Mat(0xa85f3c,{rough:.9}),6);
+    var dummy=new THREE.Object3D();
+    for(var pi=0;pi<6;pi++){
+      var pa=a0-.3+pi*.12, pr=36+((pi*31)%14);
+      var pd=b4Dry(Math.cos(pa)*pr,Math.sin(pa)*pr);
+      dummy.position.set(pd[0],groundY(pd[0],pd[1])+.35,pd[1]);
+      dummy.scale.setScalar(1); dummy.rotation.set(0,0,0); dummy.updateMatrix();
+      planters.setMatrixAt(pi,dummy.matrix);
+    }
+    g.add(planters);
+    g.visible=false; scene.add(g); b4GrowthGroups.push(g);
+  }
+  // Region town dressing: bunting + planters once attuned / honoured
+  REGIONS.forEach(function(r){
+    var g=new THREE.Group(); var accent=B4_ACCENT[r.id];
+    var town=r.subs[r.townSub||0], tx=r.x+town[1], tz=r.z+town[2];
+    for(var i=0;i<4;i++){
+      var a=i/4*Math.PI*2+.5, d=b4Dry(tx+Math.cos(a)*13,tz+Math.sin(a)*13);
+      var pole=new THREE.Group(); pole.position.set(d[0],groundY(d[0],d[1]),d[1]);
+      b4Cyl(pole,B4_WOOD_D,.1,.14,4.6,7,0,2.3,0);
+      b4Box(pole,b4Mat(accent,{rough:.85}),1.9,.55,.06,.95,4.15,0);
+      b4Cyl(pole,b4Mat(0xa85f3c,{rough:.9}),.55,.42,.7,9,.8,.35,.5);
+      g.add(pole);
+    }
+    g.visible=false; scene.add(g); b4TownGroups[r.id]=g;
+  });
+  // Signposts: Crosshaven gates + road midpoints, with distances
+  REGIONS.forEach(function(r){
+    var ang=Math.atan2(r.z,r.x), dist=Math.round(Math.hypot(r.x,r.z));
+    [[Math.cos(ang)*152,Math.sin(ang)*152,'→ '+r.name+' · '+dist+'m'],
+     [r.x*.55,r.z*.55,'→ '+r.name+' · '+Math.round(dist*.45)+'m  ·  ← Crosshaven · '+Math.round(dist*.55)+'m']].forEach(function(sp){
+      var d=b4Dry(sp[0],sp[1]);
+      var g=new THREE.Group(); g.position.set(d[0],groundY(d[0],d[1]),d[1]); g.rotation.y=-ang+Math.PI/2;
+      b4Cyl(g,B4_WOOD_D,.12,.16,3.1,7,0,1.55,0);
+      var board=b4Box(g,B4_WOOD,2.5,.62,.1,0,2.65,0); board.rotation.z=.03;
+      b4Box(g,B4_GOLD,.24,.24,.14,0,3.25,0);
+      var lb=labelSprite(sp[2],'#ffe9a3',6.5); lb.position.y=3.9; g.add(lb);
+      scene.add(g); colliders.push({x:d[0],z:d[1],r:.7});
+    });
+  });
+}
+
+function syncBatch4Visuals(force){
+  if(!player) return;
+  ensureBatch4(player);
+  var b=player.batch4;
+  Object.keys(b4CrystalMats).forEach(function(id){
+    var c=b4CrystalMats[id], on=!!b.waypoints[id];
+    c.mat.emissiveIntensity=on?1.15:.12;
+    c.mat.color.setHex(on?c.accent:0x8fa39a);
+  });
+  var sig=bandCount()+'|'+REGIONS.map(function(r){ return (player.band&&player.band[r.id]?1:0)+honourLevel(r.id); }).join(',')+'|'+RESTORATION_DEFS.map(function(d){ return restorationStep(d.id); }).join(',');
+  if(!force&&sig===b4GrowthSig) return;
+  b4GrowthSig=sig;
+  b4GrowthGroups.forEach(function(g,i){ g.visible=bandCount()>i; });
+  REGIONS.forEach(function(r){
+    var g=b4TownGroups[r.id]; if(g) g.visible=!!(player.band&&player.band[r.id])||honourLevel(r.id)>=2;
+  });
+  RESTORATION_DEFS.forEach(function(d){
+    var g=b4RestoreGroups[d.id]; if(!g) return;
+    var step=restorationStep(d.id);
+    g.visible=step>=2;
+    g.scale.setScalar(step>=3?1:.55);
+  });
+}
+
+function nearestBatch4(range){
+  if(!playerMesh||!window.__b4Interact) return null;
+  var px=playerMesh.position.x, pz=playerMesh.position.z, best=null, bd=range;
+  window.__b4Interact.forEach(function(it){
+    var d=Math.hypot(it.x-px,it.z-pz);
+    if(d<bd){ bd=d; best=it; }
+  });
+  if(!best) return null;
+  return {kind:'b4',target:best,icon:best.icon,label:best.label(),sub:best.sub()};
+}
+function doBatch4Interact(it){
+  if(!it) return;
+  if(it.kind==='waypoint') activateWaypoint(it.ref);
+  else if(it.kind==='flight'){
+    var b=b4();
+    if(!b.flightKeepers[it.ref.id]){ b.flightKeepers[it.ref.id]=true; b.flightRoutes[it.ref.id]=true; saveGame(false); }
+    openFlightUI(it.ref);
+  }
+  else if(it.kind==='airship'){ b4().travelUnlocked[it.ref.id]=true; openPortUI('airship',it.ref); }
+  else if(it.kind==='sea'){ b4().travelUnlocked[it.ref.id]=true; openPortUI('sea',it.ref); }
+  else if(it.kind==='restoration') doRestoration(it.ref);
+}
+var b4TickT=0;
+function updateBatch4(dt,t){
+  updateB4Travel(dt);
+  b4TickT-=dt;
+  if(b4TickT<=0){ b4TickT=1.2; syncBatch4Visuals(false); }
+  // gentle crystal bob (transform only — no lights, no allocations)
+  var wps=window.__b4Waypoints||[];
+  for(var i=0;i<wps.length;i++){
+    var c=b4CrystalMats[wps[i].id];
+    if(c&&c.mesh){ c.mesh.position.y=3.1+Math.sin(t*1.4+i)*.14; c.mesh.rotation.y=t*.7+i; }
+  }
+}
+
+/* ---- Batch 4 test hooks ---- */
+window.__testFogMap=function(){
+  var known={}, unknown=[];
+  REGIONS.forEach(function(r){ known[r.id]=mapKnown(r.id); if(!known[r.id]) unknown.push(r.id); });
+  openFullMap();
+  var panel=byId('fmQuestPanel');
+  return {ok:!!panel&&panel.textContent.indexOf('Active Quests')>=0&&panel.textContent.indexOf('Next Main Goal')>=0,
+    known:known,unknown:unknown,homeKnown:mapKnown(player.homeRegion),crosshavenKnown:mapKnown('crosshaven'),
+    panelText:panel?panel.textContent.slice(0,220):'',connected:regionsConnected()};
+};
+window.__testWaypoints=function(opts){
+  opts=opts||{};
+  var defs=window.__b4Waypoints||waypointDefs();
+  var wet=defs.filter(function(w){ return isWet(w.x,w.z,1); }).map(function(w){ return w.id; });
+  var res={ok:defs.length===9&&wet.length===0,count:defs.length,wet:wet,
+    activated:Object.keys(b4().waypoints).filter(function(k){ return b4().waypoints[k]; })};
+  if(opts.activate){
+    var w=defs.filter(function(d){ return d.region===opts.activate; })[0]||defs[0];
+    var before=mapKnown(w.region||'crosshaven');
+    activateWaypoint(w); closeModals();
+    res.activatedNow=!!b4().waypoints[w.id]; res.revealedBefore=before;
+    res.revealedAfter=w.region?mapKnown(w.region):true;
+    res.ok=res.ok&&res.activatedNow&&res.revealedAfter;
+  }
+  return res;
+};
+window.__testFlight=function(opts){
+  opts=opts||{};
+  var defs=window.__b4Flights||flightDefs();
+  var wet=defs.filter(function(f){ return isWet(f.x,f.z,1); }).map(function(f){ return f.id; });
+  var res={ok:defs.length===9&&wet.length===0,count:defs.length,wet:wet,
+    keepers:defs.filter(function(f){ return flightUnlocked(f); }).map(function(f){ return f.id; })};
+  if(opts.open){ openFlightUI(defs[0]); var list=byId('travelList');
+    res.cards=list?list.querySelectorAll('.travel-dest').length:0;
+    res.lockedCards=list?list.querySelectorAll('.travel-dest.locked').length:0;
+    res.hasFare12=list?list.textContent.indexOf('12 silver coins')>=0:false;
+    res.ok=res.ok&&res.cards===9&&res.hasFare12;
+    if(!opts.keepOpen) closeModals();
+  }
+  if(opts.flyTo){
+    var dest=defs.filter(function(f){ return f.region===opts.flyTo; })[0];
+    player.coins=Math.max(player.coins,100);
+    b4().flightKeepers[dest.id]=true;
+    var px=playerMesh.position.x, pz=playerMesh.position.z;
+    startScenicTravel([dest.x+3,dest.z+3],'Flight to '+dest.name,12,true,function(){ bumpStat('flights',1); });
+    res.flewFrom=[Math.round(px),Math.round(pz)];
+    res.flewTo=[Math.round(playerMesh.position.x),Math.round(playerMesh.position.z)];
+    res.arrivalWet=isWet(playerMesh.position.x,playerMesh.position.z,0);
+    res.ok=res.ok&&!res.arrivalWet;
+  }
+  return res;
+};
+window.__testRestoration=function(opts){
+  opts=opts||{};
+  var res={ok:RESTORATION_DEFS.length===8,sites:RESTORATION_DEFS.map(function(d){
+    return {id:d.id,region:d.region,step:restorationStep(d.id),harmony:regionHarmony(d.region),
+      wet:window.__b4RestorationPts&&window.__b4RestorationPts[d.id]?isWet(window.__b4RestorationPts[d.id][0],window.__b4RestorationPts[d.id][1],1):null};
+  }),done:restorationDoneCount(),connected:regionsConnected()};
+  res.ok=res.ok&&res.sites.every(function(s){ return s.wet===false; });
+  if(opts.complete){
+    var site=RESTORATION_DEFS.filter(function(d){ return d.region===opts.complete; })[0]||RESTORATION_DEFS[0];
+    // step 1 (no companion requirement), then verify step 2 gating, then
+    // temporarily bond a companion of the needed affinity if required
+    if(restorationStep(site.id)===0) doRestoration(site);
+    var gated=false;
+    if(companionAffinity()!==site.need){
+      var beforeStep=restorationStep(site.id);
+      doRestoration(site);
+      gated=restorationStep(site.id)===beforeStep;
+      var donor=Object.keys(KINARI).filter(function(id){ return KINARI[id].element===site.need&&KINARI[id].stage===1; })[0];
+      var inst=makeKinariInstance(donor); player.collection.push(inst); player.activeKinariId=inst.id;
+      refreshCompanionMesh();
+    }
+    var guard=0;
+    while(restorationStep(site.id)<3&&guard++<4) doRestoration(site);
+    res.completed=site.id; res.stepAfter=restorationStep(site.id);
+    res.gatedWithoutCompanion=gated; res.harmonyAfter=regionHarmony(site.region);
+    res.dressingVisible=!!(b4RestoreGroups[site.id]&&b4RestoreGroups[site.id].visible);
+    res.ok=res.ok&&res.stepAfter===3&&res.dressingVisible;
+  }
+  return res;
+};
+window.__testGrowth=function(){
+  var visible=b4GrowthGroups.filter(function(g){ return g.visible; }).length;
+  var towns=REGIONS.filter(function(r){ return b4TownGroups[r.id]&&b4TownGroups[r.id].visible; }).map(function(r){ return r.id; });
+  var portsWet=AIRSHIP_PORTS.concat(SEA_PORTS).filter(function(p){ return isWet(p.x,p.z,0); }).map(function(p){ return p.id; });
+  return {ok:b4GrowthGroups.length===8&&visible===Math.min(8,bandCount())&&portsWet.length===0,
+    tiers:b4GrowthGroups.length,visibleTiers:visible,connected:bandCount(),townDressing:towns,
+    airshipPorts:AIRSHIP_PORTS.length,seaPorts:SEA_PORTS.length,portsWet:portsWet,
+    interactables:(window.__b4Interact||[]).length};
+};

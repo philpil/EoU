@@ -381,12 +381,13 @@
     <div class="fullmap-head">
       <div>
         <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
-        <p>Roads, sanctuaries, landmarks and every named place. North is up — Skyridge and Frostmere to the north, Greenhollow to the west, Azure Reach to the south. <b style="color:var(--gold2)">Tap any spot to set a waypoint</b> — it appears on your minimap and as a gold beacon in the world. <b style="color:var(--gold2)">Tap an attuned sanctuary's gold diamond</b> to teleport straight there. <span class="fullmap-clock" id="fullMapClock">☀ 08:00 · Morning</span></p>
+        <p>North is up. Regions you have not visited lie under fog marked <b>???</b> — travel there, or activate its resonance waypoint, to reveal it. <b style="color:var(--gold2)">Tap any spot to set a waypoint</b>; <b style="color:var(--gold2)">tap an attuned sanctuary's gold diamond</b> to teleport. <span class="fullmap-clock" id="fullMapClock">☀ 08:00 · Morning</span></p>
       </div>
       <button class="btn primary" id="fullMapClose" type="button">✕ Close</button>
     </div>
     <div class="fullmap-wrap">
       <canvas id="fullMapCanvas" width="900" height="900" aria-label="Full map of Continent 1 with labelled regions, sanctuaries, landmarks and your position"></canvas>
+      <div class="fm-quest-panel" id="fmQuestPanel" aria-label="Active quests and next main goal"></div>
       <div class="fm-sanct-pop" id="fmSanctPop" role="dialog" aria-label="Sanctuary travel">
         <button type="button" class="fm-sanct-close" id="fmSanctClose" aria-label="Close sanctuary card">✕</button>
         <h3 id="fmSanctTitle">Sanctuary</h3>
@@ -404,6 +405,9 @@
       <span><span class="fullmap-dot" style="background:#ffe9a3"></span>Landmark</span>
       <span><span class="fullmap-dot" style="background:#ffffff"></span>Named place</span>
       <span><span style="color:#f2c96b;font-size:14px;margin-right:4px" aria-hidden="true">◆</span><b>Waypoint</b></span>
+      <span>◇ Resonance waypoint (gold = activated)</span>
+      <span>🕊 Flight point</span><span>✦ Quest</span><span>● Settlement / place</span>
+      <span>🌱 Restoration site</span><span>☁ ??? Unvisited region</span>
     </div>
     <div class="fullmap-wpbar">
       <span class="wp-status" id="fmWpStatus">No waypoint set — tap the map to place one.</span>
@@ -413,6 +417,16 @@
     <p class="fullmap-hintline">Tap the map to set or move your waypoint — tap the waypoint itself (or Clear) to remove it. Tap a sanctuary's diamond for travel options instead. Drag to pan when zoomed, pinch or use + / − to zoom. Press Close or Esc to return to the game.</p>
   </div>
 </section>
+
+<div id="regionBanner" role="status" aria-live="polite"></div>
+<div class="modal" id="travelModal" role="dialog" aria-label="Travel">
+  <div class="modal-card travel-card">
+    <h2 id="travelTitle">Travel</h2>
+    <p id="travelSub" style="color:var(--muted)"></p>
+    <div id="travelList" class="travel-cards"></div>
+    <button class="btn primary" data-close style="width:100%">Close</button>
+  </div>
+</div>
 
 <!-- ================= WORLD CODEX ================= -->
 <div class="modal" id="worldModal" role="dialog" aria-label="World of Kinari">
@@ -454,6 +468,9 @@
       <dt>Companion status &amp; perks</dt><dd>Your companion has Mood and Energy: Pet, Feed, Play and Rest in the Kinari Bond tab keep both high. Bond levels unlock perks — Warm Presence, Affinity Scout, Guardian Bond, Mount Bond and Deep Resonance. A tired Kinari surges weakly and cannot work sanctuary jobs until fed or rested</dd>
       <dt>World talents</dt><dd>Each affinity has a world talent: Flame burns bramble, Water Jet waters, Grow raises vines, Electric Bolt charges, Smash breaks cracked rock, Freeze stills water, Gust clears leaves, Veil Sense reveals hidden spots. Gold-ringed talent spots appear in every region — bring a companion of the matching affinity and press Interact</dd>
       <dt>Riding</dt><dd>Larger and evolved Kinari can be ridden once your Bond is deep enough (Bond Level 3 for final forms, 5 for others) — tap the 🐾 Mount button, Shift+M, or the Mount button in the Bond tab. Mount abilities include Lava Walker, Water Rider, Ice Walker, Flight for Gale forms, Power Leap, Forager gathering, Stormlight glow at night and Veilwalk through Duskmire's veil barriers. Interact while riding leaps or dismounts</dd>
+      <dt>Map fog &amp; resonance waypoints</dt><dd>Regions you have not visited are clouded on the full map and marked ???. Ancient resonance waypoint structures stand in Crosshaven and every region — find one and press Interact to activate it (free): it reveals that region on your map and joins the fast-travel network, so you can travel between any activated structures from the structure itself or the map list.</dd>
+      <dt>Flight, airship &amp; sea travel</dt><dd>Flight keepers keep roosts at Crosshaven's Airship Port, Aerlith and every region town — meet a keeper to open their route, then fly for 12 silver coins (Express costs more and is instant; standard flights are a short scenic ride). The Airship Port also runs airships between unlocked ports, and boats sail the dashed sea routes between Crosshaven Harbour, Sapphire Bay, Tidewatch, Coral Spire and the Blue Grotto. Locked cards tell you which keeper to meet.</dd>
+      <dt>Restoration</dt><dd>Every region has a wounded place to restore — Embercrag's dry terraces need water brought back, and each region has its own equivalent. Steps unlock in order and the middle step needs a companion of a stated affinity (cross-affinity help is the point). Restoring visibly changes the land, raises regional harmony and honour, and pays essence and coins. Progress shows in Player → Regions and on the map.</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), SPRINT toggle above the thumbstick to run without holding anything, tap-to-move, one big Interact button on the right, and the ✦ button in the centre for the midway menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>

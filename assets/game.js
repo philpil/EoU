@@ -256,6 +256,7 @@ function saveSig(p){
   if(p.sanctuaries) progSig+=';'+Object.keys(p.sanctuaries).sort().map(function(k){ return k+':'+(p.sanctuaries[k].level||1)+':'+(p.sanctuaries[k].harmony||0); }).join(',');
   if(p.achievements && p.achievements.unlocked) progSig+=';ach'+Object.keys(p.achievements.unlocked).length;
   progSig+=';b3'+JSON.stringify([p.talentDone||{},p.veilOpen||{}]);
+  progSig+=';b4'+JSON.stringify(p.batch4||{});
   progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
@@ -305,7 +306,7 @@ function saveGame(showIndicator){
                 sanctuaryJobs: player.sanctuaryJobs || [], jobsToday: player.jobsToday || 0, jobsDay: player.jobsDay || 1, gameDay: player.gameDay || 1,
                 items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
-                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted,
+                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {},
                 waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
       position: pos
     };
@@ -352,7 +353,7 @@ function continueJourney(){
              items: sp.items || null, equipmentOwned: sp.equipmentOwned || [], equipment: sp.equipment || {}, favourites: sp.favourites || [], trackedQuest: sp.trackedQuest || null, journalNotes: sp.journalNotes || '', metNpcs: sp.metNpcs || {}, settings: sp.settings || null, bondActivities: sp.bondActivities || {},
              collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
              sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
-             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false,
+             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false, batch4: sp.batch4 || null,
              waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
   ensureCollection();
   ensureProgress();
@@ -535,7 +536,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
              band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null,
              sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1,
              items:null, equipmentOwned:[], equipment:{}, favourites:[], trackedQuest:null, journalNotes:'', metNpcs:{}, settings:null, bondActivities:{},
-             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0 };
+             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0, batch4:null };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; lastDayHour = 8; // every new journey begins at 08:00, on day 1
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   player.activeKinariId=player.collection[0].id;
@@ -760,6 +761,7 @@ function markRegionVisited(id, announce){
     player.honour[id]=Math.min(1000,(player.honour[id]||0)+25);
     if(announce) toast('You have entered '+regionById(id).name+' — '+REGION_MOTTOS[id]+' Regional progress opened in your profile.', 4600);
   } else if(announce) toast('Crosshaven — a meeting place for a brighter tomorrow.', 3600);
+  if(announce && typeof showRegionBanner==='function') showRegionBanner(id);
   checkAchievements();
   saveGame(false);
 }
@@ -812,7 +814,13 @@ var ACHIEVEMENTS=[
  {id:'well-provided',cat:'Special',icon:'◉',name:'Well Provided',desc:'Hold 200 coins at once.',goal:200,reward:'Coin purse, embroidered',value:function(){ return player.gold||0; }},
  {id:'resonance-shift',cat:'Kinari',icon:'✦',name:'Resonance Shift',desc:'Evolve a Kinari when Experience, Bond and Essence align.',goal:1,reward:'Resonance crystal shard',value:function(){ return statVal('evolutions'); }},
  {id:'world-talent',cat:'Exploration',icon:'🌿',name:'World Talent',desc:'Use a companion world talent — Flame, Grow, Smash and kin.',goal:1,reward:'Talent keeper’s mark',value:function(){ return statVal('talents'); }},
- {id:'veilwalker',cat:'Exploration',icon:'◈',name:'Veilwalker',desc:'Pass a Duskmire veil barrier with Veilwalk or Veil Sense.',goal:1,reward:'Veil-thread cloak pin',value:function(){ return statVal('veils'); }}
+ {id:'veilwalker',cat:'Exploration',icon:'◈',name:'Veilwalker',desc:'Pass a Duskmire veil barrier with Veilwalk or Veil Sense.',goal:1,reward:'Veil-thread cloak pin',value:function(){ return statVal('veils'); }},
+ {id:'resonance-keeper',cat:'Exploration',icon:'✦',name:'Resonance Keeper',desc:'Activate an ancient resonance waypoint structure.',goal:1,reward:'Resonance stone chip',value:function(){ return statVal('waypointStructures'); }},
+ {id:'resonance-road',cat:'Exploration',icon:'◇',name:'The Resonance Road',desc:'Activate 5 resonance waypoint structures.',goal:5,reward:'Waykeeper’s compass',value:function(){ return statVal('waypointStructures'); }},
+ {id:'flight-friend',cat:'Exploration',icon:'🕊',name:'Flight Friend',desc:'Take a flight with a flight keeper.',goal:1,reward:'Flight feather token',value:function(){ return statVal('flights'); }},
+ {id:'sky-and-sea',cat:'Exploration',icon:'⛵',name:'Sky and Sea',desc:'Travel by airship and by boat.',goal:2,reward:'Harbour-and-sky chart',value:function(){ return (statVal('airshipTrips')>0?1:0)+(statVal('seaTrips')>0?1:0); }},
+ {id:'restorer',cat:'Community',icon:'🌱',name:'Restorer',desc:'Complete a regional restoration site.',goal:1,reward:'Restorer’s seed pouch',value:function(){ return statVal('restorations'); }},
+ {id:'harmony-keeper',cat:'Community',icon:'☀',name:'Harmony Keeper',desc:'Complete 4 regional restoration sites.',goal:4,reward:'Harmony bell',value:function(){ return statVal('restorations'); }}
 ];
 function achievementValue(a){ try{ return a.value()||0; }catch(e){ return 0; } }
 function checkAchievements(silent){
@@ -835,6 +843,7 @@ function ensureProgress(){
   if(!player) return;
   if(typeof ensureBatch2==='function') ensureBatch2(player);
   if(typeof ensureBatch3==='function') ensureBatch3(player);
+  if(typeof ensureBatch4==='function') ensureBatch4(player);
   var fresh=!player.honour;
   if(!player.sanctuaries) player.sanctuaries={};
   SANCT_IDS.forEach(function(id){ sanctState(id); });

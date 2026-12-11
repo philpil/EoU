@@ -273,19 +273,72 @@ function syncResidentsListFromCollection(){
 }
 
 // ---------- PERSISTENT SAVE (localStorage) ----------
-var SAVE_KEY = 'echoes-of-unity-save-v2';
-var pendingSpawn = null, lastSavedPos = null, lastSaveSig = null, saveTimer = null, savedIndicatorTimer = null, lastIndicatorAt = 0;
-
-function readSave(){
+// V2.1.0 multiple characters: four slots. The original single save
+// (SAVE_KEY) is kept untouched as a backup; on first run it is copied
+// losslessly into slot 1 (migration marker stops a deleted slot 1
+// being resurrected from the backup, and a newer slot 1 is never
+// overwritten). All new saves go to the active slot key only.
+var SAVE_KEY = 'echoes-of-unity-save-v2'; // legacy single save — backup, never written or deleted now
+var SLOT_COUNT = 4;
+var SLOT_META_KEY = 'echoes-of-unity-slots-v1';
+function slotKey(i){ return 'echoes-of-unity-save-v2-slot' + i; }
+var activeSlot = null;   // slot the current player belongs to (1..4)
+var pendingSlot = null;  // slot chosen for the character being created
+function slotMeta(){
+  try{ var m = JSON.parse(localStorage.getItem(SLOT_META_KEY)); if(m && typeof m === 'object') return m; }catch(e){}
+  return {};
+}
+function writeSlotMeta(m){ try{ localStorage.setItem(SLOT_META_KEY, JSON.stringify(m)); }catch(e){} }
+function parseSaveRaw(raw){
   try{
-    var raw = localStorage.getItem(SAVE_KEY);
     if(!raw) return null;
     var d = JSON.parse(raw);
     if(!d || !d.player || !d.draft || !d.player.name) return null;
     return d;
   }catch(e){ return null; }
 }
-function hasSave(){ return !!readSave(); }
+function migrateLegacySave(){
+  var meta = slotMeta();
+  if(meta.migrated) return meta;
+  var legacyRaw = null, slot1Raw = null;
+  try{ legacyRaw = localStorage.getItem(SAVE_KEY); slot1Raw = localStorage.getItem(slotKey(1)); }catch(e){}
+  if(legacyRaw && parseSaveRaw(legacyRaw) && !slot1Raw){
+    try{ localStorage.setItem(slotKey(1), legacyRaw); }catch(e){}
+    if(!meta.lastSlot) meta.lastSlot = 1;
+  }
+  meta.migrated = true;
+  writeSlotMeta(meta);
+  return meta;
+}
+function readSlot(i){
+  migrateLegacySave();
+  try{ return parseSaveRaw(localStorage.getItem(slotKey(i))); }catch(e){ return null; }
+}
+function readSave(){
+  // The active slot's save (or the last-played slot from the menu).
+  // Kept for existing callers/test hooks.
+  migrateLegacySave();
+  var i = activeSlot || slotMeta().lastSlot || 1;
+  return readSlot(i) || readSlot(1);
+}
+function hasSave(){ for(var i=1;i<=SLOT_COUNT;i++) if(readSlot(i)) return true; return false; }
+function firstFreeSlot(){ for(var i=1;i<=SLOT_COUNT;i++) if(!readSlot(i)) return i; return null; }
+function slotPlayTime(secs){
+  secs = Math.max(0, Math.floor(secs || 0));
+  var h = Math.floor(secs/3600), m = Math.floor((secs%3600)/60);
+  return h > 0 ? (h + 'h ' + m + 'm') : (m > 0 ? (m + 'm') : 'under a minute');
+}
+function slotCompanionName(sv){
+  try{
+    var coll = sv.player.collection || [];
+    var act = null;
+    coll.forEach(function(inst){ if(inst.id === sv.player.activeKinariId) act = inst; });
+    var sp = (act && act.species) || (coll[0] && coll[0].species) || regionById(sv.draft.homeRegion).kinari;
+    return KINARI[sp] ? KINARI[sp].name : sp;
+  }catch(e){ return '—'; }
+}
+var pendingSpawn = null, lastSavedPos = null, lastSaveSig = null, saveTimer = null, savedIndicatorTimer = null, lastIndicatorAt = 0;
+function escHtml(t){ return String(t == null ? '' : t).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function saveSig(p){
   if(!p) return '';
   var g = p.gathered || {wood:0, stone:0};
@@ -300,6 +353,7 @@ function saveSig(p){
   progSig+=';b4'+JSON.stringify(p.batch4||{});
   progSig+=';b5'+JSON.stringify(p.batch5||{});
   progSig+=';b6'+JSON.stringify(p.batch6||{});
+  progSig+=';tut'+JSON.stringify(p.tutorial||{});
   progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
@@ -316,16 +370,99 @@ function showSavedIndicator(){
   savedIndicatorTimer = setTimeout(function(){ el.classList.remove('show'); }, 1600);
 }
 function refreshMenuSaveUI(){
-  var s = readSave();
+  migrateLegacySave();
+  var meta = slotMeta();
+  var last = (meta.lastSlot && readSlot(meta.lastSlot)) ? meta.lastSlot : null;
+  if(!last){ for(var i=1;i<=SLOT_COUNT;i++) if(readSlot(i)){ last = i; break; } }
   var cont = byId('btnContinue'), note = byId('saveNote');
-  if(s){
-    cont.disabled = false;
-    cont.textContent = 'Continue — ' + s.player.name + ', Level ' + s.player.level;
-    if(note) note.textContent = 'Saved journey: ' + s.player.name + ' · Level ' + s.player.level + ' · ' + regionById(s.draft.homeRegion).name + '. Continue resumes where you left off.';
-  } else {
-    cont.disabled = true; cont.textContent = 'Continue';
-    if(note) note.textContent = 'No saved journey yet';
+  if(cont){
+    if(last){
+      var ls = readSlot(last);
+      cont.disabled = false;
+      cont.textContent = 'Continue — ' + ls.player.name + ', Level ' + ls.player.level;
+      cont.setAttribute('data-slot', last);
+    } else { cont.disabled = true; cont.textContent = 'Continue'; cont.removeAttribute('data-slot'); }
   }
+  var wrap = byId('charSlots');
+  if(wrap){
+    wrap.innerHTML = '';
+    for(var n=1;n<=SLOT_COUNT;n++){
+      (function(n){
+        var sv = readSlot(n);
+        var card = document.createElement('div');
+        card.className = 'char-slot' + (sv ? '' : ' empty');
+        card.setAttribute('data-slot-card', n);
+        if(sv){
+          var r = regionById(sv.draft.homeRegion);
+          var gender = (sv.draft.gender === 'girl') ? '♀ Girl' : '♂ Boy';
+          card.innerHTML = '<div class="char-slot-head"><b>' + escHtml(sv.player.name) + '</b><span>Slot ' + n + '</span></div>'
+            + '<div class="char-slot-sub">' + gender + ' · ' + escHtml(r.name) + ' · Level ' + (sv.player.level || 1) + '</div>'
+            + '<div class="char-slot-sub">Companion: ' + escHtml(slotCompanionName(sv)) + ' · Played ' + slotPlayTime(sv.player.playSeconds) + '</div>'
+            + '<div class="char-slot-btns"><button type="button" class="btn primary char-continue" data-slot="' + n + '">Continue</button>'
+            + '<button type="button" class="btn ghost char-delete" data-slot="' + n + '">Delete</button></div>';
+        } else {
+          card.innerHTML = '<div class="char-slot-head"><b>Empty slot</b><span>Slot ' + n + '</span></div>'
+            + '<div class="char-slot-sub">A new Explorer, a new home region, a new first bond.</div>'
+            + '<div class="char-slot-btns"><button type="button" class="btn char-create" data-slot="' + n + '">Create new character</button></div>';
+        }
+        wrap.appendChild(card);
+      })(n);
+    }
+    wrap.querySelectorAll('.char-continue').forEach(function(btn){
+      btn.addEventListener('click', function(){ closeModals(); continueJourney(parseInt(btn.getAttribute('data-slot'), 10)); });
+    });
+    wrap.querySelectorAll('.char-create').forEach(function(btn){
+      btn.addEventListener('click', function(){ closeModals(); startCreation(parseInt(btn.getAttribute('data-slot'), 10)); });
+    });
+    wrap.querySelectorAll('.char-delete').forEach(function(btn){
+      btn.addEventListener('click', function(){ askDeleteSlot(parseInt(btn.getAttribute('data-slot'), 10)); });
+    });
+  }
+  if(note){
+    var used = 0; for(var k=1;k<=SLOT_COUNT;k++) if(readSlot(k)) used++;
+    note.textContent = used ? (used + ' of ' + SLOT_COUNT + ' character slots in use. Each journey is saved separately in this browser.')
+                            : 'No saved journey yet — create your first Explorer above.';
+  }
+  var nb = byId('btnNewGame');
+  if(nb) nb.disabled = !firstFreeSlot();
+}
+var pendingDeleteSlot = null;
+function askDeleteSlot(n){
+  var sv = readSlot(n); if(!sv) return;
+  pendingDeleteSlot = n;
+  var t = byId('deleteSlotText');
+  if(t) t.textContent = 'Delete ' + sv.player.name + ' (Level ' + (sv.player.level || 1) + ', ' + regionById(sv.draft.homeRegion).name + ') in slot ' + n + '? Their whole journey will be lost. This cannot be undone.';
+  openModal('deleteSlotModal');
+}
+function deleteSlot(n){
+  try{ localStorage.removeItem(slotKey(n)); }catch(e){}
+  var meta = slotMeta();
+  if(meta.lastSlot === n){ delete meta.lastSlot; writeSlotMeta(meta); }
+  if(activeSlot === n){ activeSlot = null; player = null; }
+  if(pendingSlot === n) pendingSlot = null;
+  lastSavedPos = null; lastSaveSig = null; pendingSpawn = null;
+  refreshMenuSaveUI();
+}
+function startCreation(slot){
+  migrateLegacySave();
+  var target = (slot && !readSlot(slot)) ? slot : firstFreeSlot();
+  if(!target){
+    var note = byId('saveNote');
+    if(note) note.textContent = 'All ' + SLOT_COUNT + ' character slots are full — delete a character below to make room for a new Explorer.';
+    toast('All character slots are full — delete a character to make room.');
+    return false;
+  }
+  pendingSlot = target;
+  // Fresh draft for a fresh Explorer (never inherit the last character).
+  draft = { name:'', gender:'boy', homeRegion:'greenhollow', body:'standard', face:'bold', accessory:'pendant',
+            skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'cap', tunic:'#d96c2c', height:1, build:1.05 };
+  var cn = byId('charName'); if(cn) cn.value = '';
+  var tut = byId('tutOptIn'); if(tut) tut.checked = true;
+  var slotNote = byId('createSlotNote');
+  if(slotNote) slotNote.textContent = 'New character — slot ' + target + ' of ' + SLOT_COUNT + '.';
+  syncSliders(); buildAllChoices(); refreshPreview();
+  showScreen('createScreen');
+  return true;
 }
 function saveGame(showIndicator){
   if(!player) return;
@@ -336,7 +473,7 @@ function saveGame(showIndicator){
     else if(pendingSpawn){ pos = {x: pendingSpawn.x, z: pendingSpawn.z}; }
     else if(lastSavedPos){ pos = lastSavedPos; }
     var data = {
-      version: 2, savedAt: Date.now(),
+      version: 3, slot: activeSlot, savedAt: Date.now(),
       draft: { name: draft.name || player.name, gender: draft.gender || 'boy', homeRegion: draft.homeRegion, body: draft.body, face: draft.face,
                accessory: draft.accessory, skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic,
                height: draft.height || 1, build: draft.build || 1 },
@@ -351,7 +488,7 @@ function saveGame(showIndicator){
                 items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
                 achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {}, batch5: player.batch5 || {}, batch6: player.batch6 || {},
-                waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
+                waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null, tutorial: player.tutorial || null },
       position: pos
     };
     // Only a real change to progress (level, quest, items, band, codex…)
@@ -359,7 +496,9 @@ function saveGame(showIndicator){
     // silently — walking around must never flash the pill.
     var newSig = saveSig(player);
     var meaningfulChange = (newSig !== lastSaveSig);
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    if(!activeSlot) activeSlot = pendingSlot || firstFreeSlot() || 1;
+    localStorage.setItem(slotKey(activeSlot), JSON.stringify(data));
+    var _meta = slotMeta(); _meta.migrated = true; _meta.lastSlot = activeSlot; writeSlotMeta(_meta);
     if(pos) lastSavedPos = {x: pos.x, z: pos.z};
     lastSaveSig = newSig;
     refreshMenuSaveUI();
@@ -368,13 +507,17 @@ function saveGame(showIndicator){
 }
 function scheduleSave(){ if(!player || saveTimer) return; saveTimer = setTimeout(function(){ saveTimer = null; saveGame(true); }, 400); }
 function clearSave(){
-  try{ localStorage.removeItem(SAVE_KEY); }catch(e){}
-  lastSavedPos = null; lastSaveSig = null; pendingSpawn = null;
-  refreshMenuSaveUI();
+  // Deletes the active (or last-played) slot only. The legacy single
+  // save stays as a backup and is never deleted here.
+  var n = activeSlot || slotMeta().lastSlot || 1;
+  deleteSlot(n);
 }
 function defaultBand(){ var b = {}; REGIONS.forEach(function(r){ b[r.id] = false; }); return b; }
-function continueJourney(){
-  var s = readSave();
+function continueJourney(slot){
+  migrateLegacySave();
+  var useSlot = (slot && readSlot(slot)) ? slot : (slotMeta().lastSlot && readSlot(slotMeta().lastSlot) ? slotMeta().lastSlot : null);
+  if(!useSlot){ for(var _i=1;_i<=SLOT_COUNT;_i++) if(readSlot(_i)){ useSlot=_i; break; } }
+  var s = useSlot ? readSlot(useSlot) : null;
   if(!s){ refreshMenuSaveUI(); return; }
   draft = { name: s.draft.name, gender: (s.draft.gender==='girl'||s.draft.gender==='boy') ? s.draft.gender : ((s.draft.hairStyle==='long'||s.draft.hairStyle==='ponytail') ? 'girl' : 'boy'), /* old-save backfill: infer from hair, else boy */
             homeRegion: s.draft.homeRegion, body: s.draft.body || 'standard', face: s.draft.face || 'bright',
@@ -400,6 +543,11 @@ function continueJourney(){
              sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
              achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false, batch4: sp.batch4 || null, batch5: sp.batch5 || null, batch6: sp.batch6 || null,
              waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
+  activeSlot = useSlot; pendingSlot = null;
+  var _m2 = slotMeta(); _m2.lastSlot = useSlot; writeSlotMeta(_m2);
+  // Tutorial state is per character. Saves from before V2.1.0 have no
+  // tutorial field: they count as completed and are never forced into it.
+  player.tutorial = (sp.tutorial && typeof sp.tutorial === 'object') ? sp.tutorial : {status:'completed', step:0, rewards:{}};
   ensureCollection();
   ensureProgress();
   timeHours = (typeof sp.timeHours === 'number' && isFinite(sp.timeHours)) ? ((sp.timeHours % 24) + 24) % 24 : 8;
@@ -409,6 +557,7 @@ function continueJourney(){
     pendingSpawn = {x: s.position.x, z: s.position.z};
     lastSavedPos = {x: s.position.x, z: s.position.z};
   } else { pendingSpawn = null; lastSavedPos = null; }
+  byId('dialogue').classList.remove('open');
   showScreen('gameScreen');
   initWorld();
   if(pendingSpawn && playerMesh){
@@ -418,9 +567,10 @@ function continueJourney(){
   }
   syncShardVisibility();
   updateHUD();
+  if(typeof tutorialOnEnterWorld === 'function') tutorialOnEnterWorld(false);
   toast('Welcome back, ' + player.name + '. Your journey resumes where you left off.');
 }
-function requestNewJourney(){ if(hasSave()){ openModal('newJourneyModal'); } else { showScreen('createScreen'); } }
+function requestNewJourney(){ startCreation(null); }
 window.addEventListener('beforeunload', function(){ if(player) saveGame(false); });
 document.addEventListener('visibilitychange', function(){ if(document.hidden && player) saveGame(false); });
 
@@ -533,9 +683,18 @@ byId('charName').addEventListener('input', function(e){ draft.name=e.target.valu
 byId('btnNewGame').addEventListener('click', function(){ closeModals(); requestNewJourney(); });
 byId('btnCancelNewJourney').addEventListener('click', function(){ closeModals(); });
 byId('btnConfirmNewJourney').addEventListener('click', function(){
-  clearSave(); player = null; closeModals(); stopGameLoop(); showScreen('createScreen');
+  // Legacy confirm modal: now simply starts creation in a free slot —
+  // existing characters are never cleared to make a new one.
+  closeModals(); stopGameLoop(); startCreation(null);
 });
-byId('btnBackMenu').addEventListener('click', function(){ showScreen('menuScreen'); });
+var _delBtn = byId('btnConfirmDeleteSlot');
+if(_delBtn) _delBtn.addEventListener('click', function(){
+  var n = pendingDeleteSlot; pendingDeleteSlot = null; closeModals();
+  if(n){ var sv = readSlot(n); deleteSlot(n); toast('Deleted ' + (sv ? sv.player.name : 'character') + ' from slot ' + n + '.'); }
+});
+var _delCancel = byId('btnCancelDeleteSlot');
+if(_delCancel) _delCancel.addEventListener('click', function(){ pendingDeleteSlot = null; closeModals(); });
+byId('btnBackMenu').addEventListener('click', function(){ pendingSlot = null; refreshMenuSaveUI(); showScreen('menuScreen'); });
 byId('btnWorld').addEventListener('click', function(){ renderCodexKinari(); openModal('worldModal'); });
 byId('btnCodex2').addEventListener('click', function(){ renderCodexKinari(); openModal('worldModal'); });
 byId('btnPack').addEventListener('click', function(){ byId('invRow').classList.toggle('inv-hidden'); });
@@ -564,17 +723,29 @@ byId('btnPause').addEventListener('click', function(){
   openModal('pauseModal');
 });
 byId('btnEditChar').addEventListener('click', function(){
-  closeModals();
-  if(hasSave()){ openModal('newJourneyModal'); }
-  else { stopGameLoop(); showScreen('createScreen'); }
+  // Re-create = make another Explorer in a free slot; this character
+  // stays saved in their own slot.
+  if(player) saveGame(false);
+  closeModals(); stopGameLoop(); refreshMenuSaveUI(); showScreen('menuScreen');
+  if(!startCreation(null)) toast('All character slots are full — delete a character to make room.');
 });
-byId('btnQuitMenu').addEventListener('click', function(){ if(player) saveGame(false); closeModals(); stopGameLoop(); refreshMenuSaveUI(); showScreen('menuScreen'); });
+byId('btnQuitMenu').addEventListener('click', function(){ if(player) saveGame(false); closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); if(typeof toggleRadial==='function') toggleRadial(false); byId('dialogue').classList.remove('open'); if(typeof closeFullMap==='function') closeFullMap(); if(typeof tutorialOnQuitToMenu==='function') tutorialOnQuitToMenu(); stopGameLoop(); refreshMenuSaveUI(); showScreen('menuScreen'); });
 byId('btnEnterWorld').addEventListener('click', function(){
   var name=draft.name.trim();
   // An empty name is not a dead end: the explorer simply sets out as the
   // Unnamed Explorer, exactly as the preview card already promises.
   if(!name){ name='Unnamed Explorer'; draft.name=name; }
   byId('nameErr').textContent=''; byId('createErr').textContent='';
+  // Assign the chosen empty slot (or the first free one). Never
+  // overwrite an existing character.
+  var targetSlot = (pendingSlot && !readSlot(pendingSlot)) ? pendingSlot : firstFreeSlot();
+  if(!targetSlot){
+    byId('createErr').textContent = 'All ' + SLOT_COUNT + ' character slots are full — go back to the menu and delete a character to make room.';
+    return;
+  }
+  activeSlot = targetSlot; pendingSlot = null;
+  var tutOn = true;
+  var tutBox = byId('tutOptIn'); if(tutBox) tutOn = !!tutBox.checked;
   var s=computedStats();
   player = { name:name, gender:draft.gender || 'boy', level:1, xp:0, hp:s.hp, maxHp:s.hp, unity:s.unity, maxUnity:s.unity,
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
@@ -582,19 +753,31 @@ byId('btnEnterWorld').addEventListener('click', function(){
              band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null,
              sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1,
              items:null, equipmentOwned:[], equipment:{}, favourites:[], trackedQuest:null, journalNotes:'', metNpcs:{}, settings:null, bondActivities:{},
-             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0, batch4:null, batch5:null, batch6:null };
+             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0, batch4:null, batch5:null, batch6:null,
+             tutorial:{status: tutOn ? 'active' : 'skipped', step:0, minimised:false, rewards:{}} };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; lastDayHour = 8; // every new journey begins at 08:00, on day 1
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   player.activeKinariId=player.collection[0].id;
   syncResidentsListFromCollection();
   ensureProgress();
   draft.name = name;
-  pendingSpawn = null; lastSavedPos = null; lastSaveSig = null;
+  lastSavedPos = null; lastSaveSig = null;
+  // V2.1.0: every new Explorer starts in their OWN home region, at the
+  // edge of its town — the tutorial tour and the opening quests both
+  // work from there (gathering and shades exist in every region).
+  pendingSpawn = (typeof homeStartPoint === 'function') ? homeStartPoint(getRegion()) : null;
   showScreen('gameScreen');
   initWorld();
+  if(pendingSpawn && typeof playerMesh !== 'undefined' && playerMesh){
+    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
+    if(typeof kinariMesh !== 'undefined' && kinariMesh) kinariMesh.position.set(pendingSpawn.x - 1.4, 0, pendingSpawn.z + 1);
+    pendingSpawn = null;
+  }
   updateHUD();
   saveGame(true);
-  toast('Welcome to Greenhollow, '+name+'. '+getKinari().name+' walks beside you now. Gather provisions on the Meadow Trail — the gold-ringed oaks and stones are yours to chop and mine.');
+  if(typeof tutorialOnEnterWorld === 'function') tutorialOnEnterWorld(true);
+  var _town = getRegion().subs[getRegion().townSub || 0][0];
+  toast('Welcome to ' + getRegion().name + ', ' + name + '. ' + getKinari().name + ' walks beside you now. You stand at the edge of ' + _town + ', your home town.');
 });
 
 function bandCount(){ var n=0; if(player) for(var k in player.band) if(player.band[k]) n++; return n; }
@@ -649,9 +832,9 @@ function xpForLevel(l){ return 60 + (l-1)*40; }
 function questInfo(){
   var p = player;
   switch(p.quest){
-    case 0: return ['Homeland — Provisions','Gather 3 Wood and 2 Stone in Greenhollow — chop the gold-ringed Meadow Oaks and mine the gold-ringed Field Stone around the Meadow Trail (Interact / E beside one, 3 hits each). Wood '+Math.min(3,p.gathered.wood)+'/3 · Stone '+Math.min(2,p.gathered.stone)+'/2'];
-    case 1: return ['Homeland — Shades on the Trail','Defeat 2 Hollow shades troubling Greenhollow. Three moves, three cooldowns: Strike (Space), '+getKinari().skill+' (Q), '+getKinari().surge+' (F) — Shades '+Math.min(2,p.kills)+'/2'];
-    case 2: return ['The Road to Crosshaven','Follow the east road from Greenhollow to Crosshaven, the hub at the continent\u2019s centre. Speak with the Crosshaven Keeper.'];
+    case 0: return ['Homeland — Provisions','Gather 3 Wood and 2 Stone in '+getRegion().name+' — chop the gold-ringed trees and mine the gold-ringed stone near your home town (Interact / E beside one, 3 hits each). Wood '+Math.min(3,p.gathered.wood)+'/3 · Stone '+Math.min(2,p.gathered.stone)+'/2'];
+    case 1: return ['Homeland — Shades on the Trail','Defeat 2 Hollow shades troubling '+getRegion().name+'. Three moves, three cooldowns: Strike (Space), '+getKinari().skill+' (Q), '+getKinari().surge+' (F) — Shades '+Math.min(2,p.kills)+'/2'];
+    case 2: return ['The Road to Crosshaven','Follow the road from '+getRegion().name+' to Crosshaven, the hub at the continent\u2019s centre. Speak with the Crosshaven Keeper.'];
     case 3: return ['Rekindle the Ember — Seek Elder Kaen','Travel south-east to Embercrag and speak with Elder Kaen at the Ashen Plateau.'];
     case 4: return ['Rekindle the Ember — The Shards','Find 3 Ember Shards scattered around the Ashen Plateau and Cinder Fields. (E to collect) — Shards '+p.shards+'/3'];
     case 5: return ['Rekindle the Ember — Report Back','Return to Elder Kaen at the Ashen Plateau with the 3 Ember Shards.'];

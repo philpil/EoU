@@ -340,6 +340,42 @@
   .coll-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .coll-actions button{flex:1;min-width:100px;min-height:46px}
   .coll-empty{background:var(--panel2);border:1px dashed rgba(255,255,255,.25);border-radius:12px;padding:16px;text-align:center;color:var(--muted);line-height:1.55}
+  /* Kinari portraits — a real offscreen render of each species' own
+     3D model (the same capture the profile companion picture uses),
+     cached per species by kinariPortraitURLFor and reused in the
+     Collection, the Band menu Kinari strip, sanctuary residents and
+     the detail view. No live viewport, no extra lights in the world. */
+  .coll-top{display:flex;gap:12px;align-items:flex-start}
+  .coll-main{flex:1;min-width:0}
+  .coll-pic{position:relative;flex:0 0 auto;width:88px;height:88px;border-radius:14px;border:2px solid rgba(255,255,255,.22);overflow:hidden;background:radial-gradient(120px 90px at 50% 25%,rgba(217,164,65,.22),transparent),linear-gradient(180deg,#1d4236,#0d201b);cursor:pointer;padding:0;touch-action:manipulation}
+  .coll-pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .coll-pic .coll-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-family:Cinzel,serif}
+  .coll-pic:active{transform:scale(.97)}
+  .coll-pic:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .coll-card.active-comp .coll-pic{border-color:var(--gold)}
+  .coll-viewhint{font-size:12px;color:var(--gold2);font-weight:700;margin-top:5px}
+  @media(max-width:480px){.coll-pic{width:72px;height:72px}}
+  /* Band menu → Kinari sub-page: a portrait tile per bonded Kinari */
+  .bm-kin-strip{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+  .bm-kin-tile{flex:0 0 auto;width:86px;border:1px solid rgba(255,255,255,.14);background:var(--panel2);border-radius:12px;padding:6px 6px 7px;cursor:pointer;text-align:center;color:#fff;touch-action:manipulation}
+  .bm-kin-tile:active{transform:scale(.98);border-color:var(--gold)}
+  .bm-kin-tile:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .bm-kin-tile.live{border-color:var(--gold)}
+  .bm-kin-tile img{width:72px;height:72px;object-fit:cover;border-radius:9px;display:block;margin:0 auto;background:linear-gradient(180deg,#1d4236,#0d201b)}
+  .bm-kin-tile .bm-kin-fallback{width:72px;height:72px;border-radius:9px;display:grid;place-items:center;margin:0 auto;font-size:28px;font-family:Cinzel,serif;background:linear-gradient(180deg,#1d4236,#0d201b)}
+  .bm-kin-tile .bm-kin-name{display:block;font-size:12.5px;font-weight:800;margin-top:5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bm-kin-tile .bm-kin-sub{display:block;font-size:11px;color:var(--muted);margin-top:1px;line-height:1.25}
+  /* Kinari detail — the same portrait, larger, with full details */
+  .kd-hero{display:flex;gap:16px;align-items:flex-start}
+  .kd-main{flex:1;min-width:0}
+  @media(max-width:560px){.kd-hero{flex-direction:column;align-items:center}.kd-main{width:100%}}
+  .kd-pic{position:relative;flex:0 0 auto;width:196px;height:196px;border-radius:20px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(220px 160px at 50% 22%,rgba(217,164,65,.28),transparent),linear-gradient(180deg,#1d4236,#0d201b);box-shadow:0 10px 26px rgba(0,0,0,.45)}
+  .kd-pic img{width:100%;height:100%;object-fit:cover;display:block}
+  .kd-pic .coll-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;font-family:Cinzel,serif}
+  .kd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .kd-actions button{flex:1;min-width:120px;min-height:46px}
+  /* Sanctuary resident portrait thumb */
+  .sr-pic{flex:0 0 auto;width:54px;height:54px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);object-fit:cover;background:linear-gradient(180deg,#1d4236,#0d201b)}
   /* ---------- Desktop (PC) HUD — WoW-style action bar + bag + menu buttons ----------
      Wide screens with a fine pointer get the full toolbar: square action
      slots along the bottom (Strike / Skill / Surge / Interact / Gather /
@@ -831,7 +867,8 @@
         <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
         <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
         <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
-        <p class="bm-panel-hint">Every Kinari you have bonded — heal them, transfer them, or choose your one active companion.</p>
+        <p class="bm-panel-hint">Every Kinari you have bonded — each picture is a render of that Kinari's own 3D model. Tap a picture to see it up close, or open the Collection to heal them, transfer them, or choose your one active companion.</p>
+        <div class="bm-kin-strip" id="bmKinariStrip" aria-label="Your bonded Kinari"></div>
         <button class="btn primary" id="bmCollection" type="button" style="width:100%;margin-bottom:8px">🎒 View Kinari Collection</button>
         <div class="band-menu-actions">
           <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
@@ -956,7 +993,7 @@
       <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel with your Health and Unity bars) at the top left to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats. The Unity Band menu doesn't hold your profile — it's just for Sanctuaries, Kinari, Bag, Quest and the Map</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
       <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
-      <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its species, affinity, home region, Bond level, health and where it lives. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
+      <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its picture (a render of its own 3D model), species, affinity, home region, Bond level, health and where it lives. The Kinari page of the Band menu shows the same pictures as tiles. Tap any Kinari's picture to see it up close, with its description, moves and bond gift. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), SPRINT toggle above the thumbstick to run without holding anything, tap-to-move, one big Interact button on the right, and the ✦ button in the centre for the midway menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
@@ -983,6 +1020,17 @@
     <div class="coll-list" id="collectionList"></div>
     <p id="collectionNote" style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:12px 0 0"></p>
     <button class="btn primary" data-close style="margin-top:14px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= KINARI DETAIL ================= -->
+<div class="modal" id="kinariDetailModal" role="dialog" aria-label="Kinari detail">
+  <div class="modal-card" style="max-width:560px">
+    <div id="kinariDetailBody"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="btn" id="kdBackCollection" type="button" style="flex:1;min-width:150px">🎒 Back to Collection</button>
+      <button class="btn primary" data-close style="flex:1;min-width:110px">Close</button>
+    </div>
   </div>
 </div>
 
@@ -6903,6 +6951,27 @@ function renderBandMenu(){
   var rn=getCollection().filter(function(i){ return i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
   set('bmResidents', rn.length ? rn.join(' · ') : 'None yet');
   set('bmCollectionCount', player.collection.length+' Kinari');
+  // Portrait tiles on the Kinari sub-page — one per bonded Kinari,
+  // each a cached render of that species' own 3D model. Tapping a
+  // tile opens that Kinari's detail view.
+  var strip=byId('bmKinariStrip');
+  if(strip){
+    strip.innerHTML='';
+    var tiles=getCollection().slice();
+    tiles.sort(function(a,b){ if(a.id===player.activeKinariId) return -1; if(b.id===player.activeKinariId) return 1; return 0; });
+    tiles.forEach(function(inst){
+      var k2=KINARI[inst.species];
+      var url2=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+      var tile=document.createElement('button'); tile.type='button';
+      tile.className='bm-kin-tile'+(inst.id===player.activeKinariId?' live':'');
+      tile.setAttribute('aria-label', k2.name+' — see this Kinari up close');
+      tile.innerHTML=(url2 ? '<img src="'+url2+'" alt="">' : '<span class="bm-kin-fallback" style="color:'+k2.css+'" aria-hidden="true">'+k2.name.charAt(0)+'</span>')
+        +'<span class="bm-kin-name" style="color:'+k2.css+'">'+k2.name+'</span>'
+        +'<span class="bm-kin-sub">'+(inst.id===player.activeKinariId ? '✦ Active' : (jobForInstance(inst.id) ? '🔨 Working' : 'Bond Lv '+(inst.bondLevel||1)))+'</span>';
+      (function(id){ tile.addEventListener('click', function(){ openKinariDetail(id); }); })(inst.id);
+      strip.appendChild(tile);
+    });
+  }
   var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
   var ks=byId('bmKinariSkill'); if(ks) ks.textContent=k.skill+(cds.skill>0?' ('+cds.skill.toFixed(1)+'s)':'');
   var sg=byId('bmSurge'); if(sg) sg.textContent=k.surge+(cds.surge>0?' ('+cds.surge.toFixed(1)+'s)':' · 25 Unity');
@@ -7103,7 +7172,10 @@ function renderSanctuaryDetail(){
   } else {
     residentsHere.forEach(function(inst){
       var k=KINARI[inst.species], job=jobForInstance(inst.id);
-      html+='<div class="sanct-resident"><div class="sr-head"><div><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span><small>'+k.element+' affinity</small></div></div>'
+      var rp=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+      html+='<div class="sanct-resident"><div class="sr-head">'
+        +(rp ? '<img class="sr-pic" src="'+rp+'" alt="'+k.name+' — a render of its 3D model">' : '')
+        +'<div style="flex:1;min-width:0"><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span><small>'+k.element+' affinity</small></div></div>'
         +'<div class="sr-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span></div>';
       if(job){
         var jd=sanctJobDef(job.jobId), ready=sanctJobReady(job);
@@ -7280,7 +7352,7 @@ function renderCollection(){
   // Active companion first, then by species, then bond level
   coll.sort(function(a,b){ if(a.id===player.activeKinariId) return -1; if(b.id===player.activeKinariId) return 1; if(a.species!==b.species) return a.species<b.species?-1:1; return (b.bondLevel||1)-(a.bondLevel||1); });
   var sub=byId('collectionSub');
-  if(sub) sub.textContent='Every Kinari you have bonded, wherever you are — '+coll.length+' in total. Only one travels with you as your active companion; the rest live at your '+regionById(draft.homeRegion).name+' sanctuary. Duplicates are listed separately.';
+  if(sub) sub.textContent='Every Kinari you have bonded, wherever you are — '+coll.length+' in total. Each picture is a render of that Kinari\u2019s own 3D model — tap it to see the Kinari up close. Only one travels with you as your active companion; the rest live at your '+regionById(draft.homeRegion).name+' sanctuary. Duplicates are listed separately.';
   if(!coll.length){
     var e=document.createElement('div'); e.className='coll-empty';
     e.textContent='No Kinari yet. Scan and bond wild Kinari on the roads and they will appear here.';
@@ -7295,12 +7367,19 @@ function renderCollection(){
     var dupNote = sameSpecies.length>1 ? ' · #'+(sameSpecies.indexOf(inst)+1)+' of '+sameSpecies.length+' '+k.name : '';
     var card=document.createElement('div'); card.className='coll-card'+(isActive?' active-comp':'');
     var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
-    card.innerHTML='<div class="coll-head"><div><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span>'
+    var purl=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+    card.innerHTML='<div class="coll-top"><button type="button" class="coll-pic" data-coll-pic="'+inst.id+'" aria-label="See '+k.name+' up close" title="See '+k.name+' up close">'
+      +(purl ? '<img src="'+purl+'" alt="'+k.name+' — a render of its 3D model">' : '<span class="coll-fallback" style="color:'+k.css+'" aria-hidden="true">'+k.name.charAt(0)+'</span>')
+      +'</button><div class="coll-main"><div class="coll-head"><div><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span>'
       +'<small>'+k.element+' affinity · From '+(origin? origin.name+' ('+origin.affinity+')' : homeR.name)+dupNote+'</small></div>'
       +'<span class="coll-badge'+(isActive?' live':'')+'">'+(isActive?'✦ Active companion':(jobForInstance(inst.id)?'🔨 Working at sanctuary':'At sanctuary'))+'</span></div>'
       +'<div class="coll-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>Home: '+homeR.name+' Sanctuary</span><span>Lives: '+instanceHomeLabel(inst)+'</span>'+(inst.starter?'<span>First bond</span>':'')+'</div>'
       +'<div class="coll-hpbar"><i class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+      +'<div class="coll-viewhint">Tap the picture to see '+k.name+' up close ›</div>'
+      +'</div></div>'
       +'<div class="coll-actions"></div>';
+    var picBtn=card.querySelector('[data-coll-pic]');
+    if(picBtn) picBtn.addEventListener('click', function(){ openKinariDetail(inst.id); });
     var acts=card.querySelector('.coll-actions');
     function abtn(label, fn, primary, disabled){
       var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label; b.disabled=!!disabled;
@@ -7318,6 +7397,71 @@ function renderCollection(){
   var note=byId('collectionNote');
   if(note) note.textContent='Healing costs '+HEAL_COST+' coins and restores a Kinari to full health (you have '+player.gold+' coins). Transferring releases a Kinari for good and the sanctuary thanks you with 8 coins and 2 Essence. Your first bond can never be transferred.';
 }
+// ---------- Kinari detail — the same portrait, larger ----------
+// Opened by tapping a Kinari's picture in the Collection, a tile on
+// the Band menu's Kinari page, or a sanctuary resident. Shows the
+// cached per-species portrait render at full size with the Kinari's
+// description, moves and bond gift, plus the same Heal / Make
+// Active / Transfer actions as its Collection card.
+var kinariDetailId=null;
+function openKinariDetail(id){
+  if(!player || !findInstance(id)) return;
+  kinariDetailId=id;
+  if(typeof closeBandMenu==='function') closeBandMenu();
+  renderKinariDetail();
+  openModal('kinariDetailModal');
+}
+function closeKinariDetail(){
+  var m=byId('kinariDetailModal'); if(m) m.classList.remove('open');
+  kinariDetailId=null;
+}
+function renderKinariDetail(){
+  var wrap=byId('kinariDetailBody'); if(!wrap) return;
+  var inst=kinariDetailId ? findInstance(kinariDetailId) : null;
+  if(!inst){ wrap.innerHTML='<div class="coll-empty">This Kinari is no longer in your collection.</div>'; return; }
+  var k=KINARI[inst.species];
+  var origin=inst.originRegion ? regionById(inst.originRegion) : null;
+  var homeR=regionById(inst.homeRegion||draft.homeRegion);
+  var isActive=inst.id===player.activeKinariId;
+  var working=!!jobForInstance(inst.id);
+  var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
+  var purl=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+  var gifts=[];
+  if(k.atk) gifts.push('+'+k.atk+' Attack');
+  if(k.def) gifts.push('+'+k.def+' Defence');
+  if(k.spd) gifts.push('+'+k.spd+' Speed');
+  if(k.hp) gifts.push('+'+k.hp+' Health');
+  if(k.unity) gifts.push('+'+k.unity+' Unity');
+  if(k.gather) gifts.push('Double Essence from gathering');
+  var status=isActive ? '✦ Active companion — travelling with you' : (working ? '🔨 Working at the '+homeR.name+' Sanctuary' : 'At your '+homeR.name+' Sanctuary');
+  wrap.innerHTML='<div class="kd-hero"><div class="kd-pic">'
+    +(purl ? '<img src="'+purl+'" alt="'+k.name+' — a render of its 3D model">' : '<span class="coll-fallback" style="color:'+k.css+'" aria-hidden="true">'+k.name.charAt(0)+'</span>')
+    +'</div><div class="kd-main">'
+    +'<h2 style="margin:0 0 2px;color:'+k.css+'">'+k.name+'</h2>'
+    +'<p style="margin:0;color:var(--muted)">'+k.species+' · '+k.element+' affinity'+(inst.starter?' · Your first bond':'')+'</p>'
+    +'<p style="margin:6px 0 0;color:var(--gold2);font-weight:700;font-size:14px">'+status+'</p>'
+    +'<div class="coll-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>From '+(origin? origin.name : homeR.name)+'</span><span>Home: '+homeR.name+' Sanctuary</span></div>'
+    +'<div class="coll-hpbar"><i class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+    +'<p style="margin:10px 0 0;color:#d7e4d7;font-size:14.5px;line-height:1.55">'+k.desc+'</p>'
+    +'<div class="coll-meta" style="margin-top:8px"><span>Moves: <b style="color:#fff">'+k.skill+'</b> (5s) · <b style="color:#fff">'+k.surge+'</b> (11s, 25 Unity)</span></div>'
+    +'<div class="coll-meta"><span>Bond gift: '+(gifts.length? gifts.join(' · ') : k.bond)+'</span></div>'
+    +'</div></div><div class="kd-actions"></div>';
+  var acts=wrap.querySelector('.kd-actions');
+  function abtn(label, fn, primary, disabled){
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label; b.disabled=!!disabled;
+    b.addEventListener('click', fn); acts.appendChild(b); return b;
+  }
+  if(isActive) abtn('✦ Travelling With You', function(){}, true, true);
+  else if(working) abtn('🔨 Working — Job In Progress', function(){ setActiveCompanion(inst.id); renderKinariDetail(); }, false, false);
+  else abtn('Make Active Companion', function(){ setActiveCompanion(inst.id); renderKinariDetail(); });
+  var full=inst.hp>=inst.maxHp;
+  abtn(full ? '♥ Fully Healed' : '✚ Heal — '+HEAL_COST+' Coins', function(){ healInstance(inst.id); renderKinariDetail(); }, false, full);
+  abtn(working ? 'Working — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer'), function(){ askTransfer(inst.id); }, false, inst.starter && !working);
+}
+(function wireKinariDetail(){
+  var b=byId('kdBackCollection');
+  if(b) b.addEventListener('click', function(){ closeKinariDetail(); openCollection(); });
+})();
 function refreshCompanionMesh(){
   if(!scene || !player) return;
   var def=getCompanionDef();
@@ -7387,6 +7531,35 @@ window.__testCollection=function(){
           species:getCollection().map(function(i){ return i.species; }),
           wildTotal:wildKinari.length, wildVisible:wildKinari.filter(function(w){ return w.mesh.visible && !w.goneHome; }).length,
           fences:(window.__fenceCount||0), flowers:(window.__flowerCount||0)};
+};
+// Test hook: Kinari menu portraits — every Collection card and Band
+// menu tile carries a real data-URL render, the cache holds one
+// entry per distinct bonded species, and the detail view opens
+// with the larger version of the same picture.
+window.__testKinariPortraits=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureCollection();
+  renderCollection();
+  var imgs=document.querySelectorAll('#collectionList .coll-pic img');
+  var dataImgs=0; imgs.forEach(function(im){ if(im.src && im.src.indexOf('data:image/')===0) dataImgs++; });
+  renderBandMenu();
+  var tiles=document.querySelectorAll('#bmKinariStrip .bm-kin-tile');
+  var tileImgs=0; tiles.forEach(function(t){ var im=t.querySelector('img'); if(im && im.src.indexOf('data:image/')===0) tileImgs++; });
+  var first=getCollection()[0];
+  var detailOk=false, detailImg=false;
+  if(first){
+    openKinariDetail(first.id);
+    var dm=byId('kinariDetailModal');
+    detailOk=!!(dm && dm.classList.contains('open'));
+    var di=document.querySelector('#kinariDetailBody .kd-pic img');
+    detailImg=!!(di && di.src.indexOf('data:image/')===0);
+    closeKinariDetail();
+  }
+  var distinct={}; getCollection().forEach(function(i){ distinct[i.species]=1; });
+  return {ok: dataImgs===getCollection().length && tileImgs===tiles.length && tiles.length===getCollection().length && detailOk && detailImg,
+          collPortraits:dataImgs, tilePortraits:tileImgs, tiles:tiles.length, collection:getCollection().length,
+          cacheSpecies:Object.keys(_kinariPortraitCache||{}), distinctSpecies:Object.keys(distinct).length,
+          detailOk:detailOk, detailImg:detailImg};
 };
 function doAttune(r){
   if(!player || player.band[r.id]) return;
@@ -9062,6 +9235,24 @@ function captureKinariPortrait(def){
   _disposeGroup(mesh); _disposeGroup(disc);
   return url;
 }
+// Per-species portrait cache. Every Kinari picture in the menus —
+// Collection cards, Band menu Kinari tiles, sanctuary residents,
+// the detail view and the profile's companion picture — is the
+// same real offscreen render of that species' own 3D model, made
+// once by captureKinariPortrait and then reused. A species' model
+// never changes, so bonding, healing, transferring or making a
+// Kinari active only re-renders the lists, never the pictures —
+// and nothing renders per frame or per menu open beyond the first
+// sight of each species. No live 3D viewport runs in any menu.
+var _kinariPortraitCache={};
+function kinariPortraitURLFor(speciesId){
+  if(!speciesId || typeof KINARI==='undefined' || !KINARI[speciesId]) return null;
+  if(!_kinariPortraitCache) _kinariPortraitCache={};
+  if(_kinariPortraitCache[speciesId]) return _kinariPortraitCache[speciesId];
+  var url=captureKinariPortrait(KINARI[speciesId]);
+  if(url) _kinariPortraitCache[speciesId]=url;
+  return url||null;
+}
 function charPortraitSig(){
   return [draft.skin, draft.tunic, draft.hairColor, draft.hairStyle, draft.face, draft.accessory, draft.body, draft.height, draft.build].join('|');
 }
@@ -9082,9 +9273,10 @@ function refreshPortraits(force){
   }
   var act=(typeof getActiveInstance==='function') ? getActiveInstance() : null;
   var ks=act ? act.species : '';
-  if(force || ks!==_kinariPortraitSig){
-    var def=(typeof getCompanionDef==='function') ? getCompanionDef() : null;
-    var kurl=captureKinariPortrait(def);
+  if(ks!==_kinariPortraitSig){
+    // From the shared per-species cache — the companion's picture
+    // is the very same render the menus show, never a second one.
+    var kurl=ks ? kinariPortraitURLFor(ks) : null;
     if(kurl){ _kinariPortraitURL=kurl; _kinariPortraitSig=ks; }
   }
   if(_kinariPortraitURL) setPortraitImg('profKinariImg', _kinariPortraitURL, 'profKinariFallback');

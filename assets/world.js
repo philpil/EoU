@@ -4907,9 +4907,9 @@ function bindWorldInput(){
       if(lk==='q') doSkill();
       if(lk==='f') doSurge();
       if(lk==='r') doMend();
-      if(lk==='b') toggleBandMenu();
+      if(lk==='b') toggleRadial();
       if(lk==='t') openBandModal();
-      if(e.key==='Escape'){ closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); }
+      if(e.key==='Escape'){ closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); if(typeof toggleRadial==='function') toggleRadial(false); }
     }
   });
   addEventListener('keyup', function(e){ keys[e.key.toLowerCase()]=false; });
@@ -5056,9 +5056,9 @@ function bindWorldInput(){
   byId('abGather').addEventListener('click', doContextInteract);
   byId('abHeal').addEventListener('click', doMend);
   var abi2=byId('abInteract'); if(abi2) abi2.addEventListener('click', doContextInteract);
-  var abb2=byId('abBag'); if(abb2) abb2.addEventListener('click', function(){ toggleBandMenu(); });
+  var abb2=byId('abBag'); if(abb2) abb2.addEventListener('click', function(e){ e.stopPropagation(); toggleRadial(); });
   var ib=byId('interactBtn'); if(ib) ib.addEventListener('click', doContextInteract);
-  var bb=byId('bandMenuBtn'); if(bb) bb.addEventListener('click', function(e){ e.stopPropagation(); toggleBandMenu(); });
+  var bb=byId('bandMenuBtn'); if(bb) bb.addEventListener('click', function(e){ e.stopPropagation(); toggleRadial(); });
   var bd=byId('bandMenuBackdrop'); if(bd) bd.addEventListener('click', closeBandMenu);
   var bm=byId('bmMend'); if(bm) bm.addEventListener('click', function(){ doMend(); renderBandMenu(); });
   var bmi=byId('bmMendInfo'); if(bmi) bmi.addEventListener('click', function(){ toast('Mend costs '+(getKinari().id==='ripplekin'?10:15)+' Unity and restores 30 Health. Unity refills as you explore.'); });
@@ -5071,7 +5071,7 @@ function bindWorldInput(){
   var bcol=byId('bmCollection'); if(bcol) bcol.addEventListener('click', function(){ openCollection(); });
   var spb=byId('sprintBtn'); if(spb) spb.addEventListener('click', function(e){ e.stopPropagation(); toggleSprint(); });
   document.querySelectorAll('#bandMenuSheet .bm-home-btn').forEach(function(nb){ nb.addEventListener('click', function(){ setBandPanel(nb.getAttribute('data-bmpanel')); }); });
-  document.querySelectorAll('#bandMenuSheet .bm-back').forEach(function(bb2){ bb2.addEventListener('click', function(){ setBandPanel('home'); }); });
+  document.querySelectorAll('#bandMenuSheet .bm-back').forEach(function(bb2){ bb2.addEventListener('click', function(e){ e.stopPropagation(); closeBandMenu(); toggleRadial(true); }); });
   var bcb=byId('bmCloseBubble'); if(bcb) bcb.addEventListener('click', closeBandMenu);
   var bom=byId('bmOpenMap'); if(bom) bom.addEventListener('click', function(){ closeBandMenu(); openFullMap(); });
   var bct=byId('btnConfirmTransfer'); if(bct) bct.addEventListener('click', doTransfer);
@@ -8827,7 +8827,7 @@ function journalEntries(sec){
    {t:'Combat',d:'Real-time, three moves: Strike (Space), Kinari Skill (Q), Bond Surge (F, 25 Unity). Mend (R) heals.'},
    {t:'Gathering',d:'Gold-ringed oaks and field stones, three hits each. Plain forest is habitat, not firewood.'},
    {t:'Sanctuary Transport',d:'Attune a sanctuary in person, then travel between linked sanctuaries from the Band menu or map.'},
-   {t:'Quick Menu',d:'Long-press the gold Band button for the radial quick menu. Favourite consumables appear as quick slots.'}
+   {t:'Quick Menu',d:'Press the gold Band button for the radial menu — Sanctuaries, Kinari, Dex, Trials, Bag, Quests, Journal, Map, Help and Profile. Favourite consumables appear as quick slots.'}
   ];
 }
 function renderJournal(force){
@@ -8947,11 +8947,11 @@ function toggleRadial(force){
   radialOpen=(force!==undefined)?!!force:!radialOpen;
   menu.classList.toggle('open',radialOpen);
   if(radialOpen&&!menu.children.length){
-    var items=[['⛩','Sanctuaries','sanct'],['◈','Kinari','kinari'],['▣','Bag','bag'],['✦','Quests','quest'],['✎','Journal','journal'],['◎','Map','map'],['👤','Profile','profile']];
+    var items=[['⛩','Sanctuaries','sanct'],['◈','Kinari','kinari'],['📕','Dex','dex'],['🏅','Trials','trials'],['▣','Bag','bag'],['✦','Quests','quest'],['✎','Journal','journal'],['◎','Map','map'],['?','Help','help'],['👤','Profile','profile']];
     items.forEach(function(it,i){
       var ang=(i/items.length)*Math.PI*2-Math.PI/2;
       var b=document.createElement('button'); b.type='button'; b.className='radial-btn';
-      b.style.transform='translate(-50%,-50%) translate('+Math.round(Math.cos(ang)*86)+'px,'+Math.round(Math.sin(ang)*86)+'px)';
+      b.style.transform='translate(-50%,-50%) translate('+Math.round(Math.cos(ang)*118)+'px,'+Math.round(Math.sin(ang)*118)+'px)';
       b.innerHTML='<span>'+it[0]+'</span><small>'+it[1]+'</small>';
       b.addEventListener('click',function(){
         toggleRadial(false);
@@ -9019,12 +9019,8 @@ function updateBatch2HUD(dt){
 }
 (function initBatch2(){
   var btn=byId('bandMenuBtn');
-  if(btn){
-    var timer=null,longPressed=false;
-    btn.addEventListener('pointerdown',function(){ longPressed=false; timer=setTimeout(function(){ longPressed=true; toggleRadial(true); if(player&&player.settings&&player.settings.vibration!==false&&navigator.vibrate)navigator.vibrate(25); },450); });
-    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ btn.addEventListener(ev,function(){ if(timer)clearTimeout(timer); }); });
-    btn.addEventListener('click',function(e){ if(longPressed){ e.stopImmediatePropagation(); e.preventDefault(); longPressed=false; } },true);
-  }
+  /* V1.0.1 (Phil): one menu only — a normal press of the Band button
+     opens the radial menu (click handler in bindUI). No long-press. */
   document.addEventListener('click',function(e){
     var menu=byId('radialMenu');
     if(radialOpen&&menu&&!menu.contains(e.target)&&e.target!==btn) toggleRadial(false);
@@ -9109,7 +9105,7 @@ window.__testBatch2HUD=function(){
   toggleRadial(true);
   var radial=document.querySelectorAll('#radialMenu .radial-btn').length;
   toggleRadial(false);
-  return {ok:!!byId('compassStrip')&&radial===7,compass:!!byId('compassStrip'),scanCard:!!byId('scanCard'),quickSlots:!!byId('quickSlots'),radial:radial};
+  return {ok:!!byId('compassStrip')&&radial===10,compass:!!byId('compassStrip'),scanCard:!!byId('scanCard'),quickSlots:!!byId('quickSlots'),radial:radial};
 };
 
 /* ============================================================

@@ -6869,7 +6869,7 @@ function gather(res){
 function checkQuestGather(){
   if(player.quest===0 && player.gathered.wood>=3 && player.gathered.stone>=2){
     player.quest=1; gainHonour(draft.homeRegion, 50, 'homeland provisions'); checkAchievements();
-    toast('Provisions gathered! Now drive off 2 Hollow shades troubling Greenhollow.', 4200); tone(520,.2);
+    toast('Provisions gathered! Now drive off 2 Hollow shades troubling '+getRegion().name+'.', 4200); tone(520,.2);
   }
   updateHUD();
 }
@@ -6949,7 +6949,7 @@ function damageShade(sh, dmg, label){
     gainBondXP(getActiveInstance(), 10);
     setTimeout(function(){ respawnShade(sh); }, 12000);
     checkAchievements();
-    if(player.quest===1 && player.kills>=2){ player.quest=2; gainHonour(draft.homeRegion, 50, 'trail cleared'); toast('Greenhollow is safe. Walk the east road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
+    if(player.quest===1 && player.kills>=2){ player.quest=2; gainHonour(draft.homeRegion, 50, 'trail cleared'); toast(getRegion().name+' is safe. Walk the road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
   } else { if(sh.userData.b5kind && typeof onBatch5ShadeHit==='function') onBatch5ShadeHit(sh); toast(label+' — '+(sh.userData.b5name||'shade')+' at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
   updateHUD();
 }
@@ -7776,7 +7776,7 @@ window.__testWaypoint=function(){
   setWaypoint(-300, -120, true);
   var wp=getWaypoint(), d=waypointDist();
   var beaconOk=!!(wpBeacon && wpBeacon.group.visible && Math.abs(wpBeacon.group.position.x-(-300))<.2 && Math.abs(wpBeacon.group.position.z-(-120))<.2);
-  var saved=null; try{ saved=JSON.parse(localStorage.getItem(SAVE_KEY)); }catch(e){}
+  var saved=null; try{ saved=readSave(); }catch(e){}
   var saveOk=!!(saved && saved.player && saved.player.waypoint && Math.abs(saved.player.waypoint.x-(-300))<.2);
   var hintShown=!!(byId('waypointHint') && byId('waypointHint').classList.contains('show'));
   clearWaypoint(true);
@@ -8934,6 +8934,7 @@ function buildProfileAchievements(){
    ============================================================ */
 function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
+var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration']; // device-wide; all other settings are per character
 var B2_DEFAULT_SETTINGS={hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left'};
 function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
 function ensureBatch2(p){
@@ -8954,12 +8955,16 @@ function ensureBatch2(p){
   if(!p.metNpcs || typeof p.metNpcs!=='object') p.metNpcs={};
   if(!p.bondActivities || typeof p.bondActivities!=='object') p.bondActivities={};
   var stored=null; try{ stored=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); }catch(e){}
+  // V2.1.0 settings scope: quality and accessibility are GLOBAL (this
+  // device, shared by every character); gameplay settings are PER
+  // CHARACTER (saved in each slot). Global values win for their keys.
   p.settings=Object.assign({},B2_DEFAULT_SETTINGS,stored||{},p.settings||{});
+  if(stored){ GLOBAL_SETTING_KEYS.forEach(function(k){ if(stored[k]!==undefined) p.settings[k]=stored[k]; }); }
   // Backfill: a returning explorer already carries trail treats.
   if(_itemsFresh){ p.items.trailTreat=3; p.items.sweetbloom=2; p.items.healingSalve=1; } // starter pack, once — saved counts (even zero) never re-grant
   return p;
 }
-function saveSettings(){ if(!player) return; try{ localStorage.setItem(B2_SETTINGS_KEY,JSON.stringify(player.settings)); }catch(e){} if(typeof saveGame==='function') saveGame(false); }
+function saveSettings(){ if(!player) return; try{ var g={}; GLOBAL_SETTING_KEYS.forEach(function(k){ g[k]=player.settings[k]; }); localStorage.setItem(B2_SETTINGS_KEY,JSON.stringify(g)); }catch(e){} if(typeof saveGame==='function') saveGame(false); }
 
 /* ---------- Equipment catalogue ---------- */
 var EQUIPMENT=[
@@ -9602,7 +9607,7 @@ function toggleRadial(force){
       var ang=(i/items.length)*Math.PI*2-Math.PI/2;
       var b=document.createElement('button'); b.type='button'; b.className='radial-btn';
       b.style.transform='translate(-50%,-50%) translate('+Math.round(Math.cos(ang)*118)+'px,'+Math.round(Math.sin(ang)*118)+'px)';
-      b.innerHTML='<span>'+it[0]+'</span><small>'+it[1]+'</small>';
+      b.setAttribute('data-radial',it[2]); b.innerHTML='<span>'+it[0]+'</span><small>'+it[1]+'</small>';
       b.addEventListener('click',function(){
         toggleRadial(false);
         if(it[2]==='profile'){ if(typeof openProfile==='function')openProfile(); return; }
@@ -9713,7 +9718,7 @@ window.__testEquipment=function(){
   var bought=buyEquipment('swift-boots');
   var equipped=player.equipment.boots==='swift-boots';
   var spdUp=player.spd===before.spd+2;
-  var saved=null; try{saved=JSON.parse(localStorage.getItem(SAVE_KEY));}catch(e){}
+  var saved=null; try{saved=readSave();}catch(e){}
   var saveOk=!!(saved&&saved.player&&saved.player.equipment&&saved.player.equipment.boots==='swift-boots');
   equipItem(before.boots);
   if(before.owned.indexOf('swift-boots')<0)player.equipmentOwned=player.equipmentOwned.filter(function(id){return id!=='swift-boots';});
@@ -11545,18 +11550,37 @@ function removeBatch5Shade(sh){
   var i=shades.indexOf(sh); if(i>=0) shades.splice(i,1);
   if(sh.parent) sh.parent.remove(sh);
 }
+/* V2.1.0 balance fix (Phil's playtest: ~100 purple shades at once).
+   ONLY the boss itself (abomination / Project Unity) phase-summons.
+   Boss adds crossing 66%/33% HP used to advance phase and summon more
+   adds recursively — an exponential swarm. Adds never summon, and at
+   most BOSS_ADD_CAP adds are alive at once. */
+var BOSS_ADD_CAP = 3;
+function bossAddsAlive(){
+  return shades.filter(function(x){ return x.userData.b5kind==='bossadd' && !x.userData.dead; });
+}
+function clearBossAdds(){
+  var adds = bossAddsAlive();
+  adds.forEach(function(x){ x.userData.dead = true; x.visible = false; removeBatch5Shade(x); });
+  return adds.length;
+}
 function onBatch5ShadeHit(sh){
   if(b5Runtime.boss&&b5Runtime.boss.shade===sh) updateBossBar();
-  if(sh.userData.b5kind==='trial') return;
+  var kind = sh.userData.b5kind;
+  if(kind!=='abomination' && kind!=='projectunity') return; // trial shades and boss adds NEVER phase-summon
   var frac=sh.userData.hp/sh.userData.maxHp;
   var want=frac<=.33?3:(frac<=.66?2:1);
   if(want>sh.userData.phase){
     sh.userData.phase=want;
     sh.userData.speedMul*=1.18; sh.userData.dmgMul*=1.15;
-    var pt=sh.userData.anchor, n=want===3?2:1;
-    for(var i=0;i<n;i++) spawnBatch5Shade(pt.x+Math.cos(i*2.4+want)*4,pt.z+Math.sin(i*2.4+want)*4,
-      {kind:'bossadd',region:sh.userData.b5region,name:'Severance Shade',hp:34+player.level*4,scale:1.05,dmgMul:1,speedMul:1.1,tint:0x5a439e});
-    toast('◆ '+sh.userData.b5name+' cracks and surges — phase '+want+'! It calls shades to its side.',4200);
+    var pt=sh.userData.anchor, n=want===3?2:1, summoned=0;
+    for(var i=0;i<n;i++){
+      if(bossAddsAlive().length>=BOSS_ADD_CAP) break; // hard cap on concurrent adds
+      spawnBatch5Shade(pt.x+Math.cos(i*2.4+want)*4,pt.z+Math.sin(i*2.4+want)*4,
+        {kind:'bossadd',region:sh.userData.b5region,name:'Severance Shade',hp:26+player.level*3,scale:1.05,dmgMul:1,speedMul:1.1,tint:0x5a439e});
+      summoned++;
+    }
+    toast('◆ '+sh.userData.b5name+' cracks and surges — phase '+want+'!'+(summoned?' It calls shades to its side.':''),4200);
     tone(300,.35); updateBossBar();
   }
 }
@@ -11571,6 +11595,8 @@ function onBatch5ShadeDefeated(sh){
   }
   if(kind==='bossadd'){ player.essence+=2; gainXP(20); toast('Severance shade dispersed. +2 Essence',2400); return; }
   if(kind==='abomination'){
+    var clearedA=clearBossAdds();
+    if(clearedA) setTimeout(function(){ toast('The Severance shades it called come apart with it — '+clearedA+' dispersed.',3600); },6500);
     var b=b5(), first=!b.abominations[region];
     if(first) b.abominations[region]=true;
     bumpStat('abominations',1);
@@ -11581,6 +11607,8 @@ function onBatch5ShadeDefeated(sh){
     return;
   }
   if(kind==='projectunity'){
+    var clearedP=clearBossAdds();
+    if(clearedP) setTimeout(function(){ toast('The Severance shades it called come apart with it — '+clearedP+' dispersed.',3600); },8500);
     var b2=b5(), first2=!b2.projectUnity;
     b2.projectUnity=true; b2.chairmanRevealed=true;
     bumpStat('abominations',1);
@@ -11597,7 +11625,7 @@ function startAbomination(regionId){
   var pt=b5ArenaPts[regionId];
   var name=r.affinity+' Abomination';
   var sh=spawnBatch5Shade(pt.x,pt.z-4,{kind:'abomination',region:regionId,name:name,
-    hp:250+player.level*20,scale:2.4,dmgMul:1.7,speedMul:1.12,aggro:44,tint:B4_ACCENT[regionId]});
+    hp:170+player.level*14,scale:2.4,dmgMul:1.7,speedMul:1.12,aggro:44,tint:B4_ACCENT[regionId]});
   b5Runtime.boss={shade:sh,name:name,region:regionId,x:pt.x,z:pt.z};
   b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
   showBossBar(name); tone(220,.5);
@@ -11622,7 +11650,7 @@ function startProjectUnity(){
   if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
   b.chairmanRevealed=true; saveGame(false);
   var sh=spawnBatch5Shade(0,-58,{kind:'projectunity',region:null,name:'Project Unity',
-    hp:520+player.level*26,scale:3.1,dmgMul:2.2,speedMul:1.18,aggro:52,tint:0x8a6fc9});
+    hp:380+player.level*20,scale:3.1,dmgMul:2.2,speedMul:1.18,aggro:52,tint:0x8a6fc9});
   b5Runtime.boss={shade:sh,name:'Project Unity',region:null,x:0,z:-58};
   b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
   showBossBar('◆ Project Unity'); tone(180,.6);

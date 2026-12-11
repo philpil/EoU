@@ -1728,7 +1728,7 @@ function spawnPortal(x, z, colorHex, dur){
 function spawnResident(inst){
   if(!scene || !inst) return null;
   for(var i=0;i<residents.length;i++) if(residents[i].instanceId===inst.id) return residents[i];
-  var home=regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
+  var home=(inst.homeRegion==='crosshaven') ? {x:-48, z:-90, name:'Crosshaven'} : regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
   var a=Math.random()*Math.PI*2;
   // noGlow=true, like the wild Kinari: a resident must not bring its
   // own PointLight into the scene. Each one added mid-game changed
@@ -5047,7 +5047,20 @@ function nearestShard(maxD){
   shardMeshes.forEach(function(s){ if(!s.mesh.visible) return; var d=Math.hypot(playerMesh.position.x-s.x, playerMesh.position.z-s.z); if(d<bd){bd=d;best=s;} });
   return best;
 }
-var currentWild=null, lastNoneToast=0;
+var currentWild=null, lastNoneToast=0, currentBondDest=null;
+function bondDestinations(){
+  // Choose-a-sanctuary (mockup): home region by default, plus every
+  // linked sanctuary and Crosshaven. Full sanctuaries are listed
+  // but cannot be chosen until upgraded.
+  ensureProgress();
+  var ids=[draft.homeRegion];
+  REGIONS.forEach(function(r){ if(r.id!==draft.homeRegion && player.band && player.band[r.id]) ids.push(r.id); });
+  ids.push('crosshaven');
+  return ids.map(function(id){
+    var res=residentsAt(id).length, cap=sanctCapacity(id);
+    return {id:id, label:sanctLabel(id), residents:res, capacity:cap, full:res>=cap};
+  });
+}
 function nearestWild(maxD){
   var best=null, bd=maxD;
   wildKinari.forEach(function(w){ var d=Math.hypot(playerMesh.position.x-w.mesh.position.x, playerMesh.position.z-w.mesh.position.z); if(d<bd){bd=d;best=w;} });
@@ -5069,7 +5082,24 @@ function openKinariPanel(w){
     var owned=countSpecies(w.species);
     byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>'
       + (owned ? '<br><span style="color:var(--gold2)">You already have '+owned+' '+k.name+' in your collection — duplicates are welcome; each one is its own Kinari in your bag.</span>' : '');
-    byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>';
+    var dests=bondDestinations();
+    if(!currentBondDest || !dests.some(function(d){ return d.id===currentBondDest && !d.full; })){
+      var firstOpen=dests.filter(function(d){ return !d.full; })[0];
+      currentBondDest=firstOpen ? firstOpen.id : draft.homeRegion;
+    }
+    if(dests.length>1){
+      var destWrap=document.createElement('div'); destWrap.className='bond-dest';
+      destWrap.innerHTML='<div class="bond-dest-title">Send '+k.name+' to live at:</div>';
+      dests.forEach(function(d){
+        var db=document.createElement('button'); db.type='button';
+        db.className='btn bond-dest-btn'+(currentBondDest===d.id?' primary':'');
+        db.disabled=d.full;
+        db.textContent=(currentBondDest===d.id?'✦ ':'')+d.label+' — '+d.residents+' / '+d.capacity+' residents'+(d.full?' (full — upgrade to house more)':'');
+        db.addEventListener('click', function(){ currentBondDest=d.id; openKinariPanel(w); });
+        destWrap.appendChild(db);
+      });
+      btns.appendChild(destWrap);
+    }
     addBtn((info.approach==='care'?'★ ':'')+'Care — Offer trail treats (1 Essence)', function(){ bondWild('care'); });
     addBtn((info.approach==='challenge'?'★ ':'')+'Challenge — A friendly trial (15 Unity)', function(){ bondWild('challenge'); });
     addBtn((info.approach==='help'?'★ ':'')+'Help — Lend a hand on its road', function(){ bondWild('help'); });
@@ -5079,6 +5109,7 @@ function openKinariPanel(w){
     addBtn('Scan with the Unity Band', function(){
       triggerCharAction('scan');
       player.codex[w.species]='scanned'; tone(920,.25); gainXP(10);
+      bumpStat('scans',1); gainHonour(w.region, 10, 'Kinari scanned'); checkAchievements();
       toast('Scanned '+k.name+' — its behaviour is recorded in your World Codex. +10 XP', 3200);
       updateHUD(); openKinariPanel(w);
     }, true);
@@ -5112,23 +5143,32 @@ function bondWild(method){
   // the player's home-region sanctuary, where it will live. The loop
   // animates the departure and the arrival. Every bond adds a NEW
   // individual to the collection — duplicates included.
-  ensureCollection();
-  var inst=makeKinariInstance(w.species, {homeRegion:draft.homeRegion, originRegion:w.region});
+  ensureCollection(); ensureProgress();
+  var destId=currentBondDest||draft.homeRegion;
+  var destFull=residentsAt(destId).length>=sanctCapacity(destId);
+  if(destFull){
+    var openDest=bondDestinations().filter(function(d){ return !d.full; })[0];
+    if(openDest){ destId=openDest.id; toast(sanctLabel(currentBondDest||draft.homeRegion)+' is full — '+k.name+' will live at '+openDest.label+' instead. Upgrade a sanctuary to house more Kinari.', 5200); }
+  }
+  var inst=makeKinariInstance(w.species, {homeRegion:destId, originRegion:w.region});
   player.collection.push(inst);
   w.bondedInstanceId=inst.id;
   syncResidentsListFromCollection();
-  var homeR=regionById(draft.homeRegion);
+  bumpStat('bonds',1);
+  gainHonour(w.region, 40, 'Kinari bonded');
+  checkAchievements();
+  var homeR=(destId==='crosshaven') ? {name:'Crosshaven Great'} : regionById(destId);
   spawnPortal(w.mesh.position.x, w.mesh.position.z, k.color, 1.9);
   w.departing=true;
   departures.push({w:w, t:0, dur:1.5, species:w.species, instanceId:inst.id});
   toast('Bonded! '+k.name+' joins your collection ('+player.collection.length+' Kinari) · +10 Coins', 4200);
-  showDialogue(k.name+' — Bonded', how+' Then your Unity Band flares — a portal of '+k.element+' light opens beside '+k.name+', and it steps through to your '+homeR.name+' sanctuary, where it will live. It is now in your Kinari Collection — open the Unity Band menu (gold ✦ button) and tap View Kinari Collection to see it, heal it, or make it your active companion, from anywhere.');
+  showDialogue(k.name+' — Bonded', how+' Then your Unity Band flares — a portal of '+k.element+' light opens beside '+k.name+', and it steps through to the '+homeR.name+' Sanctuary, where it will live. It is now in your Kinari Collection — open the Unity Band menu (gold ✦ button) and tap View Kinari Collection to see it, heal it, or make it your active companion, from anywhere.');
   updateHUD();
 }
 function openResidentPanel(rs){
   currentWild=null;
   var k=KINARI[rs.species], inst=findInstance(rs.instanceId), home=regionById((inst&&inst.homeRegion)||draft.homeRegion);
-  var others=getCollection().filter(function(i){ return i.id!==rs.instanceId && i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
+  var others=residentsAt((inst&&inst.homeRegion)||draft.homeRegion).filter(function(i){ return i.id!==rs.instanceId; }).map(function(i){ return KINARI[i.species].name; });
   byId('kinName').textContent = k.name+' — Your '+home.name+' Sanctuary';
   byId('kinText').textContent = k.name+' lives here at your '+home.name+' sanctuary — it came through the Unity Band portal the moment you bonded, and this is its home now. It wanders the sanctuary grounds, bright-eyed and glad to see you.'
     + (inst ? ' Bond Level '+inst.bondLevel+' · Health '+Math.ceil(inst.hp)+' / '+inst.maxHp+'. You can heal it or make it your companion from the Kinari Collection in the Unity Band menu — no need to travel here.' : '')
@@ -5203,10 +5243,9 @@ function setBandPanel(name){
   if(name==='sanct'){ showSanctListView(); renderSanctuariesList(); }
 }
 function kinariAtSanctuary(regionId){
-  // Kinari live at the player's home-region sanctuary (they arrive
-  // there through the bond portal); the active companion travels.
-  if(!player) return [];
-  return getCollection().filter(function(inst){ return inst.id!==player.activeKinariId && (inst.homeRegion||draft.homeRegion)===regionId; });
+  // Kinari live at the sanctuary chosen when they were bonded (home
+  // region by default; any linked sanctuary, Crosshaven included).
+  return residentsAt(regionId);
 }
 function teleportToSanctuary(regionId){
   if(!player || !playerMesh) return;
@@ -5223,6 +5262,7 @@ function teleportToSanctuary(regionId){
   if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} } // redraw NOW — never show the pre-teleport area
   closeBandMenu(); closeModals();
   if(typeof spawnPortal==='function') spawnPortal(x, z, 0xd9a441, 1.5);
+  bumpStat('teleports',1); checkAchievements();
   toast('The Unity Band carries you to '+label+'.');
   updateHUD();
 }
@@ -5239,14 +5279,53 @@ function teleportToSanctuary(regionId){
 // is closed — it waits, ready to collect. A working Kinari is in
 // exactly one place: it cannot be made active companion or
 // transferred until its job is done and collected.
-var SANCT_SLOTS=3, SANCT_JOBS_PER_DAY=3, SANCT_JOB_REST_PCT=0.3;
+var SANCT_JOBS_PER_DAY=3, SANCT_JOB_REST_PCT=0.3, SANCT_RECOVER_SECS=120;
+// Job catalogue from Phil's sanctuary mockup (Overview/Kinari/Jobs/
+// Upgrades; Garden/Forge/Gathering/Rest cards with Assigned /
+// Available / Recovering state pills). Garden takes two helpers and
+// loves Verdant and Tide Kinari; a Good match earns half as much
+// again. Legacy job ids from earlier saves map onto the catalogue
+// with identical rewards, so in-flight jobs finish gracefully.
 var SANCT_JOBS=[
-  {id:'tend',   name:'Tend the Crystal Garden',   secs:60,  reward:{essence:6}},
-  {id:'gather', name:'Gather Sanctuary Supplies', secs:120, reward:{gold:14}},
-  {id:'repair', name:'Repair Paths & Fences',     secs:180, reward:{gold:18, essence:3}}
+  {id:'garden',    icon:'🌿', name:'Garden',    secs:60,  reward:{essence:6},          affinities:['Verdant','Tide'], maxHelpers:2,
+   desc:'Grow food with Verdant and Tide Kinari.', produce:'Berries · Herbs — produces food materials'},
+  {id:'forge',     icon:'🔨', name:'Forge',     secs:180, reward:{gold:18, essence:3}, affinities:['Ember','Terra'],  maxHelpers:1,
+   desc:'Refine materials and craft items.', produce:'Refined materials for the sanctuary'},
+  {id:'gathering', icon:'🧺', name:'Gathering', secs:120, reward:{gold:14},             affinities:[],                 maxHelpers:1,
+   desc:'Collect resources around the sanctuary.', produce:'Sanctuary supplies from the surrounding land'},
+  {id:'rest',      icon:'🌙', name:'Rest',      secs:60,  reward:{},                    affinities:[],                 maxHelpers:1,
+   desc:'Recover energy and build bonds.', produce:'Full health, a deeper bond, and recovery cleared'}
 ];
+var SANCT_JOB_LEGACY={tend:'garden', gather:'gathering', repair:'forge'};
 var sanctJobSeq=1;
-function sanctJobDef(jobId){ for(var i=0;i<SANCT_JOBS.length;i++) if(SANCT_JOBS[i].id===jobId) return SANCT_JOBS[i]; return SANCT_JOBS[0]; }
+function sanctJobDef(jobId){
+  var id=SANCT_JOB_LEGACY[jobId]||jobId;
+  for(var i=0;i<SANCT_JOBS.length;i++) if(SANCT_JOBS[i].id===id) return SANCT_JOBS[i];
+  return SANCT_JOBS[0];
+}
+function jobGoodMatch(def, inst){ return !!(def.affinities.length && KINARI[inst.species] && def.affinities.indexOf(KINARI[inst.species].element)>=0); }
+function jobRewardFor(def, goodMatch){
+  var r={}, k;
+  for(k in def.reward) r[k]=goodMatch ? Math.round(def.reward[k]*1.5) : def.reward[k];
+  return r;
+}
+function jobStateAt(sanctId, def){
+  // Mockup state pill for a job card at one sanctuary.
+  var here=jobsAtSanctuary(sanctId).filter(function(j){ return sanctJobDef(j.jobId).id===def.id; });
+  if(here.length) return {key:'assigned', label:'Assigned', jobs:here};
+  var resting=residentsAt(sanctId).filter(kinariRecovering);
+  if(def.id==='rest' && resting.length) return {key:'recovering', label:'Recovering', jobs:[]};
+  return {key:'available', label:'Available', jobs:[]};
+}
+function sanctWellbeing(id){
+  var res=residentsAt(id);
+  if(!res.length) return 'Quiet — no Kinari live here yet.';
+  var tired=res.filter(function(i){ return i.hp<i.maxHp*SANCT_JOB_REST_PCT; }).length;
+  var resting=res.filter(kinariRecovering).length;
+  if(tired) return 'Needs care — '+tired+' Kinari '+(tired===1?'is':'are')+' very tired. Heal or rest them.';
+  if(resting) return 'Resting — '+resting+' Kinari recovering after work, safe at home.';
+  return 'Comfortable — Fed, safe and in a familiar habitat.';
+}
 function sanctRewardText(reward){
   var parts=[];
   if(reward.gold) parts.push('+'+reward.gold+' Coins');
@@ -5276,30 +5355,46 @@ function fmtJobClock(ms){
   var m=Math.floor(s/60), ss=s%60;
   return m+':'+(ss<10?'0':'')+ss;
 }
-function kinariWorkBlock(inst, sanctId){
+function kinariWorkBlock(inst, sanctId, jobId){
   // Why this Kinari cannot be put to work right now, or '' if it can.
+  // The Rest job is the exception: it is FOR tired/recovering Kinari.
   if(!player) return 'No explorer yet';
   if(inst.id===player.activeKinariId) return 'Travelling with you — only Kinari living at a sanctuary can work';
   if((inst.homeRegion||draft.homeRegion)!==sanctId) return 'Lives at another sanctuary';
   if(jobForInstance(inst.id)) return 'Already working';
-  if(inst.hp < inst.maxHp*SANCT_JOB_REST_PCT) return 'Too tired to work — heal '+KINARI[inst.species].name+' in the Kinari Collection first';
+  var def=jobId ? sanctJobDef(jobId) : null;
+  if(kinariRecovering(inst) && (!def || def.id!=='rest'))
+    return 'Recovering after its last job — ready in '+fmtJobClock(inst.recoveringUntil-Date.now())+', or assign the Rest job';
+  if(inst.hp < inst.maxHp*SANCT_JOB_REST_PCT && (!def || def.id!=='rest'))
+    return 'Too tired to work — heal '+KINARI[inst.species].name+' in the Kinari Collection, or assign the Rest job';
   return '';
+}
+function kinariStateLabel(inst){
+  if(inst.id===player.activeKinariId) return {key:'active', label:'✦ Travelling with you'};
+  var job=jobForInstance(inst.id);
+  if(job) return {key:'working', label:'🔨 Working: '+sanctJobDef(job.jobId).name+(sanctJobReady(job)?' — ready to collect':'')};
+  if(kinariRecovering(inst)) return {key:'recovering', label:'🌙 Recovering '+fmtJobClock(inst.recoveringUntil-Date.now())};
+  return {key:'available', label:'Available'};
 }
 function assignSanctJob(sanctId, instId, jobId){
   if(!player) return false;
   ensureSanctJobs();
   var inst=findInstance(instId); if(!inst) return false;
-  var block=kinariWorkBlock(inst, sanctId);
+  var def=sanctJobDef(jobId);
+  var block=kinariWorkBlock(inst, sanctId, def.id);
   if(block){ toast(block+'.'); return false; }
-  if(jobsAtSanctuary(sanctId).length>=SANCT_SLOTS){ toast('All three work slots at this sanctuary are busy.'); return false; }
+  if(jobsAtSanctuary(sanctId).length>=sanctSlots(sanctId)){ toast('All '+sanctSlots(sanctId)+' work slots at this sanctuary are busy — upgrade the sanctuary for another slot.'); return false; }
+  var sameJob=jobsAtSanctuary(sanctId).filter(function(j){ return sanctJobDef(j.jobId).id===def.id; }).length;
+  if(sameJob>=def.maxHelpers){ toast(def.name+' already has its '+(def.maxHelpers===1?'helper':def.maxHelpers+' helpers')+' here.'); return false; }
   if(sanctJobsLeftToday()<=0){ toast('That is the day\u2019s three sanctuary jobs used — the limit resets when a new in-game day dawns.'); return false; }
-  var def=sanctJobDef(jobId), now=Date.now();
+  var now=Date.now(), good=jobGoodMatch(def, inst);
   player.sanctuaryJobs.push({id:'j'+(sanctJobSeq++)+'_'+instId, instanceId:instId, sanctuaryId:sanctId, jobId:def.id,
-    startedAt:now, endsAt:now+def.secs*1000, notified:false});
+    startedAt:now, endsAt:now+def.secs*1000, notified:false, goodMatch:good});
   player.jobsToday=(player.jobsToday||0)+1;
   saveGame(false);
   tone(660,.2);
-  toast(KINARI[inst.species].name+' starts work: '+def.name+' — done in '+Math.round(def.secs/60)+' min, reward '+sanctRewardText(def.reward)+'.', 4200);
+  var rewardText=def.id==='rest' ? 'full health and a deeper bond' : sanctRewardText(jobRewardFor(def, good))+(good?' (Good match bonus)':'');
+  toast(KINARI[inst.species].name+' starts work: '+def.name+' — done in '+Math.round(def.secs/60)+' min, reward '+rewardText+'.', 4200);
   return true;
 }
 function collectSanctJob(jobKey){
@@ -5309,15 +5404,48 @@ function collectSanctJob(jobKey){
   for(var i=0;i<player.sanctuaryJobs.length;i++) if(player.sanctuaryJobs[i].id===jobKey) job=player.sanctuaryJobs[i];
   if(!job || !sanctJobReady(job)) return false;
   var def=sanctJobDef(job.jobId), inst=findInstance(job.instanceId);
-  if(def.reward.gold) player.gold+=def.reward.gold;
-  if(def.reward.essence) player.essence+=def.reward.essence;
-  if(def.reward.wood) player.wood+=def.reward.wood;
-  if(def.reward.stone) player.stone+=def.reward.stone;
+  var reward=jobRewardFor(def, !!job.goodMatch);
+  if(reward.gold) player.gold+=reward.gold;
+  if(reward.essence) player.essence+=reward.essence;
+  if(reward.wood) player.wood+=reward.wood;
+  if(reward.stone) player.stone+=reward.stone;
   player.sanctuaryJobs=player.sanctuaryJobs.filter(function(j){ return j.id!==jobKey; });
+  bumpStat('jobs',1);
+  sanctState(job.sanctuaryId).harmony+=2;
+  if(job.sanctuaryId!=='crosshaven') gainHonour(job.sanctuaryId, 15, 'sanctuary work');
+  var tail='';
+  if(inst && def.id==='rest'){
+    inst.hp=inst.maxHp; inst.recoveringUntil=0;
+    gainBondXP(inst, 10);
+    bumpStat('rests',1);
+    tail=' — fully rested, health restored and your bond deepens';
+  } else if(inst){
+    // After work comes recovery: two minutes resting at the
+    // sanctuary before this Kinari is Available again (the Rest
+    // job clears it early). Working/recovering Kinari cannot be
+    // made companion or transferred.
+    inst.recoveringUntil=Date.now()+SANCT_RECOVER_SECS*1000;
+    tail=' — now recovering for '+Math.round(SANCT_RECOVER_SECS/60)+' min';
+  }
   saveGame(false);
   tone(880,.25);
-  toast((inst? KINARI[inst.species].name : 'Your Kinari')+' finished '+def.name+' — reward collected: '+sanctRewardText(def.reward)+'.', 4200);
+  toast((inst? KINARI[inst.species].name : 'Your Kinari')+' finished '+def.name+(def.id==='rest' ? tail+'.' : ' — reward collected: '+sanctRewardText(reward)+(job.goodMatch?' (Good match)':'')+tail+'.'), 4600);
+  checkAchievements();
   updateHUD();
+  return true;
+}
+function cancelSanctJob(jobKey){
+  // The mockup's Change button: free the helper to choose another.
+  // The day's started-job count is not refunded — stated in the toast.
+  if(!player) return false;
+  ensureSanctJobs();
+  var job=null;
+  player.sanctuaryJobs.forEach(function(j){ if(j.id===jobKey) job=j; });
+  if(!job) return false;
+  var inst=findInstance(job.instanceId);
+  player.sanctuaryJobs=player.sanctuaryJobs.filter(function(j){ return j.id!==jobKey; });
+  saveGame(false);
+  toast((inst? KINARI[inst.species].name : 'Your Kinari')+' steps away from '+sanctJobDef(job.jobId).name+' — choose a new helper. (Today\u2019s started-job count stays used.)', 4200);
   return true;
 }
 var sanctJobCheckT=0;
@@ -5334,7 +5462,7 @@ function checkSanctJobs(dt){
       j.notified=true; changed=true;
       var inst=findInstance(j.instanceId), def=sanctJobDef(j.jobId);
       var where=j.sanctuaryId==='crosshaven' ? 'Crosshaven' : regionById(j.sanctuaryId).name;
-      toast((inst? KINARI[inst.species].name : 'A Kinari')+' has finished '+def.name+' at the '+where+' Sanctuary — its reward ('+sanctRewardText(def.reward)+') is ready to collect in the Sanctuaries page.', 4600);
+      toast((inst? KINARI[inst.species].name : 'A Kinari')+' has finished '+def.name+' at the '+where+' Sanctuary — '+(def.id==='rest' ? 'collect its rest in the Sanctuaries page.' : 'its reward ('+sanctRewardText(jobRewardFor(def, !!j.goodMatch))+') is ready to collect in the Sanctuaries page.'), 4600);
       tone(760,.2);
     }
   });
@@ -5351,7 +5479,7 @@ function showSanctListView(){
 }
 function stopSanctDetailTimer(){ if(sanctDetailTimer){ clearInterval(sanctDetailTimer); sanctDetailTimer=null; } }
 function openSanctuaryDetail(id){
-  sanctDetailId=id;
+  sanctDetailId=id; sanctDetailTab='overview'; sanctAssignJobId=null;
   var l=byId('bmSanctList'), d=byId('bmSanctDetail'), h=byId('bmSanctHint');
   if(l) l.style.display='none';
   if(h) h.style.display='none';
@@ -5365,76 +5493,185 @@ function sanctDetailLabel(id){
   var r=regionById(id), on=!!(player.band && player.band[r.id]);
   return {label:r.name+' Sanctuary', sub:r.affinity+' segment '+(on?'lit':'dark')+(r.id===draft.homeRegion?' · Your home sanctuary':''), linked:on};
 }
+// Sanctuary detail tabs (mockup: Overview | Kinari | Jobs |
+// Upgrades, Residents x/y + Resting pills top-right). Phone-stacked:
+// tab row wraps, cards stack, one column throughout.
+var sanctDetailTab='overview', sanctAssignJobId=null, sanctAssignInstId=null;
+function sanctPillsHTML(id){
+  var res=residentsAt(id);
+  return '<span class="sanct-pill on">Residents '+res.length+' / '+sanctCapacity(id)+'</span>'
+       + '<span class="sanct-pill resting">🌙 Resting '+restingCount(id)+'</span>';
+}
 function renderSanctuaryDetail(){
   var d=byId('bmSanctDetail'); if(!d || !player || !sanctDetailId) return;
-  ensureSanctJobs();
+  ensureSanctJobs(); ensureProgress();
   var id=sanctDetailId, info=sanctDetailLabel(id);
-  var residentsHere=kinariAtSanctuary(id);
+  var residentsHere=residentsAt(id);
   var jobs=jobsAtSanctuary(id);
   var left=sanctJobsLeftToday();
+  var st=sanctState(id);
   var html='';
   html+='<button class="btn sanct-back" id="sanctBackBtn" type="button">← All Sanctuaries</button>';
-  html+='<div class="sanct-detail-head"><div><b>'+info.label+'</b><small>'+info.sub+'</small></div><span class="sanct-pill'+(info.linked?' on':'')+'">'+(info.linked?'● Linked':'○ Not linked')+'</span></div>';
-  if(info.linked) html+='<div class="sanct-actions" style="margin:8px 0 2px"><button class="btn primary" id="sanctDetailTeleport" type="button">✦ Teleport Here</button></div>';
-  else html+='<p class="bm-panel-hint" style="margin-top:8px">Not linked yet — visit this sanctuary in person and attune it (Interact) to open instant travel here. You can still see who lives here and put them to work.</p>';
-  // Who lives here
-  html+='<div class="sanct-sec-title">Kinari living here</div>';
-  if(id==='crosshaven'){
-    html+='<div class="sanct-empty-note">No Kinari live at the Great Sanctuary — it is the continent\u2019s hub, not a home. Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary, sent there through the Unity Band portal the moment you bond.</div>';
-  } else if(!residentsHere.length){
-    html+='<div class="sanct-empty-note">No Kinari live here yet. '+(id===draft.homeRegion ? 'Bond wild Kinari out on the roads and they will come to live here through the portal.' : 'Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary — Kinari only ever live at your home sanctuary, so this page lists who is native here in the wild: '+KINARI[regionById(id).kinari].name+(regionById(id).kinari2 ? ' and '+KINARI[regionById(id).kinari2].name : '')+'.')+'</div>';
-  } else {
-    residentsHere.forEach(function(inst){
-      var k=KINARI[inst.species], job=jobForInstance(inst.id);
-      var rp=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
-      html+='<div class="sanct-resident"><div class="sr-head">'
-        +(rp ? '<img class="sr-pic" src="'+rp+'" alt="'+k.name+' — a render of its 3D model">' : '')
-        +'<div style="flex:1;min-width:0"><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span><small>'+k.element+' affinity</small></div></div>'
-        +'<div class="sr-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span></div>';
-      if(job){
-        var jd=sanctJobDef(job.jobId), ready=sanctJobReady(job);
-        html+='<p class="sr-status" style="color:'+(ready?'var(--gold2)':'#cfe4ff')+'">'+(ready ? '✓ Finished '+jd.name+' — collect the reward from its work slot below.' : '🔨 Working — '+jd.name+' · <span data-job-countdown="'+job.id+'">'+fmtJobClock(job.endsAt-Date.now())+'</span> left')+'</p>';
-      } else {
-        var block=kinariWorkBlock(inst, id);
-        if(block) html+='<p class="sr-status" style="color:var(--muted)">'+block+'.</p>';
-        else if(jobs.length>=SANCT_SLOTS) html+='<p class="sr-status" style="color:var(--muted)">Idle — all three work slots here are busy right now.</p>';
-        else if(left<=0) html+='<p class="sr-status" style="color:var(--muted)">Idle — today\u2019s three sanctuary jobs are all used. The limit resets when a new in-game day dawns.</p>';
-        else {
-          html+='<p class="sr-status" style="color:#d7e4d7">Idle — put '+k.name+' to work:</p><div class="job-opts">';
-          SANCT_JOBS.forEach(function(jd2){
-            html+='<button type="button" class="btn" data-job-assign="'+jd2.id+'" data-job-inst="'+inst.id+'"><b>'+jd2.name+'</b><span>Takes '+Math.round(jd2.secs/60)+' min · Reward '+sanctRewardText(jd2.reward)+'</span></button>';
-          });
-          html+='</div>';
+  html+='<div class="sanct-detail-head"><div><b>'+info.label+'</b><small>'+info.sub+' · Level '+st.level+' sanctuary</small></div>'
+      + '<div class="sanct-head-pills"><span class="sanct-pill'+(info.linked?' on':'')+'">'+(info.linked?'● Linked':'○ Not linked')+'</span>'+sanctPillsHTML(id)+'</div></div>';
+  html+='<div class="sanct-tabs" role="tablist" aria-label="Sanctuary sections">'
+      + ['overview','kinari','jobs','upgrades'].map(function(t){
+          return '<button type="button" role="tab" aria-selected="'+(sanctDetailTab===t)+'" class="sanct-tab'+(sanctDetailTab===t?' sel':'')+'" data-sanct-tab="'+t+'">'+t.charAt(0).toUpperCase()+t.slice(1)+'</button>';
+        }).join('')
+      + '</div>';
+
+  if(sanctDetailTab==='overview'){
+    var ready=jobs.filter(sanctJobReady).length;
+    html+='<div class="sanct-sec-title">Overview</div>';
+    html+='<div class="sanct-overview-grid">'
+      + '<div class="sanct-stat"><b>Level '+st.level+'</b><span>Sanctuary level</span></div>'
+      + '<div class="sanct-stat"><b>'+residentsHere.length+' / '+sanctCapacity(id)+'</b><span>Residents</span></div>'
+      + '<div class="sanct-stat"><b>'+restingCount(id)+'</b><span>Resting / recovering</span></div>'
+      + '<div class="sanct-stat"><b>'+jobs.length+' / '+sanctSlots(id)+'</b><span>Work slots busy'+(ready?' · '+ready+' ready':'' )+'</span></div>'
+      + '<div class="sanct-stat"><b>'+st.harmony+'</b><span>Harmony</span></div>'
+      + '<div class="sanct-stat"><b>'+left+' left</b><span>Jobs today ('+(player.jobsToday||0)+' of '+SANCT_JOBS_PER_DAY+' started)</span></div>'
+      + '</div>';
+    html+='<p class="sr-status" style="color:#d7e4d7">Wellbeing: '+sanctWellbeing(id)+'</p>';
+    if(id==='crosshaven') html+='<p class="bm-panel-hint">The Great Sanctuary is the continent’s hub — and now a home too: when you bond a Kinari you may choose to send it here, as well as to any linked regional sanctuary.</p>';
+    else if(!info.linked) html+='<p class="bm-panel-hint">Not linked yet — visit this sanctuary in person and attune it (Interact) to open instant travel and upgrades here. You can still see who lives here and put them to work.</p>';
+    html+='<div class="sanct-actions sanct-overview-actions">';
+    if(info.linked) html+='<button class="btn primary" id="sanctDetailTeleport" type="button">✦ Teleport Here</button>';
+    html+='<button class="btn" id="sanctViewHabitat" type="button">🌿 View Habitat</button>';
+    html+='</div>';
+  }
+
+  if(sanctDetailTab==='kinari'){
+    html+='<div class="sanct-sec-title">Kinari living here</div>';
+    if(!residentsHere.length){
+      var natives = id==='crosshaven' ? '' : ' Native Kinari here: '+KINARI[regionById(id).kinari].name+(regionById(id).kinari2 ? ' and '+KINARI[regionById(id).kinari2].name : '')+'.';
+      html+='<div class="sanct-empty-note">No Kinari live here yet. Bond wild Kinari out on the roads and choose this sanctuary as their home through the portal.'+natives+'</div>';
+    } else {
+      residentsHere.forEach(function(inst){
+        var k=KINARI[inst.species], state=kinariStateLabel(inst);
+        var rp=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+        html+='<div class="sanct-resident"><div class="sr-head">'
+          +(rp ? '<img class="sr-pic" src="'+rp+'" alt="'+k.name+' — a render of its 3D model">' : '')
+          +'<div style="flex:1;min-width:0"><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span><small>'+k.element+' affinity</small></div>'
+          +'<span class="job-state-pill '+state.key+'">'+state.label+'</span></div>'
+          +'<div class="sr-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span></div>';
+        var job=jobForInstance(inst.id);
+        if(job){
+          var jd=sanctJobDef(job.jobId), ready=sanctJobReady(job);
+          html+='<p class="sr-status" style="color:'+(ready?'var(--gold2)':'#cfe4ff')+'">'+(ready ? '✓ Finished '+jd.name+' — collect it from the Jobs tab.' : '🔨 Working — '+jd.name+' · <span data-job-countdown="'+job.id+'">'+fmtJobClock(job.endsAt-Date.now())+'</span> left')+'</p>';
+        } else if(kinariRecovering(inst)){
+          html+='<p class="sr-status" style="color:#d9c8ff">🌙 Recovering — Available again in <span data-rec-countdown="'+inst.id+'">'+fmtJobClock(inst.recoveringUntil-Date.now())+'</span>, or assign the Rest job to clear it.</p>'
+            +'<div class="job-opts"><button type="button" class="btn" data-job-assign="rest" data-job-inst="'+inst.id+'"><b>🌙 Rest</b><span>1 min · full health, deeper bond, recovery cleared</span></button></div>';
+        } else {
+          var block=kinariWorkBlock(inst, id);
+          if(block) html+='<p class="sr-status" style="color:var(--muted)">'+block+'.</p>';
+          else if(jobs.length>=sanctSlots(id)) html+='<p class="sr-status" style="color:var(--muted)">Available — all '+sanctSlots(id)+' work slots here are busy right now.</p>';
+          else if(left<=0) html+='<p class="sr-status" style="color:var(--muted)">Available — today’s three sanctuary jobs are all used. The limit resets when a new in-game day dawns.</p>';
+          else {
+            html+='<p class="sr-status" style="color:#d7e4d7">Available — put '+k.name+' to work:</p><div class="job-opts">';
+            SANCT_JOBS.forEach(function(jd2){
+              var good=jobGoodMatch(jd2, inst);
+              html+='<button type="button" class="btn" data-job-assign="'+jd2.id+'" data-job-inst="'+inst.id+'"><b>'+jd2.icon+' '+jd2.name+(good?' · Good match':'')+'</b><span>'+jd2.desc+' Takes '+Math.round(jd2.secs/60)+' min · '+(jd2.id==='rest'?'full health + bond':sanctRewardText(jobRewardFor(jd2,good)))+'</span></button>';
+            });
+            html+='</div>';
+          }
+        }
+        html+='</div>';
+      });
+    }
+  }
+
+  if(sanctDetailTab==='jobs'){
+    html+='<div class="sanct-sec-title">Sanctuary Jobs</div>';
+    html+='<div class="sanct-jobs-line">Jobs started today: <b>'+(player.jobsToday||0)+' of '+SANCT_JOBS_PER_DAY+'</b> · <b>'+left+'</b> left, across all sanctuaries. The daily limit is three jobs a day; it resets when a new in-game day dawns. Only Kinari living here can work here — never your active companion. A working or recovering Kinari can’t be made your companion or transferred. After work, a Kinari recovers for '+Math.round(SANCT_RECOVER_SECS/60)+' minutes; the Rest job clears recovery early.</div>';
+    SANCT_JOBS.forEach(function(def){
+      var state=jobStateAt(id, def);
+      var here=state.jobs;
+      var desc=def.id==='gathering' ? 'Collect resources around '+(id==='crosshaven'?'Crosshaven':regionById(id).name)+'.' : def.desc;
+      html+='<div class="work-slot job-card"><div class="ws-head"><div><b>'+def.icon+' '+def.name+'</b><small>'+desc+'</small></div>'
+          + '<span class="job-state-pill '+state.key+'">'+state.label+'</span></div>'
+          + '<p class="sr-status" style="color:var(--muted);font-size:13px;margin:6px 0 0">Harvest: '+def.produce+' · Takes '+Math.round(def.secs/60)+' min · '
+          + (def.id==='rest' ? 'Reward: full health + bond' : 'Reward '+sanctRewardText(def.reward)+(def.affinities.length?' · Good match ('+def.affinities.join(' / ')+') earns half as much again':''))+'</p>';
+      // Assigned Kinari rows (mockup: portrait + helper / Good match + Change)
+      html+='<div class="job-assigned-title">Assigned Kinari</div>';
+      for(var slotI=0; slotI<def.maxHelpers; slotI++){
+        var job=here[slotI];
+        if(job){
+          var inst=findInstance(job.instanceId), ready=sanctJobReady(job);
+          var rp2=inst && typeof kinariPortraitURLFor==='function' ? kinariPortraitURLFor(inst.species) : null;
+          var total=Math.max(1, job.endsAt-job.startedAt), pct=ready?100:Math.max(0,Math.min(100,(Date.now()-job.startedAt)/total*100));
+          html+='<div class="job-assigned-row" data-job-slot="'+job.id+'">'
+            +(rp2?'<img class="sr-pic" src="'+rp2+'" alt="">':'')
+            +'<div style="flex:1;min-width:0"><b style="color:'+(inst?KINARI[inst.species].css:'#fff')+'">'+(inst?KINARI[inst.species].name:'Kinari')+'</b>'
+            +'<small>'+(inst?KINARI[inst.species].element+' helper':'')+(job.goodMatch?' · Good match':'')+(ready?' · ✓ Finished':' · <span data-job-countdown="'+job.id+'">'+fmtJobClock(job.endsAt-Date.now())+'</span> left')+'</small>'
+            +'<div class="ws-bar"><i data-job-bar="'+job.id+'" style="width:'+pct+'%"></i></div></div>'
+            +(ready ? '<button type="button" class="btn primary" data-job-collect="'+job.id+'">Collect'+(def.id==='rest'?' Rest':' — '+sanctRewardText(jobRewardFor(def,!!job.goodMatch)))+'</button>'
+                    : '<button type="button" class="btn" data-job-change="'+job.id+'">Change</button>')
+            +'</div>';
+        } else {
+          html+='<div class="job-assigned-row empty"><div style="flex:1;min-width:0"><b>Empty helper slot</b><small>Assign a resident Kinari</small></div>'
+            +'<button type="button" class="btn" data-job-pick="'+def.id+'">Assign Kinari</button></div>';
+          if(sanctAssignJobId===def.id){
+            var eligible=residentsHere.filter(function(i){ return !kinariWorkBlock(i, id, def.id); });
+            html+='<div class="job-picker">';
+            if(!residentsHere.length) html+='<p class="sr-status" style="color:var(--muted)">No Kinari live here yet — bond one and choose this sanctuary as its home.</p>';
+            else if(!eligible.length) html+='<p class="sr-status" style="color:var(--muted)">No resident can take this job right now (working, recovering, or too tired).</p>';
+            else eligible.forEach(function(i2){
+              var good2=jobGoodMatch(def, i2);
+              html+='<button type="button" class="btn" data-job-assign="'+def.id+'" data-job-inst="'+i2.id+'"><b style="color:'+KINARI[i2.species].css+'">'+KINARI[i2.species].name+'</b><span>'+KINARI[i2.species].element+' helper'+(good2?' · Good match':'')+' · Bond Lv '+(i2.bondLevel||1)+' · HP '+Math.ceil(i2.hp)+'/'+i2.maxHp+'</span></button>';
+            });
+            html+='</div>';
+          }
         }
       }
+      html+='<p class="sr-status" style="color:#d7e4d7;font-size:13px;margin:8px 0 0">Wellbeing: '+sanctWellbeing(id)+'</p>';
       html+='</div>';
     });
   }
-  // Work slots
-  if(id!=='crosshaven'){
-    html+='<div class="sanct-sec-title">Work slots</div>';
-    html+='<div class="sanct-jobs-line">Sanctuary jobs started today: <b>'+(player.jobsToday||0)+' of '+SANCT_JOBS_PER_DAY+'</b> · <b>'+left+'</b> left today, across all sanctuaries. The daily limit is three jobs a day; it resets when a new in-game day dawns. Only Kinari living here can work here — never your active companion — and a working Kinari can\u2019t be made your companion or transferred until its job is collected.</div>';
-    for(var si=0; si<SANCT_SLOTS; si++){
-      var job=jobs[si];
-      if(!job){
-        html+='<div class="work-slot"><div class="ws-head"><div><b>Work slot '+(si+1)+'</b><small>Empty</small></div><span class="ws-state">Idle</span></div><p class="sr-status" style="color:var(--muted);font-size:13px;margin:6px 0 0">Put a resident Kinari to work from its card above — the job, its time and its reward are shown before you start.</p></div>';
-      } else {
-        var jd3=sanctJobDef(job.jobId), inst3=findInstance(job.instanceId), ready3=sanctJobReady(job);
-        var total=Math.max(1, job.endsAt-job.startedAt), pct=ready3 ? 100 : Math.max(0, Math.min(100, (Date.now()-job.startedAt)/total*100));
-        html+='<div class="work-slot'+(ready3?' ready':'')+'" data-job-slot="'+job.id+'"><div class="ws-head"><div><b>'+(inst3? KINARI[inst3.species].name : 'Kinari')+' — '+jd3.name+'</b><small>Reward '+sanctRewardText(jd3.reward)+'</small></div><span class="ws-state '+(ready3?'ready':'working')+'">'+(ready3?'Ready':'Working')+'</span></div>'
-          +'<div class="ws-bar"><i data-job-bar="'+job.id+'" style="width:'+pct+'%"></i></div>'
-          +(ready3 ? '<button type="button" class="btn primary" data-job-collect="'+job.id+'">Collect Reward — '+sanctRewardText(jd3.reward)+'</button>'
-                   : '<div class="ws-time"><span data-job-countdown="'+job.id+'">'+fmtJobClock(job.endsAt-Date.now())+'</span> left</div>')
-          +'</div>';
-      }
+
+  if(sanctDetailTab==='upgrades'){
+    var next=sanctNextLevel(id);
+    html+='<div class="sanct-sec-title">Upgrades</div>';
+    html+='<div class="work-slot"><div class="ws-head"><div><b>'+info.label+' — Level '+st.level+'</b><small>'+sanctLevelDef(id).label+'</small></div>'
+        + '<span class="job-state-pill available">Harmony '+st.harmony+'</span></div>'
+        + '<p class="sr-status" style="color:#d7e4d7">Houses <b>'+sanctCapacity(id)+' Kinari</b> · <b>'+sanctSlots(id)+' work slots</b>. Delivering essence helps your sanctuaries grow, unlocking new jobs, facilities and opportunities.</p>';
+    if(next){
+      html+='<p class="sr-status" style="color:#d7e4d7"><b>Level '+st.level+' → Level '+next.level+'</b><br>• More Kinari can be housed ('+sanctCapacity(id)+' → '+next.capacity+')<br>• New job roles available — another work slot ('+sanctSlots(id)+' → '+next.slots+')<br>• Unlocks new facilities<br>• Increases regional harmony</p>'
+        + '<button type="button" class="btn primary" id="sanctUpgradeBtn" '+(player.essence<next.cost?'disabled':'')+'>✦ Upgrade — Deliver '+next.cost+' Essence (you have '+player.essence+')</button>';
+      if(!info.linked && id!==draft.homeRegion) html+='<p class="sr-status" style="color:var(--muted)">Attune this sanctuary in person before it can grow.</p>';
+    } else {
+      html+='<p class="sr-status" style="color:var(--gold2)">This sanctuary stands at its highest level — a grand home for its Kinari.</p>';
     }
+    html+='</div>';
   }
+
   d.innerHTML=html;
   var back=byId('sanctBackBtn'); if(back) back.addEventListener('click', function(){ showSanctListView(); renderSanctuariesList(); });
+  d.querySelectorAll('[data-sanct-tab]').forEach(function(b){
+    b.addEventListener('click', function(){ sanctDetailTab=b.getAttribute('data-sanct-tab'); sanctAssignJobId=null; renderSanctuaryDetail(); });
+  });
   var tp=byId('sanctDetailTeleport'); if(tp) tp.addEventListener('click', function(){ teleportToSanctuary(id); });
+  var vh=byId('sanctViewHabitat');
+  if(vh) vh.addEventListener('click', function(){
+    if(info.linked){ teleportToSanctuary(id); }
+    else {
+      var r=regionById(id);
+      closeBandMenu();
+      if(typeof setWaypoint==='function') setWaypoint(r.x, r.z, true);
+      toast('Waypoint set for the '+r.name+' Sanctuary habitat — follow the gold beacon to see it in person.', 4200);
+    }
+  });
+  var up=byId('sanctUpgradeBtn');
+  if(up) up.addEventListener('click', function(){ if(upgradeSanctuary(id)){ renderSanctuaryDetail(); renderBandMenu(); } });
+  d.querySelectorAll('[data-job-pick]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var jid=b.getAttribute('data-job-pick');
+      sanctAssignJobId=(sanctAssignJobId===jid?null:jid);
+      renderSanctuaryDetail();
+    });
+  });
   d.querySelectorAll('[data-job-assign]').forEach(function(b){
     b.addEventListener('click', function(){
-      if(assignSanctJob(id, b.getAttribute('data-job-inst'), b.getAttribute('data-job-assign'))) renderSanctuaryDetail();
+      if(assignSanctJob(id, b.getAttribute('data-job-inst'), b.getAttribute('data-job-assign'))){ sanctAssignJobId=null; renderSanctuaryDetail(); }
     });
   });
   d.querySelectorAll('[data-job-collect]').forEach(function(b){
@@ -5442,11 +5679,18 @@ function renderSanctuaryDetail(){
       if(collectSanctJob(b.getAttribute('data-job-collect'))){ renderSanctuaryDetail(); renderBandMenu(); }
     });
   });
+  d.querySelectorAll('[data-job-change]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var job=null;
+      player.sanctuaryJobs.forEach(function(j){ if(j.id===b.getAttribute('data-job-change')) job=j; });
+      if(job && cancelSanctJob(job.id)){ sanctAssignJobId=sanctJobDef(job.jobId).id; renderSanctuaryDetail(); }
+    });
+  });
 }
 function updateSanctJobTimers(){
-  // Once a second while the detail page is open: tick the countdowns
-  // and progress bars in place, and re-render once when any job flips
-  // to ready (so its Collect button appears without a manual refresh).
+  // Once a second while the detail page is open: tick countdowns and
+  // progress bars in place; re-render once when a job flips to ready
+  // or a recovery ends, so states never go stale on screen.
   var d=byId('bmSanctDetail'); if(!d || !sanctDetailId || d.style.display==='none') return;
   if(!isBandMenuOpen()){ stopSanctDetailTimer(); return; }
   var needsRender=false, now=Date.now();
@@ -5455,8 +5699,13 @@ function updateSanctJobTimers(){
     if(j.sanctuaryId!==sanctDetailId) return;
     if(sanctJobReady(j)){
       var slot=d.querySelector('[data-job-slot="'+j.id+'"]');
-      if(slot && !slot.classList.contains('ready')) needsRender=true;
+      if(slot && !slot.querySelector('[data-job-collect]')) needsRender=true;
     }
+  });
+  d.querySelectorAll('[data-rec-countdown]').forEach(function(el){
+    var inst=findInstance(el.getAttribute('data-rec-countdown'));
+    if(!inst || !kinariRecovering(inst)) needsRender=true;
+    else el.textContent=fmtJobClock(inst.recoveringUntil-now);
   });
   if(needsRender){ renderSanctuaryDetail(); return; }
   d.querySelectorAll('[data-job-countdown]').forEach(function(el){
@@ -5480,11 +5729,12 @@ function renderSanctuariesList(){
     c.setAttribute('role','button'); c.setAttribute('tabindex','0');
     c.setAttribute('aria-label', opts.label+' — view Kinari and work slots');
     var kinHtml;
-    if(opts.id==='crosshaven') kinHtml='Hub sanctuary — <b>no Kinari live here</b>; your Kinari live at your home sanctuary below.';
+    if(opts.id==='crosshaven') kinHtml=residentsAt('crosshaven').length ? 'Kinari here: <b>'+residentsAt('crosshaven').map(function(inst){ return KINARI[inst.species].name; }).join('</b> · <b>')+'</b>' : 'Hub sanctuary — bond a Kinari and you may choose to send it here, or to any linked regional sanctuary.';
     else if(opts.kinari.length) kinHtml='Kinari here: <b>'+opts.kinari.map(function(inst){ var j=jobForInstance(inst.id); return KINARI[inst.species].name+' · Bond Lv '+(inst.bondLevel||1)+' · HP '+Math.ceil(inst.hp)+'/'+inst.maxHp+(j ? (sanctJobReady(j) ? ' · ✓ work ready to collect' : ' · 🔨 working') : ''); }).join('</b> · <b>')+'</b>';
-    else kinHtml='Kinari here: <b>none yet</b> · Native Kinari: '+KINARI[regionById(opts.id).kinari].name+(opts.id===draft.homeRegion ? ' · This is your home sanctuary — bonded Kinari arrive here through the portal' : ' · Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary');
-    var jobsHere=opts.id==='crosshaven' ? [] : jobsAtSanctuary(opts.id);
-    if(jobsHere.length) kinHtml+='<br>Work: <b>'+jobsHere.filter(function(j){ return !sanctJobReady(j); }).length+' working · '+jobsHere.filter(function(j){ return sanctJobReady(j); }).length+' ready to collect</b> of '+SANCT_SLOTS+' slots';
+    else kinHtml='Kinari here: <b>none yet</b> · Native Kinari: '+KINARI[regionById(opts.id).kinari].name+(opts.id===draft.homeRegion ? ' · Your home sanctuary' : '');
+    var jobsHere=jobsAtSanctuary(opts.id);
+    kinHtml+='<br>Level <b>'+sanctState(opts.id).level+'</b> · Residents <b>'+residentsAt(opts.id).length+' / '+sanctCapacity(opts.id)+'</b>'+(restingCount(opts.id)?' · 🌙 Resting <b>'+restingCount(opts.id)+'</b>':'');
+    if(jobsHere.length) kinHtml+='<br>Work: <b>'+jobsHere.filter(function(j){ return !sanctJobReady(j); }).length+' working · '+jobsHere.filter(function(j){ return sanctJobReady(j); }).length+' ready to collect</b> of '+sanctSlots(opts.id)+' slots';
     c.innerHTML='<div class="sanct-head"><div><b>'+opts.label+'</b><small>'+opts.sub+'</small></div><span class="sanct-pill'+(opts.linked?' on':'')+'">'+(opts.linked?'● Linked':'○ Not linked')+'</span></div>'
       +'<p class="sanct-kinari">'+kinHtml+'</p><div class="sanct-view-hint">Tap to view Kinari &amp; work slots ›</div><div class="sanct-actions"></div>';
     var acts=c.querySelector('.sanct-actions');
@@ -5499,7 +5749,7 @@ function renderSanctuariesList(){
     })(opts.id);
     list.appendChild(c);
   }
-  card({id:'crosshaven', label:'Crosshaven — Great Sanctuary', sub:'Central hub · always linked', linked:true, kinari:[]});
+  card({id:'crosshaven', label:'Crosshaven — Great Sanctuary', sub:'Central hub · always linked', linked:true, kinari:residentsAt('crosshaven')});
   REGIONS.forEach(function(r){
     var on=!!(player.band && player.band[r.id]);
     card({id:r.id, label:r.name+' Sanctuary', sub:r.affinity+' segment '+(on?'lit':'dark')+(r.id===draft.homeRegion?' · Your home sanctuary':''), linked:on, kinari:kinariAtSanctuary(r.id)});
@@ -5524,11 +5774,12 @@ window.__testSanctuaryJobs=function(opts){
   ensureSanctJobs();
   var homeId=draft.homeRegion;
   openSanctuaryDetail(homeId);
+  sanctDetailTab='jobs'; renderSanctuaryDetail();
   var residentsHere=kinariAtSanctuary(homeId);
   var out={ok:true, detailOpen:sanctDetailId===homeId,
            detailInDom:!!byId('bmSanctDetail') && byId('bmSanctDetail').style.display!=='none',
            residents:residentsHere.map(function(i){ return i.species; }),
-           slotsRendered:document.querySelectorAll('#bmSanctDetail .work-slot').length,
+           slotsRendered:document.querySelectorAll('#bmSanctDetail .job-card').length,
            jobsToday:player.jobsToday||0, jobsLeft:sanctJobsLeftToday(), gameDay:player.gameDay||1,
            activeJobs:player.sanctuaryJobs.map(function(j){ return j.jobId+'@'+j.sanctuaryId; })};
   if(opts.assign){
@@ -5547,6 +5798,10 @@ window.__testSanctuaryJobs=function(opts){
     out.rewardDelta={gold:player.gold-goldBefore, essence:player.essence-essBefore};
     out.jobsTodayAfter=player.jobsToday||0;
     out.workingAfterCollect=isKinariWorking(eligible.id);
+    out.recoveringAfterCollect=kinariRecovering(eligible);
+    out.blockedWhileRecovering=!!kinariWorkBlock(eligible, homeId, 'garden');
+    out.restAllowedWhileRecovering=!kinariWorkBlock(eligible, homeId, 'rest');
+    eligible.recoveringUntil=0; // leave the test Kinari Available again
     var saved=readSave();
     out.savedJobs=(saved && saved.player) ? (saved.player.sanctuaryJobs||[]).length : -1;
     renderSanctuaryDetail();
@@ -5566,7 +5821,7 @@ function renderCollection(){
   // Active companion first, then by species, then bond level
   coll.sort(function(a,b){ if(a.id===player.activeKinariId) return -1; if(b.id===player.activeKinariId) return 1; if(a.species!==b.species) return a.species<b.species?-1:1; return (b.bondLevel||1)-(a.bondLevel||1); });
   var sub=byId('collectionSub');
-  if(sub) sub.textContent='Every Kinari you have bonded, wherever you are — '+coll.length+' in total. Each picture is a render of that Kinari\u2019s own 3D model — tap it to see the Kinari up close. Only one travels with you as your active companion; the rest live at your '+regionById(draft.homeRegion).name+' sanctuary. Duplicates are listed separately.';
+  if(sub) sub.textContent='Every Kinari you have bonded, wherever you are — '+coll.length+' in total. Each picture is a render of that Kinari\u2019s own 3D model — tap it to see the Kinari up close. Only one travels with you as your active companion; the rest live at the sanctuary you chose for them. Duplicates are listed separately.';
   if(!coll.length){
     var e=document.createElement('div'); e.className='coll-empty';
     e.textContent='No Kinari yet. Scan and bond wild Kinari on the roads and they will appear here.';
@@ -5586,7 +5841,7 @@ function renderCollection(){
       +(purl ? '<img src="'+purl+'" alt="'+k.name+' — a render of its 3D model">' : '<span class="coll-fallback" style="color:'+k.css+'" aria-hidden="true">'+k.name.charAt(0)+'</span>')
       +'</button><div class="coll-main"><div class="coll-head"><div><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span>'
       +'<small>'+k.element+' affinity · From '+(origin? origin.name+' ('+origin.affinity+')' : homeR.name)+dupNote+'</small></div>'
-      +'<span class="coll-badge'+(isActive?' live':'')+'">'+(isActive?'✦ Active companion':(jobForInstance(inst.id)?'🔨 Working at sanctuary':'At sanctuary'))+'</span></div>'
+      +'<span class="coll-badge'+(isActive?' live':'')+'">'+(isActive?'✦ Active companion':(jobForInstance(inst.id)?'🔨 Working at sanctuary':(kinariRecovering(inst)?'🌙 Recovering':'At sanctuary')))+'</span></div>'
       +'<div class="coll-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>Home: '+homeR.name+' Sanctuary</span><span>Lives: '+instanceHomeLabel(inst)+'</span>'+(inst.starter?'<span>First bond</span>':'')+'</div>'
       +'<div class="coll-hpbar"><i class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
       +'<div class="coll-viewhint">Tap the picture to see '+k.name+' up close ›</div>'
@@ -5599,13 +5854,14 @@ function renderCollection(){
       var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label; b.disabled=!!disabled;
       b.addEventListener('click', fn); acts.appendChild(b); return b;
     }
-    var working=!!jobForInstance(inst.id);
+    var working=!!jobForInstance(inst.id), recovering=kinariRecovering(inst);
     if(isActive) abtn('✦ Travelling With You', function(){}, true, true);
     else if(working) abtn('🔨 Working — Job In Progress', function(){ setActiveCompanion(inst.id); }, false, false);
+    else if(recovering) abtn('🌙 Recovering — '+fmtJobClock(inst.recoveringUntil-Date.now()), function(){ setActiveCompanion(inst.id); }, false, false);
     else abtn('Make Active Companion', function(){ setActiveCompanion(inst.id); });
     var full=inst.hp>=inst.maxHp;
     abtn(full ? '♥ Fully Healed' : '✚ Heal — '+HEAL_COST+' Coins', function(){ healInstance(inst.id); }, false, full);
-    abtn(working ? 'Working — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer'), function(){ askTransfer(inst.id); }, false, inst.starter && !working);
+    abtn(working ? 'Working — No Transfer' : (recovering ? 'Recovering — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer')), function(){ askTransfer(inst.id); }, false, inst.starter && !working && !recovering);
     list.appendChild(card);
   });
   var note=byId('collectionNote');
@@ -5635,7 +5891,7 @@ function renderKinariDetail(){
   if(!inst){ wrap.innerHTML='<div class="coll-empty">This Kinari is no longer in your collection.</div>'; return; }
   var k=KINARI[inst.species];
   var origin=inst.originRegion ? regionById(inst.originRegion) : null;
-  var homeR=regionById(inst.homeRegion||draft.homeRegion);
+  var homeR=(inst.homeRegion==='crosshaven') ? {name:'Crosshaven Great'} : regionById(inst.homeRegion||draft.homeRegion);
   var isActive=inst.id===player.activeKinariId;
   var working=!!jobForInstance(inst.id);
   var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
@@ -5647,7 +5903,8 @@ function renderKinariDetail(){
   if(k.hp) gifts.push('+'+k.hp+' Health');
   if(k.unity) gifts.push('+'+k.unity+' Unity');
   if(k.gather) gifts.push('Double Essence from gathering');
-  var status=isActive ? '✦ Active companion — travelling with you' : (working ? '🔨 Working at the '+homeR.name+' Sanctuary' : 'At your '+homeR.name+' Sanctuary');
+  var recovering=kinariRecovering(inst);
+  var status=isActive ? '✦ Active companion — travelling with you' : (working ? '🔨 Working at the '+homeR.name+' Sanctuary' : (recovering ? '🌙 Recovering at the '+homeR.name+' Sanctuary — Available in '+fmtJobClock(inst.recoveringUntil-Date.now()) : 'At your '+homeR.name+' Sanctuary'));
   wrap.innerHTML='<div class="kd-hero"><div class="kd-pic">'
     +(purl ? '<img src="'+purl+'" alt="'+k.name+' — a render of its 3D model">' : '<span class="coll-fallback" style="color:'+k.css+'" aria-hidden="true">'+k.name.charAt(0)+'</span>')
     +'</div><div class="kd-main">'
@@ -5667,10 +5924,11 @@ function renderKinariDetail(){
   }
   if(isActive) abtn('✦ Travelling With You', function(){}, true, true);
   else if(working) abtn('🔨 Working — Job In Progress', function(){ setActiveCompanion(inst.id); renderKinariDetail(); }, false, false);
+  else if(recovering) abtn('🌙 Recovering — '+fmtJobClock(inst.recoveringUntil-Date.now()), function(){ setActiveCompanion(inst.id); renderKinariDetail(); }, false, false);
   else abtn('Make Active Companion', function(){ setActiveCompanion(inst.id); renderKinariDetail(); });
   var full=inst.hp>=inst.maxHp;
   abtn(full ? '♥ Fully Healed' : '✚ Heal — '+HEAL_COST+' Coins', function(){ healInstance(inst.id); renderKinariDetail(); }, false, full);
-  abtn(working ? 'Working — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer'), function(){ askTransfer(inst.id); }, false, inst.starter && !working);
+  abtn(working ? 'Working — No Transfer' : (recovering ? 'Recovering — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer')), function(){ askTransfer(inst.id); }, false, inst.starter && !working && !recovering);
 }
 (function wireKinariDetail(){
   var b=byId('kdBackCollection');
@@ -5689,13 +5947,14 @@ function refreshCompanionMesh(){
 function setActiveCompanion(id){
   var inst=findInstance(id); if(!inst || !player || id===player.activeKinariId) return;
   if(isKinariWorking(id)){ toast(KINARI[inst.species].name+' is working at its sanctuary — collect its job from the Sanctuaries page before it can travel with you.'); return; }
+  if(kinariRecovering(inst)){ toast(KINARI[inst.species].name+' is recovering after sanctuary work — Available in '+fmtJobClock(inst.recoveringUntil-Date.now())+', or clear it with the Rest job.'); return; }
   var prev=getActiveInstance();
   player.activeKinariId=id;
   if(playerMesh) spawnPortal(playerMesh.position.x, playerMesh.position.z, KINARI[inst.species].color, 1.4);
   refreshCompanionMesh();
   syncResidents();
   triggerCharAction('bond'); tone(880,.25);
-  toast(KINARI[inst.species].name+' is now your active companion'+(prev? ' — '+KINARI[prev.species].name+' returns to your '+regionById(draft.homeRegion).name+' sanctuary through the portal.' : '.'), 4200);
+  toast(KINARI[inst.species].name+' is now your active companion'+(prev? ' — '+KINARI[prev.species].name+' returns home through the portal ('+instanceHomeLabel(prev).toLowerCase()+').' : '.'), 4200);
   renderCollection(); updateHUD();
 }
 function healInstance(id){
@@ -5703,7 +5962,7 @@ function healInstance(id){
   if(inst.hp>=inst.maxHp){ toast(KINARI[inst.species].name+' is already at full health.'); return; }
   if(player.gold<HEAL_COST){ toast('Healing costs '+HEAL_COST+' coins — you have '+player.gold+'. Earn coins from quests and bonding.'); return; }
   player.gold-=HEAL_COST;
-  inst.hp=inst.maxHp;
+  inst.hp=inst.maxHp; bumpStat('heals',1); checkAchievements();
   triggerCharAction('mend'); tone(620,.25);
   toast(KINARI[inst.species].name+' healed to full health ('+inst.maxHp+' HP) for '+HEAL_COST+' coins. ♥', 3600);
   renderCollection(); updateHUD();
@@ -5711,6 +5970,7 @@ function healInstance(id){
 function askTransfer(id){
   var inst=findInstance(id); if(!inst || !player) return;
   if(isKinariWorking(id)){ toast(KINARI[inst.species].name+' is working at its sanctuary — it cannot be transferred until its job is done and collected.'); return; }
+  if(kinariRecovering(inst)){ toast(KINARI[inst.species].name+' is recovering after sanctuary work — it cannot be transferred until it has rested.'); return; }
   if(inst.starter){ toast('Your first bond is for life — '+KINARI[inst.species].name+' can never be transferred.'); return; }
   if(getCollection().length<=1){ toast('This is your only Kinari — bond another before transferring.'); return; }
   pendingTransferId=id;
@@ -5731,7 +5991,7 @@ function doTransfer(){
     refreshCompanionMesh();
   }
   player.collection=player.collection.filter(function(i){ return i.id!==inst.id; });
-  player.gold+=8; player.essence+=2;
+  player.gold+=8; player.essence+=2; bumpStat('transfers',1); checkAchievements();
   syncResidents();
   tone(420,.25);
   toast(KINARI[inst.species].name+' transferred — it returns to the wild roads a friend. +8 Coins · +2 Essence · '+player.collection.length+' Kinari remain.', 4600);
@@ -5779,6 +6039,9 @@ function doAttune(r){
   if(!player || player.band[r.id]) return;
   triggerCharAction('bond');
   player.band[r.id]=true; player.discovered[r.id]=true;
+  markRegionVisited(r.id, false);
+  gainHonour(r.id, 150, 'sanctuary attuned');
+  sanctState(r.id).harmony+=5;
   spawnPortal(r.x, r.z, KINARI[r.kinari].color, 1.8);
   refreshSanctuaryVisuals();
   gainXP(15); tone(980,.3);
@@ -5896,6 +6159,7 @@ function collectShard(sh){
   triggerCharAction('bond');
   sh.mesh.visible=false; if(sh.label) sh.label.visible=false;
   player.shards++;
+  checkAchievements();
   tone(980,.25);
   gainXP(15);
   if(player.shards>=3){ player.quest=5; toast('All 3 Ember Shards found! Return to Elder Kaen at the Ashen Plateau.', 4600); }
@@ -5912,6 +6176,7 @@ function gather(res){
     if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled '+(res.label?('a '+res.label):'a tree')+'. +1 Wood · +12 XP'); }
     else { player.stone++; player.gathered.stone++; gainXP(12); if(res.bonus==='essence'){ player.essence+=1; toast('You split the '+(res.label||'rock')+'. +1 Stone · +1 Essence · +12 XP'); } else { toast('You split the '+(res.label||'rock')+'. +1 Stone · +12 XP'); } }
     if(Math.random()<.6 || k.gather){ player.essence+= (k.gather?2:1); }
+    bumpStat('gathers',1); checkAchievements();
     setTimeout(function(){ res.hp=3; res.mesh.visible=true; }, k.gather?9000:16000);
     checkQuestGather();
   } else {
@@ -5922,7 +6187,8 @@ function gather(res){
 }
 function checkQuestGather(){
   if(player.quest===0 && player.gathered.wood>=3 && player.gathered.stone>=2){
-    player.quest=1; toast('Provisions gathered! Now drive off 2 Hollow shades troubling Greenhollow.', 4200); tone(520,.2);
+    player.quest=1; gainHonour(draft.homeRegion, 50, 'homeland provisions'); checkAchievements();
+    toast('Provisions gathered! Now drive off 2 Hollow shades troubling Greenhollow.', 4200); tone(520,.2);
   }
   updateHUD();
 }
@@ -5946,6 +6212,7 @@ function talkTo(npc){
       showDialogue('Elder Kaen','The shards, Explorer. Three of them — around the Ashen Plateau and out in the Cinder Fields, glowing like banked coals. You carry '+player.shards+' of 3. Follow the orange glow; your Band will stir near them.');
     } else if(player.quest===5){
       player.quest=6; player.gold+=120; player.flameCharm=true; player.band['embercrag']=true; player.discovered['embercrag']=true;
+      markRegionVisited('embercrag', false); gainHonour('embercrag', 200, 'Rekindle the Ember'); checkAchievements();
       if(typeof refreshSanctuaryVisuals==='function') refreshSanctuaryVisuals();
       gainXP(80);
       showDialogue('Elder Kaen','Three shards… and the heart-fire takes! Look — the Ember segment of your Unity Band burns again. Take this Flame Charm, forged in the first fire I ever lit, and 120 coins for the road. Embercrag stands with Crosshaven once more. Seven sanctuaries remain, Explorer — and Severance will not give them up quietly.');
@@ -5956,6 +6223,7 @@ function talkTo(npc){
   } else if(npc.role==='keeper'){
     if(player.quest===2){
       player.quest=3; player.gold+=30; gainXP(30);
+      markRegionVisited('crosshaven', false); checkAchievements();
       showDialogue('Crosshaven Keeper','Welcome to Crosshaven, heart of the continent — every road you will ever walk starts at this plaza. Word of your homeland deed reached us. Take 30 coins, and a charge: Elder Kaen of Embercrag, far to the south-east, guards a sanctuary gone dark. Seek him at the Ashen Plateau. And remember — every sanctuary you attune lights your Band and opens its transport link. Press T to travel between them.');
       toast('Crosshaven reached! +30 Coins · New quest: Rekindle the Ember', 4600);
     } else if(player.quest<2){
@@ -5992,7 +6260,8 @@ function damageShade(sh, dmg, label){
     toast('Shade dispersed! +2 Essence · +25 XP', 2600); tone(760,.2);
     gainBondXP(getActiveInstance(), 10);
     setTimeout(function(){ respawnShade(sh); }, 12000);
-    if(player.quest===1 && player.kills>=2){ player.quest=2; toast('Greenhollow is safe. Walk the east road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
+    checkAchievements();
+    if(player.quest===1 && player.kills>=2){ player.quest=2; gainHonour(draft.homeRegion, 50, 'trail cleared'); toast('Greenhollow is safe. Walk the east road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
   } else { toast(label+' — shade at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
   updateHUD();
 }
@@ -6461,11 +6730,11 @@ function loop(){
       dm.visible=false; dp.w.goneHome=true; dp.w.departing=false;
       dp.w.respawnAt=t+20; // a fresh wild Kinari wanders in ~20s later
       departures.splice(di,1);
-      var homeD=regionById(draft.homeRegion);
-      spawnPortal(homeD.x+2.5, homeD.z+2.5, KINARI[dp.species].color, 1.7);
       var arrived=findInstance(dp.instanceId);
+      var destD=(arrived && arrived.homeRegion==='crosshaven') ? {x:-48, z:-90, name:'Crosshaven Great'} : regionById((arrived&&arrived.homeRegion)||draft.homeRegion);
+      spawnPortal(destD.x+2.5, destD.z+2.5, KINARI[dp.species].color, 1.7);
       if(arrived) spawnResident(arrived); else syncResidents();
-      toast(KINARI[dp.species].name+' has gone through the portal to your '+homeD.name+' sanctuary — find it any time in your Kinari Collection.', 4600); tone(880,.25);
+      toast(KINARI[dp.species].name+' has gone through the portal to the '+destD.name+' Sanctuary — find it any time in your Kinari Collection.', 4600); tone(880,.25);
       updateHUD();
     }
   }
@@ -6567,6 +6836,7 @@ function loop(){
   if(miniT<=0){ miniT=.1; drawMinimap(); }
   try{ updateWaypoint(dt, t); }catch(e){}
   try{ checkSanctJobs(dt); }catch(e){}
+  try{ updateProgressTick(dtRaw); }catch(e){}
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -6697,6 +6967,7 @@ function setWaypoint(x, z, silent){
   var r=Math.hypot(x, z), maxR=WORLD_R-8;
   if(r>maxR){ x*=maxR/r; z*=maxR/r; }
   player.waypoint={x:+x.toFixed(1), z:+z.toFixed(1)};
+  if(!silent){ bumpStat('waypoints',1); checkAchievements(); }
   syncWaypointBeacon();
   refreshWaypointUI();
   if(typeof saveGame==='function') saveGame(false);
@@ -7640,7 +7911,7 @@ function renderProfile(rebuild){
   if(cht && act) cht.textContent=Math.ceil(act.hp)+' / '+act.maxHp;
   var chb=byId('profCompHpBar');
   if(chb && act){ var pct2=Math.max(0, Math.min(100, act.hp/act.maxHp*100)); chb.style.width=pct2+'%'; chb.className=(pct2<35?'low':''); }
-  if(rebuild){ buildProfileAppearance(); buildProfileSkills(); buildProfileCompanion(); }
+  if(rebuild){ buildProfileAppearance(); buildProfileSkills(); buildProfileCompanion(); buildProfileMeta(); buildProfileRegions(); buildProfileAchievements(); }
   refreshPortraits(false);
 }
 function openProfile(){
@@ -7661,7 +7932,10 @@ window.__testProfile=function(){
     avatar:!!_charPortraitURL, kinariPortrait:!!_kinariPortraitURL,
     skills:document.querySelectorAll('#profSkills .skill-branch').length,
     companion:!!byId('profCompanion') && byId('profCompanion').textContent.indexOf(getCompanionDef().name)>=0,
-    appearanceControls:document.querySelectorAll('#profAppearance .sw, #profAppearance .seg button').length };
+    appearanceControls:document.querySelectorAll('#profAppearance .sw, #profAppearance .seg button').length,
+    sections:document.querySelectorAll('.prof-nav-btn').length,
+    regionRows:document.querySelectorAll('#profRegions .region-row').length,
+    achievementRows:document.querySelectorAll('#profAchievements .ach-row').length };
 };
 (function wireProfile(){
   // The profile's only entry point: the character picture / vitals
@@ -7681,3 +7955,165 @@ buildAllChoices();
 refreshPreview();
 refreshMenuSaveUI();
 if(window.innerWidth<=900){ var ir0=byId('invRow'); if(ir0) ir0.classList.add('inv-hidden'); }
+
+
+// ---- Play time + region-visit detection (throttled) ----
+var progressTickT=0;
+function updateProgressTick(dt){
+  if(!player || !playerMesh) return;
+  player.playSeconds=(player.playSeconds||0)+Math.min(dt,5);
+  progressTickT-=dt; if(progressTickT>0) return; progressTickT=1.5;
+  ensureProgress();
+  var x=playerMesh.position.x, z=playerMesh.position.z;
+  if(Math.hypot(x,z)<150){ markRegionVisited('crosshaven', true); return; }
+  var r=regionAt(x,z);
+  // Only count a visit when genuinely in the region's lands, not
+  // merely nearest to it from a distant road.
+  if(r && Math.hypot(x-r.x, z-r.z)<330) markRegionVisited(r.id, true);
+}
+// Test hooks: Batch 1 systems
+window.__testSanctuaryTabs=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureProgress(); ensureSanctJobs();
+  var homeId=draft.homeRegion, out={ok:true, tabs:{}};
+  openSanctuaryDetail(homeId);
+  ['overview','kinari','jobs','upgrades'].forEach(function(t){
+    sanctDetailTab=t; renderSanctuaryDetail();
+    var d=byId('bmSanctDetail');
+    out.tabs[t]={tabBtns:d.querySelectorAll('[data-sanct-tab]').length,
+      pills:d.textContent.indexOf('Residents '+residentsAt(homeId).length+' / '+sanctCapacity(homeId))>=0,
+      resting:d.textContent.indexOf('Resting '+restingCount(homeId))>=0,
+      jobCards:d.querySelectorAll('.job-card').length,
+      statePills:d.querySelectorAll('.job-state-pill').length,
+      text:d.textContent.slice(0,60)};
+  });
+  out.level=sanctState(homeId).level; out.capacity=sanctCapacity(homeId); out.slots=sanctSlots(homeId);
+  out.ok=out.tabs.overview.tabBtns===4 && out.tabs.overview.pills && out.tabs.jobs.jobCards===4;
+  sanctDetailTab='overview'; renderSanctuaryDetail();
+  return out;
+};
+window.__testRegionalProgress=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureProgress();
+  return {ok:true, visited:visitedCount(),
+    regions:REGIONS.map(function(r){ return {id:r.id, visited:regionVisited(r.id), honour:honourPoints(r.id), level:honourLevel(r.id)}; }),
+    crosshaven:regionVisited('crosshaven')};
+};
+window.__testAchievements=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureProgress();
+  var unlocked=Object.keys(player.achievements.unlocked).length;
+  return {ok:true, total:ACHIEVEMENTS.length, unlocked:unlocked,
+    categories:['Exploration','Kinari','Story','Combat','Community','Special'].map(function(c){
+      return c+':'+ACHIEVEMENTS.filter(function(a){ return a.cat===c; }).length; }),
+    sample:ACHIEVEMENTS.slice(0,3).map(function(a){ return a.id+' '+achievementValue(a)+'/'+a.goal; })};
+};
+
+
+// ---- Player section: Appearance meta / Regions / Achievements ----
+var profSection='appearance', profRegionSel=null, profAchFilter='All', profAchSel=null;
+function setProfSection(name){
+  profSection=name;
+  document.querySelectorAll('.prof-nav-btn').forEach(function(b){ b.classList.toggle('sel', b.getAttribute('data-prof-section')===name); });
+  document.querySelectorAll('.prof-section').forEach(function(pn){ pn.classList.toggle('active', pn.getAttribute('data-prof-panel')===name); });
+}
+(function wireProfNav(){
+  document.querySelectorAll('.prof-nav-btn').forEach(function(b){
+    b.addEventListener('click', function(){ setProfSection(b.getAttribute('data-prof-section')); });
+  });
+})();
+function fmtPlayTime(secs){
+  secs=Math.floor(secs||0);
+  var h=Math.floor(secs/3600), m=Math.floor((secs%3600)/60), ss=secs%60;
+  return h+':'+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;
+}
+function buildProfileMeta(){
+  var wrap=byId('profAppearanceMeta'); if(!wrap || !player) return;
+  ensureProgress();
+  var q=questInfo();
+  var acc=ACCESSORIES.filter(function(a){ return a.id===draft.accessory; })[0];
+  var gear=STARTER_GEAR.map(function(g){ return g[0]; });
+  wrap.innerHTML='<div class="prof-meta-grid">'
+    + '<div class="prof-meta"><span>Play Time</span><b>'+fmtPlayTime(player.playSeconds)+'</b></div>'
+    + '<div class="prof-meta"><span>Location</span><b>'+currentAreaName()+'</b></div>'
+    + '<div class="prof-meta wide"><span>Current Objective</span><b>'+q[0]+'</b><small>'+q[1]+'</small></div>'
+    + '</div>'
+    + '<div class="sanct-sec-title">Equipped</div><div class="equip-grid">'
+    + '<div class="equip-tile"><span>🧢</span><b>Cap</b><small>Explorer cap</small></div>'
+    + '<div class="equip-tile"><span>🎒</span><b>Explorer Pack</b><small>'+(gear[1]||'Ration Pack')+' · '+(gear[2]||'Field Guide')+'</small></div>'
+    + '<div class="equip-tile"><span>✦</span><b>Unity Band</b><small>'+bandCount()+' / 8 segments lit</small></div>'
+    + '<div class="equip-tile"><span>🥾</span><b>Traveller Boots</b><small>Road-worn and ready</small></div>'
+    + '<div class="equip-tile"><span>◆</span><b>'+(acc?acc.name:'No accessory')+'</b><small>Accessory</small></div>'
+    + (player.flameCharm ? '<div class="equip-tile"><span>♨</span><b>Flame Charm</b><small>Gift of Elder Kaen</small></div>' : '')
+    + '</div>';
+}
+function buildProfileRegions(){
+  var wrap=byId('profRegions'); if(!wrap || !player) return;
+  ensureProgress();
+  if(!profRegionSel || !regionVisited(profRegionSel)){
+    var firstVisited=REGIONS.filter(function(r){ return regionVisited(r.id); })[0];
+    profRegionSel=firstVisited ? firstVisited.id : draft.homeRegion;
+  }
+  var html='<div class="sanct-sec-title">Regional Progress</div><div class="region-list">';
+  REGIONS.forEach(function(r){
+    var visited=regionVisited(r.id), pts=honourPoints(r.id), lvl=honourLevel(r.id);
+    var k=KINARI[r.kinari];
+    html+='<button type="button" class="region-row'+(profRegionSel===r.id?' sel':'')+(visited?'':' locked')+'" data-region-row="'+r.id+'">'
+      + '<span class="region-aff" style="background:'+k.css+'" aria-hidden="true">'+r.affinity.charAt(0)+'</span>'
+      + '<span class="region-main"><b>'+r.name+'</b><small>'+(visited ? 'Honour Level '+lvl : 'Not yet unlocked')+'</small>'
+      + '<span class="region-bar"><i style="width:'+Math.min(100,pts/10)+'%"></i></span></span>'
+      + '<span class="region-pts">'+pts.toLocaleString()+' / 1,000</span><span class="region-chev" aria-hidden="true">›</span></button>';
+  });
+  html+='</div>';
+  var sel=regionById(profRegionSel), selVisited=regionVisited(sel.id);
+  html+='<div class="region-detail"><h4>'+sel.name+' — '+REGION_MOTTOS[sel.id]+'</h4>'
+    + '<p>'+sel.desc+'</p>'
+    + (selVisited
+        ? '<p class="sr-status" style="color:#d7e4d7">Honour Level <b>'+honourLevel(sel.id)+'</b> · '+honourPoints(sel.id).toLocaleString()+' / 1,000 honour · Sanctuary '+(player.band && player.band[sel.id] ? 'attuned, Level '+sanctState(sel.id).level : 'not yet attuned')+'</p>'
+        : '<p class="sr-status" style="color:var(--muted)">Not yet unlocked — travel to '+sel.name+' to open its regional progress. Its sanctuary, Kinari and people are waiting.</p>')
+    + '<div class="sanct-sec-title">Region Rewards</div><ul class="region-rewards">'
+    + '<li>Access to '+sel.name+' Mounts</li><li>Unique Kinari Discoveries</li>'
+    + '<li>Special Items &amp; Crafting Recipes</li><li>New Quests</li></ul>'
+    + '<p class="hint">Rewards open as your Honour Level with '+sel.name+' grows — help its communities, bond its Kinari, attune and grow its sanctuary, and restore the natural balance.</p></div>';
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-region-row]').forEach(function(b){
+    b.addEventListener('click', function(){ profRegionSel=b.getAttribute('data-region-row'); buildProfileRegions(); });
+  });
+}
+function buildProfileAchievements(){
+  var wrap=byId('profAchievements'); if(!wrap || !player) return;
+  ensureProgress();
+  var cats=['All','Exploration','Kinari','Story','Combat','Community','Special'];
+  var unlockedCount=ACHIEVEMENTS.filter(function(a){ return player.achievements.unlocked[a.id]; }).length;
+  var html='<div class="ach-summary"><b>'+unlockedCount+' / '+ACHIEVEMENTS.length+' Achievements Unlocked</b>'
+    + '<div class="region-bar ach-bar"><i style="width:'+Math.round(unlockedCount/ACHIEVEMENTS.length*100)+'%"></i></div>'
+    + '<span>'+Math.round(unlockedCount/ACHIEVEMENTS.length*100)+'%</span></div>';
+  html+='<div class="ach-filters">'+cats.map(function(c){
+    return '<button type="button" class="ach-filter'+(profAchFilter===c?' sel':'')+'" data-ach-filter="'+c+'">'+c+'</button>';
+  }).join('')+'</div><div class="ach-list">';
+  ACHIEVEMENTS.filter(function(a){ return profAchFilter==='All' || a.cat===profAchFilter; }).forEach(function(a){
+    var date=player.achievements.unlocked[a.id];
+    var val=Math.min(achievementValue(a), a.goal);
+    var state=date ? '<span class="job-state-pill assigned">Unlocked '+date+'</span>'
+      : (val>0 ? '<span class="ach-prog"><span class="region-bar"><i style="width:'+Math.round(val/a.goal*100)+'%"></i></span>'+val.toLocaleString()+' / '+a.goal.toLocaleString()+'</span>'
+               : '<span class="job-state-pill available">🔒 Locked</span>');
+    html+='<button type="button" class="ach-row'+(profAchSel===a.id?' sel':'')+(date?' done':'')+'" data-ach-row="'+a.id+'">'
+      + '<span class="ach-icon" aria-hidden="true">'+a.icon+'</span>'
+      + '<span class="ach-main"><b>'+a.name+'</b><small>'+a.desc+'</small></span>'+state+'</button>';
+  });
+  html+='</div>';
+  var sel=ACHIEVEMENTS.filter(function(a){ return a.id===profAchSel; })[0];
+  if(sel){
+    var date2=player.achievements.unlocked[sel.id];
+    html+='<div class="region-detail ach-detail"><h4>'+sel.icon+' '+sel.name+'</h4><p>'+sel.desc+'</p>'
+      + '<p class="sr-status" style="color:#d7e4d7">Reward — <b>'+sel.reward+'</b></p>'
+      + '<p class="sr-status" style="color:var(--muted)">'+(date2 ? 'Unlocked on '+date2+'.' : 'Progress: '+Math.min(achievementValue(sel),sel.goal).toLocaleString()+' / '+sel.goal.toLocaleString()+' · '+sel.cat)+'</p></div>';
+  }
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-ach-filter]').forEach(function(b){
+    b.addEventListener('click', function(){ profAchFilter=b.getAttribute('data-ach-filter'); buildProfileAchievements(); });
+  });
+  wrap.querySelectorAll('[data-ach-row]').forEach(function(b){
+    b.addEventListener('click', function(){ profAchSel=b.getAttribute('data-ach-row'); buildProfileAchievements(); });
+  });
+}

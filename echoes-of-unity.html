@@ -425,7 +425,8 @@
       <dt>Menu, Mend &amp; Bag</dt><dd>Tap the gold ✦ Unity Band button at the bottom centre to open the midway menu — just five things: Sanctuaries, Kinari, Bag (Mend lives in the Bag), Quest and Map, one at a time. How to Play, the World Codex and Settings live behind the ? bubble in the menu's corner, out of the way. R also mends directly</dd>
       <dt>Attune a sanctuary</dt><dd>Every region has a sanctuary building — a stone temple with a great crystal — at its heart. Dormant ones are dim; visit in person, stand before it and press Interact to attune it. Attuning lights that region's segment on your Unity Band, wakes the building's crystal, and unlocks sanctuary transport to it — one more region reconnected</dd>
       <dt>Sanctuary transport</dt><dd>Unity Band menu (gold ✦ button) → Sanctuaries — every sanctuary is listed there with Linked / Not linked, the Kinari living at each one, and a Teleport button on the linked ones. T still opens the classic transport list. Travel is instant between attuned sanctuaries. You can also teleport from the full map: tap an attuned sanctuary's gold diamond and choose Teleport</dd>
-      <dt>Sanctuary work</dt><dd>In the Sanctuaries list, tap a sanctuary to open its page: the Kinari living there, and three work slots. Put a resident Kinari to work on a sanctuary job — the job, how long it takes and its reward are all shown before you start. Only Kinari living at that sanctuary can work there, never your active companion, and a working Kinari can't be made your companion or transferred until the job is done. At most three sanctuary jobs can be started per in-game day, across all sanctuaries; a new day resets the limit. When a job finishes, collect its reward from the work slot</dd>
+      <dt>Sanctuary work</dt><dd>In the Sanctuaries list, tap a sanctuary to open its page — Overview, Kinari, Jobs and Upgrades tabs, with Residents and Resting counts. Jobs are Garden, Forge, Gathering and Rest; affinity Good matches earn half as much again. Only Kinari living at that sanctuary can work there, never your active companion, and a working or recovering Kinari can't be made your companion or transferred. After work a Kinari recovers for two minutes — the Rest job clears recovery early and restores health. At most three sanctuary jobs can be started per in-game day, across all sanctuaries; a new day resets the limit. Deliver Essence on the Upgrades tab to grow a sanctuary: more residents, more work slots, more harmony. When you bond a Kinari, you choose which linked sanctuary it lives at</dd>
+      <dt>Regional Honour &amp; Achievements</dt><dd>Tap your character picture on the HUD for your Player section: Appearance, Companion, Regions and Achievements. Regions shows Honour Level and points for each region — earn honour by visiting, scanning and bonding Kinari, attuning and growing sanctuaries, and helping communities. Achievements celebrate the journey across Exploration, Kinari, Story, Combat, Community and Special</dd>
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap a sanctuary's diamond for travel options; tap anywhere else to set your waypoint. Use Close or press Esc to return</dd>
       <dt>Waypoint</dt><dd>On the full map, tap any spot to set a gold waypoint (tap elsewhere to move it, tap the waypoint itself or Clear to remove it). It shows as a diamond on the minimap — on the rim when it is off the edge of the close view — as a gold beacon in the world, and as a distance + direction pill under the minimap. It is saved with your journey, and clears itself when you arrive</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two slim bars at the top left are labelled as you play — Health (red) and Unity (blue), each with its exact current / max value beside it, like 100/100</dd>
@@ -499,16 +500,41 @@
       </div>
     </div>
 
-    <h3>Outfit &amp; Appearance</h3>
-    <p class="hint">The same choices as the character editor — change anything here and your explorer in the world changes with it, straight away, and it is saved with your journey.</p>
-    <div id="profAppearance"></div>
+    <!-- Player section (mockup left nav: Appearance / Companion /
+         Regions / Achievements), phone-stacked as a chip row. -->
+    <nav class="prof-nav" aria-label="Player sections">
+      <button type="button" class="prof-nav-btn sel" data-prof-section="appearance">Appearance</button>
+      <button type="button" class="prof-nav-btn" data-prof-section="companion">Companion</button>
+      <button type="button" class="prof-nav-btn" data-prof-section="regions">Regions</button>
+      <button type="button" class="prof-nav-btn" data-prof-section="achievements">Achievements</button>
+    </nav>
 
-    <h3>Skills Tree</h3>
-    <p class="hint">Your three moves, how they work right now, and what each branch grows into next. Locked nodes are planned progression — they are not in the game yet, and are labelled as such.</p>
-    <div id="profSkills"></div>
+    <section class="prof-section active" data-prof-panel="appearance" aria-label="Appearance">
+      <div id="profAppearanceMeta"></div>
+      <h3>Outfit &amp; Appearance</h3>
+      <p class="hint">The same choices as the character editor — change anything here and your explorer in the world changes with it, straight away, and it is saved with your journey.</p>
+      <div id="profAppearance"></div>
+    </section>
 
-    <h3>Active Companion</h3>
-    <div id="profCompanion"></div>
+    <section class="prof-section" data-prof-panel="companion" aria-label="Companion">
+      <h3>Active Companion</h3>
+      <div id="profCompanion"></div>
+      <h3>Skills Tree</h3>
+      <p class="hint">Your three moves, how they work right now, and what each branch grows into next. Locked nodes are planned progression — they are not in the game yet, and are labelled as such.</p>
+      <div id="profSkills"></div>
+    </section>
+
+    <section class="prof-section" data-prof-panel="regions" aria-label="Regions">
+      <h3>Regions</h3>
+      <p class="hint">Explore. Build trust. Restore balance. Each region has its own culture, Kinari, and people. Earn honour by helping its communities and restoring the natural balance.</p>
+      <div id="profRegions"></div>
+    </section>
+
+    <section class="prof-section" data-prof-panel="achievements" aria-label="Achievements">
+      <h3>Achievements</h3>
+      <p class="hint">Celebrate your journey, your discoveries, and the bonds you create.</p>
+      <div id="profAchievements"></div>
+    </section>
 
     <button class="btn primary" data-close style="margin-top:20px;width:100%">Close Profile</button>
   </div>

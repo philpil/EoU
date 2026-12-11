@@ -186,8 +186,9 @@ function getActiveInstance(){
 }
 function getCompanionDef(){ var a=getActiveInstance(); return a ? KINARI[a.species] : getKinari(); }
 function instanceHomeLabel(inst){
-  var home=regionById(inst.homeRegion || draft.homeRegion);
   if(player && inst.id===player.activeKinariId) return 'Travelling with you';
+  if((inst.homeRegion||draft.homeRegion)==='crosshaven') return 'At the Crosshaven Great Sanctuary';
+  var home=regionById(inst.homeRegion || draft.homeRegion);
   return 'At your '+home.name+' Sanctuary';
 }
 function gainBondXP(inst, n){
@@ -250,7 +251,10 @@ function saveSig(p){
   var cx = 0; if(p.codex) for(var c in p.codex) cx++;
   var collSig=''; if(p.collection) collSig=p.collection.map(function(i){ return i.species+':'+i.bondLevel+':'+Math.ceil(i.hp); }).join(',');
   var jobSig=''; if(p.sanctuaryJobs) jobSig=p.sanctuaryJobs.map(function(j){ return j.instanceId+':'+j.jobId; }).join(',')+';'+(p.jobsToday||0)+';'+(p.gameDay||1);
-  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
+  var progSig=''; if(p.honour) progSig=REGIONS.map(function(r){ return p.honour[r.id]||0; }).join(',');
+  if(p.sanctuaries) progSig+=';'+Object.keys(p.sanctuaries).sort().map(function(k){ return k+':'+(p.sanctuaries[k].level||1)+':'+(p.sanctuaries[k].harmony||0); }).join(',');
+  if(p.achievements && p.achievements.unlocked) progSig+=';ach'+Object.keys(p.achievements.unlocked).length;
+  return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
 function showSavedIndicator(){
   // Throttled: at most one pill per 15 seconds, however often autosave runs.
@@ -295,6 +299,8 @@ function saveGame(showIndicator){
                 shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {},
                 sanctuaryResidents: player.sanctuaryResidents || [], collection: player.collection || [], activeKinariId: player.activeKinariId || null,
                 sanctuaryJobs: player.sanctuaryJobs || [], jobsToday: player.jobsToday || 0, jobsDay: player.jobsDay || 1, gameDay: player.gameDay || 1,
+                sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
+                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0),
                 waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
       position: pos
     };
@@ -339,8 +345,11 @@ function continueJourney(){
              sanctuaryJobs: (sp.sanctuaryJobs || []).filter(function(j){ return j && j.instanceId && j.jobId && typeof j.endsAt === 'number'; }),
              jobsToday: sp.jobsToday || 0, jobsDay: sp.jobsDay || 1, gameDay: sp.gameDay || 1,
              collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
+             sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
+             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0,
              waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
   ensureCollection();
+  ensureProgress();
   timeHours = (typeof sp.timeHours === 'number' && isFinite(sp.timeHours)) ? ((sp.timeHours % 24) + 24) % 24 : 8;
   lastTimeSaveH = timeHours; lastClockText = ''; lastDayHour = timeHours;
   lastSaveSig = saveSig(player);
@@ -518,11 +527,13 @@ byId('btnEnterWorld').addEventListener('click', function(){
              atk:s.atk, def:s.def, spd:s.spd, wood:0, stone:0, essence:0, gold:25, quest:0,
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
              band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null,
-             sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1 };
+             sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1,
+             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0 };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; lastDayHour = 8; // every new journey begins at 08:00, on day 1
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   player.activeKinariId=player.collection[0].id;
   syncResidentsListFromCollection();
+  ensureProgress();
   draft.name = name;
   pendingSpawn = null; lastSavedPos = null; lastSaveSig = null;
   showScreen('gameScreen');
@@ -655,4 +666,193 @@ function gainXP(n){
     toast('Level '+player.level+'! Your bond with '+getKinari().name+' deepens. Health restored.', 4200); tone(660,.25);
   }
   updateHUD();
+}
+
+
+// ============================================================
+// BATCH 1 — SANCTUARY LEVELS, REGIONAL HONOUR, ACHIEVEMENTS
+// (Phil's approved 31-item programme, items 1-6; mockups:
+// prototype-design/gameplay-and-interface — sanctuary jobs screen,
+// Player > Regions honour panel, Player > Achievements.)
+// All new save fields default safely and backfill from existing
+// state, so an older save keeps everything it had earned.
+// ============================================================
+var SANCT_IDS=['crosshaven','greenhollow','duskmire','azure','stonefall','stormvale','embercrag','skyridge','frostmere'];
+var SANCT_LEVELS=[
+  {level:1, capacity:12, slots:3, cost:0,  label:'A welcoming home'},
+  {level:2, capacity:18, slots:4, cost:20, label:'More Kinari can be housed · a fourth work slot · new job roles'},
+  {level:3, capacity:26, slots:5, cost:45, label:'Room for a great household · a fifth work slot · new facilities · regional harmony rises'}
+];
+var REGION_MOTTOS={
+  greenhollow:'Rooted places. Brighter tomorrows.', duskmire:'Deeper roots. Brighter tomorrows.',
+  azure:'Oceans connect people.', stonefall:'Stronger grounds. Brighter futures.',
+  stormvale:'Power moves us forward.', embercrag:'Fiery paths. Stronger souls.',
+  skyridge:'Higher together.', frostmere:'Still places. Stronger people.'};
+function sanctState(id){
+  if(!player) return {level:1, harmony:0};
+  if(!player.sanctuaries) player.sanctuaries={};
+  if(!player.sanctuaries[id]) player.sanctuaries[id]={level:1, harmony:0};
+  var st=player.sanctuaries[id];
+  if(typeof st.level!=='number' || st.level<1) st.level=1;
+  if(st.level>SANCT_LEVELS.length) st.level=SANCT_LEVELS.length;
+  if(typeof st.harmony!=='number') st.harmony=0;
+  return st;
+}
+function sanctLevelDef(id){ return SANCT_LEVELS[sanctState(id).level-1]; }
+function sanctCapacity(id){ return sanctLevelDef(id).capacity; }
+function sanctSlots(id){ return sanctLevelDef(id).slots; }
+function sanctNextLevel(id){ var l=sanctState(id).level; return l<SANCT_LEVELS.length ? SANCT_LEVELS[l] : null; }
+function sanctLabel(id){ return id==='crosshaven' ? 'Crosshaven — Great Sanctuary' : regionById(id).name+' Sanctuary'; }
+function sanctLinked(id){ return id==='crosshaven' || !!(player && player.band && player.band[id]); }
+function residentsAt(id){
+  if(!player) return [];
+  return getCollection().filter(function(inst){ return inst.id!==player.activeKinariId && (inst.homeRegion||draft.homeRegion)===id; });
+}
+function kinariRecovering(inst){ return !!(inst && inst.recoveringUntil && Date.now()<inst.recoveringUntil); }
+function restingCount(id){ return residentsAt(id).filter(kinariRecovering).length; }
+function upgradeSanctuary(id){
+  if(!player) return false;
+  var next=sanctNextLevel(id);
+  if(!next){ toast(sanctLabel(id)+' is already at its highest level.'); return false; }
+  if(!sanctLinked(id) && id!==draft.homeRegion){ toast('Attune this sanctuary in person first — then essence can help it grow.'); return false; }
+  if(player.essence<next.cost){ toast('Upgrading to Level '+next.level+' needs '+next.cost+' Essence — you have '+player.essence+'. Deliver essence by gathering, bonding and sanctuary work.'); return false; }
+  player.essence-=next.cost;
+  var st=sanctState(id); st.level=next.level; st.harmony+=10;
+  bumpStat('upgrades',1);
+  if(id!=='crosshaven') gainHonour(id, 30, 'sanctuary grown');
+  tone(880,.3);
+  toast(sanctLabel(id)+' grows to Level '+next.level+'! '+next.label+'. Now houses '+next.capacity+' Kinari with '+next.slots+' work slots.', 5200);
+  checkAchievements();
+  saveGame(false); updateHUD();
+  return true;
+}
+// ---- Regional Honour (Player > Regions mockup: points /1,000) ----
+function honourPoints(id){ return (player && player.honour && player.honour[id]) || 0; }
+function regionVisited(id){ return !!(player && player.visitedRegions && player.visitedRegions[id]); }
+function honourLevel(id){
+  if(!regionVisited(id)) return 0;
+  return Math.min(5, 1+Math.floor(honourPoints(id)/150));
+}
+function gainHonour(id, pts, why){
+  if(!player || !id || id==='crosshaven' || !pts) return;
+  ensureProgress();
+  var before=honourLevel(id);
+  player.visitedRegions[id]=true;
+  player.honour[id]=Math.min(1000,(player.honour[id]||0)+pts);
+  var after=honourLevel(id);
+  if(after>before && before>0) toast(regionById(id).name+' Honour rises to Level '+after+' — the region trusts you more.', 4200);
+  checkAchievements();
+}
+function markRegionVisited(id, announce){
+  if(!player || !id) return;
+  ensureProgress();
+  if(player.visitedRegions[id]) return;
+  player.visitedRegions[id]=true;
+  if(id!=='crosshaven'){
+    player.honour[id]=Math.min(1000,(player.honour[id]||0)+25);
+    if(announce) toast('You have entered '+regionById(id).name+' — '+REGION_MOTTOS[id]+' Regional progress opened in your profile.', 4600);
+  } else if(announce) toast('Crosshaven — a meeting place for a brighter tomorrow.', 3600);
+  checkAchievements();
+  saveGame(false);
+}
+// ---- Lifetime counters + achievements ----
+function bumpStat(key, n){
+  if(!player) return;
+  if(!player.stats) player.stats={};
+  player.stats[key]=(player.stats[key]||0)+(n||1);
+}
+function statVal(key){ return (player && player.stats && player.stats[key]) || 0; }
+function codexCount(){ return player && player.codex ? Object.keys(player.codex).length : 0; }
+function maxBondLevel(){ var m=0; getCollection().forEach(function(i){ m=Math.max(m,i.bondLevel||1); }); return m; }
+function maxHonourPoints(){ var m=0; REGIONS.forEach(function(r){ m=Math.max(m,honourPoints(r.id)); }); return m; }
+function regionsAtHonour(pts){ var n=0; REGIONS.forEach(function(r){ if(honourPoints(r.id)>=pts) n++; }); return n; }
+function visitedCount(){ var n=0; REGIONS.forEach(function(r){ if(regionVisited(r.id)) n++; }); return n; }
+function maxSanctLevel(){ var m=1; SANCT_IDS.forEach(function(id){ m=Math.max(m,sanctState(id).level); }); return m; }
+var ACHIEVEMENTS=[
+ {id:'first-steps',cat:'Exploration',icon:'🧭',name:'First Steps',desc:'Leave your homeland and reach Crosshaven.',goal:1,reward:'Explorer’s Badge',value:function(){ return (regionVisited('crosshaven')||player.quest>=3)?1:0; }},
+ {id:'road-walker',cat:'Exploration',icon:'🥾',name:'Road Walker',desc:'Visit 3 of the eight regions.',goal:3,reward:'Trail-worn Boots charm',value:function(){ return visitedCount(); }},
+ {id:'continent-explorer',cat:'Exploration',icon:'🗺',name:'Continent Explorer',desc:'Visit all eight regions of Continent 1.',goal:8,reward:'Cartographer’s Compass',value:function(){ return visitedCount(); }},
+ {id:'band-bearer',cat:'Exploration',icon:'✦',name:'Band Bearer',desc:'Attune your first sanctuary and light a Unity Band segment.',goal:1,reward:'First Light keepsake',value:function(){ return bandCount(); }},
+ {id:'unity-restored',cat:'Exploration',icon:'🌟',name:'Unity Restored',desc:'Attune all eight sanctuaries — every segment lit.',goal:8,reward:'Unity Band, whole again',value:function(){ return bandCount(); }},
+ {id:'waypoint-setter',cat:'Exploration',icon:'◆',name:'Waypoint Setter',desc:'Set a waypoint on the full map.',goal:1,reward:'Gold marker pin',value:function(){ return statVal('waypoints'); }},
+ {id:'band-traveller',cat:'Exploration',icon:'⛩',name:'Band Traveller',desc:'Travel by sanctuary transport 5 times.',goal:5,reward:'Gatekeeper’s token',value:function(){ return statVal('teleports'); }},
+ {id:'a-new-friend',cat:'Kinari',icon:'♥',name:'A New Friend',desc:'Form a bond with a wild Kinari.',goal:1,reward:'Trail treats pouch',value:function(){ return Math.max(statVal('bonds'), getCollection().length-1); }},
+ {id:'growing-family',cat:'Kinari',icon:'🏡',name:'Growing Family',desc:'Have 5 Kinari in your collection.',goal:5,reward:'Sanctuary welcome banner',value:function(){ return getCollection().length; }},
+ {id:'sanctuary-keeper',cat:'Kinari',icon:'⛩',name:'Sanctuary Keeper',desc:'Have 10 Kinari in your collection.',goal:10,reward:'Keeper’s lantern',value:function(){ return getCollection().length; }},
+ {id:'scanner',cat:'Kinari',icon:'◎',name:'Band Scanner',desc:'Scan 5 Kinari species with the Unity Band.',goal:5,reward:'Field notes, first volume',value:function(){ return codexCount(); }},
+ {id:'codex-keeper',cat:'Kinari',icon:'📖',name:'Codex Keeper',desc:'Record 12 Kinari species in your Codex.',goal:12,reward:'Field notes, complete',value:function(){ return codexCount(); }},
+ {id:'close-bond',cat:'Kinari',icon:'💞',name:'Close Bond',desc:'Reach Bond Level 5 with any Kinari.',goal:5,reward:'Bond ribbon',value:function(){ return maxBondLevel(); }},
+ {id:'provisions',cat:'Story',icon:'🪵',name:'Homeland Provisions',desc:'Gather the wood and stone Greenhollow needs.',goal:1,reward:'Warden’s thanks',value:function(){ return player.quest>=1?1:0; }},
+ {id:'trail-cleared',cat:'Story',icon:'🌿',name:'Trail Cleared',desc:'Drive the Hollow shades from the Greenhollow trail.',goal:1,reward:'Meadow Trail marker',value:function(){ return player.quest>=2?1:0; }},
+ {id:'rekindle-ember',cat:'Story',icon:'🔥',name:'Rekindle the Ember',desc:'Complete Elder Kaen’s charge and relight Embercrag.',goal:1,reward:'Flame Charm',value:function(){ return player.quest>=6?1:0; }},
+ {id:'shard-seeker',cat:'Story',icon:'◆',name:'Shard Seeker',desc:'Find all 3 Ember Shards on the Ashen Plateau.',goal:3,reward:'Ember Shard replica',value:function(){ return player.flameCharm?3:(player.shards||0); }},
+ {id:'first-shade',cat:'Combat',icon:'⚔',name:'First Shade Dispersed',desc:'Defeat a Hollow shade.',goal:1,reward:'Shade-dust vial',value:function(){ return player.kills||0; }},
+ {id:'shade-bane',cat:'Combat',icon:'🗡',name:'Shade Bane',desc:'Defeat 10 Hollow shades.',goal:10,reward:'Bane’s clasp',value:function(){ return player.kills||0; }},
+ {id:'rising-challenger',cat:'Combat',icon:'🏆',name:'Rising Challenger',desc:'Defeat 50 Hollow shades.',goal:50,reward:'Challenger’s medal',value:function(){ return player.kills||0; }},
+ {id:'level-5',cat:'Combat',icon:'⭐',name:'Seasoned Explorer',desc:'Reach Level 5.',goal:5,reward:'Seasoned explorer’s sash',value:function(){ return player.level||1; }},
+ {id:'level-10',cat:'Combat',icon:'🌠',name:'Veteran of the Roads',desc:'Reach Level 10.',goal:10,reward:'Veteran’s sash',value:function(){ return player.level||1; }},
+ {id:'helping-hands',cat:'Community',icon:'🤲',name:'Helping Hands',desc:'Complete a sanctuary job.',goal:1,reward:'Sanctuary thanks',value:function(){ return statVal('jobs'); }},
+ {id:'sanctuary-worker',cat:'Community',icon:'🔨',name:'Sanctuary Worker',desc:'Complete 10 sanctuary jobs.',goal:10,reward:'Worker’s apron pin',value:function(){ return statVal('jobs'); }},
+ {id:'regional-ally',cat:'Community',icon:'🤝',name:'Regional Ally',desc:'Reach Honour Level 3 with any region.',goal:300,reward:'Ally’s seal',value:function(){ return maxHonourPoints(); }},
+ {id:'master-of-balance',cat:'Community',icon:'⚖',name:'Master of Balance',desc:'Reach Honour Level 3 with all eight regions.',goal:8,reward:'Balance scales charm',value:function(){ return regionsAtHonour(300); }},
+ {id:'sanctuary-builder',cat:'Community',icon:'🏗',name:'Sanctuary Builder',desc:'Upgrade a sanctuary with delivered essence.',goal:1,reward:'Builder’s trowel charm',value:function(){ return statVal('upgrades'); }},
+ {id:'grand-sanctuary',cat:'Community',icon:'🏰',name:'Grand Sanctuary',desc:'Grow any sanctuary to Level 3.',goal:3,reward:'Grand keeper’s key',value:function(){ return maxSanctLevel(); }},
+ {id:'restful',cat:'Special',icon:'🌙',name:'Restful',desc:'Let a Kinari recover with the Rest job.',goal:1,reward:'Mooncap pillow',value:function(){ return statVal('rests'); }},
+ {id:'gatherer',cat:'Special',icon:'🧺',name:'Gatherer',desc:'Gather 25 wood and stone from the wilds.',goal:25,reward:'Gatherer’s basket',value:function(){ return statVal('gathers'); }},
+ {id:'healer',cat:'Special',icon:'✚',name:'Kind Hands',desc:'Heal Kinari 5 times in the Collection.',goal:5,reward:'Healer’s ribbon',value:function(){ return statVal('heals'); }},
+ {id:'essence-keeper',cat:'Special',icon:'✦',name:'Essence Keeper',desc:'Hold 50 Essence at once.',goal:50,reward:'Essence phial',value:function(){ return player.essence||0; }},
+ {id:'well-provided',cat:'Special',icon:'◉',name:'Well Provided',desc:'Hold 200 coins at once.',goal:200,reward:'Coin purse, embroidered',value:function(){ return player.gold||0; }}
+];
+function achievementValue(a){ try{ return a.value()||0; }catch(e){ return 0; } }
+function checkAchievements(silent){
+  if(!player) return [];
+  if(!player.achievements) player.achievements={unlocked:{}};
+  if(!player.achievements.unlocked) player.achievements.unlocked={};
+  var newly=[];
+  ACHIEVEMENTS.forEach(function(a){
+    if(player.achievements.unlocked[a.id]) return;
+    if(achievementValue(a)>=a.goal){
+      player.achievements.unlocked[a.id]=new Date().toISOString().slice(0,10);
+      newly.push(a);
+      if(!silent){ toast('🏆 Achievement unlocked — '+a.name+'! '+a.desc, 5200); tone(980,.3); }
+    }
+  });
+  if(newly.length) saveGame(false);
+  return newly;
+}
+function ensureProgress(){
+  if(!player) return;
+  var fresh=!player.honour;
+  if(!player.sanctuaries) player.sanctuaries={};
+  SANCT_IDS.forEach(function(id){ sanctState(id); });
+  if(!player.honour) player.honour={};
+  if(!player.visitedRegions) player.visitedRegions={};
+  if(!player.achievements) player.achievements={unlocked:{}};
+  if(!player.stats) player.stats={};
+  if(typeof player.playSeconds!=='number') player.playSeconds=0;
+  REGIONS.forEach(function(r){ if(typeof player.honour[r.id]!=='number') player.honour[r.id]=0; });
+  if(fresh){
+    // Backfill from an older save so nothing already earned reads as
+    // zero: home region visited, attuned/discovered regions visited
+    // with honour, bonded Kinari honour their origin region, and
+    // the finished Ember quest counts for Embercrag.
+    player.visitedRegions[draft.homeRegion]=true;
+    player.honour[draft.homeRegion]=Math.max(player.honour[draft.homeRegion], 60);
+    REGIONS.forEach(function(r){
+      if(player.band && player.band[r.id]){ player.visitedRegions[r.id]=true; player.honour[r.id]=Math.max(player.honour[r.id],150); }
+      else if(player.discovered && player.discovered[r.id]){ player.visitedRegions[r.id]=true; player.honour[r.id]=Math.max(player.honour[r.id],40); }
+    });
+    getCollection().forEach(function(inst){
+      if(inst.originRegion && player.honour[inst.originRegion]!=null){
+        player.visitedRegions[inst.originRegion]=true;
+        player.honour[inst.originRegion]=Math.min(1000, player.honour[inst.originRegion]+40);
+      }
+    });
+    if(player.quest>=2) player.visitedRegions['crosshaven']=true;
+    if(player.quest>=6){ player.visitedRegions['embercrag']=true; player.honour['embercrag']=Math.max(player.honour['embercrag'],350); }
+    if(player.quest>=1) player.honour[draft.homeRegion]=Math.max(player.honour[draft.homeRegion],110);
+    player.stats.bonds=Math.max(player.stats.bonds||0, Math.max(0,getCollection().length-1));
+    player.stats.scans=Math.max(player.stats.scans||0, codexCount());
+    checkAchievements(true); // already-earned achievements unlock quietly, once
+  }
 }

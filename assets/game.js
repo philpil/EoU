@@ -430,8 +430,8 @@ function showScreen(id){
   document.body.style.overflow = (id==='gameScreen') ? 'hidden' : '';
   if(id==='createScreen'){ byId('createScreen').style.overflow='auto'; if(typeof initPreview3D==='function') initPreview3D(); }
 }
-function openModal(id){ byId(id).classList.add('open'); }
-function closeModals(){ document.querySelectorAll('.modal').forEach(function(m){ m.classList.remove('open'); }); }
+function openModal(id){ byId(id).classList.add('open'); document.body.classList.add('modal-open'); }
+function closeModals(){ document.querySelectorAll('.modal').forEach(function(m){ m.classList.remove('open'); }); document.body.classList.remove('modal-open'); }
 document.querySelectorAll('[data-close]').forEach(function(b){ b.addEventListener('click', closeModals); });
 
 // ---------- BUILD CHOICE UI ----------
@@ -661,8 +661,8 @@ function questInfo(){
 function updateHUD(){
   if(!player) return;
   var k = getCompanionDef();
-  byId('hudName').textContent=player.name;
-  byId('hudSub').textContent='Level '+player.level+' Explorer · '+getRegion().name+' · '+currentAreaName();
+  var _hn=byId('hudName'); if(_hn) _hn.textContent=player.name;
+  var _hs=byId('hudSub'); if(_hs) _hs.textContent='Level '+player.level+' Explorer · '+getRegion().name+' · '+currentAreaName();
   var hlb=byId('hudLevelBadge'); if(hlb) hlb.textContent='Lv '+player.level;
   var hll=byId('hudLevelLine'); if(hll) hll.textContent='Level '+player.level+' · with '+k.name;
   byId('hpBar').style.width=Math.max(0,player.hp/player.maxHp*100)+'%';

@@ -67,6 +67,8 @@
         <div class="card editor-panel active" data-panel="region">
           <h3>Name &amp; Home Region</h3>
           <p class="hint">Your home region shapes who you are — and which Kinari first bonds with you. Every journey, whatever your home, begins on the Meadow Trail in Greenhollow.</p>
+          <label class="field">Explorer</label>
+          <div class="seg" id="genderRow" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
           <label class="field" for="charName">Explorer name</label>
           <input type="text" id="charName" maxlength="18" placeholder="e.g. Kael, Wren, Asha…" autocomplete="off">
           <div class="err" id="nameErr"></div>
@@ -77,6 +79,8 @@
         <div class="card editor-panel" data-panel="body">
           <h3>Explorer / Pathfinder — Body</h3>
           <p class="hint">You are an Explorer — a Pathfinder of the Unity Band. Your build shapes your strengths in the wilds, and the sliders fine-tune the model itself.</p>
+          <label class="field">Explorer</label>
+          <div class="seg" id="genderRowBody" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
           <label class="field">Body type</label>
           <div class="choice-row" id="bodyRow"></div>
           <label class="field" for="heightRange" style="margin-top:16px">Height — <span class="range-val" id="heightVal">Average · 100%</span></label>
@@ -682,6 +686,8 @@
 </div>
 
 <script src="assets/game.js"></script>
+
+<script src="assets/sculpt.js"></script>
 
 <script src="assets/world.js"></script>
 </body>

@@ -1,0 +1,7683 @@
+
+/* ============================================================
+   THREE.JS WORLD — Continent 1: Crosshaven & the eight regions
+   Decorative trees/rocks use InstancedMesh (a few draw calls for
+   hundreds of objects); only sanctuaries, houses, NPCs, gather
+   nodes, shards and shades are individual objects.
+   ============================================================ */
+var scene, camera, renderer, clock, animId=null, worldBuilt=false;
+var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
+var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.42, camDist=13;
+// ---- Camera auto-follow: swing behind the direction of travel ----
+// When the player walks/runs steadily, camYaw eases toward directly
+// behind the character so the view faces the way they are moving and
+// they don't have to drag the camera round by hand. It only engages
+// after the travel direction has been steady for a moment AND no
+// manual camera drag has happened recently (camHoldT, refreshed by
+// the drag handler), so looking around — standing still or moving —
+// is never fought; once the player keeps moving steadily after
+// letting go, the camera eases back in behind them.
+var camHoldT=0;          // seconds of manual-camera grace remaining
+var camSteadyT=0;        // how long the travel direction has been steady
+var camSteadyYaw=null;   // smoothed travel direction being tracked
+function camAngleDiff(a, b){ var d=a-b; while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2; return d; }
+function updateCamFollow(dt, moving, travelYaw){
+  if(camHoldT>0) camHoldT=Math.max(0, camHoldT-dt);
+  if(!moving){ camSteadyT=0; camSteadyYaw=null; return; }
+  if(camSteadyYaw===null){ camSteadyYaw=travelYaw; camSteadyT=0; return; }
+  var dd=camAngleDiff(travelYaw, camSteadyYaw);
+  if(Math.abs(dd)>0.45){ camSteadyYaw=travelYaw; camSteadyT=0; return; } // sharp turn — re-settle before aligning
+  camSteadyYaw+=dd*Math.min(1, dt*6);
+  camSteadyT+=dt;
+  if(camHoldT>0 || camSteadyT<0.35) return; // respect recent manual look; require steady travel
+  var diff=camAngleDiff(camSteadyYaw+Math.PI, camYaw); // camera belongs opposite the travel direction
+  if(Math.abs(diff)<0.01) return;
+  camYaw+=diff*Math.min(1, dt*2.4); // gentle swing — most of the way round in about a second
+}
+var LABEL_SPRITES=[]; // every floating 3D label — rescaled/faded per frame by camera distance (see updateLabels)
+var joyVec={x:0,y:0};
+var sprintToggle=false; // phone sprint toggle — tap the SPRINT button once, no holding
+function setSprintToggle(on, silent){
+  sprintToggle=!!on;
+  var b=byId('sprintBtn');
+  if(b){ b.classList.toggle('on', sprintToggle); b.setAttribute('aria-pressed', sprintToggle?'true':'false'); }
+  var s=byId('sprintState'); if(s) s.textContent=sprintToggle?'ON':'OFF';
+  if(!silent) toast(sprintToggle?'Sprint ON — you will run while you move. Tap SPRINT again to walk.':'Sprint OFF — walking pace.', 1600);
+}
+function toggleSprint(){ setSprintToggle(!sprintToggle); }
+window.__getSprint=function(){ return {on:sprintToggle, shift:!!keys['shift']}; };
+window.__testSprintToggle=function(){
+  var before=sprintToggle;
+  setSprintToggle(true, true);
+  var onState=sprintToggle && byId('sprintBtn') && byId('sprintBtn').classList.contains('on');
+  setSprintToggle(false, true);
+  var offState=!sprintToggle;
+  setSprintToggle(before, true);
+  return {ok:!!(onState&&offState), onState:!!onState, offState:offState, restored:sprintToggle===before};
+};
+var cds={strike:0, skill:0, surge:0};
+
+function labelSprite(text, color, scale){
+  var c=document.createElement('canvas'); c.width=512; c.height=96;
+  var g=c.getContext('2d'); g.font='bold 44px sans-serif'; g.textAlign='center';
+  g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=8; g.fillStyle=color||'#fff'; g.fillText(text,256,58);
+  var tex=new THREE.CanvasTexture(c);
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
+  var s = scale||7; sp.scale.set(s, s*0.1875, 1);
+  sp.userData.labelBase={w:s, h:s*0.1875};
+  LABEL_SPRITES.push(sp);
+  return sp;
+}
+/* A THREE.Sprite is sized in world units, so a label authored to read
+   well from down the road balloons until it fills the screen and clips
+   when the player walks right up to it. Every frame, each label is
+   rescaled by its distance from the camera — near-constant on-screen
+   size, clamped so distant labels stay close to their authored size —
+   and faded out entirely when the player is right on top of it, fading
+   back in as they step away. */
+var _labelV=null;
+function updateLabels(){
+  if(!camera || !LABEL_SPRITES.length) return;
+  if(!_labelV) _labelV=new THREE.Vector3();
+  for(var i=0;i<LABEL_SPRITES.length;i++){
+    var sp=LABEL_SPRITES[i], base=sp.userData.labelBase;
+    if(!base) continue;
+    sp.getWorldPosition(_labelV);
+    var d=_labelV.distanceTo(camera.position);
+    var f=Math.max(.34, Math.min(1.35, d/22));
+    sp.scale.set(base.w*f, base.h*f, 1);
+    var op = d<=3.5 ? 0 : (d<7.5 ? (d-3.5)/4 : 1);
+    // Keep labels clear of the HUD: project to screen space and fade
+    // any label that would land under the vitals panel (top-left),
+    // the minimap/clock/quest column (top-right) or the top-centre
+    // button row, instead of letting the HUD clip through it.
+    if(op>0 && typeof innerWidth==='number'){
+      _labelV.project(camera);
+      if(_labelV.z<1){
+        var sx2=(_labelV.x*.5+.5)*innerWidth, sy2=(-_labelV.y*.5+.5)*innerHeight;
+        var underHUD = (sy2<128 && sx2<268) || (sy2<308 && sx2>innerWidth-196) || (sy2<64);
+        if(underHUD) op=0;
+      }
+    }
+    sp.material.opacity = op;
+  }
+}
+// Test hook: live label state for the first registered label.
+window.__labelInfo=function(){
+  var sp=LABEL_SPRITES[0]; if(!sp || !camera) return {count:LABEL_SPRITES.length};
+  if(!_labelV) _labelV=new THREE.Vector3();
+  sp.getWorldPosition(_labelV);
+  return {count:LABEL_SPRITES.length, dist:+_labelV.distanceTo(camera.position).toFixed(1),
+    scaleW:+sp.scale.x.toFixed(2), baseW:sp.userData.labelBase.w, opacity:+sp.material.opacity.toFixed(2)};
+};
+/* ============================================================
+   RIGGED HUMANOID — a jointed character built from pivots:
+   hips → torso → head, shoulders → elbows → hands (Unity Band
+   on the left wrist), hips → knees → boots. Every joint is a
+   THREE.Group so the animator can pose it; appearance (body,
+   face, hair, outfit, accessory, height, build) is baked in
+   from the same draft the editor edits.
+   ============================================================ */
+/* ============================================================
+   WATER — gentle waves, flowing streams, foaming edges (v21)
+   ------------------------------------------------------------
+   Painterly, not simulated, and built for phones:
+   • ONE shared wave texture (soft canvas wave bands) is cloned
+     onto every water material; the game loop drifts each clone's
+     offset a few thousandths a frame — every sea, bay, lake, pond,
+     pool, moat and canal shimmers with the same gentle motion for
+     the cost of a texture offset.
+   • The two big surfaces (the sea ring and the Crosshaven moat
+     ring) also swell on their vertices — a few thousand vertices
+     total, updated in the loop, no shaders, no per-object effects.
+   • The Greenhollow stream gets real UVs and a fast-scrolling
+     clone, so its water visibly flows downhill along its course.
+   • Foam rings (a shared broken-foam canvas texture on flat ring
+     geometry) sit at the true waterlines — sea coast, both moat
+     shores, the Willowmere pond — and foam discs sit in the moat
+     under every bridge; their opacity breathes in the loop, so
+     the foam laps instead of sitting still.
+   ============================================================ */
+var WATER_TEXS=[], WATER_ANIMS=[], FOAM_ANIMS=[], WATER_T=0;
+var _waveTex=null, _foamTex=null;
+function waveTexture(){
+  if(_waveTex) return _waveTex;
+  var c=document.createElement('canvas'); c.width=c.height=256;
+  var g=c.getContext('2d');
+  g.fillStyle='#eaf6fc'; g.fillRect(0,0,256,256);
+  for(var i=0;i<46;i++){ // soft wavy bands
+    var y0=Math.random()*256, amp=2+Math.random()*4, per=60+Math.random()*90, ph=Math.random()*7;
+    g.strokeStyle='rgba(64,138,204,'+(0.24+Math.random()*0.24)+')'; g.lineWidth=3+Math.random()*5; // deep blue wave bands — contrast you can see in a still frame
+    g.beginPath();
+    for(var x=0;x<=256;x+=8){ var yy=y0+Math.sin(x/per*6.28+ph)*amp; if(x===0) g.moveTo(x,yy); else g.lineTo(x,yy); }
+    g.stroke();
+  }
+  for(var j=0;j<380;j++){ // sparkle speckle
+    g.fillStyle='rgba(255,255,255,'+(0.10+Math.random()*0.22)+')';
+    g.fillRect(Math.random()*256, Math.random()*256, 1+Math.random()*3, 1+Math.random()*2);
+  }
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace=THREE.SRGBColorSpace;
+  _waveTex=t; return t;
+}
+function foamTexture(){
+  if(_foamTex) return _foamTex;
+  var c=document.createElement('canvas'); c.width=c.height=256;
+  var g=c.getContext('2d');
+  g.clearRect(0,0,256,256);
+  for(var i=0;i<130;i++){ // broken blobs and streaks — foam, not a solid ring
+    var x=Math.random()*256, y=Math.random()*256, r=3+Math.random()*11;
+    g.fillStyle='rgba(255,255,255,'+(0.05+Math.random()*0.22)+')';
+    g.beginPath(); g.ellipse(x, y, r, r*(0.35+Math.random()*0.4), Math.random()*3, 0, 7); g.fill();
+  }
+  for(var j=0;j<40;j++){
+    g.strokeStyle='rgba(255,255,255,'+(0.06+Math.random()*0.16)+')'; g.lineWidth=1+Math.random()*2;
+    var ax=Math.random()*256, ay=Math.random()*256;
+    g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(ax+14-Math.random()*28, ay+6-Math.random()*12, ax+30-Math.random()*60, ay+10-Math.random()*20); g.stroke();
+  }
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace=THREE.SRGBColorSpace;
+  _foamTex=t; return t;
+}
+function waterMat(color, opacity, rx, ry, sx, sy){
+  var t=waveTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||1, ry||1);
+  WATER_TEXS.push({t:t, sx:sx||0, sy:sy||0});
+  return new THREE.MeshStandardMaterial({color:color, roughness:.16, metalness:.05, transparent:true, opacity:opacity, map:t});
+}
+function regWaterSurf(mesh, amp, freq){
+  var pos=mesh.geometry.attributes.position;
+  WATER_ANIMS.push({mesh:mesh, base:Float32Array.from(pos.array), amp:amp, f:freq, ph:Math.random()*6});
+}
+function foamMat(op){
+  var t=foamTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(3,1);
+  WATER_TEXS.push({t:t, sx:(0.002+Math.random()*0.005)*(Math.random()<.5?-1:1), sy:0});
+  var m=new THREE.MeshBasicMaterial({map:t, transparent:true, opacity:op, depthWrite:false});
+  FOAM_ANIMS.push({mat:m, base:op, ph:Math.random()*6});
+  return m;
+}
+function foamRing(cx, cz, rIn, rOut, y, op){
+  var m=new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 72), foamMat(op));
+  m.rotation.x=-Math.PI/2; m.position.set(cx, y, cz); m.renderOrder=4; m.name='ground'; scene.add(m); return m;
+}
+function foamDisc(x, z, r, y, op){
+  var m=new THREE.Mesh(new THREE.CircleGeometry(r, 24), foamMat(op));
+  m.rotation.x=-Math.PI/2; m.position.set(x, y, z); m.renderOrder=4; m.name='ground'; scene.add(m); return m;
+}
+// Test hook: terrain profile across a shoreline + water system state
+window.__testTerrainWater=function(){
+  function prof(cx, cz, ux, uz, r0, r1, step){
+    var out=[];
+    for(var r=r0; r<=r1; r+=step) out.push(+groundY(cx+ux*r, cz+uz*r).toFixed(2));
+    return out;
+  }
+  return {
+    plaza: +groundY(0,0).toFixed(2),
+    moatMid: +groundY(0,177).toFixed(2),
+    bridgeTop: BRIDGE_TOP,
+    coastProfile: prof(0,0, 0.6,0.8, 860, 1010, 25),   // heading south-east to the rim
+    pondProfile: prof(-498,-42, 1,0, 0, 60, 10),        // out of the Willowmere pond
+    waterTexs: WATER_TEXS.length, waterSurfs: WATER_ANIMS.length, foamAnims: FOAM_ANIMS.length
+  };
+};
+var _blobTex=null;
+function makeBlobShadow(size){
+  if(!_blobTex){
+    var bc=document.createElement('canvas'); bc.width=bc.height=128;
+    var bg=bc.getContext('2d');
+    var gr=bg.createRadialGradient(64,64,4, 64,64,62);
+    gr.addColorStop(0,'rgba(10,16,10,0.55)'); gr.addColorStop(.55,'rgba(10,16,10,0.32)'); gr.addColorStop(1,'rgba(10,16,10,0)');
+    bg.fillStyle=gr; bg.fillRect(0,0,128,128);
+    _blobTex=new THREE.CanvasTexture(bc);
+  }
+  var m=new THREE.Mesh(new THREE.PlaneGeometry(size,size),
+    new THREE.MeshBasicMaterial({map:_blobTex, transparent:true, depthWrite:false}));
+  m.rotation.x=-Math.PI/2; m.name='blobshadow'; m.userData.noCast=true; m.renderOrder=3;
+  return m;
+}
+/* ============================================================
+   ART LIBRARY — Echoes of Unity asset art direction (v17)
+   ------------------------------------------------------------
+   One shared place for how every visible asset in the game is
+   surfaced, so characters, Kinari, buildings and props all read
+   as one stylised fantasy RPG instead of a pile of primitives:
+
+   • Procedural canvas textures (wood grain, bark, cut stone,
+     woven fabric, leather, plaster, shingles, foliage, skin) —
+     generated once, cached, and shared by every material, so
+     surfaces have grain and variation without any external
+     asset files and without extra draw calls.
+   • MeshStandardMaterial everywhere it matters, with per-
+     surface roughness / metalness: gold and metal fittings
+     actually shine, fabric and skin stay matte, crystals and
+     ice stay glossy.
+   • Sculpted-geometry helpers (smooth spheres, capsules,
+     lathe profiles) so bodies are built from rounded,
+     deliberate forms with smooth normals — never raw boxes
+     and spheres left to read as placeholders.
+   ============================================================ */
+var ART = (function(){
+  var texCache = {};
+  function canvasTex(key, size, draw, repeat){
+    if(texCache[key]) return texCache[key];
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var g = c.getContext('2d'); draw(g, size);
+    var t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if(repeat) t.repeat.set(repeat[0], repeat[1]);
+    if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    texCache[key] = t; return t;
+  }
+  // Deterministic little random so textures look the same every load
+  function rng(seed){ var s = seed; return function(){ s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+  function speckle(g, size, n, cols, seed, aMax){
+    var r = rng(seed);
+    for(var i = 0; i < n; i++){
+      g.fillStyle = cols[(r() * cols.length) | 0];
+      g.globalAlpha = .05 + r() * (aMax || .16);
+      var s = 1 + r() * 3;
+      g.fillRect(r() * size, r() * size, s, s * (0.6 + r()));
+    }
+    g.globalAlpha = 1;
+  }
+  var woodTex = canvasTex('wood', 256, function(g, S){
+    g.fillStyle = '#a87f52'; g.fillRect(0, 0, S, S);
+    var r = rng(41);
+    for(var x = 0; x < S; x += 2){ // long grain streaks
+      var w = Math.sin(x * .11) * 10 + Math.sin(x * .031 + 2) * 16;
+      g.fillStyle = (x % 14 < 7) ? '#966f42' : '#bb905c';
+      g.globalAlpha = .16 + .12 * Math.abs(Math.sin(x * .05));
+      g.fillRect(x + w * .12, 0, 2, S);
+    }
+    g.globalAlpha = 1;
+    for(var k = 0; k < 5; k++){ // knots
+      var kx = 20 + r() * (S - 40), ky = r() * S;
+      for(var rad = 9; rad > 1; rad -= 2){
+        g.strokeStyle = 'rgba(70,45,20,.35)'; g.lineWidth = 1.4;
+        g.beginPath(); g.ellipse(kx, ky, rad * 1.5, rad, .3, 0, 7); g.stroke();
+      }
+    }
+    speckle(g, S, 260, ['#7d5a33', '#c49a63', '#5f4126'], 42, .12);
+  }, [1, 1]);
+  var barkTex = canvasTex('bark', 256, function(g, S){
+    g.fillStyle = '#6d4e30'; g.fillRect(0, 0, S, S);
+    var r = rng(77);
+    for(var i = 0; i < 46; i++){ // deep vertical fissures
+      var x = r() * S, w = 2 + r() * 6;
+      g.fillStyle = r() < .5 ? 'rgba(38,24,12,.55)' : 'rgba(140,105,66,.4)';
+      g.fillRect(x, 0, w, S);
+      g.fillStyle = 'rgba(30,18,8,.5)';
+      g.fillRect(x + w * .4, 0, 1.4, S);
+    }
+    speckle(g, S, 380, ['#4a3319', '#8a6844', '#5d4126'], 78, .2);
+  }, [1, 2]);
+  var stoneTex = canvasTex('stone', 256, function(g, S){
+    // Smooth pale dressed stone, painterly finish (board reference):
+    // clean unweathered blocks, each with a whisper of its own tint,
+    // soft joints, almost no surface noise — detail comes from the
+    // block pattern and the light, not from grime or cracks.
+    g.fillStyle = '#c2bba9'; g.fillRect(0, 0, S, S);
+    var r = rng(100);
+    var blockTints = ['rgba(255,250,238,.10)', 'rgba(214,204,182,.10)', 'rgba(238,232,216,.08)', 'rgba(198,190,168,.08)'];
+    [[0, 0, .5, .5], [.5, 0, .5, .5], [.25, .5, .5, .5], [.75, .5, .25, .5], [0, .5, .25, .5]].forEach(function(b, bi){
+      g.fillStyle = blockTints[bi % blockTints.length];
+      g.fillRect(b[0] * S, b[1] * S, b[2] * S, b[3] * S);
+    });
+    speckle(g, S, 620, ['#b0a892', '#cdc5b2', '#a89f88'], 99, .11);
+    // a soft sheen band across the top of each course — cut stone
+    // catching the sun, the way the reference's pale masonry reads
+    var sheen = g.createLinearGradient(0, 0, 0, S * .5);
+    sheen.addColorStop(0, 'rgba(255,252,240,.13)'); sheen.addColorStop(.5, 'rgba(255,252,240,0)'); sheen.addColorStop(1, 'rgba(120,110,90,.05)');
+    g.fillStyle = sheen; g.fillRect(0, 0, S, S * .5); g.fillRect(0, S * .5, S, S * .5);
+    // ashlar block joints — dressed stone, not rubble; softer now
+    g.strokeStyle = 'rgba(96,88,72,.34)'; g.lineWidth = 2.4;
+    g.beginPath(); g.moveTo(0, S * .5); g.lineTo(S, S * .5); g.moveTo(S * .5, 0); g.lineTo(S * .5, S * .5); g.moveTo(S * .25, S * .5); g.lineTo(S * .25, S); g.moveTo(S * .75, S * .5); g.lineTo(S * .75, S); g.stroke();
+  }, [1, 1]);
+  var fabricTex = canvasTex('fabric', 128, function(g, S){
+    g.fillStyle = '#d8d5cf'; g.fillRect(0, 0, S, S);
+    for(var y = 0; y < S; y += 3){ g.fillStyle = (y % 6) ? 'rgba(120,115,105,.16)' : 'rgba(255,255,255,.13)'; g.fillRect(0, y, S, 1); }
+    for(var x = 0; x < S; x += 3){ g.fillStyle = (x % 6) ? 'rgba(120,115,105,.10)' : 'rgba(255,255,255,.08)'; g.fillRect(x, 0, 1, S); }
+    speckle(g, S, 130, ['#b9b4aa', '#e9e6df'], 7, .1);
+  }, [2, 2]);
+  var leatherTex = canvasTex('leather', 128, function(g, S){
+    g.fillStyle = '#c8a06b'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 900, ['#a87f4e', '#dbb57e', '#96703f'], 21, .18);
+    var r = rng(22);
+    g.strokeStyle = 'rgba(110,78,40,.35)'; g.lineWidth = 1;
+    for(var i = 0; i < 9; i++){ var y = r() * S; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(S * .3, y + 5, S * .7, y - 5, S, y); g.stroke(); }
+  }, [1, 1]);
+  var plasterTex = canvasTex('plaster', 128, function(g, S){
+    g.fillStyle = '#ede5d5'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 520, ['#ddd0b8', '#f7f1e2', '#d2c3a6'], 31, .1);
+  }, [1, 1]);
+  var roofTex = canvasTex('roof', 128, function(g, S){
+    g.fillStyle = '#cfc8bd'; g.fillRect(0, 0, S, S);
+    var row = 16;
+    for(var y = 0; y < S + row; y += row){
+      for(var x = 0; x < S; x += 16){
+        var ox = ((y / row) % 2) ? 8 : 0;
+        g.fillStyle = ((x + y) % 32) ? '#beb5a6' : '#d9d2c6';
+        g.fillRect(x + ox - 8, y, 15, row - 2);
+        g.fillStyle = 'rgba(90,80,66,.35)'; g.fillRect(x + ox - 8, y + row - 3, 15, 2);
+      }
+    }
+    speckle(g, S, 200, ['#a89d8a', '#e2dccf'], 55, .12);
+  }, [3, 2]);
+  var leafTex = canvasTex('leaf', 128, function(g, S){
+    // Plush billowing foliage (board reference): big soft overlapping
+    // leaf-masses with sunlit tops and shaded bellies, not speckle —
+    // crowns read as rounded cushions of green at a glance.
+    g.fillStyle = '#c9dcba'; g.fillRect(0, 0, S, S);
+    var r = rng(61);
+    for(var i = 0; i < 52; i++){
+      var bx2 = r() * S, by2 = r() * S, br = 9 + r() * 17;
+      var grad = g.createRadialGradient(bx2 - br * .3, by2 - br * .35, br * .15, bx2, by2, br);
+      grad.addColorStop(0, 'rgba(240,248,224,.34)');
+      grad.addColorStop(.55, 'rgba(168,192,146,.16)');
+      grad.addColorStop(1, 'rgba(110,138,96,.20)');
+      g.fillStyle = grad;
+      g.beginPath(); g.ellipse(bx2, by2, br, br * .82, r() * 3, 0, 7); g.fill();
+    }
+    speckle(g, S, 320, ['#aebfa0', '#e6efdb', '#9db48d'], 61, .13);
+  }, [1, 1]);
+  var skinTex = canvasTex('skin', 128, function(g, S){
+    g.fillStyle = '#e8ddda'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 500, ['#d9c9c4', '#f2e9e4'], 71, .08);
+  }, [1, 1]);
+  // Packed dirt — verges, tree-base rings, worn ground patches:
+  // mottled earth with tiny embedded pebbles and root flecks.
+  var dirtTex = canvasTex('dirt', 256, function(g, S){
+    g.fillStyle = '#8a6b4a'; g.fillRect(0, 0, S, S);
+    speckle(g, S, 1500, ['#6e5236', '#a07c55', '#7d5f3d', '#97744e'], 131, .22);
+    var r = rng(132);
+    for(var i = 0; i < 260; i++){ // tiny embedded pebbles
+      g.fillStyle = r() < .5 ? 'rgba(196,186,170,.5)' : 'rgba(90,74,56,.5)';
+      g.beginPath(); g.ellipse(r() * S, r() * S, 1.5 + r() * 2.6, 1 + r() * 1.8, r() * 3, 0, 7); g.fill();
+    }
+    for(var j = 0; j < 26; j++){ // faint root / straw flecks
+      g.strokeStyle = 'rgba(70,52,30,.28)'; g.lineWidth = 1.1;
+      var x = r() * S, y = r() * S; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (r() - .5) * 16, y + (r() - .5) * 6); g.stroke();
+    }
+  }, [1, 1]);
+  // Road surface — irregular cobbles set in packed earth, two dark
+  // wheel ruts running the length of the tile, a pale foot-worn
+  // centre, a broken line of edge stones, and the long edges faded
+  // to transparency so the road melts into its verge instead of
+  // ending in a hard line. Tile = one 7×7-unit square of road:
+  // u runs across the road, v along it.
+  var roadTex = canvasTex('road', 256, function(g, S){
+    g.fillStyle = '#8f7a58'; g.fillRect(0, 0, S, S); // packed-earth mortar
+    var r = rng(201);
+    var rows = 6, rh = S / rows, cols2 = 5, cw = S / cols2;
+    for(var ry2 = 0; ry2 < rows; ry2++){
+      var off = (ry2 % 2) ? cw * .5 : 0;
+      for(var cx2 = -1; cx2 < cols2 + 1; cx2++){
+        var px = cx2 * cw + off + (r() - .5) * 3, py = ry2 * rh + (r() - .5) * 3;
+        var w = cw * (.78 + r() * .16), h = rh * (.74 + r() * .18);
+        g.fillStyle = ['#a68f66', '#9a8260', '#b09a70', '#8d7757', '#a3906b'][(r() * 5) | 0];
+        g.beginPath(); g.ellipse(px + cw / 2, py + rh / 2, w / 2, h / 2, (r() - .5) * .3, 0, 7); g.fill();
+        g.fillStyle = 'rgba(255,244,214,.13)'; // worn highlight on each cobble
+        g.beginPath(); g.ellipse(px + cw / 2 - w * .12, py + rh / 2 - h * .16, w * .3, h * .22, 0, 0, 7); g.fill();
+      }
+    }
+    speckle(g, S, 900, ['#6e5a3c', '#c2ab7e', '#7d6845'], 202, .2);
+    [.30, .70].forEach(function(u){ // wheel ruts
+      var gr = g.createLinearGradient((u - .075) * S, 0, (u + .075) * S, 0);
+      gr.addColorStop(0, 'rgba(74,58,36,0)'); gr.addColorStop(.5, 'rgba(74,58,36,.42)'); gr.addColorStop(1, 'rgba(74,58,36,0)');
+      g.fillStyle = gr; g.fillRect((u - .075) * S, 0, .15 * S, S);
+    });
+    var gc = g.createLinearGradient(.40 * S, 0, .60 * S, 0); // foot-worn pale centre
+    gc.addColorStop(0, 'rgba(240,226,190,0)'); gc.addColorStop(.5, 'rgba(240,226,190,.20)'); gc.addColorStop(1, 'rgba(240,226,190,0)');
+    g.fillStyle = gc; g.fillRect(.40 * S, 0, .20 * S, S);
+    for(var e = 0; e < 90; e++){ // broken line of pale edge stones
+      var ex = (e % 2 ? .045 : .955) * S + (r() - .5) * 6, ey = r() * S;
+      g.fillStyle = 'rgba(206,194,168,.55)';
+      g.beginPath(); g.ellipse(ex, ey, 1.6 + r() * 2, 1.2 + r() * 1.6, r() * 3, 0, 7); g.fill();
+    }
+    g.globalCompositeOperation = 'destination-out'; // feather the long edges away
+    var ge = g.createLinearGradient(0, 0, S, 0);
+    ge.addColorStop(0, 'rgba(0,0,0,1)'); ge.addColorStop(.085, 'rgba(0,0,0,0)'); ge.addColorStop(.915, 'rgba(0,0,0,0)'); ge.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = ge; g.fillRect(0, 0, S, S);
+    g.globalCompositeOperation = 'source-over';
+  }, [1, 1]);
+  function std(hex, o){
+    o = o || {};
+    var m = new THREE.MeshStandardMaterial({
+      color: hex, roughness: (typeof o.rough === 'number' ? o.rough : .85),
+      metalness: (typeof o.metal === 'number' ? o.metal : 0),
+      map: o.map || null
+    });
+    if(o.emissive) m.emissive.setHex(o.emissive);
+    if(typeof o.emissiveIntensity === 'number') m.emissiveIntensity = o.emissiveIntensity;
+    if(o.flat) m.flatShading = true;
+    if(o.transparent){ m.transparent = true; m.opacity = (typeof o.opacity === 'number' ? o.opacity : 1); }
+    if(o.side) m.side = o.side;
+    return m;
+  }
+  function ball(r, w, h){ return new THREE.SphereGeometry(r, w || 20, h || 15); }
+  function capsule(r, len){ return new THREE.CapsuleGeometry(r, len, 5, 12); }
+  function sball(r, m, sx, sy, sz, x, y, z){
+    var ms = new THREE.Mesh(ball(r), m);
+    ms.scale.set(sx || 1, sy || 1, sz || 1);
+    ms.position.set(x || 0, y || 0, z || 0);
+    return ms;
+  }
+  return {
+    woodTex: woodTex, barkTex: barkTex, stoneTex: stoneTex, fabricTex: fabricTex,
+    leatherTex: leatherTex, plasterTex: plasterTex, roofTex: roofTex, leafTex: leafTex, skinTex: skinTex,
+    dirtTex: dirtTex, roadTex: roadTex,
+    std: std, ball: ball, capsule: capsule, sball: sball,
+    woodMat: function(hex, rough){ return std(hex == null ? 0xffffff : hex, {rough: rough == null ? .78 : rough, map: woodTex}); },
+    stoneMat: function(hex, rough){ return std(hex == null ? 0xffffff : hex, {rough: rough == null ? .92 : rough, map: stoneTex}); }
+  };
+})();
+function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
+  opts = opts || {};
+  var face = opts.face || 'bright';
+  var height = (typeof opts.height === 'number') ? opts.height : 1;
+  var buildF = (typeof opts.build === 'number') ? opts.build : 1;
+  var grp = new THREE.Group();
+  /* ---- Materials: standard PBR surfaces, one per substance ----
+     Skin is satin (roughness .55) with a faint pore texture so it
+     never reads as plastic; cloth is woven fabric at .92; leather
+     carries grain; gold is real metal (.85 metalness, .3 rough). */
+  var skinM = ART.std(skin, {rough:.55, map:ART.skinTex});
+  var skinShadeM = ART.std(new THREE.Color(skin).multiplyScalar(.84).getHex(), {rough:.62, map:ART.skinTex});
+  var tunicM = ART.std(tunic, {rough:.92, map:ART.fabricTex});
+  var tunicDarkM = ART.std(new THREE.Color(tunic).multiplyScalar(.6).getHex(), {rough:.95, map:ART.fabricTex});
+  var clothM = ART.std(0x3f342a, {rough:.95, map:ART.fabricTex});
+  var clothDarkM = ART.std(0x2a211b, {rough:.95, map:ART.fabricTex});
+  var leatherM = ART.std(0x8a5f36, {rough:.66, map:ART.leatherTex});
+  var leatherDarkM = ART.std(0x5f4126, {rough:.72, map:ART.leatherTex});
+  var goldM = ART.std(0xd9a441, {rough:.3, metal:.85, emissive:0x2a1a00});
+  var hairM = ART.std(hairColor, {rough:.48});
+  var hairDarkM = ART.std(new THREE.Color(hairColor).multiplyScalar(.7).getHex(), {rough:.55});
+  var bf = (bodyId==='slim' ? .84 : bodyId==='sturdy' ? 1.2 : 1) * buildF;
+  function part(mesh, p){ mesh.userData.part = p; return mesh; }
+  function box(w, h, d, m, x, y, z){ var ms = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); ms.position.set(x||0, y||0, z||0); return ms; }
+  function ball(r, m, x, y, z, sx, sy, sz){ return ART.sball(r, m, sx, sy, sz, x, y, z); }
+  function cap(r, len, m, x, y, z){ var ms = new THREE.Mesh(ART.capsule(r, len), m); ms.position.set(x||0, y||0, z||0); return ms; }
+
+  // ---- Hips / pelvis (root of the body chain) ----
+  var hips = new THREE.Group(); hips.position.y = .98; grp.add(hips);
+  var pelvis = part(ball(.295, clothM, 0, .0, 0, 1.12*bf, .74, .88), 'cloth'); hips.add(pelvis);
+  // Flared tunic skirt — an open lathed cone, not two flat slabs
+  var skirtPts = [];
+  [[.365,-.24],[.345,-.12],[.325,.02],[.30,.14]].forEach(function(p){ skirtPts.push(new THREE.Vector2(p[0]*bf, p[1])); }); // fitted overskirt — a short, close hem over the belt line, not a flared skirt
+  var skirt = part(new THREE.Mesh(new THREE.LatheGeometry(skirtPts, 18), tunicDarkM), 'tunicDark');
+  skirt.scale.z = .86; hips.add(skirt);
+  // Belt: a proper band with a metal buckle and hanging pouches
+  var belt = new THREE.Mesh(new THREE.CylinderGeometry(.315*bf, .325*bf, .10, 18), leatherM);
+  belt.scale.z = .84; belt.position.y = .13; hips.add(belt);
+  var buckle = ball(.055, goldM, 0, .13, .265*bf+.02, 1.25, .8, .5); hips.add(buckle);
+  var pouchL = ball(.085, leatherDarkM, -.26*bf, .02, .15, .95, 1.15, .7); hips.add(pouchL);
+  var pouchR = ball(.085, leatherDarkM, .26*bf, .02, .15, .95, 1.15, .7); hips.add(pouchR);
+  var pouchFlapL = ball(.07, leatherM, -.26*bf, .09, .17, .95, .5, .6); hips.add(pouchFlapL);
+  var pouchFlapR = ball(.07, leatherM, .26*bf, .09, .17, .95, .5, .6); hips.add(pouchFlapR);
+
+  // ---- Torso: a lathed profile — waist, chest, shoulders in one
+  // smooth sculpted form, elliptical in cross-section ----
+  var torso = new THREE.Group(); torso.position.y = .10; hips.add(torso);
+  var prof = [[.02,0],[.285,.0],[.325,.15],[.35,.34],[.325,.50],[.235,.60],[.02,.635]];
+  var lathePts = prof.map(function(p){ return new THREE.Vector2(p[0]*bf, p[1]); });
+  var chest = part(new THREE.Mesh(new THREE.LatheGeometry(lathePts, 22), tunicM), 'tunic');
+  chest.scale.z = .8; chest.position.y = .02; torso.add(chest);
+  // Shoulder masses flow out of the torso silhouette
+  var shPadL = part(ball(.125, tunicM, -.315*bf, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadL);
+  var shPadR = part(ball(.125, tunicM, .315*bf, .545, 0, 1, .85, 1), 'tunic'); torso.add(shPadR);
+  // Front chest panel — a curved shell following the lathe, with a
+  // diagonal leather strap and gold buttons down its centre
+  var panel = part(new THREE.Mesh(new THREE.CylinderGeometry(.352*bf, .335*bf, .36, 14, 1, true, -.58, 1.16), tunicDarkM), 'tunicDark');
+  panel.scale.z = .8; panel.position.y = .36; panel.material.side = THREE.DoubleSide; torso.add(panel);
+  var strap = cap(.032, .44, leatherM, .07, .36, .245*bf); strap.rotation.z = .52; strap.rotation.x = .12; torso.add(strap);
+  [.50,.38,.26].forEach(function(by2){ var btn = new THREE.Mesh(ART.ball(.02, 10, 8), goldM); btn.position.set(-.045, by2, .272*bf+.008); torso.add(btn); });
+  var collar = part(new THREE.Mesh(new THREE.TorusGeometry(.155*bf, .042, 10, 20), tunicDarkM), 'tunicDark');
+  collar.rotation.x = Math.PI/2; collar.position.y = .625; collar.scale.y = 1; torso.add(collar);
+  // Explorer pack + bedroll on the back — rounded, strapped, worn
+  var pack = ball(.30, leatherM, 0, .34, -.31, .78*bf, .82, .34); torso.add(pack);
+  var packFlap = ball(.26, leatherDarkM, 0, .47, -.335, .72*bf, .4, .3); torso.add(packFlap);
+  var roll = cap(.075, .34*bf, ART.std(0x9a7a52, {rough:.9, map:ART.fabricTex}), 0, .665, -.30); roll.rotation.z = Math.PI/2; torso.add(roll);
+  [-.16,.16].forEach(function(sx2){ var pst = box(.05, .3, .02, leatherDarkM, sx2*bf, .34, -.415); torso.add(pst); });
+  // Neck: tapered, with a trapezius slope into the shoulders
+  var trap = ball(.16, skinM, 0, .655, 0, 1.35*bf, .55, .8); torso.add(trap);
+  var neck = part(new THREE.Mesh(new THREE.CylinderGeometry(.082, .105, .15, 14), skinM), 'skin'); neck.position.y = .72; torso.add(neck);
+
+  // ---- Head: a designed face — cranium, jaw, chin, cheekbones,
+  // brow ridge, lidded eyes with iris and glint, a bridged nose ----
+  var head = new THREE.Group(); head.position.y = .78; torso.add(head);
+  var skull = part(ball(.285, skinM, 0, .175, -.01, .96, 1.06, .94), 'skin'); head.add(skull);
+  var jaw = part(ball(.195, skinM, 0, .045, .045, .98, .78, .88), 'skin'); head.add(jaw);
+  var chin = ball(.055, skinM, 0, -.015, .155, 1, .68, .8); head.add(chin);
+  var cheekboneL = ball(.07, skinM, -.175, .115, .155, 1, .75, .8); head.add(cheekboneL);
+  var cheekboneR = ball(.07, skinM, .175, .115, .155, 1, .75, .8); head.add(cheekboneR);
+  var browRidge = ball(.16, skinM, 0, .245, .175, 1.25, .42, .6); head.add(browRidge);
+  // Nose: bridge + tip + wings, one continuous read from any angle
+  var noseBridge = cap(.017, .05, skinM, 0, .175, .262); noseBridge.rotation.x = .28; head.add(noseBridge);
+  var noseTip = part(ball(.034, skinM, 0, .122, .282), 'skin'); head.add(noseTip);
+  var wingL = ball(.015, skinShadeM, -.03, .104, .262); head.add(wingL);
+  var wingR = ball(.015, skinShadeM, .03, .104, .262); head.add(wingR);
+  // Ears with an inner ear, set into the skull sides
+  var earL = part(ball(.058, skinM, -.278, .165, 0, .42, 1, .68), 'skin'); head.add(earL);
+  var earR = part(ball(.058, skinM, .278, .165, 0, .42, 1, .68), 'skin'); head.add(earR);
+  var innerL = ball(.03, skinShadeM, -.292, .165, .008, .3, .7, .5); head.add(innerL);
+  var innerR = ball(.03, skinShadeM, .292, .165, .008, .3, .7, .5); head.add(innerR);
+  // Eyes: white, iris, pupil, glint — plus a skin eyelid shell whose
+  // drop carries the expression (calm = heavy-lidded)
+  var whiteM = ART.std(0xf6f1e7, {rough:.3});
+  var irisM = ART.std(0x4a3220, {rough:.25});
+  var pupilM = new THREE.MeshBasicMaterial({color:0x120d0a});
+  var glintM = new THREE.MeshBasicMaterial({color:0xffffff});
+  function eye(x){
+    var eg = new THREE.Group(); eg.position.set(x, .20, .242);
+    var w = new THREE.Mesh(ART.ball(.036, 12, 10), whiteM); w.scale.set(1, 1.0, .62); eg.add(w);
+    var ir = new THREE.Mesh(ART.ball(.019, 10, 8), irisM); ir.position.set(0, .002, .02); eg.add(ir);
+    var pu = new THREE.Mesh(ART.ball(.010, 8, 6), pupilM); pu.position.set(0, .002, .034); eg.add(pu);
+    var gl = new THREE.Mesh(ART.ball(.007, 6, 5), glintM); gl.position.set(.009, .013, .037); eg.add(gl);
+    var lid = ball(.046, skinShadeM, 0, 0, -.002, 1.08, 1, .7);
+    lid.position.y = (face==='calm') ? .018 : .021; lid.scale.y = (face==='calm') ? .64 : .56; // heavier lids on every face — a calmer, less wide-eyed read
+    eg.add(lid);
+    return eg;
+  }
+  head.add(eye(-.10)); head.add(eye(.10));
+  var browM = ART.std(new THREE.Color(hairColor).multiplyScalar(.8).getHex(), {rough:.6});
+  function brow(x, ang){
+    var b = cap(.012, .062, browM, x, .288, .252); b.rotation.z = Math.PI/2 + ang; b.rotation.y = x < 0 ? .18 : -.18; return b;
+  }
+  var lipM = ART.std(0xa85a4c, {rough:.5});
+  if(face==='calm'){
+    head.add(brow(-.10, .06)); head.add(brow(.10, -.06));
+    var mouthC = cap(.009, .045, lipM, 0, .045, .243); mouthC.rotation.z = Math.PI/2; head.add(mouthC);
+  } else if(face==='bold'){
+    head.add(brow(-.10, -.4)); head.add(brow(.10, .4));
+    var mouthB = cap(.009, .052, lipM, 0, .042, .243); mouthB.rotation.z = Math.PI/2 - .07; head.add(mouthB);
+  } else { // bright
+    head.add(brow(-.10, .16)); head.add(brow(.10, -.16));
+    var smile = new THREE.Mesh(new THREE.TorusGeometry(.052, .010, 8, 14, Math.PI), lipM);
+    smile.position.set(0, .072, .246); smile.rotation.z = Math.PI; smile.rotation.x = .15; head.add(smile);
+  }
+  var cheekM = ART.std(0xdd8a72, {rough:.75});
+  var cheekL = ball(.052, cheekM, -.15, .082, .228); cheekL.scale.set(1, .68, .42); head.add(cheekL);
+  var cheekR = ball(.052, cheekM, .15, .082, .228); cheekR.scale.set(1, .68, .42); head.add(cheekR);
+  var lip = ball(.036, lipM, 0, .05, .238, 1.05, .42, .5); head.add(lip);
+  if(face!=='calm'){
+    var lashM = new THREE.MeshBasicMaterial({color:0x1c1512});
+    var lashL = box(.09, .013, .01, lashM, -.10, .246, .256); lashL.rotation.z = .12; head.add(lashL);
+    var lashR = box(.09, .013, .01, lashM, .10, .246, .256); lashR.rotation.z = -.12; head.add(lashR);
+  }
+  // ---- Hair: a sculpted cap (a true partial sphere, not a ball
+  // sunk into the skull) plus style-specific strands and locks ----
+  var hairG = new THREE.Group(); head.add(hairG);
+  function hairCap(r, drop){
+    var geo = new THREE.SphereGeometry(r, 22, 16, 0, Math.PI*2, 0, Math.PI * (drop || .58));
+    var m = new THREE.Mesh(geo, hairM); m.position.set(0, .185, -.015); m.rotation.x = -.18;
+    m.scale.set(.99, 1.02, .97); return part(m, 'hair');
+  }
+  if(hairStyle==='long'){
+    hairG.add(hairCap(.298, .62));
+    for(var li = -2; li <= 2; li++){ // back fall: five rounded locks
+      var lock = part(cap(.052, .34, li % 2 ? hairM : hairDarkM, li * .085, -.16, -.225 - Math.abs(li) * .012), 'hair');
+      lock.rotation.x = .1; hairG.add(lock);
+    }
+    var sideLockL = part(cap(.045, .3, hairM, -.272, -.06, .03), 'hair'); hairG.add(sideLockL);
+    var sideLockR = part(cap(.045, .3, hairM, .272, -.06, .03), 'hair'); hairG.add(sideLockR);
+    for(var bs2 = 0; bs2 < 4; bs2++){ var bseg = part(ball(.072, hairDarkM, .10, -.30 - bs2 * .115, -.235), 'hair'); bseg.scale.set(.85, .9, .85); hairG.add(bseg); }
+    var braidTie = new THREE.Mesh(new THREE.TorusGeometry(.058, .017, 8, 14), goldM); braidTie.position.set(.10, -.76, -.235); braidTie.rotation.x = .4; hairG.add(braidTie);
+    var fringeL2 = part(cap(.03, .3, hairM, 0, .33, .235), 'hair'); fringeL2.rotation.z = Math.PI/2; fringeL2.rotation.x = .3; hairG.add(fringeL2);
+  } else if(hairStyle==='knot'){
+    hairG.add(hairCap(.295, .56));
+    var bun = part(ball(.125, hairM, 0, .50, -.05, 1, .92, 1), 'hair'); hairG.add(bun);
+    var tie = new THREE.Mesh(new THREE.TorusGeometry(.082, .02, 8, 16), goldM); tie.position.set(0, .425, -.04); tie.rotation.x = .5; hairG.add(tie);
+    var stick = cap(.013, .26, goldM, .03, .54, -.04); stick.rotation.z = 1.05; hairG.add(stick);
+    var fringeK2 = part(cap(.03, .28, hairM, 0, .325, .235), 'hair'); fringeK2.rotation.z = Math.PI/2; fringeK2.rotation.x = .3; hairG.add(fringeK2);
+    var sideKL = part(cap(.035, .12, hairM, -.282, .15, .01), 'hair'); hairG.add(sideKL);
+    var sideKR = part(cap(.035, .12, hairM, .282, .15, .01), 'hair'); hairG.add(sideKR);
+  } else { // short — cropped cap with separated fringe strands
+    hairG.add(hairCap(.292, .48)); // a higher hairline — a cap of hair, not a bowl pulled down over the skull
+    for(var st2 = 0; st2 < 7; st2++){ // separated fringe strands, varied lengths and tones
+      var str2 = part(cap(.024, .06 + (st2 % 3) * .022, st2 % 2 ? hairM : hairDarkM, -.162 + st2 * .054, .322 - (st2 % 2) * .012, .243), 'hair');
+      str2.rotation.x = .42; str2.rotation.z = (st2 - 3) * .05; hairG.add(str2);
+    }
+    for(var sw2 = 0; sw2 < 3; sw2++){ // swept strands across the crown, breaking up the cap's smooth dome
+      var swp = part(cap(.028, .13, sw2 % 2 ? hairDarkM : hairM, -.09 + sw2 * .09, .415, .10 - sw2 * .05), 'hair');
+      swp.rotation.z = Math.PI/2 - .25; swp.rotation.x = .35 + sw2 * .22; hairG.add(swp);
+    }
+    var sideSL = part(cap(.038, .1, hairM, -.283, .155, 0), 'hair'); hairG.add(sideSL);
+    var sideSR = part(cap(.038, .1, hairM, .283, .155, 0), 'hair'); hairG.add(sideSR);
+    var nape = part(cap(.04, .2, hairDarkM, 0, .06, -.245), 'hair'); nape.rotation.z = Math.PI/2; hairG.add(nape);
+  }
+  // ---- Accessories ----
+  var bandMesh = null;
+  if(accessory==='bandana'){
+    var bdMat = ART.std(0x7a2e2e, {rough:.9, map:ART.fabricTex});
+    var bd = part(ball(.30, bdMat, 0, .235, -.01, .99, .8, .97), 'hair'); hairG.add(bd);
+    var knot = ball(.05, bdMat, .295, .16, -.09, 1, 1.3, .8); hairG.add(knot);
+    var tailB = cap(.028, .09, bdMat, .31, .05, -.1); tailB.rotation.z = .3; hairG.add(tailB);
+  }
+  if(accessory==='feather'){
+    var fMat = ART.std(0x63b3ed, {rough:.6});
+    var ft = ball(.16, fMat, .31, .44, 0, .28, 1.35, .1); ft.rotation.z = -.5; hairG.add(ft);
+    var ftShaft = cap(.008, .3, ART.std(0xe8e2d2, {rough:.6}), .285, .40, 0); ftShaft.rotation.z = -.5; hairG.add(ftShaft);
+    var ft2 = ball(.12, ART.std(0x8ad9c2, {rough:.6}), .365, .375, -.03, .26, 1.2, .09); ft2.rotation.z = -.75; hairG.add(ft2);
+  }
+  if(accessory==='scarf'){
+    var scMat = ART.std(0xb8432c, {rough:.92, map:ART.fabricTex});
+    var sc = new THREE.Mesh(new THREE.TorusGeometry(.195, .062, 12, 22), scMat); sc.rotation.x = Math.PI/2; sc.position.y = .655; torso.add(sc);
+    var tail = cap(.045, .16, scMat, .145, .47, .235); tail.rotation.x = .18; torso.add(tail);
+    var tail2 = cap(.038, .11, scMat, .20, .50, .22); tail2.rotation.x = .22; tail2.rotation.z = -.2; torso.add(tail2);
+  }
+  if(accessory==='pendant'){
+    var cord = new THREE.Mesh(new THREE.TorusGeometry(.148, .013, 8, 22), leatherDarkM); cord.position.set(0, .52, .195); cord.rotation.x = .35; torso.add(cord);
+    var pd = new THREE.Mesh(new THREE.OctahedronGeometry(.072), goldM); pd.position.set(0, .375, .295); torso.add(pd);
+  }
+  // Cloak: a curved sheet (bent plane, double-sided woven cloth with
+  // a gold clasp at each shoulder) that the animator sways
+  var cloakG = new THREE.Group(); cloakG.position.set(0, .60, -.27); torso.add(cloakG);
+  (function(){
+    var cg2 = new THREE.PlaneGeometry(.5*bf, .68, 6, 5);
+    var pos = cg2.attributes.position;
+    for(var vi = 0; vi < pos.count; vi++){
+      var vx = pos.getX(vi);
+      pos.setZ(vi, -(vx*vx) * 1.15 - .015);
+    }
+    cg2.computeVertexNormals();
+    var cloak = part(new THREE.Mesh(cg2, ART.std(new THREE.Color(tunic).multiplyScalar(.6).getHex(), {rough:.95, map:ART.fabricTex, side:THREE.DoubleSide})), 'tunicDark');
+    cloak.position.set(0, -.33, -.015); cloakG.add(cloak);
+    var hem2 = box(.5*bf, .035, .02, goldM, 0, -.655, -.045); cloakG.add(hem2);
+  })();
+  var claspL = ball(.032, goldM, -.20*bf, .585, -.245); torso.add(claspL);
+  var claspR = ball(.032, goldM, .20*bf, .585, -.245); torso.add(claspR);
+
+  // ---- Arms: shoulder → elbow → hand. Rounded capsule limbs,
+  // a palm with four capsule fingers and a thumb ----
+  function makeArm(side){
+    var sh = new THREE.Group(); sh.position.set(side*.40*bf, .58, 0); torso.add(sh);
+    var pad = part(ball(.115, tunicM, 0, .01, 0, 1, .9, 1), 'tunic'); sh.add(pad);
+    var upper = part(cap(.082, .26, tunicM, 0, -.21, 0), 'tunic'); sh.add(upper);
+    var el = new THREE.Group(); el.position.y = -.42; sh.add(el); // longer upper arm — hands now fall to mid-thigh, not the waist
+    var elbowBall = ball(.068, tunicDarkM, 0, 0, 0); el.add(elbowBall);
+    var fore = part(cap(.064, .24, skinM, 0, -.185, 0), 'skin'); el.add(fore);
+    var cuff = part(new THREE.Mesh(new THREE.TorusGeometry(.07, .02, 8, 16), tunicDarkM), 'tunicDark');
+    cuff.rotation.x = Math.PI/2; cuff.position.y = -.06; el.add(cuff);
+    var palm = part(ball(.082, skinM, 0, -.46, .008, .95, .62, 1.12), 'skin'); el.add(palm); // a bigger, clearly visible hand
+    for(var fgi = 0; fgi < 4; fgi++){
+      var fg2 = cap(.0145, .05, skinM, -.049 + fgi * .033, -.545, .024); fg2.rotation.x = .14; el.add(fg2);
+      var tip = ball(.015, skinM, -.049 + fgi * .033, -.585, .032); el.add(tip);
+    }
+    var thb = cap(.015, .046, skinM, .08, -.51, .034); thb.rotation.z = -.55; thb.rotation.x = .2; el.add(thb);
+    var wrap = new THREE.Mesh(new THREE.TorusGeometry(.068, .019, 8, 16), leatherM); wrap.rotation.x = Math.PI/2; wrap.position.y = -.395; el.add(wrap);
+    if(side < 0){ // Unity Band on the left wrist — polished gold segments + a living gem
+      bandMesh = new THREE.Mesh(new THREE.TorusGeometry(.086, .027, 12, 22), goldM); bandMesh.rotation.x = Math.PI/2; bandMesh.position.y = -.35; el.add(bandMesh);
+      var gem = new THREE.Mesh(new THREE.OctahedronGeometry(.045), ART.std(0x8ad9c2, {rough:.2, emissive:0x2c7a64, emissiveIntensity:.9})); gem.position.set(0, -.35, .085); el.add(gem);
+      for(var sgm = 0; sgm < 8; sgm++){ var sang = sgm/8 * Math.PI*2; var segm = new THREE.Mesh(new THREE.BoxGeometry(.028, .02, .028), sgm===0 ? gem.material : goldM); segm.position.set(Math.sin(sang) * .088, -.35, Math.cos(sang) * .088); el.add(segm); }
+      bandMesh.userData.gem = gem;
+    }
+    return {sh:sh, el:el};
+  }
+  var armL = makeArm(-1), armR = makeArm(1);
+
+  // ---- Legs: hip → knee → ankle → boot. Capsule thigh and shin;
+  // the boot is sculpted — rounded toe, heel and a dark sole ----
+  function makeLeg(side){
+    var hip = new THREE.Group(); hip.position.set(side*.17*bf, -.06, 0); hips.add(hip);
+    var thigh = part(cap(.112, .22, clothM, 0, -.20, 0), 'cloth'); hip.add(thigh);
+    var knee = new THREE.Group(); knee.position.y = -.42; hip.add(knee);
+    var kneeBall = ball(.082, clothDarkM, 0, 0, .01); knee.add(kneeBall);
+    var shin = part(cap(.084, .20, clothDarkM, 0, -.185, 0), 'cloth'); knee.add(shin);
+    var cuffB = new THREE.Mesh(new THREE.TorusGeometry(.10, .027, 8, 16), leatherM); cuffB.rotation.x = Math.PI/2; cuffB.position.y = -.345; knee.add(cuffB);
+    var ankle = new THREE.Group(); ankle.position.y = -.40; knee.add(ankle);
+    var bootMain = ball(.105, leatherM, 0, -.025, .03, .82, .52, 1.3); ankle.add(bootMain);
+    var toe = ball(.082, leatherM, 0, -.042, .165, .95, .5, 1.0); ankle.add(toe);
+    var heel = ball(.075, leatherDarkM, 0, -.05, -.095, .9, .55, .7); ankle.add(heel);
+    var sole = box(.185, .032, .36, clothDarkM, 0, -.092, .05); ankle.add(sole);
+    var bootStrap = new THREE.Mesh(new THREE.TorusGeometry(.088, .014, 8, 16), leatherDarkM); bootStrap.rotation.x = Math.PI/2; bootStrap.position.y = .01; ankle.add(bootStrap);
+    var bootBuckle = ball(.02, goldM, .085, .005, .03, 1, .8, .5); ankle.add(bootBuckle);
+    return {hip:hip, knee:knee, foot:ankle};
+  }
+  var legL = makeLeg(-1), legR = makeLeg(1);
+
+  var blob = makeBlobShadow(1.3); blob.position.y = .045; grp.add(blob);
+  grp.scale.set(1, height, 1);
+  grp.userData.rig = { hips:hips, torso:torso, head:head, cloak:cloakG, hair:hairG,
+    shoulderL:armL.sh, elbowL:armL.el, shoulderR:armR.sh, elbowR:armR.el,
+    hipL:legL.hip, kneeL:legL.knee, hipR:legR.hip, kneeR:legR.knee,
+    footL:legL.foot, footR:legR.foot,
+    band:bandMesh, hipsBaseY:.98 };
+  grp.userData.armL = armL.sh; grp.userData.armR = armR.sh; grp.userData.legL = legL.hip; grp.userData.legR = legR.hip;
+  return grp;
+}
+
+/* ---------- Character animation ----------
+   One pose solver for the player, NPCs and the editor preview.
+   Locomotion (idle breathing / walk / run) is blended with a
+   timed action overlay (strike, skill, surge, gather, bond,
+   scan, mend, talk); every joint is damped toward its target
+   so transitions are smooth, never snapping. */
+var CHAR_ACTIONS = { strike:.45, skill:.7, surge:.9, gather:.55, bond:1.15, scan:.85, mend:.85, talk:1.0 };
+var charAction = { name:null, t:0, dur:0 };
+function triggerCharAction(name){
+  if(!CHAR_ACTIONS[name]) return;
+  charAction.name=name; charAction.t=0; charAction.dur=CHAR_ACTIONS[name];
+}
+function dampAngle(cur, target, lambda, dt){ return cur + (target-cur)*Math.min(1, lambda*dt); }
+/* ---------- Speed-matched gait ----------
+   The gait is driven by how fast the character is ACTUALLY moving
+   over the ground, not by a fixed metronome. Stride amplitude grows
+   with speed (a stroll swings the legs a little, a sprint a lot),
+   and the phase advances by DISTANCE travelled: one step (half a
+   cycle, π of phase) covers exactly one stride length on the
+   ground, so a planted foot travels backwards under the body at
+   the same speed the ground passes beneath it — no foot sliding,
+   and steps per second rise and fall with travel speed. */
+var LEG_LEN=.92; // hip pivot height above the ground
+function gaitParams(speed){
+  var run=Math.max(0, Math.min(1, (speed-6.4)/3.6));       // 0 at walk pace, 1 at full sprint
+  var amp=Math.max(.38, Math.min(1.08, .34 + speed*.075)); // hip swing amplitude, radians
+  return { run:run, amp:amp, stride:2*LEG_LEN*Math.sin(amp) };
+}
+function phaseForDistance(dist, speed){
+  if(!(dist>0)) return 0;
+  var g=gaitParams(Math.max(speed,.8));
+  return dist*Math.PI/g.stride;
+}
+function angWrap(d){ while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2; return d; }
+function gBump(u, centre, width){ var d=angWrap(u-centre); return Math.exp(-(d*d)/(width*width)); }
+/* Pose for one leg at leg-phase u, where the hip angle is
+   A·sin(u) (positive = leg swung back). Heel strike lands at
+   u = 3π/2 (leg at its front extreme), toe-off at u = π/2 (leg at
+   its back extreme); stance is the half-cycle between them going
+   forward through 2π, swing the other half. Returns hip swing,
+   knee flexion and ankle pitch built from the real phases of a
+   stride: heel strike → loading dip → mid-stance extension →
+   push-off bend, then a high swing-through flexion that clears
+   the ground and reaches forward for the next strike. */
+function legPose(u, A, runF, envF){
+  var cyc=((u%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
+  var HS=Math.PI*1.5, TO=Math.PI*.5, HALF=Math.PI;
+  var inStance = (cyc>=HS || cyc<=TO);
+  var sf = inStance ? ((cyc>=HS ? cyc-HS : cyc+Math.PI*2-HS)/HALF) : 0;   // 0 heel strike → 1 toe-off
+  var wf = inStance ? 0 : ((cyc-TO)/HALF);                                 // 0 toe-off → 1 heel strike
+  var knee=.035;
+  if(inStance){
+    knee += (.20+.10*runF)*Math.exp(-Math.pow((sf-.16)/.14,2));           // loading response: knee softens as weight lands
+    knee += (.34+.26*runF)*Math.pow(Math.max(0,(sf-.58)/.42),2);          // pre-swing: knee bends into push-off
+  } else {
+    knee += (.95+.45*runF)*Math.pow(Math.max(0, Math.sin(Math.PI*Math.pow(wf,.85))), 1.2); // swing-through flexion
+  }
+  knee *= envF;
+  var foot=.02*envF;
+  foot += -.20*envF*gBump(u, HS, .30);                                    // toe up into heel strike
+  if(inStance) foot += (.50+.32*runF)*envF*Math.pow(Math.min(1, Math.max(0,(sf-.52)/.48)), 1.6); // heel rise → toe drive
+  foot += (.20+.13*runF)*envF*gBump(u, TO+.34, .36);                      // plantarflexion carried out of toe-off
+  foot += -.13*envF*gBump(u, TO+1.15, .55);                               // dorsiflex to clear the ground mid-swing
+  return { hip:A*Math.sin(u), knee:knee, foot:foot };
+}
+function animateHumanoid(mesh, dt, o){
+  var rig = mesh && mesh.userData && mesh.userData.rig; if(!rig) return;
+  o = o || {};
+  var t = o.time || 0, move = o.move || 0, ph = o.phase || 0;
+  var amp = Math.min(1, Math.abs(move));
+  // Travel speed (units/sec) drives the stride: callers pass their
+  // measured ground speed; fall back to the move blend for callers
+  // that only know how hard they are trying to move.
+  var spd = (typeof o.speed==='number') ? Math.abs(o.speed) : Math.abs(move)*6.4;
+  var gait = gaitParams(spd);
+  var envF = Math.min(1, amp*1.35);              // stride envelope — reaches full swing quickly, eases out at a stop
+  var runF = gait.run * envF;
+  var A = gait.amp * envF;                        // hip swing amplitude for this stride
+  var sw = Math.sin(ph), cw = Math.cos(ph);
+  var breath = Math.sin(t*1.7 + (o.seed||0));
+  var legL = legPose(ph, A, runF, envF), legR = legPose(ph+Math.PI, A, runF, envF);
+  var bobAmp = (.045 + .04*runF) * envF;
+  // Locomotion targets — legs from the gait solver above; arms
+  // counter-swing against the same-side leg, elbows pumping more
+  // and holding a runner's bend as speed builds; pelvis rolls and
+  // rotates with the stride while the torso counter-rotates and
+  // leans into the run.
+  var T = {
+    hipL: legL.hip, hipR: legR.hip,
+    kneeL: legL.knee + .04, kneeR: legR.knee + .04,
+    footL: legL.foot, footR: legR.foot,
+    shL: -sw*(.50+.38*runF)*envF, shR: sw*(.50+.38*runF)*envF,
+    elL: -.30 - .18*envF - .52*runF - Math.max(0,-sw)*(.28+.25*runF)*envF,
+    elR: -.30 - .18*envF - .52*runF - Math.max(0, sw)*(.28+.25*runF)*envF,
+    shLz: .10 + .05*envF, shRz: -.10 - .05*envF,
+    torsoX: .04*envF + runF*.13 + .02*Math.sin(ph*2)*envF + breath*.012*(1-amp),
+    torsoY: sw*.06*envF, torsoZ: Math.sin(t*.45+(o.seed||0))*.028*(1-amp) + cw*.03*envF,
+    headX: -.03*envF - runF*.05 + breath*.01, headY: -sw*.05*envF,
+    hipsY: rig.hipsBaseY - bobAmp*Math.abs(sw) - .05*runF + breath*.008*(1-amp),
+    hipsRotY: -.09*sw*envF, hipsRotZ: .05*Math.sin(ph+.6)*envF,
+    rootY: 0
+  };
+  // Action overlay — weight follows a smooth in/out envelope
+  var act = o.action, w = 0, p = 0;
+  if(act && act.name && act.dur>0){ p = Math.max(0, Math.min(1, act.t/act.dur)); w = Math.sin(Math.PI*p); }
+  if(w>0){
+    var chop = Math.sin(Math.PI*Math.min(1, p*1.15));
+    if(act.name==='strike'){
+      T.shR = T.shR*(1-w) + (-2.35)*w; T.elR = T.elR*(1-w) + (-.35)*w;
+      T.torsoY += -.55*w; T.torsoX += .28*w; T.shL += -.4*w;
+    } else if(act.name==='skill'){
+      T.shL = T.shL*(1-w) + (-1.7)*w; T.shR = T.shR*(1-w) + (-1.7)*w;
+      T.elL = T.elL*(1-w) + (-.3)*w; T.elR = T.elR*(1-w) + (-.3)*w; T.headX += -.12*w;
+    } else if(act.name==='surge'){
+      T.shLz += 1.15*w; T.shRz += -1.15*w; T.shL += -.5*w; T.shR += -.5*w; T.torsoX += -.08*w;
+    } else if(act.name==='gather'){
+      T.torsoX += .55*chop; T.shR = T.shR*(1-chop) + (-1.95)*chop; T.shL = T.shL*(1-chop) + (-1.35)*chop;
+      T.elR += -.25*chop; T.hipsY -= .06*chop;
+    } else if(act.name==='bond' || act.name==='scan'){
+      T.shL = T.shL*(1-w) + (-1.35)*w; T.elL = T.elL*(1-w) + (-.12)*w;
+      T.shR = T.shR*(1-w) + (-.45)*w; T.elR = T.elR*(1-w) + (-.5)*w; T.headX += -.07*w;
+      if(rig.band){ var bs = 1 + .35*w; rig.band.scale.set(bs,bs,bs); if(rig.band.userData.gem) rig.band.userData.gem.scale.set(bs,bs,bs); }
+    } else if(act.name==='mend'){
+      T.shL = T.shL*(1-w) + (-.55)*w; T.shR = T.shR*(1-w) + (-.55)*w;
+      T.elL = T.elL*(1-w) + (-2.05)*w; T.elR = T.elR*(1-w) + (-2.05)*w; T.headX += .14*w;
+    } else if(act.name==='talk'){
+      T.shR = T.shR*(1-w) + (-.65)*w; T.elR = T.elR*(1-w) + (-.95 + Math.sin(p*22)*.18)*w;
+    }
+  } else if(rig.band){ rig.band.scale.set(1,1,1); if(rig.band.userData.gem) rig.band.userData.gem.scale.set(1,1,1); }
+  // Damp every joint toward its target — the smoothing layer.
+  // Limbs ease a touch slower than before so strides roll through the
+  // joints instead of snapping; cloak and hair lag behind as
+  // secondary motion.
+  // Damping stiffens with cadence: at a sprint the phase spins
+  // several times a second, and lazy joints would lag behind it and
+  // smear the foot plants the speed-matching works to keep clean.
+  var omega = spd>0 ? Math.PI*spd/gait.stride : 0;
+  var L = Math.max(12, Math.min(30, 11 + omega*.6));
+  rig.hipL.rotation.x = dampAngle(rig.hipL.rotation.x, T.hipL, L, dt);
+  rig.hipR.rotation.x = dampAngle(rig.hipR.rotation.x, T.hipR, L, dt);
+  rig.kneeL.rotation.x = dampAngle(rig.kneeL.rotation.x, T.kneeL, L, dt);
+  rig.kneeR.rotation.x = dampAngle(rig.kneeR.rotation.x, T.kneeR, L, dt);
+  if(rig.footL) rig.footL.rotation.x = dampAngle(rig.footL.rotation.x, T.footL, L, dt);
+  if(rig.footR) rig.footR.rotation.x = dampAngle(rig.footR.rotation.x, T.footR, L, dt);
+  rig.shoulderL.rotation.x = dampAngle(rig.shoulderL.rotation.x, T.shL, L, dt);
+  rig.shoulderR.rotation.x = dampAngle(rig.shoulderR.rotation.x, T.shR, L, dt);
+  rig.shoulderL.rotation.z = dampAngle(rig.shoulderL.rotation.z, T.shLz, L, dt);
+  rig.shoulderR.rotation.z = dampAngle(rig.shoulderR.rotation.z, T.shRz, L, dt);
+  rig.elbowL.rotation.x = dampAngle(rig.elbowL.rotation.x, T.elL, L, dt);
+  rig.elbowR.rotation.x = dampAngle(rig.elbowR.rotation.x, T.elR, L, dt);
+  rig.torso.rotation.x = dampAngle(rig.torso.rotation.x, T.torsoX, 10, dt);
+  rig.torso.rotation.y = dampAngle(rig.torso.rotation.y, T.torsoY, 10, dt);
+  rig.head.rotation.x = dampAngle(rig.head.rotation.x, T.headX, 10, dt);
+  rig.head.rotation.y = dampAngle(rig.head.rotation.y, T.headY, 10, dt);
+  rig.hips.position.y = dampAngle(rig.hips.position.y, T.hipsY, 12, dt);
+  rig.hips.rotation.y = dampAngle(rig.hips.rotation.y, T.hipsRotY, 10, dt);
+  rig.hips.rotation.z = dampAngle(rig.hips.rotation.z, T.hipsRotZ, 10, dt);
+  if(rig.cloak) rig.cloak.rotation.x = dampAngle(rig.cloak.rotation.x, .05 + amp*.20 + Math.sin(t*2.1+ph*.5)*.035*(1+amp), 6, dt);
+  if(rig.hair){ rig.hair.rotation.x = dampAngle(rig.hair.rotation.x, Math.sin(t*1.9+(o.seed||0))*.02 + amp*Math.sin(ph)*.035, 6, dt); rig.hair.rotation.z = dampAngle(rig.hair.rotation.z, Math.sin(t*.7+(o.seed||0))*.016, 6, dt); }
+  rig.torso.rotation.z = dampAngle(rig.torso.rotation.z, T.torsoZ, 8, dt);
+  rig.torso.scale.y = 1 + .018*breath*(1-amp);
+}
+
+/* ---------- KINARI — special body plans ----------
+   Five of the second-wave species cannot stand on the quadruped rig:
+   Strideroot walks upright on two root-legs, Shardwyrm has no legs
+   at all and swims through scree in jointed stone segments,
+   Aurorowl hovers on small wings, Zephyray IS a wing with a ribbon
+   tail, and Gloomweaver picks its way on six jointed legs. Each is
+   built here as its own hierarchy with its own rig {mode, ...};
+   updateKinariGait has a matching branch per mode. Forward is +X,
+   same as every other Kinari. No per-Kinari lights beyond the single
+   companion glow the quadruped builder already adds (wilds and
+   residents pass noGlow, exactly as before). */
+function buildSpecialKinari(k, noGlow){
+  var grp = new THREE.Group();
+  var base = new THREE.Color(k.color);
+  var bellyHex = base.clone().lerp(new THREE.Color(0xffffff), .42).getHex();
+  var darkHex = base.clone().multiplyScalar(.55).getHex();
+  var bodyM = ART.std(k.color, {rough:.82});
+  var bellyM = ART.std(bellyHex, {rough:.9});
+  var darkM = ART.std(darkHex, {rough:.85});
+  var whiteM = ART.std(0xf6f1e7, {rough:.35});
+  var irisM = ART.std(0x2a1a10, {rough:.25});
+  var features = [];
+  var bodyG = new THREE.Group(); grp.add(bodyG);
+  function B(r, m, sx, sy, sz, x, y, z, parent){
+    var ms = ART.sball(r, m, sx, sy, sz, x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function cone(r, h, m, x, y, z, parent, seg){
+    var ms = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg || 8), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function capS(r, len, m, x, y, z, parent){
+    var ms = new THREE.Mesh(ART.capsule(r, len), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function eye(parent, x, y, z, r){
+    var eg = new THREE.Group(); eg.position.set(x, y, z); parent.add(eg);
+    var w = new THREE.Mesh(ART.ball(r, 12, 10), whiteM); w.scale.set(.62, 1, 1); eg.add(w);
+    var ir = new THREE.Mesh(ART.ball(r*.55, 10, 8), irisM); ir.position.x = r*.42; eg.add(ir);
+    var gl = new THREE.Mesh(ART.ball(r*.22, 6, 5), new THREE.MeshBasicMaterial({color:0xffffff})); gl.position.set(r*.5, r*.35, r*.3); eg.add(gl);
+    return eg;
+  }
+  function jointLeg(parent, x, y, z, r, upperLen, lowerLen, mat, footMat){
+    var hip = new THREE.Group(); hip.position.set(x, y, z); parent.add(hip);
+    var upper = new THREE.Mesh(ART.capsule(r, upperLen), mat); upper.position.y = -upperLen/2 - r/2; hip.add(upper);
+    var knee = new THREE.Group(); knee.position.y = -(upperLen + r); hip.add(knee);
+    var lower = new THREE.Mesh(ART.capsule(r*.8, lowerLen), footMat || mat); lower.position.y = -lowerLen/2 - r/2; knee.add(lower);
+    return {hip:hip, knee:knee};
+  }
+  var head = null, tailG = null, rig = null;
+
+  if(k.id === 'strideroot'){ // ---- BIPED: an upright sapling that walks on root-feet
+    features.push('upright biped stance', 'root-feet with toe roots', 'branch arms with leaf hands', 'acorn cap and sprout', 'big round eyes');
+    var barkM = ART.std(0x8a6a48, {rough:.9, map:ART.woodTex});
+    var leafM = ART.std(0x5da24f, {rough:.85});
+    B(.26, bodyM, .92, 1.25, .92, 0, .78, 0);                    // round seed-body torso, standing tall
+    B(.20, bellyM, .85, 1.0, .8, .06, .68, 0);                   // pale belly patch
+    var legL = jointLeg(grp, 0, .55, .11, .05, .22, .18, barkM, barkM);
+    var legR = jointLeg(grp, 0, .55, -.11, .05, .22, .18, barkM, barkM);
+    [legL, legR].forEach(function(lg){ // toe roots splay from each foot (knee sits .27 up; the foot is .23 below it)
+      for(var tr = -1; tr <= 1; tr++){ var toe = capS(.016, .07, barkM, .05, -.21, tr*.045, lg.knee); toe.rotation.z = 1.35; toe.rotation.y = tr*.4; }
+    });
+    function branchArm(side){ // branch arm: shoulder pivot at the torso, twig fingers + a leaf hand
+      var sh = new THREE.Group(); sh.position.set(-.02, .95, side*.24); bodyG.add(sh);
+      var up = new THREE.Mesh(ART.capsule(.038, .16), barkM); up.position.y = -.12; sh.add(up);
+      var el = new THREE.Group(); el.position.y = -.26; sh.add(el);
+      var fo = new THREE.Mesh(ART.capsule(.03, .13), barkM); fo.position.y = -.1; el.add(fo);
+      var lf = new THREE.Mesh(new THREE.IcosahedronGeometry(.075, 0), leafM); lf.position.set(0, -.22, 0); lf.scale.set(1, .55, 1); el.add(lf);
+      sh.rotation.x = side*.25;
+      return {hip:sh, knee:el};
+    }
+    var armL = branchArm(1), armR = branchArm(-1);
+    head = new THREE.Group(); head.position.set(.04, 1.22, 0); bodyG.add(head);
+    B(.20, bodyM, .98, .92, .95, 0, 0, 0, head);                 // round head, nearly as wide as the torso
+    B(.09, bellyM, 1.1, .75, .85, .13, -.07, 0, head);           // small muzzle-cheek patch
+    eye(head, .11, .05, .105, .048); eye(head, .11, .05, -.105, .048); // big, friendly, forward eyes
+    var cap = B(.155, ART.std(0xa4713a, {rough:.7}), 1, .55, 1, -.015, .145, 0, head); // acorn cap
+    var stem = capS(.014, .05, barkM, -.02, .24, 0, head);
+    var sprout = cone(.05, .13, leafM, -.02, .33, 0, head); sprout.rotation.z = -.3; // the sprout it is proudest of
+    tailG = new THREE.Group(); tailG.position.set(-.22, .62, 0); bodyG.add(tailG); // a root-tail for balance
+    var rt = capS(.03, .18, barkM, -.08, -.02, 0, tailG); rt.rotation.z = 1.1;
+    rig = {mode:'biped', bodyG:bodyG, head:head, tail:tailG, legL:legL, legR:legR, armL:armL, armR:armR, baseY:0};
+  }
+
+  if(k.id === 'shardwyrm'){ // ---- SLITHER: a legless wyrm of jointed stone segments
+    features.push('legless segmented stone body', 'crystal spikes on every segment', 'crystal head horn', 'forked tongue', 'slithering gait');
+    var stoneM = ART.stoneMat(0xffffff, .95);
+    var stoneD = ART.stoneMat(0x8f8474, .95);
+    var crysM = ART.std(0xd8b25e, {rough:.3, metal:.15, emissive:0x6b4a00, emissiveIntensity:.5});
+    var segs = [];
+    var segR = [.30, .285, .26, .225, .185, .14];
+    for(var si = 0; si < segR.length; si++){
+      var sg = new THREE.Group(); sg.position.set(.42 - si*.30, .30, 0); bodyG.add(sg);
+      var sm = new THREE.Mesh(ART.ball(segR[si], 14, 11), si % 2 ? stoneD : stoneM); sm.scale.set(1.15, .92, .98); sg.add(sm);
+      var spike = cone(.045, .20 - si*.018, crysM, 0, segR[si]*.95, 0, sg); spike.rotation.z = -.35; // crystal spike rides each segment
+      if(si > 0 && si < 5){ var side = cone(.032, .12, crysM, -.04, segR[si]*.6, segR[si]*.85, sg); side.rotation.x = .8; }
+      segs.push(sg);
+    }
+    head = segs[0];
+    B(.13, stoneD, 1.25, .7, .95, .22, .02, 0, head);            // blunt stone jaw-head, wider than tall
+    eye(head, .16, .09, .14, .036); eye(head, .16, .09, -.14, .036);
+    var horn = cone(.05, .26, crysM, .02, .30, 0, head); horn.rotation.z = -.5; // forehead crystal horn
+    var tongueM = ART.std(0xc94f6d, {rough:.5});
+    [.03, -.03].forEach(function(tz){ var tg = capS(.008, .09, tongueM, .42, -.06, tz, head); tg.rotation.z = 1.5; tg.rotation.y = tz*3; }); // forked tongue
+    tailG = segs[segs.length - 1];
+    rig = {mode:'slither', bodyG:bodyG, head:head, tail:tailG, segs:segs, baseY:0};
+  }
+
+  if(k.id === 'aurorowl'){ // ---- HOVER: a round owl that never quite lands
+    features.push('round hovering body', 'huge forward eyes in a face disc', 'ice ear tufts', 'crescent ice crest', 'small flapping wings', 'dangling feet');
+    var faceM = ART.std(0xf2ede2, {rough:.9});
+    var aurM = ART.std(0x7fd8c8, {rough:.4, emissive:0x2c7a68, emissiveIntensity:.55});
+    var iceM = ART.std(0xbfe6f5, {rough:.18, transparent:true, opacity:.88, emissive:0x2c5a74, emissiveIntensity:.35});
+    B(.30, bodyM, .95, 1.05, .95, 0, .52, 0);                    // one round feather-ball of a body
+    B(.235, bellyM, .8, .95, .85, .07, .44, 0);                  // pale belly
+    head = new THREE.Group(); head.position.set(.13, .68, 0); bodyG.add(head);
+    B(.185, faceM, .75, .95, 1.05, .04, 0, 0, head);             // heart-shaped face disc
+    eye(head, .15, .03, .085, .052); eye(head, .15, .03, -.085, .052); // enormous eyes, close together
+    var beak = cone(.032, .09, ART.std(0xf2a93c, {rough:.4}), .20, -.05, 0, head); beak.rotation.z = -Math.PI/2; // tiny beak between them
+    [.5, -.5].forEach(function(sz){ var tuft = cone(.04, .20, iceM, -.06, .16, sz*1.5, head); tuft.rotation.x = sz*.9; tuft.rotation.z = -.3; }); // ice ear tufts
+    var crest = new THREE.Mesh(new THREE.TorusGeometry(.09, .02, 6, 14, Math.PI), aurM); // aurora crescent crest
+    crest.position.set(-.02, .17, 0); crest.rotation.y = Math.PI/2; crest.rotation.z = .4; head.add(crest);
+    function owlWing(side){
+      var wp = new THREE.Group(); wp.position.set(-.05, .58, side*.26); bodyG.add(wp);
+      var w1 = B(.15, bodyM, 1.3, .3, .8, -.06, 0, side*.10, wp); w1.rotation.x = side*.3;
+      var w2 = B(.11, darkM, 1.2, .26, .7, -.14, -.03, side*.16, wp); w2.rotation.x = side*.35;
+      return wp;
+    }
+    var wingL = owlWing(1), wingR = owlWing(-1);
+    [.09, -.09].forEach(function(fz){ var foot = B(.045, ART.std(0xf2a93c, {rough:.5}), 1.2, .5, .9, .08, .20, fz); }); // feet dangle, never used
+    tailG = new THREE.Group(); tailG.position.set(-.27, .45, 0); bodyG.add(tailG);
+    for(var tf = -1; tf <= 1; tf++){ var tfm2 = cone(.035, .2, darkM, -.08, 0, tf*.045, tailG); tfm2.rotation.z = 1.5; tfm2.scale.z = .4; } // short fan tail
+    rig = {mode:'hover', bodyG:bodyG, head:head, tail:tailG, wingL:wingL, wingR:wingR, hoverH:.16};
+  }
+
+  if(k.id === 'zephyray'){ // ---- GLIDE: a sky-ray — the wings are the body
+    features.push('wing-body glider plan', 'no legs at all', 'ribbon tail with feather fin', 'eyes on top of the head', 'slow deep wingbeats');
+    var topM = ART.std(k.color, {rough:.7});
+    B(.30, topM, 1.35, .42, .9, 0, .52, 0);                      // low, flat central body
+    B(.24, bellyM, 1.2, .35, .8, .02, .47, 0);                   // white underside
+    head = new THREE.Group(); head.position.set(.30, .56, 0); bodyG.add(head);
+    B(.15, topM, 1.15, .6, .95, 0, 0, 0, head);                  // smooth ray head, no muzzle, no ears
+    eye(head, .05, .075, .085, .034); eye(head, .05, .075, -.085, .034); // eyes ride on TOP, looking up-forward
+    function rayWing(side){ // each wing: two tapering feather-plates on a shoulder pivot
+      var wp = new THREE.Group(); wp.position.set(-.02, .53, side*.18); bodyG.add(wp);
+      var w1 = B(.30, topM, 1.15, .16, 1.5, -.04, 0, side*.38, wp); w1.rotation.x = side*.12;
+      var w2 = B(.24, darkM, 1.05, .13, 1.15, -.08, -.015, side*.72, wp); w2.rotation.x = side*.18;
+      return wp;
+    }
+    var wingL2 = rayWing(1), wingR2 = rayWing(-1);
+    tailG = new THREE.Group(); tailG.position.set(-.36, .52, 0); bodyG.add(tailG);
+    var tailSegs = [];
+    for(var ts = 0; ts < 3; ts++){ // whip-ribbon tail in three swaying joints
+      var tg2 = new THREE.Group(); tg2.position.set(ts === 0 ? 0 : -.20, 0, 0); (ts === 0 ? tailG : tailSegs[ts-1]).add(tg2);
+      var tm = capS(.026 - ts*.006, .16, darkM, -.1, 0, 0, tg2); tm.rotation.z = 1.5;
+      tailSegs.push(tg2);
+    }
+    var fin = cone(.05, .22, ART.std(0x5fa8bf, {rough:.7}), -.24, .02, 0, tailSegs[2]); fin.rotation.z = 1.5; fin.scale.z = .35; // feather fin at the very tip
+    rig = {mode:'glide', bodyG:bodyG, head:head, tail:tailG, wingL:wingL2, wingR:wingR2, tailSegs:tailSegs, hoverH:.22};
+  }
+
+  if(k.id === 'gloomweaver'){ // ---- HEX: a six-legged weaver with a lantern lure
+    features.push('six jointed legs', 'great round abdomen', 'four eyes', 'hanging lantern lure', 'silk spinnerets', 'tripod gait');
+    var abdM = ART.std(0x4a3a5e, {rough:.6});
+    var glowM = ART.std(0xd8b4ff, {rough:.35, emissive:0x8a5ae0, emissiveIntensity:1.1});
+    B(.34, abdM, 1.15, 1.05, 1.05, -.30, .52, 0);                // the great round abdomen behind
+    [[-.18,.24],[ -.42,.18],[-.3,.3]].forEach(function(gs2){ var gsp = new THREE.Mesh(ART.ball(.024, 8, 6), glowM); gsp.position.set(gs2[0], .52 + gs2[1], (gs2[0] % .17) * 1.4); bodyG.add(gsp); }); // glow spots on the abdomen
+    B(.20, bodyM, 1.05, .85, .9, .16, .46, 0);                   // cephalothorax, lower and forward
+    head = new THREE.Group(); head.position.set(.32, .50, 0); bodyG.add(head);
+    B(.115, bodyM, 1, .85, .95, 0, 0, 0, head);
+    eye(head, .07, .03, .055, .038); eye(head, .07, .03, -.055, .038);       // two big eyes…
+    eye(head, .085, .085, .028, .02); eye(head, .085, .085, -.028, .02);     // …and two small ones above
+    [.3, -.3].forEach(function(fz){ var fang = cone(.014, .06, whiteM, .10, -.07, fz, head); fang.rotation.z = 2.6; }); // small silk fangs
+    var lureStalk = capS(.012, .16, darkM, .10, .12, 0, head); lureStalk.rotation.z = -.5; // the lantern lure, on a stalk over the head
+    var lure = new THREE.Mesh(ART.ball(.042, 10, 8), glowM); lure.position.set(.19, .22, 0); head.add(lure);
+    var legs = [];
+    [.22, .02, -.18].forEach(function(lx, li){ // three long jointed legs per side, splayed wide
+      [1, -1].forEach(function(side){
+        var hipG = new THREE.Group(); hipG.position.set(lx, .44, side*.16); bodyG.add(hipG);
+        hipG.rotation.x = side*.62; // splay the hip outward; the knee bends back down toward the ground
+        var lg = jointLeg(hipG, 0, 0, 0, .028, .24, .28, darkM, darkM);
+        lg.knee.rotation.x = -side*.95;
+        legs.push({hip:lg.hip, knee:lg.knee, side:side, idx:li});
+      });
+    });
+    tailG = new THREE.Group(); tailG.position.set(-.62, .55, 0); bodyG.add(tailG); // spinnerets, where a tail would be
+    [.04, -.04].forEach(function(sz){ var sp3 = cone(.02, .07, bellyM, -.02, 0, sz, tailG); sp3.rotation.z = 1.8; });
+    rig = {mode:'hex', bodyG:bodyG, head:head, tail:tailG, legs:legs, baseY:0};
+  }
+
+  if(!noGlow){ var glow = new THREE.PointLight(k.color, .7, 5); glow.position.y = .6; grp.add(glow); }
+  grp.userData.rig = rig;
+  grp.userData.artFeatures = features;
+  grp.userData.gSeed = Math.random() * 10;
+  return grp;
+}
+
+/* ---------- KINARI — quadruped body ----------
+   Kinari run on all fours: a horizontal body on four jointed legs
+   (hip → knee → paw), a neck and head with muzzle and ears, and a
+   tail that wags. The gait solver below drives the legs from the
+   distance the Kinari actually travels — a diagonal trot at a
+   stroll blending into a gallop (front pair together, back pair
+   together, spine pitching) as it speeds up to keep pace with the
+   player — so feet plant instead of gliding. Forward is +X. */
+function makeKinariMesh(k, noGlow){
+  // Species whose body plan cannot stand on the quadruped rig at all
+  // — the biped, the legless wyrm, the hovering owl, the gliding ray
+  // and the six-legged weaver — are built by buildSpecialKinari with
+  // their own rigs and gaits (see updateKinariGait's mode branches).
+  if(k.plan === 'biped' || k.plan === 'slither' || k.plan === 'hover' || k.plan === 'glide' || k.plan === 'hex'){
+    return buildSpecialKinari(k, noGlow);
+  }
+  /* ==========================================================
+     KINARI — sixteen species, sixteen body plans.
+     Every species starts from its own proportions (body length,
+     bulk, neck, head size, ear style, leg thickness) and then
+     grows signature anatomy for its affinity — antlers and leaf
+     mane for Leafkit, a flame tail and ember heart for
+     Cinderpup, fins and a fluke for Ripplekin, curved horns and
+     stone plates for Cragkid, wings and tail feathers for
+     Breezebeak, ice shards and a plumed tail for Flurrynx, a
+     nose ring and lightning brands for Rumblecalf, stalk eyes,
+     glow spots and a mushroom cap for Mirekip. No species is a
+     recoloured copy of another. The gait rig contract is
+     unchanged: bodyG / head / tail groups and four legs, each
+     {hip, knee}, forward +X.
+     ========================================================== */
+  var grp = new THREE.Group();
+  var base = new THREE.Color(k.color);
+  var bellyHex = base.clone().lerp(new THREE.Color(0xffffff), .42).getHex();
+  var darkHex = base.clone().multiplyScalar(.55).getHex();
+  var bodyM = ART.std(k.color, {rough:.82});
+  var bellyM = ART.std(bellyHex, {rough:.9});
+  var darkM = ART.std(darkHex, {rough:.85});
+  var whiteM = ART.std(0xf6f1e7, {rough:.35});
+  var features = [];
+  // Per-species body plan
+  var P = { len:1.22, r:.335, y:.55, hx:.50, hy:.70, headR:.21, headSX:1.05, headSY:.95, headSZ:.92,
+            neckTilt:-.7, legR:.052, pawW:1, ear:'point', muzzle:1 };
+  switch(k.id){
+    case 'leafkit':   P.len = 1.3;  P.r = .295; P.y = .575; P.hx = .54; P.hy = .76; P.headR = .185; P.legR = .066; P.ear = 'long'; break; // sturdy legs, not sticks
+    case 'cinderpup': P.len = 1.08; P.r = .35;  P.y = .53;  P.hx = .50; P.hy = .68; P.headR = .225; P.legR = .056; P.ear = 'point'; break;
+    case 'ripplekin': P.len = 1.62; P.r = .27;  P.y = .485; P.hx = .66; P.hy = .585; P.headR = .18;  P.legR = .042; P.pawW = 1.5; P.ear = 'fin'; P.neckTilt = -.95; break;
+    case 'cragkid':   P.len = 1.02; P.r = .365; P.y = .56;  P.hx = .48; P.hy = .70; P.headR = .215; P.legR = .063; P.pawW = 1.15; P.ear = 'side'; break;
+    case 'breezebeak':P.len = .98;  P.r = .295; P.y = .585; P.hx = .47; P.hy = .80; P.headR = .185; P.legR = .038; P.ear = 'none'; P.muzzle = .45; break;
+    case 'flurrynx':  P.len = 1.34; P.r = .31;  P.y = .55;  P.hx = .53; P.hy = .71; P.headR = .20;  P.legR = .05;  P.ear = 'tuft'; break;
+    case 'rumblecalf':P.len = 1.06; P.r = .385; P.y = .535; P.hx = .47; P.hy = .66; P.headR = .245; P.headSX = 1.0; P.headSZ = 1.12; P.legR = .066; P.pawW = 1.2; P.ear = 'cow'; P.muzzle = 1.3; break;
+    case 'mirekip':   P.len = .96;  P.r = .36;  P.y = .50;  P.hx = .46; P.hy = .63; P.headR = .235; P.headSZ = 1.28; P.headSY = .82; P.legR = .05;  P.ear = 'droop'; P.muzzle = 1.25; break;
+    case 'magmole':   P.len = .92;  P.r = .42;  P.y = .44;  P.hx = .42; P.hy = .54; P.headR = .24;  P.headSY = .85; P.headSZ = 1.05; P.legR = .07;  P.pawW = 1.5; P.ear = 'none'; P.muzzle = 1.35; break; // round and low: a dome that digs
+    case 'tideback':  P.len = 1.25; P.r = .40;  P.y = .47;  P.hx = .55; P.hy = .60; P.headR = .165; P.legR = .05;  P.pawW = 2.0; P.ear = 'none'; P.muzzle = .8; P.neckTilt = -1.15; break; // long neck, small head, shell does the talking
+    case 'volthare':  P.len = 1.0;  P.r = .275; P.y = .58;  P.hx = .48; P.hy = .74; P.headR = .185; P.legR = .045; P.pawW = 1.3; P.ear = 'none'; P.muzzle = .7; break; // lean and springy; ears built as rods below
+  }
+  function B(r, m, sx, sy, sz, x, y, z, parent){
+    var ms = ART.sball(r, m, sx, sy, sz, x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function cone(r, h, m, x, y, z, parent, seg){
+    var ms = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg || 8), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  function capS(r, len, m, x, y, z, parent){
+    var ms = new THREE.Mesh(ART.capsule(r, len), m);
+    ms.position.set(x, y, z); (parent || bodyG).add(ms); return ms;
+  }
+  var bodyG = new THREE.Group(); grp.add(bodyG);
+  // ---- Body: barrel, chest, hindquarters and a lighter belly ----
+  B(.34, bodyM, P.len, P.r/.34*.88, .88, 0, P.y, 0);
+  B(.265, bodyM, 1, .92, .92, P.len*.30, P.y+.005, 0);            // chest
+  B(.27, bodyM, 1, .9, .9, -P.len*.30, P.y+.01, 0);               // hindquarters
+  B(.30, bellyM, P.len*.92, .68, .78, .01, P.y-.085, 0);          // belly
+  var neck = capS(.105, .16, bodyM, P.hx-.09, P.y+.10, 0); neck.rotation.z = P.neckTilt;
+  // ---- Head ----
+  var head = new THREE.Group(); head.position.set(P.hx, P.hy, 0); bodyG.add(head);
+  B(P.headR, bodyM, P.headSX, P.headSY, P.headSZ, 0, 0, 0, head);
+  var muzzle = B(P.headR*.52, bellyM, 1.2*P.muzzle, .78, .88*P.muzzle, P.headR*.78, -P.headR*.3, 0, head);
+  var noseM = (k.id==='breezebeak') ? ART.std(0xf2c96b, {rough:.4}) : darkM;
+  B(P.headR*.21, noseM, 1, .8, .9, P.headR*1.28*P.muzzle, -P.headR*.16, 0, head); // nose / beak base
+  // Eyes — white, iris, glint; Mirekip's ride on stalks (added below)
+  var irisM = ART.std(0x2a1a10, {rough:.25});
+  function kinEye(x, y, z, r, parent){
+    var eg = new THREE.Group(); eg.position.set(x, y, z); (parent || head).add(eg);
+    var w = new THREE.Mesh(ART.ball(r, 12, 10), whiteM); w.scale.set(.62, 1, 1); eg.add(w);
+    var ir = new THREE.Mesh(ART.ball(r*.55, 10, 8), irisM); ir.position.x = r*.42; eg.add(ir);
+    var gl = new THREE.Mesh(ART.ball(r*.22, 6, 5), new THREE.MeshBasicMaterial({color:0xffffff})); gl.position.set(r*.5, r*.35, r*.3); eg.add(gl);
+    return eg;
+  }
+  if(k.id !== 'mirekip'){
+    kinEye(P.headR*.62, P.headR*.22, P.headR*.58, .036);
+    kinEye(P.headR*.62, P.headR*.22, -P.headR*.58, .036);
+    // brow tufts give each face its expression
+    var bt1 = capS(.012, .04, darkM, P.headR*.6, P.headR*.48, P.headR*.55, head); bt1.rotation.x = .5; bt1.rotation.z = -.4;
+    var bt2 = capS(.012, .04, darkM, P.headR*.6, P.headR*.48, -P.headR*.55, head); bt2.rotation.x = -.5; bt2.rotation.z = -.4;
+  }
+  // Ears by species style
+  if(P.ear === 'point'){
+    var e1 = cone(.072, .27, darkM, -P.headR*.18, P.headR*.95, P.headR*.48, head); e1.rotation.x = .18;
+    var e2 = cone(.072, .27, darkM, -P.headR*.18, P.headR*.95, -P.headR*.48, head); e2.rotation.x = -.18;
+    var ei1 = cone(.04, .16, bellyM, -P.headR*.14, P.headR*.88, P.headR*.52, head); ei1.rotation.x = .18;
+    var ei2 = cone(.04, .16, bellyM, -P.headR*.14, P.headR*.88, -P.headR*.52, head); ei2.rotation.x = -.18;
+  } else if(P.ear === 'long'){ // Leafkit's tall leaf-ears
+    var le1 = capS(.045, .22, bodyM, -P.headR*.1, P.headR*1.15, P.headR*.42, head); le1.rotation.x = .22;
+    var le2 = capS(.045, .22, bodyM, -P.headR*.1, P.headR*1.15, -P.headR*.42, head); le2.rotation.x = -.22;
+  } else if(P.ear === 'tuft'){ // Flurrynx ear tufts
+    var t1 = cone(.068, .22, bodyM, -P.headR*.15, P.headR*.9, P.headR*.5, head); t1.rotation.x = .15;
+    var t2 = cone(.068, .22, bodyM, -P.headR*.15, P.headR*.9, -P.headR*.5, head); t2.rotation.x = -.15;
+    var tf1 = cone(.02, .14, whiteM, -P.headR*.15, P.headR*1.2, P.headR*.5, head); tf1.rotation.x = .3;
+    var tf2 = cone(.02, .14, whiteM, -P.headR*.15, P.headR*1.2, -P.headR*.5, head); tf2.rotation.x = -.3;
+  } else if(P.ear === 'cow' || P.ear === 'side'){ // Rumblecalf / Cragkid sideways ears
+    var ce1 = B(.085, bodyM, .55, 1.15, .8, -P.headR*.3, P.headR*.42, P.headR*.95, head); ce1.rotation.x = .5;
+    var ce2 = B(.085, bodyM, .55, 1.15, .8, -P.headR*.3, P.headR*.42, -P.headR*.95, head); ce2.rotation.x = -.5;
+  } else if(P.ear === 'droop'){ // Mirekip's hanging bog ears
+    var d1 = capS(.038, .13, darkM, -P.headR*.35, P.headR*.35, P.headR*.8, head); d1.rotation.x = .35;
+    var d2 = capS(.038, .13, darkM, -P.headR*.35, P.headR*.35, -P.headR*.8, head); d2.rotation.x = -.35;
+  } else if(P.ear === 'fin'){ // Ripplekin gill-frills where ears would be
+    for(var gf = 0; gf < 3; gf++){
+      var g1 = cone(.028, .13, darkM, -P.headR*.3 - gf*.05, P.headR*.3 - gf*.12, P.headR*.72, head); g1.rotation.x = .7;
+      var g2 = cone(.028, .13, darkM, -P.headR*.3 - gf*.05, P.headR*.3 - gf*.12, -P.headR*.72, head); g2.rotation.x = -.7;
+    }
+  }
+  // ---- Tail (gait wags the group; species shape hangs off it) ----
+  var tailG = new THREE.Group(); tailG.position.set(-P.len*.40, P.y+.09, 0); bodyG.add(tailG);
+  // ---- Species signature anatomy ----
+  if(k.id === 'leafkit'){
+    features.push('twig antlers with living leaves', 'leaf mane', 'fawn spots', 'leaf-tipped tail');
+    var antM = ART.std(0x8a5a2b, {rough:.8, map:ART.woodTex});
+    var leafM = ART.std(0x4d9e4f, {rough:.85});
+    [.5, -.5].forEach(function(sz){
+      var a1 = capS(.02, .3, antM, -.02, .34, sz*.42, head); a1.rotation.z = .45; a1.rotation.x = sz*.5;
+      var a2 = capS(.014, .16, antM, .06, .44, sz*.55, head); a2.rotation.z = -.2; a2.rotation.x = sz*.8;
+      var lf = new THREE.Mesh(new THREE.IcosahedronGeometry(.055, 0), leafM); lf.position.set(.1, .52, sz*.62); lf.scale.set(1, .6, 1); head.add(lf);
+    });
+    for(var lm = 0; lm < 9; lm++){ // leaf mane around the neck — big overlapping leaves, readable from every angle including behind
+      var la = lm/9 * Math.PI * 2;
+      var lc2 = cone(.078, .27, lm % 2 ? leafM : ART.std(0x3d8a3f, {rough:.85}), .30, P.y+.13 + Math.sin(la)*.13, Math.cos(la)*.17); lc2.rotation.z = -.55; lc2.rotation.x = Math.cos(la)*.75;
+    }
+    for(var lm2 = 0; lm2 < 3; lm2++){ // a crest of leaves standing up behind the head — the silhouette from behind
+      var lc3 = cone(.06, .22, leafM, .22 - lm2*.02, P.y+.30, (lm2-1)*.09); lc3.rotation.z = -.25;
+    }
+    for(var ds = 0; ds < 4; ds++){ // dorsal leaf ridge down the spine — body detail from above and behind
+      B(.032, leafM, .5, .95, .95, .14 - ds*.17, P.y+.265 - ds*.008, 0, bodyG);
+    }
+    [[-.1,.2],[.08,.24],[.22,-.22],[-.24,-.2]].forEach(function(sp){ // fawn spots
+      B(.028, whiteM, .35, .8, .8, sp[0], P.y+.16, sp[1]*(P.r+.02), bodyG);
+    });
+    B(.115, darkM, 1.3, 1.05, 1.05, -.12, .02, 0, tailG); // bushy tail: two puffs and a big leaf tip
+    B(.09, bellyM, 1.25, 1, 1, -.26, .05, 0, tailG);
+    var lt = cone(.085, .3, leafM, -.42, .1, 0, tailG); lt.rotation.z = 1.3;
+  }
+  if(k.id === 'cinderpup'){
+    features.push('flame tail', 'glowing ember heart', 'back spines with ember tips', 'ash-dark paws');
+    var embM = ART.std(0xff7a2c, {rough:.4, emissive:0xd9541e, emissiveIntensity:1.1});
+    var embY = ART.std(0xffc46b, {rough:.4, emissive:0xe89a1e, emissiveIntensity:1.2});
+    for(var bs = 0; bs < 4; bs++){ // back spines, ember-tipped
+      var bx = .18 - bs * .17;
+      var sp2 = cone(.045, .16, darkM, bx, P.y+.30, 0); sp2.rotation.z = -.25;
+      var tip = cone(.022, .07, embM, bx-.02, P.y+.40, 0); tip.rotation.z = -.25;
+    }
+    var heart = new THREE.Mesh(new THREE.OctahedronGeometry(.075), embM); heart.position.set(.40, P.y-.02, 0); bodyG.add(heart);
+    var f1 = cone(.085, .34, embM, -.16, .10, 0, tailG); f1.rotation.z = 1.95; // flame tail: outer + inner flame
+    var f2 = cone(.05, .24, embY, -.20, .13, 0, tailG); f2.rotation.z = 1.95;
+    B(.10, darkM, 1, .8, 1, .05, P.y+.24, 0); // ash saddle across the back
+  }
+  if(k.id === 'ripplekin'){
+    features.push('dorsal fin', 'side fins', 'tail fluke', 'gill frills', 'serpentine body');
+    var finM = ART.std(0x2f7ba0, {rough:.5, transparent:true, opacity:.92});
+    var df = cone(.09, .34, finM, -.02, P.y+.30, 0); df.scale.z = .28; df.rotation.z = -.15;
+    [.16, -.16].forEach(function(sz){ // side fins
+      var sf = cone(.07, .26, finM, .30, P.y-.05, sz*1.6); sf.scale.z = .3; sf.rotation.x = sz > 0 ? 1.1 : -1.1; sf.rotation.z = -.6;
+    });
+    var fl1 = B(.09, finM, 1.5, .35, .8, -.22, .03, .07, tailG); fl1.rotation.y = .5;  // tail fluke
+    var fl2 = B(.09, finM, 1.5, .35, .8, -.22, .03, -.07, tailG); fl2.rotation.y = -.5;
+    capS(.035, .2, bodyM, -.08, 0, 0, tailG).rotation.z = 1.4;
+  }
+  if(k.id === 'cragkid'){
+    features.push('curved stone horns', 'stone back plates', 'beard', 'forehead crystal', 'hoof paws');
+    var hornM = ART.stoneMat(0xd8cfbc, .8);
+    [.62, -.62].forEach(function(sz){
+      var hn = new THREE.Mesh(new THREE.TorusGeometry(.15, .032, 8, 14, Math.PI * .95), hornM);
+      hn.position.set(-.03, .14, sz); hn.rotation.y = Math.PI/2; hn.rotation.z = .4; head.add(hn);
+    });
+    var plateM = ART.stoneMat(0xffffff, .95);
+    [[.16,.30,.16],[-.08,.33,.2],[-.3,.29,.15]].forEach(function(pl){
+      var pm = new THREE.Mesh(new THREE.DodecahedronGeometry(pl[2]), plateM);
+      pm.position.set(pl[0], P.y + pl[1], 0); pm.scale.set(1, .5, .9); pm.rotation.y = pl[0]*3; bodyG.add(pm);
+    });
+    var beard = cone(.055, .2, whiteM, P.headR*.75, -P.headR*.85, 0, head); beard.rotation.z = .15; beard.rotation.x = Math.PI;
+    var fc = new THREE.Mesh(new THREE.OctahedronGeometry(.045), ART.std(0xc9a86a, {rough:.3, emissive:0x6b4a00, emissiveIntensity:.6}));
+    fc.position.set(P.headR*.72, P.headR*.55, 0); head.add(fc);
+  }
+  if(k.id === 'breezebeak'){
+    features.push('layered wings', 'crest feathers', 'tail feathers', 'kestrel beak');
+    var beak = cone(.065, .26, ART.std(0xf2a93c, {rough:.4}), P.headR*1.35, -P.headR*.18, 0, head); beak.rotation.z = -Math.PI/2;
+    var crestM = ART.std(0x5fa8bf, {rough:.7});
+    for(var cr = 0; cr < 3; cr++){ var cf = cone(.032, .2 - cr*.03, crestM, -.06 - cr*.05, P.headR*1.05, 0, head); cf.rotation.z = .55 + cr*.18; }
+    var wingM = ART.std(k.color, {rough:.8}), wingD = ART.std(darkHex, {rough:.85});
+    [.1, -.1].forEach(function(sz){ // wings: three layered feather shells per side
+      for(var wf = 0; wf < 3; wf++){
+        var wm2 = B(.16 - wf*.02, wf % 2 ? wingD : wingM, 1.5, .32, .75, .02 - wf*.11, P.y+.08 - wf*.045, sz*2.6);
+        wm2.rotation.x = sz > 0 ? .35 : -.35; wm2.rotation.z = -.28;
+      }
+    });
+    for(var tf3 = -1; tf3 <= 1; tf3++){ // long tail feathers
+      var tfm = cone(.04, .42, crestM, -.2, .02, tf3*.05, tailG); tfm.rotation.z = 1.5; tfm.scale.z = .4; tfm.rotation.y = tf3*.25;
+    }
+    B(.20, bellyM, 1, .9, .8, .16, P.y-.03, 0); // pale breast
+  }
+  if(k.id === 'flurrynx'){
+    features.push('ice crystal shards', 'plumed snow tail', 'ear tufts', 'white chest ruff');
+    var iceM = ART.std(0xbfe6f5, {rough:.18, metal:.05, transparent:true, opacity:.88, emissive:0x2c5a74, emissiveIntensity:.35});
+    [[.14,.30],[-.1,.32],[-.3,.27]].forEach(function(sh2){
+      var ic = cone(.05, .24, iceM, sh2[0], P.y + sh2[1], 0); ic.rotation.z = -.3;
+    });
+    var icS = cone(.04, .17, iceM, .3, P.y+.2, .16); icS.rotation.z = -.5;
+    var icS2 = cone(.04, .17, iceM, .3, P.y+.2, -.16); icS2.rotation.z = -.5;
+    B(.17, whiteM, .9, .95, .95, .34, P.y-.02, 0); // chest ruff
+    B(.085, whiteM, 1.25, 1.05, 1.05, -.1, .03, 0, tailG); // plumed tail: three puffs
+    B(.105, whiteM, 1.2, 1, 1, -.24, .06, 0, tailG);
+    B(.08, bellyM, 1.2, .95, .95, -.38, .09, 0, tailG);
+  }
+  if(k.id === 'rumblecalf'){
+    features.push('nose ring', 'lightning brands', 'horn nubs', 'wide muzzle', 'tufted tail');
+    var ring = new THREE.Mesh(new THREE.TorusGeometry(.05, .013, 8, 16), ART.std(0xd9a441, {rough:.3, metal:.85}));
+    ring.position.set(P.headR*1.32, -P.headR*.5, 0); ring.rotation.y = .3; head.add(ring);
+    [.5, -.5].forEach(function(sz){ var nub = cone(.04, .11, darkM, -.05, P.headR*.82, sz*1.15, head); nub.rotation.x = sz*1.2; });
+    var brandM = ART.std(0xf2d13c, {rough:.4, emissive:0xa8860e, emissiveIntensity:.8});
+    [.30, -.30].forEach(function(sz){ // a lightning bolt brand on each flank: three angled bars
+      for(var lb2 = 0; lb2 < 3; lb2++){
+        var bar = new THREE.Mesh(new THREE.BoxGeometry(.035, .11, .012), brandM);
+        bar.position.set(.06 - lb2*.055, P.y+.1 - lb2*.055, sz); bar.rotation.z = .5; bar.rotation.y = sz > 0 ? 0 : Math.PI; bodyG.add(bar);
+      }
+    });
+    B(.075, darkM, 1.2, 1, 1, -.14, -.02, 0, tailG); // tail tuft
+    capS(.028, .16, darkM, -.04, .02, 0, tailG).rotation.z = 1.3;
+    B(.13, bellyM, 1, .8, 1, P.headR*.8, -P.headR*.42, 0, head); // broad nose bridge
+  }
+  if(k.id === 'mirekip'){
+    features.push('stalk eyes', 'bioluminescent spots', 'mushroom cap', 'wide bog mouth');
+    var glowM = ART.std(0xc9a6ff, {rough:.35, emissive:0x7a4ae0, emissiveIntensity:1.0});
+    [.42, -.42].forEach(function(sz){ // stalk eyes, big and glowing-rimmed
+      var stalk = capS(.022, .07, bodyM, P.headR*.25, P.headR*.85, sz*1.35, head);
+      kinEye(P.headR*.3, P.headR*1.12, sz*1.5, .05, head);
+    });
+    var mouth = new THREE.Mesh(new THREE.TorusGeometry(.11, .014, 6, 14, Math.PI), darkM);
+    mouth.position.set(P.headR*1.05, -P.headR*.42, 0); mouth.rotation.y = Math.PI/2; mouth.rotation.z = Math.PI; head.add(mouth);
+    [[.15,.28],[0,.33],[-.18,.29],[.3,.2],[-.32,.18]].forEach(function(sp3){ // glow spots along the back
+      var gs = new THREE.Mesh(ART.ball(.026, 8, 6), glowM); gs.position.set(sp3[0], P.y + sp3[1], (sp3[0] % .2) * .8); bodyG.add(gs);
+    });
+    var stem = capS(.035, .08, ART.std(0xe8dcc2, {rough:.9}), -.12, P.y+.36, .1, bodyG);
+    var capM = ART.std(0x8a6fc9, {rough:.6, emissive:0x2c1c5c, emissiveIntensity:.7});
+    var mcap = B(.11, capM, 1, .55, 1, -.12, P.y+.44, .1, bodyG);
+    B(.02, glowM, 1, .5, 1, -.16, P.y+.485, .1, bodyG);
+  }
+  if(k.id === 'magmole'){
+    features.push('obsidian dome shell', 'glowing lava cracks', 'shovel snout', 'digging claws', 'ember nose');
+    var shellM = ART.std(0x3d3230, {rough:.55});
+    var lavaM = ART.std(0xff8a3c, {rough:.4, emissive:0xe85a10, emissiveIntensity:1.15});
+    var dome = B(.40, shellM, 1.15, .78, 1.02, -.04, P.y+.13, 0); dome.rotation.z = .06; // the dome IS the silhouette
+    [.30, .02, -.26].forEach(function(cx, ci){ // glowing cracks ring the dome like cooling lava seams
+      var crack = new THREE.Mesh(new THREE.TorusGeometry(.335 - ci*.045, .013, 6, 22), lavaM);
+      crack.position.set(cx, P.y+.16, 0); crack.rotation.y = Math.PI/2; crack.scale.set(1, .8, 1); bodyG.add(crack);
+    });
+    var noseGlow = new THREE.Mesh(ART.ball(.035, 8, 6), lavaM); noseGlow.position.set(P.headR*1.42, -P.headR*.1, 0); head.add(noseGlow); // ember nose tip
+    var ridge = B(.30, darkM, .9, .3, .9, .02, P.headR*.72, 0, head); ridge.scale.y = .45; // heavy brow ridge over tiny eyes
+    [.17, -.17].forEach(function(sz){ // oversized front digging claws, planted at the front paws
+      for(var cl = -1; cl <= 1; cl++){
+        var claw = cone(.026, .17, ART.std(0xe8dcc2, {rough:.5}), P.len*.30 + .13, .05, sz + cl*.055, bodyG); claw.rotation.z = 1.9; claw.rotation.y = cl*.3;
+      }
+    });
+    B(.16, bellyM, .9, .6, .9, .1, P.y-.22, 0); // soot-pale underside, close to the ground
+    var stub = cone(.05, .14, darkM, -.06, .02, 0, tailG); stub.rotation.z = 1.7; // barely a tail at all
+  }
+  if(k.id === 'tideback'){
+    features.push('domed shell with ridge plates', 'coral garden', 'flipper limbs', 'long neck', 'barnacle spots');
+    var shellM2 = ART.std(0x4d7a63, {rough:.6});
+    var shellRim = ART.std(0x8a6f4d, {rough:.8});
+    var dome2 = B(.42, shellM2, 1.28, .72, 1.04, -.03, P.y+.10, 0); // a shell, not a back
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(.46, .045, 8, 24), shellRim);
+    rim.rotation.x = Math.PI/2; rim.position.set(-.03, P.y+.06, 0); rim.scale.set(1.28, 1.04, 1); bodyG.add(rim);
+    [[.18,.30],[-.08,.33],[-.32,.28]].forEach(function(pl2){ // scute ridge plates down the dome
+      var pm2 = new THREE.Mesh(new THREE.DodecahedronGeometry(.13), shellM2);
+      pm2.position.set(pl2[0], P.y + pl2[1], 0); pm2.scale.set(1.2, .45, .9); bodyG.add(pm2);
+    });
+    var coralM = ART.std(0xe88aa0, {rough:.7}), coralM2 = ART.std(0xf2c96b, {rough:.7});
+    [[.05,.40,.12],[-.18,.38,-.1],[.22,.36,-.14]].forEach(function(cp, ci2){ // the coral garden it carries
+      var cor = cone(.035, .14 + ci2*.03, ci2 % 2 ? coralM2 : coralM, cp[0], P.y + cp[1], cp[2]); cor.rotation.z = -.2; cor.rotation.x = cp[2];
+    });
+    [[.3,.2],[-.05,-.24],[.12,.26],[-.28,-.18]].forEach(function(bn){ // barnacle dots
+      B(.028, ART.std(0xe8e2d2, {rough:.9}), 1, .6, 1, bn[0], P.y+.26, bn[1], bodyG);
+    });
+    var neck2 = capS(.085, .3, bodyM, P.hx-.02, P.y+.12, 0); neck2.rotation.z = -1.0; // a real neck, reaching out of the shell
+    B(.07, bellyM, 1, .8, 1, -.1, .02, 0, tailG); // small paddle tail
+  }
+  if(k.id === 'volthare'){
+    features.push('lightning-rod ears', 'copper ear bands', 'zigzag chest bolt', 'long hind feet', 'powder-puff tail');
+    var rodM = ART.std(0xd9a441, {rough:.3, metal:.85});
+    var orbM = ART.std(0xffe066, {rough:.35, emissive:0xd9a410, emissiveIntensity:1.0});
+    [.42, -.42].forEach(function(sz){ // tall ears ending in copper rods with glowing tips — built to drink lightning
+      var ear = capS(.038, .34, bodyM, -P.headR*.15, P.headR*1.35, sz*1.05, head); ear.rotation.x = sz*.28;
+      var band = new THREE.Mesh(new THREE.TorusGeometry(.045, .012, 6, 12), rodM);
+      band.position.set(-P.headR*.15, P.headR*1.62, sz*1.28); band.rotation.x = Math.PI/2 - sz*.28; head.add(band);
+      var rod = capS(.012, .14, rodM, -P.headR*.15, P.headR*1.95, sz*1.45, head); rod.rotation.x = sz*.28;
+      var orb = new THREE.Mesh(ART.ball(.028, 8, 6), orbM); orb.position.set(-P.headR*.15, P.headR*2.12, sz*1.52); head.add(orb);
+      var cheek = B(.07, bellyM, .7, 1, .7, -P.headR*.3, -P.headR*.3, sz*1.05, head); // cheek fur tufts
+    });
+    for(var zb = 0; zb < 3; zb++){ // a zigzag bolt blazed down the chest
+      var zbar = new THREE.Mesh(new THREE.BoxGeometry(.03, .12, .012), orbM);
+      zbar.position.set(P.len*.30 + .13, P.y+.08 - zb*.07, (zb % 2 ? .05 : -.05)); zbar.rotation.z = .55; zbar.rotation.y = Math.PI/2; bodyG.add(zbar);
+    }
+    [.17, -.17].forEach(function(sz){ // long hind feet, planted behind — the spring in the hop
+      B(.075, darkM, 2.1, .45, .8, -P.len*.30 - .06, .045, sz, bodyG);
+    });
+    B(.105, whiteM, 1, 1, 1, -.1, .05, 0, tailG); // powder-puff tail
+  }
+  if(k.id === 'cragkid'){ // the one species with a plain short tail — a deliberate contrast
+    var t1 = capS(.04, .2, darkM, -.09, .03, 0, tailG); t1.rotation.z = 1.15;
+    var t2 = B(.055, darkM, 1.2, 1, 1, -.2, .07, 0, tailG);
+  }
+  // ---- Four jointed legs — hip pivot at the body, knee halfway ----
+  function quadLeg(fx, side){
+    var hip = new THREE.Group(); hip.position.set(fx, .50, side * .17); grp.add(hip);
+    var upper = new THREE.Mesh(ART.capsule(P.legR, .16), bodyM); upper.position.y = -.135; hip.add(upper);
+    var knee = new THREE.Group(); knee.position.y = -.27; hip.add(knee);
+    var lower = new THREE.Mesh(ART.capsule(P.legR * .82, .15), darkM); lower.position.y = -.125; knee.add(lower);
+    var pawM = (k.id === 'cragkid') ? ART.stoneMat(0x8a7f6d, .9) : darkM;
+    var paw = (k.id === 'tideback') // Tideback walks on flippers, not paws: wide, flat paddles
+      ? ART.sball(.06, darkM, 2.3, .3, 1.45, .05, -.27, 0)
+      : ART.sball(.055, pawM, 1.15 * P.pawW, .5, .95, .03, -.265, 0);
+    knee.add(paw);
+    return {hip:hip, knee:knee};
+  }
+  var legFL = quadLeg(P.len * .30, -1), legFR = quadLeg(P.len * .30, 1),
+      legBL = quadLeg(-P.len * .30, -1), legBR = quadLeg(-P.len * .30, 1);
+  if(!noGlow){ var glow = new THREE.PointLight(k.color, .7, 5); glow.position.y = .6; grp.add(glow); }
+  grp.userData.rig = { bodyG:bodyG, head:head, tail:tailG, legFL:legFL, legFR:legFR, legBL:legBL, legBR:legBR };
+  if(k.id === 'tideback'){ grp.userData.rig.ampMul = .45; grp.userData.rig.bobMul = .5; } // flippers paddle slowly; the shell barely bobs
+  if(k.id === 'volthare'){ grp.userData.rig.hop = true; } // a hare never trots — the gait runs in full gallop at any speed
+  if(k.id === 'magmole'){ grp.userData.rig.ampMul = .6; grp.userData.rig.bobMul = .4; } // short legs under a heavy dome: small steps, little bounce
+  grp.userData.artFeatures = features;
+  grp.userData.gSeed = Math.random() * 10;
+  return grp;
+}
+/* Art audit hook: builds every species off-stage and reports its
+   mesh count and signature features, plus the humanoid's material
+   census — proof each species is its own design, not a recolour. */
+window.__artAudit = function(){
+  var out = {};
+  Object.keys(KINARI).forEach(function(id){
+    var m = makeKinariMesh(KINARI[id], true), n = 0, std = 0;
+    m.traverse(function(o){ if(o.isMesh){ n++; if(o.material && o.material.isMeshStandardMaterial) std++; } });
+    out[id] = { meshes:n, standard:n === std ? n : std, features:(m.userData.artFeatures || []).slice() };
+  });
+  var h = humanoid(0xc9976f, 0x2e6b4f, 0x201612, 'long', 'standard', 'pendant', {face:'bright'});
+  var hn = 0, hs = 0;
+  h.traverse(function(o){ if(o.isMesh){ hn++; if(o.material && o.material.isMeshStandardMaterial) hs++; } });
+  out._humanoid = { meshes:hn, standard:hs };
+  return out;
+};
+
+/* Drives one Kinari's legs/body from its real travel: measures the
+   distance the mesh covered since the last call, advances the gait
+   phase by that distance (one step = one stride on the ground, so
+   no gliding), and poses trot → gallop by speed. */
+function updateKinariGait(mesh, dt, t){
+  var rig=mesh.userData.rig; if(!rig || !mesh.visible) return;
+  var u=mesh.userData;
+  if(u.gLx===undefined){ u.gLx=mesh.position.x; u.gLz=mesh.position.z; u.gPh=Math.random()*6; u.gSpd=0; u.gEnv=0; }
+  var dx=mesh.position.x-u.gLx, dz=mesh.position.z-u.gLz; u.gLx=mesh.position.x; u.gLz=mesh.position.z;
+  var dist=Math.min(Math.hypot(dx,dz), Math.max(8*dt,.002));
+  var inst=dt>0?dist/dt:0;
+  u.gSpd += (inst-u.gSpd)*Math.min(1,dt*8);
+  var spd=u.gSpd;
+  var runF=Math.max(0, Math.min(1, (spd-2.2)/2.4));
+  var amp=Math.max(.3, Math.min(.95, .3+spd*.16));
+  var stride=2*.5*Math.sin(amp)*(1+.9*runF); // gallop stride lengthens as the spine extends
+  if(dist>0.0001) u.gPh += dist*Math.PI/stride;
+  var envT=Math.min(1, spd/1.1);
+  u.gEnv += (envT-u.gEnv)*Math.min(1,dt*7);
+  var env=u.gEnv, ph=u.gPh;
+  if(rig.hop) runF=Math.max(runF, .85); // Volthare: gallop phasing at any speed — it hops, it never trots
+  var A=amp*env*(rig.ampMul||1);
+  // ---- Special body plans: each moves the way its body says it should ----
+  if(rig.mode === 'slither'){
+    // No legs: a travelling wave runs down the stone segments, phase-
+    // lagged front to back, so the wyrm swims through the scree. The
+    // wave never fully stops — a resting wyrm still breathes sideways.
+    var wave = ph*1.6 + t*.7;
+    for(var sgi=0; sgi<rig.segs.length; sgi++){
+      var sg2=rig.segs[sgi];
+      sg2.rotation.y = Math.sin(wave - sgi*.85 + (u.gSeed||0)) * (.10 + .24*env);
+      sg2.position.y = .30 + Math.sin(wave - sgi*.85 - .7) * .028 * env;
+    }
+    rig.bodyG.position.y = .012*Math.sin(t*1.8+(u.gSeed||0))*(1-env);
+    return;
+  }
+  if(rig.mode === 'biped'){
+    // Two root-legs stride alternately; the branch arms swing against
+    // them, and the whole sapling bobs twice per stride and sways
+    // side to side like something still learning to be a tree.
+    var bA=.8*env;
+    rig.legL.hip.rotation.z = bA*Math.sin(ph);
+    rig.legR.hip.rotation.z = bA*Math.sin(ph+Math.PI);
+    rig.legL.knee.rotation.z = -(.10 + .85*Math.pow(Math.max(0,-Math.cos(ph)),1.5)*env);
+    rig.legR.knee.rotation.z = -(.10 + .85*Math.pow(Math.max(0,-Math.cos(ph+Math.PI)),1.5)*env);
+    rig.armL.hip.rotation.z = -.65*bA*Math.sin(ph+Math.PI);
+    rig.armR.hip.rotation.z = -.65*bA*Math.sin(ph);
+    rig.armL.knee.rotation.z = -.3 - .25*env*Math.max(0,Math.sin(ph));
+    rig.armR.knee.rotation.z = -.3 - .25*env*Math.max(0,Math.sin(ph+Math.PI));
+    rig.bodyG.position.y = Math.abs(Math.sin(ph))*.05*env + .012*Math.sin(t*2.1+(u.gSeed||0))*(1-env);
+    rig.bodyG.rotation.x = .055*Math.sin(ph)*env;
+    rig.bodyG.rotation.z = -.04*env;
+    rig.head.rotation.z = .03*Math.sin(t*1.6+(u.gSeed||0))*(1-env) - .02*env;
+    rig.tail.rotation.y = .4*Math.sin(ph)*env + .2*Math.sin(t*1.9+(u.gSeed||0))*(1-env);
+    return;
+  }
+  if(rig.mode === 'hover' || rig.mode === 'glide'){
+    // Wings, not legs: the body rides at hover height and the wings
+    // beat — fast and shallow for the little owl, slow and deep for
+    // the ray, which mostly glides and only rows the air to climb.
+    var fs = rig.mode==='hover' ? 8.5 : 2.6, fa = rig.mode==='hover' ? .6 : .48;
+    var f = Math.sin(t*fs*(0.75+0.5*env) + (u.gSeed||0)) * fa * (rig.mode==='glide' ? (.45+.55*env) : 1);
+    rig.wingL.rotation.x = -f; rig.wingR.rotation.x = f;
+    rig.bodyG.position.y = (rig.hoverH||.18) + Math.sin(t*2.2+(u.gSeed||0))*.04 + .05*env;
+    rig.bodyG.rotation.z = -.14*env + .02*Math.sin(t*1.7+(u.gSeed||0))*(1-env); // lean into travel
+    rig.bodyG.rotation.x = .04*Math.sin(t*fs*(0.75+0.5*env) + (u.gSeed||0)) * (1-env*.5);
+    rig.head.rotation.z = .14*env*.6 + .04*Math.sin(t*1.3+(u.gSeed||0))*(1-env); // head stays level while the body leans
+    rig.tail.rotation.y = .3*Math.sin(t*2.0+(u.gSeed||0))*(1-env*.4);
+    if(rig.tailSegs) for(var tsi=0; tsi<rig.tailSegs.length; tsi++) rig.tailSegs[tsi].rotation.y = Math.sin(t*2.4 - tsi*.8 + (u.gSeed||0))*.22;
+    return;
+  }
+  if(rig.mode === 'hex'){
+    // Tripod gait: two alternating groups of three legs, the way real
+    // six-legged things walk — the body stays low and level, rolling
+    // a fraction with each tripod change.
+    for(var lgi=0; lgi<rig.legs.length; lgi++){
+      var lg2=rig.legs[lgi];
+      var tri = ((lg2.idx + (lg2.side>0?0:1)) % 2 === 0) ? 0 : Math.PI;
+      lg2.hip.rotation.z = .5*env*Math.sin(ph + tri);
+      lg2.knee.rotation.z = -.4*env*Math.pow(Math.max(0,-Math.cos(ph + tri)), 1.3);
+    }
+    rig.bodyG.position.y = .012*Math.abs(Math.sin(ph))*env + .008*Math.sin(t*1.9+(u.gSeed||0))*(1-env);
+    rig.bodyG.rotation.x = .035*Math.sin(ph)*env;
+    rig.head.rotation.y = .15*Math.sin(t*.9+(u.gSeed||0))*(1-env); // four eyes, always scanning
+    rig.tail.rotation.y = .25*Math.sin(t*2.2+(u.gSeed||0));
+    return;
+  }
+  function qleg(leg, uu){
+    leg.hip.rotation.z = A*Math.sin(uu);
+    var fold=Math.pow(Math.max(0,-Math.cos(uu)), 1.5); // lower leg folds back through the swing
+    leg.knee.rotation.z = -((.12+.88*fold)*(.3+.7*env)*(1+.25*runF) + .03);
+  }
+  qleg(rig.legFL, ph);
+  qleg(rig.legFR, ph + Math.PI*(1-runF) + .35*runF);
+  qleg(rig.legBL, ph + Math.PI);
+  qleg(rig.legBR, ph + (Math.PI+.35)*runF);
+  rig.bodyG.position.y = (rig.bobMul||1) * env*(-.028*Math.abs(Math.sin(ph))*(1-runF) + .05*runF*Math.sin(ph+.6));
+  rig.bodyG.rotation.z = env*(.03*Math.sin(ph*2)*(1-runF) + .10*runF*Math.sin(ph+.9));
+  rig.bodyG.scale.y = 1 + .02*Math.sin(t*2.1+(u.gSeed||0))*(1-env);
+  rig.head.rotation.z = -rig.bodyG.rotation.z*.6 + .03*Math.sin(t*1.4+(u.gSeed||0))*(1-env);
+  rig.tail.rotation.y = .35*Math.sin(t*2.3+(u.gSeed||0))*(1-env*.6) + .18*Math.sin(ph)*env;
+  rig.tail.rotation.z = .25*runF*env;
+}
+/* ---------- SANCTUARY BUILDINGS ----------
+   One per hometown/region, plus Crosshaven's Great Sanctuary: a round
+   stone temple — stepped platform, pillars, ring beam and a conical
+   roof — with the region's essence crystal floating above an altar at
+   its heart. A dormant sanctuary is dim stone and grey crystal; when
+   the player visits in person and attunes it (Interact), the crystal
+   lights in its affinity colour, the trim turns gold, the roof takes
+   the region's tint, a light wakes inside, and the matching Unity
+   Band segment lights with sanctuary transport unlocked. */
+var sanctuaries=[], residents=[], effects=[], departures=[];
+function makeSanctuary(x, z, colorHex, big, name, regionId){
+  var g = new THREE.Group();
+  var R = big ? 5.8 : 5.0;
+  /* Dressed stone with real block joints and grain, a shingled
+     roof, and polished gold trim — all MeshStandardMaterial, so
+     the temple catches the sun like the rest of the rebuilt
+     world. refreshSanctuaryVisuals() recolours these same
+     materials when a sanctuary is attuned. */
+  var stoneMat = ART.stoneMat(0xffffff, .92);
+  var stoneDarkMat = ART.stoneMat(0xb9b0a0, .95);
+  var roofMat = ART.std(0x46524c, {rough:.82, map:ART.roofTex});
+  var trimMat = ART.std(0x8a8272, {rough:.45, metal:.35, emissive:0x000000});
+  var goldMat = ART.std(0xd9a441, {rough:.3, metal:.85});
+  // Stepped circular platform — three dressed steps with a bevel ring
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(R+.85, R+1.15, .4, 30), stoneDarkMat); base.position.y = .2; g.add(base);
+  var step2 = new THREE.Mesh(new THREE.CylinderGeometry(R+.35, R+.6, .35, 30), stoneMat); step2.position.y = .52; g.add(step2);
+  var plat = new THREE.Mesh(new THREE.CylinderGeometry(R, R+.22, .4, 30), stoneMat); plat.position.y = .82; g.add(plat);
+  var trim = new THREE.Mesh(new THREE.TorusGeometry(R+.12, .085, 10, 44), trimMat); trim.rotation.x = Math.PI/2; trim.position.y = 1.0; g.add(trim);
+  // Floor inlay — a gold compass ring around the altar
+  var inlay = new THREE.Mesh(new THREE.TorusGeometry(1.7, .045, 8, 36), goldMat); inlay.rotation.x = Math.PI/2; inlay.position.y = 1.03; g.add(inlay);
+  // Fluted pillars: shaft, collar rings, capital and foot
+  var NP = 6, pilGeo = new THREE.CylinderGeometry(.27, .34, 3.0, 14),
+      capGeo = new THREE.CylinderGeometry(.44, .30, .30, 14), footGeo = new THREE.CylinderGeometry(.36, .44, .26, 14),
+      ringGeo = new THREE.TorusGeometry(.30, .035, 8, 18);
+  for(var i = 0; i < NP; i++){
+    var a = i/NP * Math.PI*2 + .26;
+    var px = Math.cos(a) * (R-1.05), pz = Math.sin(a) * (R-1.05);
+    var pil = new THREE.Mesh(pilGeo, stoneMat); pil.position.set(px, 2.5, pz); g.add(pil);
+    var cap = new THREE.Mesh(capGeo, stoneDarkMat); cap.position.set(px, 4.12, pz); g.add(cap);
+    var foot = new THREE.Mesh(footGeo, stoneDarkMat); foot.position.set(px, 1.12, pz); g.add(foot);
+    var pr1 = new THREE.Mesh(ringGeo, stoneDarkMat); pr1.rotation.x = Math.PI/2; pr1.position.set(px, 1.45, pz); g.add(pr1);
+    var pr2 = new THREE.Mesh(ringGeo, stoneDarkMat); pr2.rotation.x = Math.PI/2; pr2.position.set(px, 3.8, pz); g.add(pr2);
+  }
+  // Ring beam + shingled conical roof with a crystal finial
+  var beam = new THREE.Mesh(new THREE.TorusGeometry(R-1.05, .28, 12, 36), stoneMat); beam.rotation.x = Math.PI/2; beam.position.y = 4.32; g.add(beam);
+  var beamTrim = new THREE.Mesh(new THREE.TorusGeometry(R-1.05, .07, 8, 36), goldMat); beamTrim.rotation.x = Math.PI/2; beamTrim.position.y = 4.05; g.add(beamTrim);
+  var roof = new THREE.Mesh(new THREE.ConeGeometry(R+.55, 2.3, 30), roofMat); roof.position.y = 5.6; g.add(roof);
+  var roofRib = new THREE.Mesh(new THREE.TorusGeometry(R+.18, .06, 8, 36), stoneDarkMat); roofRib.rotation.x = Math.PI/2; roofRib.position.y = 4.62; g.add(roofRib);
+  var finMat = ART.std(0x596058, {rough:.25, emissive:0x0c0e0c});
+  var fin = new THREE.Mesh(new THREE.OctahedronGeometry(.34), finMat); fin.position.y = 7.0; fin.userData.baseY = 7.0; g.add(fin); sanctuaryCrystals.push(fin);
+  // The essence crystal at the heart of the building, above its altar
+  var cryMat = ART.std(0x596058, {rough:.22, emissive:0x0c0e0c});
+  var cry = new THREE.Mesh(new THREE.OctahedronGeometry(big ? .85 : .62), cryMat);
+  cry.position.y = 2.45; cry.userData.baseY = 2.45; g.add(cry); sanctuaryCrystals.push(cry);
+  var cryBase = new THREE.Mesh(new THREE.OctahedronGeometry(big ? .4 : .3), goldMat); cryBase.position.y = 1.78; g.add(cryBase);
+  var altar = new THREE.Mesh(new THREE.CylinderGeometry(.8, 1.05, .75, 14), stoneDarkMat); altar.position.y = 1.35; g.add(altar);
+  var altarTop = new THREE.Mesh(new THREE.CylinderGeometry(.92, .92, .1, 14), stoneMat); altarTop.position.y = 1.76; g.add(altarTop);
+  var light = new THREE.PointLight(colorHex, 0, 17); light.position.y = 2.7; g.add(light);
+  var entry = {id:regionId || 'crosshaven', color:colorHex, crystalMats:[cryMat, finMat], trimMat:trimMat, roofMat:roofMat,
+             roofColor:new THREE.Color(colorHex).multiplyScalar(.5).getHex(), light:light, satellites:[]};
+  if(big){ // Crosshaven's Great Sanctuary carries one small crystal per region
+    for(var si = 0; si < 8; si++){
+      var sa = si/8 * Math.PI*2, sm2 = ART.std(0x4a5052, {rough:.25, emissive:0x14161a});
+      var sc2 = new THREE.Mesh(new THREE.OctahedronGeometry(.34), sm2);
+      sc2.position.set(Math.cos(sa) * (R-1.05), 3.2, Math.sin(sa) * (R-1.05)); sc2.userData.baseY = 3.2; g.add(sc2); sanctuaryCrystals.push(sc2);
+      entry.satellites.push({mat:sm2, region:REGIONS[si].id, color:KINARI[REGIONS[si].kinari].color});
+    }
+  }
+  sanctuaries.push(entry);
+  var label = labelSprite(name, '#ffe9a3', big ? 15 : 11); label.position.y = big ? 8.6 : 7.9; g.add(label);
+  g.position.set(x, groundY(x, z), z); scene.add(g);
+  colliders.push({x:x, z:z, r:big ? 5.2 : 4.4});
+  return g;
+}
+
+function refreshSanctuaryVisuals(){
+  sanctuaries.forEach(function(s){
+    var attuned = s.id==='crosshaven' ? true : !!(player && player.band && player.band[s.id]);
+    s.crystalMats.forEach(function(m){
+      if(attuned){ m.color.setHex(s.color); m.emissive.setHex(s.color); }
+      else { m.color.setHex(0x596058); m.emissive.setHex(0x0c0e0c); }
+    });
+    if(s.trimMat){ s.trimMat.color.setHex(attuned?0xf2c96b:0x8a8272); s.trimMat.emissive.setHex(attuned?0x7a5516:0x000000); }
+    if(s.roofMat) s.roofMat.color.setHex(attuned? s.roofColor : 0x46524c);
+    if(s.light) s.light.intensity = attuned? 1.2 : 0;
+    s.satellites.forEach(function(sat){
+      var on=!!(player && player.band && player.band[sat.region]);
+      if(on){ sat.mat.color.setHex(sat.color); sat.mat.emissive.setHex(sat.color); }
+      else { sat.mat.color.setHex(0x4a5052); sat.mat.emissive.setHex(0x14161a); }
+    });
+  });
+}
+/* ---------- UNITY BAND PORTAL ----------
+   A ring of affinity light that opens at a bond spot (and again at the
+   home sanctuary when the Kinari arrives). Purely an effect: it spins
+   up, holds, and fades — the loop drives it via the effects list.
+   FREEZE FIX: the portal's PointLight is NOT created per portal. In
+   Three.js, adding or removing a light changes the scene's light
+   count, which forces EVERY MeshStandardMaterial in the world to
+   recompile its shader — in a scene this size that stalls the main
+   thread for a long moment, and a single bond fired it up to five
+   times (portal opens, portal fades, arrival portal opens, the new
+   resident's own glow light, arrival portal fades), which is why the
+   game seemed to freeze while a Kinari teleported. Instead, a small
+   pool of portal lights is created ONCE when the world builds (see
+   initWorld) and simply moved/recoloured/faded per portal, so the
+   light count never changes after the first frame. If every pooled
+   light is busy, the portal still plays — ring and disc only. */
+var portalLightPool=[];
+function initPortalLights(){
+  if(!scene || portalLightPool.length) return;
+  for(var i=0;i<4;i++){
+    var pl=new THREE.PointLight(0xffffff, 0, 9);
+    scene.add(pl);
+    portalLightPool.push({light:pl, busy:false});
+  }
+}
+function acquirePortalLight(x, y, z, colorHex){
+  initPortalLights(); // safety net — normally already built by initWorld
+  for(var i=0;i<portalLightPool.length;i++){
+    var slot=portalLightPool[i];
+    if(!slot.busy){
+      slot.busy=true;
+      slot.light.color.setHex(colorHex);
+      slot.light.position.set(x, y, z);
+      slot.light.intensity=1.3;
+      return slot;
+    }
+  }
+  return null;
+}
+function releasePortalLight(slot){
+  if(!slot) return;
+  slot.light.intensity=0;
+  slot.busy=false;
+}
+function spawnPortal(x, z, colorHex, dur){
+  if(!scene) return;
+  var g=new THREE.Group();
+  var col=new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff), .35);
+  var ringMat=new THREE.MeshBasicMaterial({color:col, transparent:true, opacity:.95}); ringMat.userData.baseOp=.95;
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(1.15,.09,10,36), ringMat); ring.position.y=1.15; g.add(ring);
+  var discMat=new THREE.MeshBasicMaterial({color:colorHex, transparent:true, opacity:.38, side:THREE.DoubleSide}); discMat.userData.baseOp=.38;
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), discMat); disc.position.y=1.15; g.add(disc);
+  var gy=groundY(x,z);
+  var slot=acquirePortalLight(x, gy+1.3, z, colorHex);
+  g.position.set(x, gy, z);
+  scene.add(g);
+  effects.push({group:g, t:0, dur:dur||1.6, mats:[ringMat, discMat], light:slot?slot.light:null, lightSlot:slot});
+}
+/* ---------- SANCTUARY RESIDENTS ----------
+   Bonded wild Kinari live at the player's home-region sanctuary.
+   They wander its grounds, wear a "· Sanctuary" label, and can be
+   greeted with Interact. */
+function spawnResident(inst){
+  if(!scene || !inst) return null;
+  for(var i=0;i<residents.length;i++) if(residents[i].instanceId===inst.id) return residents[i];
+  var home=regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
+  var a=Math.random()*Math.PI*2;
+  // noGlow=true, like the wild Kinari: a resident must not bring its
+  // own PointLight into the scene. Each one added mid-game changed
+  // the light count and forced a full shader recompile of the whole
+  // world on the exact frame the bonded Kinari arrived — the other
+  // half of the teleport freeze. The sanctuary's own light and
+  // crystal light the residents.
+  var m=makeKinariMesh(k, true); m.scale.set(.85,.85,.85);
+  var spot=findDry(home.x+Math.cos(a)*3.4, home.z+Math.sin(a)*3.4, home.x, home.z);
+  var x=spot[0], z=spot[1];
+  m.position.set(x, groundY(x,z), z);
+  var lab=labelSprite(k.name+' · Sanctuary', k.css, 5.5); lab.position.y=1.9; m.add(lab);
+  scene.add(m);
+  var res={mesh:m, species:inst.species, instanceId:inst.id, ax:home.x, az:home.z, x:x, z:z, phase:Math.random()*6};
+  residents.push(res); return res;
+}
+function syncResidents(){
+  if(!player || !scene) return;
+  ensureCollection();
+  var want={};
+  getCollection().forEach(function(inst){ if(inst.id!==player.activeKinariId) want[inst.id]=inst; });
+  for(var ri=residents.length-1; ri>=0; ri--){
+    if(!want[residents[ri].instanceId]){ scene.remove(residents[ri].mesh); residents.splice(ri,1); }
+  }
+  Object.keys(want).forEach(function(id){ spawnResident(want[id]); });
+  syncResidentsListFromCollection();
+}
+var ROAD_START = 120; // roads end at Crosshaven's edge — the Grand Gate shore
+function distToRoad(x, z){
+  var best=1e9;
+  REGIONS.forEach(function(r){
+    // distance from point to segment (Crosshaven's edge)-(r.x,r.z):
+    // the roads no longer run through the city to the centre — inside
+    // Crosshaven you walk the plaza on foot.
+    var rl=Math.hypot(r.x, r.z); if(!rl) return;
+    var ax=r.x/rl*ROAD_START, az=r.z/rl*ROAD_START;
+    var vx=r.x-ax, vz=r.z-az, wx=x-ax, wz=z-az;
+    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
+    var dx=wx-vx*t, dz=wz-vz*t, d=Math.hypot(dx,dz);
+    if(d<best) best=d;
+  });
+  return best;
+}
+// Distance to a road's centre LINE through Crosshaven (used inside the
+// city, where the road itself now stops at the gate, to keep houses
+// and facilities clear of the gate approaches).
+function distToRoadLine(x, z){
+  var best=1e9;
+  REGIONS.forEach(function(r){
+    var rl=Math.hypot(r.x, r.z); if(!rl) return;
+    var d=Math.abs(x*(r.z/rl) - z*(r.x/rl));
+    if(d<best) best=d;
+  });
+  return best;
+}
+/* ---------- TERRAIN ----------
+   One height function for the whole continent, sampled by the ground
+   mesh, every placed object and every moving character each frame.
+   Gameplay ground stays flat (Crosshaven plaza, region hearts, roads,
+   the Meadow Trail spawn); the wilds between roll into gentle hills;
+   the rim rises, then falls away to a sandy shore under the sea; and
+   shallow basins are carved where the lakes, pools and lagoon sit.
+   RAISED LAND (v21): on top of all that, dry land is lifted
+   LAND_LIFT units above the water (see the end of groundY), and the
+   lift is cancelled inside every water body over a short horizontal
+   run — so the continent stands up out of the sea, and at every
+   river bank, lake shore and beach the ground drops steeply over
+   ~15–25 units from bank-top to water, instead of sloping gently
+   for hundreds. A short flatter sand strip sits at the waterline
+   (the shore patches and the height-banded sand vertex colour). */
+var LAND_LIFT=2.3;
+function smoothstep(a, b, x){ var t=Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); }
+var WATER_BASINS=[
+  {x:102,  z:516, s:52, d:1.05},  // Sapphire Bay, Azure Reach
+  {x:225,  z:555, s:48, d:1.0},   // Azure archipelago channels — the Reach is
+  {x:-135, z:585, s:48, d:1.0},   // mostly open water between its isles
+  {x:30,   z:744, s:52, d:1.0},
+  {x:114,  z:378, s:42, d:1.0},
+  {x:150,  z:470, s:44, d:1.0},
+  {x:-90,  z:470, s:44, d:1.0},
+  {x:180,  z:660, s:44, d:1.0},
+  {x:-120, z:690, s:42, d:1.0},
+  {x:-498, z:-42, s:27, d:.8},    // Greenhollow pond at Willowmere
+  {x:663,  z:-693, s:57, d:.5},   // Frostmere's Aurora Lake (frozen, shallow)
+  {x:-450, z:540, s:19, d:.55},   // Duskmire bog pools — the Mire is
+  {x:-567, z:447, s:19, d:.55},   // threaded with swamp water throughout
+  {x:-420, z:423, s:19, d:.55},
+  {x:-435, z:455, s:21, d:.55},
+  {x:-565, z:555, s:21, d:.55},
+  {x:-465, z:575, s:19, d:.55},
+  {x:-535, z:405, s:19, d:.55}
+];
+var SKY_R = null; // filled lazily (regionById lives in the first script)
+/* ---------- ORGANIC REGION BORDERS ----------
+   Regions are not circles. A gentle warp bends every distance field,
+   so biome borders wobble and flow into each other like the borders
+   on the prototype maps — and because the terrain colours, the
+   full-screen map and the minimap all share this warp and this
+   nearest-region rule, the three always agree, with no gaps. */
+function warpX(x, z){ return x + 90*Math.sin(z*0.007+1.3) + 48*Math.sin(z*0.0157-0.6) + 36*Math.sin((x+z)*0.0037); }
+function warpZ(x, z){ return z + 90*Math.cos(x*0.0063-0.7) + 48*Math.cos(x*0.0143+2.0) + 36*Math.cos((x-z)*0.0043); }
+function regionAt(x, z){ // nearest region in warped space — borders bend, never gap
+  var wx=warpX(x, z), wz=warpZ(x, z), best=null, bd=1e18;
+  for(var i=0; i<REGIONS.length; i++){
+    var d=(wx-REGIONS[i].x)*(wx-REGIONS[i].x) + (wz-REGIONS[i].z)*(wz-REGIONS[i].z);
+    if(d<bd){ bd=d; best=REGIONS[i]; }
+  }
+  return best;
+}
+function groundY(x, z){
+  var r=Math.hypot(x, z);
+  var mask=smoothstep(114, 192, r); // Crosshaven plaza stays level
+  for(var i=0; i<REGIONS.length; i++){
+    var rd2=Math.hypot(x-REGIONS[i].x, z-REGIONS[i].z);
+    mask*=smoothstep(132, 222, rd2); // region hearts (sanctuaries, houses, spawn) stay level
+  }
+  var rd=distToRoad(x, z);
+  mask*=smoothstep(9, 22, rd); // roads stay level
+  mask*=1-smoothstep(918, 1008, r); // calm, smooth shoreline
+  var n=Math.sin(x*.007+1.7)*Math.cos(z*.0057-.6)*1.9
+      + Math.sin(x*.0157-.8)*Math.sin(z*.013+2.1)*.85
+      + Math.sin((x-z)*.0043+.4)*.7;
+  var h=n*mask;
+  h+=smoothstep(798, 948, r)*3.6*(1-smoothstep(942, 1014, r))*Math.max(mask, .15); // rim hills…
+  h-=smoothstep(960, 1032, r)*4.2; // …falling away to the shore and under the sea
+  var bf=.3+.7*smoothstep(5, 15, rd); // basins stay shallow where a road passes
+  for(var j=0; j<WATER_BASINS.length; j++){
+    var b=WATER_BASINS[j], bd=Math.hypot(x-b.x, z-b.z);
+    var bt=bd/(b.s*1.3);
+    h-=b.d*bf*Math.exp(-(bt*bt*bt)); // super-gaussian: flat floor, steep bank, no long shallow tail
+  }
+  // Greenhollow's river gets a real carved channel, so its water sits
+  // in a bed with banks instead of draping the hills as a blue strip.
+  if(typeof STREAM_PTS!=='undefined'){
+    var sd=1e9;
+    for(var s2=0;s2<STREAM_PTS.length-1;s2++){
+      var ax=STREAM_PTS[s2][0], az=STREAM_PTS[s2][1], bx=STREAM_PTS[s2+1][0], bz=STREAM_PTS[s2+1][1];
+      var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
+      var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
+      var dd=Math.hypot(wx-vx*tt, wz-vz*tt); if(dd<sd) sd=dd;
+    }
+    h-=.8*bf*Math.exp(-(sd*sd)/(9*9)); // narrower, deeper channel — real banks either side
+  }
+  // Crosshaven is an island city: a ring of lake water (the moat) around
+  // the plaza, held back only where a road bridge crosses it.
+  var moat=Math.exp(-Math.pow((r-177)/22.5, 2));
+  h-=moat*1.6*smoothstep(4.2, 9.5, rd);
+  // Skyridge rides high — a sky terrace above the northern approach;
+  // the road climbs its southern slope like a land bridge.
+  if(!SKY_R) SKY_R=regionById('skyridge');
+  h+=11*smoothstep(174, 90, Math.hypot(x-SKY_R.x, z-SKY_R.z));
+  // Frostmere is the highest ground on the continent.
+  h+=2.6*smoothstep(360, 135, Math.hypot(x-615, z+615));
+  // Stonefall is a cliff mesa — its heart rises in one tall bench, and
+  // the road climbs the bench face to Terrace Fields and the Quarry.
+  h+=6.5*smoothstep(190, 80, Math.hypot(x-600, z-30));
+  // Ashen Crown — Embercrag's volcano cone stands on a broad rise
+  // south-east of Cinderhold (the cone mesh itself sits on top).
+  h+=7*smoothstep(170, 60, Math.hypot(x-705, z-669));
+  // Horizon curvature — past the region hearts the land falls away
+  // in a long, gentle arc, the shoulder of a round world: the rim
+  // dips below the sightline into haze, so the continent's edge is
+  // never a flat line ruled against the sky. Everything that stands
+  // on the ground reads groundY(), so the whole world curves as one.
+  var droopT=smoothstep(760, 1030, r); h-=6.0*droopT*droopT;
+  // === Raised land / sharp banks ===
+  // Dry land stands LAND_LIFT above the water. The lift fades out
+  // inside every water body over a short run, so each shoreline is a
+  // steep bank: full height on the bank top, water level at the
+  // waterline, the basin floor below. The sea rim fades over
+  // 898–952 (with the rim falloff and droop above, the coast drops
+  // ~4 units in ~60), each basin over ~1.45× its radius, the moat
+  // over ~22 units either side of its centreline, and the stream
+  // over ~5–13 units from its centreline (kept partial, so the road
+  // ford stays a shallow ford, not a gorge).
+  var lift=LAND_LIFT;
+  lift*=1-smoothstep(898, 952, r);
+  var maxInf=0;
+  for(var j2=0; j2<WATER_BASINS.length; j2++){
+    var bb2=WATER_BASINS[j2], bd2=Math.hypot(x-bb2.x, z-bb2.z);
+    var inf2=Math.exp(-Math.pow(bd2/(bb2.s*1.45), 2));
+    if(inf2>maxInf) maxInf=inf2;
+  }
+  lift*=1-maxInf*.97;
+  lift*=1-Math.exp(-Math.pow((r-177)/22, 2))*.97; // the moat ring
+  if(typeof sd==='number' && isFinite(sd) && sd<1e8) lift*=.3+.7*smoothstep(4.5, 13, sd); // the stream
+  h+=lift;
+  return h;
+}
+window.__groundY=groundY;
+/* ---------- RAISED WALKWAYS — bridges & docks ----------
+   groundY() is the terrain, but the Crosshaven moat bridges are built
+   geometry: a wooden deck whose top sits at y=0.53, spanning the moat
+   ring (radius 123–231) along every road out of the island. Anything that
+   walks must stand on the deck while crossing, not on the terrain
+   underneath it — otherwise legs sink through the planks. deckY()
+   returns the walkable surface height of any raised walkway under a
+   point (bridge decks, harbour docks), or -Infinity on open ground;
+   standY() is the height feet should actually be at. The ends ramp
+   down over ~3 units so stepping on and off has no visible pop. */
+var BRIDGE_TOP=LAND_LIFT+0.53; // the deck rides .53 above the raised plaza (plaza ground is now LAND_LIFT)
+function deckY(x, z){
+  var best=-Infinity;
+  for(var i=0; i<REGIONS.length; i++){
+    var r=REGIONS[i], rl=Math.hypot(r.x, r.z); if(!rl) continue;
+    var ux=r.x/rl, uz=r.z/rl;
+    var rad=x*ux + z*uz;            // distance along the road, from Crosshaven
+    var lat=-x*uz + z*ux;           // sideways offset from the road centre
+    if(rad>118.5 && rad<235.5 && Math.abs(lat)<=4.3){
+      // Full deck height across the whole deck (rad 123–231); the stand
+      // height ramps up over the last few units of road approach and
+      // back down after the far end, so feet are never below the planks
+      // while on the bridge and there's no pop stepping on or off.
+      var h=BRIDGE_TOP * smoothstep(118.5, 123, rad) * (1 - smoothstep(231, 235.5, rad));
+      if(h>best) best=h;
+    }
+  }
+  // Sapphire Bay's harbour platform — a timber deck over the bay;
+  // feet belong on its top (.5), never at water level on its edge.
+  var sbd=Math.hypot(x-78, z-537); if(sbd<15 && .5>best) best=.5;
+  // Harbour docks — two wooden jetties on Crosshaven's south shore
+  if(Math.abs(x+18)<=1.6 && Math.abs(z-198)<=10 && 0.475>best) best=0.475;
+  if(Math.abs(x-21)<=1.6 && Math.abs(z-195)<=8 && 0.475>best) best=0.475;
+  return best;
+}
+function standY(x, z){
+  var g=groundY(x, z), d=deckY(x, z);
+  return d>g ? d : g;
+}
+window.__deckY=deckY;
+window.__standY=standY;
+// Test hook: reports the standing height at a bridge mid-span vs the
+// terrain beneath it — feet belong at standY, on top of the deck.
+window.__testBridge=function(){
+  var r=regionById('greenhollow'), rl=Math.hypot(r.x, r.z), ux=r.x/rl, uz=r.z/rl;
+  var bx=ux*177, bz=uz*177;
+  return { bridgeX:Math.round(bx), bridgeZ:Math.round(bz),
+    ground:groundY(bx,bz), deck:deckY(bx,bz), stand:standY(bx,bz),
+    onDeck: standY(bx,bz) >= BRIDGE_TOP-0.01 && standY(bx,bz) > groundY(bx,bz)+0.3,
+    offBridgeDeck: deckY(ux*60, uz*60) };
+};
+// Test hook: the castle — gates on every road, the wall solid
+// between gates and open at them, the keep standing inside.
+window.__testCastle=function(){
+  var WR=window.__wallR||121, gs=window.__gatePts||[];
+  var gate=null; gs.forEach(function(g){ if(g.id==='greenhollow') gate=g; }); gate=gate||gs[0];
+  var wax=Math.cos(2.0)*WR, waz=Math.sin(2.0)*WR; // a wedge midpoint — wall, not a gate
+  var wallBlocked=false, gateBlocked=false, keepOk=false;
+  colliders.forEach(function(c){
+    if(Math.hypot(wax-c.x, waz-c.z)<c.r+1) wallBlocked=true;
+    if(gate && Math.hypot(gate.x-c.x, gate.z-c.z)<c.r+0.5) gateBlocked=true;
+    if(Math.hypot(27-c.x, -27-c.z)<2 && c.r>=10) keepOk=true;
+  });
+  // Visual gap check — the reported bug was SEE-THROUGH slits beside
+  // the gates: the collider chain was solid but the wall MESH wasn't.
+  // For every gate, walk the wall circle on both sides of the opening
+  // (arc offsets 5→20 units) and require every sample to be covered
+  // by a visible wall piece (a curtain segment or a gate cheek,
+  // within its half-length) or by the gate tower itself. Also
+  // require a collider near every covered sample, so sight and
+  // solidity agree, and no collider inside the clear opening.
+  var segs=window.__wallSegPts||[];
+  var visualGaps=[], colliderGaps=[];
+  gs.forEach(function(g){
+    var ga=Math.atan2(g.z, g.x), s=(g.id==='azure')? 1.25 : 1;
+    var ux=Math.cos(ga), uz=Math.sin(ga), tx=-uz, tz=ux;
+    [-1,1].forEach(function(sd){
+      for(var off=5; off<=20.01; off+=1){
+        var a2=ga + sd*off/WR, px=Math.cos(a2)*WR, pz=Math.sin(a2)*WR;
+        var covered=false;
+        for(var si=0; si<segs.length && !covered; si++){
+          if(Math.hypot(px-segs[si].x, pz-segs[si].z) < segs[si].len/2 + 1.3) covered=true;
+        }
+        if(!covered){ // the gate tower: centre at tangent ±7.8·s, rim reaches ~3.3·s
+          var twx=g.x+tx*sd*7.8*s, twz=g.z+tz*sd*7.8*s;
+          if(Math.hypot(px-twx, pz-twz) < 3.3*s + .6) covered=true;
+        }
+        if(!covered) visualGaps.push(g.id+(sd<0?'L':'R')+'@'+off);
+        else {
+          var solid=false;
+          for(var ci=0; ci<colliders.length && !solid; ci++){
+            if(Math.hypot(px-colliders[ci].x, pz-colliders[ci].z) < colliders[ci].r + 1.2) solid=true;
+          }
+          if(!solid) colliderGaps.push(g.id+(sd<0?'L':'R')+'@'+off);
+        }
+      }
+    });
+  });
+  return { gates:gs.length, gatePts:gs, wallStats:window.__wallStats||null,
+    wallBlocked:wallBlocked, gateOpen:!!gate && !gateBlocked,
+    visualGaps:visualGaps.length, visualGapList:visualGaps.slice(0,12),
+    colliderGaps:colliderGaps.length, colliderGapList:colliderGaps.slice(0,12),
+    gateStand: gate? +standY(gate.x, gate.z).toFixed(2) : null,
+    gateGround: gate? +groundY(gate.x, gate.z).toFixed(2) : null,
+    keepOk:keepOk, colliders:colliders.length };
+};
+/* ---------- WATER — nothing spawns in it ----------
+   Every water body in the world: the sea rim, Azure Reach's lagoon,
+   Frostmere's frozen lake, Greenhollow's pond and stream corridor,
+   and Duskmire's bog pools. Any placement (trees, rocks, Kinari,
+   gather nodes, shades, landmarks, fences, flowers, dressing) must
+   pass isWet() first; findDry() nudges a wet spot to dry land. */
+var WATER_SPOTS=[
+  {x:102,  z:516, r:76},   // Sapphire Bay (disc mesh, r84)
+  {x:225,  z:555, r:72},   // Azure archipelago channels & bays
+  {x:-135, z:585, r:72},
+  {x:30,   z:744, r:78},
+  {x:114,  z:378, r:62},
+  {x:150,  z:470, r:66},
+  {x:-90,  z:470, r:66},
+  {x:180,  z:660, r:66},
+  {x:-120, z:690, r:62},
+  {x:663,  z:-693, r:84},  // Frostmere frozen lake (disc mesh, r78)
+  {x:-498, z:-42, r:45},   // Greenhollow grove pond (disc mesh, r39)
+  {x:-450, z:540, r:32},   // Duskmire bog pools
+  {x:-567, z:447, r:28},
+  {x:-420, z:423, r:30},
+  {x:-435, z:455, r:30},
+  {x:-565, z:555, r:30},
+  {x:-465, z:575, r:28},
+  {x:-535, z:405, r:28},
+  {x:687,  z:693, r:76}    // Embercrag lava — nothing stands in it either
+];
+var STREAM_PTS=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]]; // Greenhollow's river, running east to Crosshaven
+// Crosshaven's canals — proper banked water channels cut across the
+// plaza island (see buildLayout). Their centrelines, for isWet().
+var CANAL_SEGS=[
+  {ax:-28.9, az:72.8, bx:28.9, bz:41.2},   // Canal Walk channel
+  {ax:-72.4, az:-48.8, bx:-11.6, bz:-23.2} // Upper Terrace channel
+];
+function distToSeg(x, z, ax, az, bx, bz){
+  var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
+  var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
+  return Math.hypot(wx-vx*tt, wz-vz*tt);
+}
+function distToCanal(x, z){
+  var best=1e9;
+  for(var i=0;i<CANAL_SEGS.length;i++){ var d=distToSeg(x, z, CANAL_SEGS[i].ax, CANAL_SEGS[i].az, CANAL_SEGS[i].bx, CANAL_SEGS[i].bz); if(d<best) best=d; }
+  return best;
+}
+function isWet(x, z, pad){
+  pad = pad||0;
+  var rr0=Math.hypot(x,z);
+  // Crosshaven's moat. The ONLY dry way across is a bridge deck, and a
+  // deck is 8.6 wide — so the exception is the deck's true half-width
+  // (4.3 from a road centreline), not a wide margin. The old 7.5
+  // margin classified the water beside every bridge as dry land,
+  // which is how roadside Kinari, gather nodes, lanterns and scatter
+  // trees ended up standing in the moat.
+  if(rr0>129-pad && rr0<231+pad && distToRoad(x,z) > 4.3) return true;
+  if(rr0 > 936-pad) return true; // shoreline & sea
+  if(groundY(x,z) < -0.45) return true;       // carved basins sit below this
+  for(var i=0;i<WATER_SPOTS.length;i++){ if(Math.hypot(x-WATER_SPOTS[i].x, z-WATER_SPOTS[i].z) < WATER_SPOTS[i].r+pad) return true; }
+  for(var s2=0;s2<STREAM_PTS.length-1;s2++){
+    if(distToSeg(x, z, STREAM_PTS[s2][0], STREAM_PTS[s2][1], STREAM_PTS[s2+1][0], STREAM_PTS[s2+1][1]) < 9.6+pad) return true;
+  }
+  if(distToCanal(x, z) < 2.4+pad) return true; // the canals are water too
+  return false;
+}
+// If a point lies in the moat annulus but NOT on a bridge deck, slide
+// it along its road to the nearer shore — road content (Kinari,
+// gather nodes, landmarks) belongs on the banks, never in the lake
+// and never perched on a bridge deck edge.
+function offMoat(x, z){
+  var r=Math.hypot(x, z);
+  if(r<=108 || r>=252) return [x, z];
+  if(distToRoad(x, z) <= 4.3) return [x, z]; // on a bridge deck — dry footing
+  var bux=0, buz=0, bd=1e9;
+  REGIONS.forEach(function(rg){
+    var rl=Math.hypot(rg.x, rg.z); if(!rl) return;
+    var ux=rg.x/rl, uz=rg.z/rl;
+    var ax=ux*ROAD_START, az=uz*ROAD_START, vx=rg.x-ax, vz=rg.z-az, wx=x-ax, wz=z-az;
+    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
+    var d=Math.hypot(wx-vx*t, wz-vz*t);
+    if(d<bd){ bd=d; bux=ux; buz=uz; }
+  });
+  if(!bux && !buz) return [x, z];
+  var rad=x*bux + z*buz, lat=-x*buz + z*bux;
+  var nr = rad<177 ? 100 : 256; // the nearer shore
+  return [bux*nr - buz*lat, buz*nr + bux*lat];
+}
+function findDry(x, z, towardX, towardZ){
+  if(!isWet(x,z,1.5)) return [x,z];
+  // Walk toward a known-dry anchor (road centre / region heart) until dry
+  var tx=(typeof towardX==='number'? towardX : 0), tz=(typeof towardZ==='number'? towardZ : 0);
+  for(var s=1;s<=16;s++){
+    var f=s/16, nx=x+(tx-x)*f, nz=z+(tz-z)*f;
+    if(!isWet(nx,nz,1.5)) return [nx,nz];
+  }
+  // Spiral search as a last resort
+  for(var rr=9; rr<78; rr+=9){ for(var aa=0; aa<8; aa++){ var px=x+Math.cos(aa/8*6.283)*rr, pz=z+Math.sin(aa/8*6.283)*rr; if(!isWet(px,pz,1.5)) return [px,pz]; } }
+  return [tx,tz];
+}
+window.__isWet=isWet;
+window.__dryAudit=function(){
+  var bad=[], tot=0;
+  function chk(kind,x,z){ tot++; if(isWet(x,z,1)) bad.push(kind+'@'+Math.round(x)+','+Math.round(z)); }
+  (window.__treePts||[]).forEach(function(p){ chk('tree',p[0],p[1]); });
+  (window.__rockPts||[]).forEach(function(p){ chk('rock',p[0],p[1]); });
+  gatherNodes.forEach(function(n){ chk('gather',n.x,n.z); });
+  wildKinari.forEach(function(w){ chk('kinari',w.ax,w.az); if(typeof w.x==='number') chk('kinari-live',w.x,w.z); });
+  shades.forEach(function(sh){ chk('shade',sh.position.x,sh.position.z); });
+  landmarks.forEach(function(l){ chk('landmark',l.x,l.z); });
+  npcs.forEach(function(n){ chk('npc',n.x,n.z); });
+  shardMeshes.forEach(function(sm){ chk('shard',sm.x,sm.z); });
+  (window.__housePts||[]).forEach(function(p){ chk('house',p[0],p[1]); });
+  (window.__lampPts||[]).forEach(function(p){ if(!p.platform) chk('lamp',p.x,p.z); });
+  return {checked:tot, wet:bad.length, bad:bad.slice(0,24)};
+};
+function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh && !o.userData.noCast){ o.castShadow=true; } }); }
+function scatterPos(minR, maxR){
+  for(var tries=0; tries<26; tries++){
+    var a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR);
+    var x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(Math.hypot(x,z)<102) continue; // Crosshaven's island shore — no scatter in the city or its moat
+    var rrC=Math.hypot(x,z); if(rrC>111 && rrC<136) continue; // the castle wall ring and the moat's inner bank stay clear of scatter
+    var nearCentre=false;
+    REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<45) nearCentre=true; });
+    if(nearCentre) continue;
+    if(distToRoad(x,z)<6) continue;
+    if(isWet(x,z,6)) continue;      // shoreline band: vegetation stops well back from the water's edge
+    if(groundY(x,z)<0.3) continue;  // …and never on a beach or in a carved basin
+    return [x,z];
+  }
+  return null;
+}
+/* ---------- Streamed world building ----------
+   The continent (radius 1,020, thousands of instanced trees, grass
+   and props) is far too much to build in one synchronous block —
+   that froze the page solid on load. initWorld is therefore async:
+   between stages it yields to the browser (buildStep), so the page
+   keeps painting and the loading overlay can show real progress,
+   stage by stage, while the world streams in around the spawn. */
+function setBuildProgress(pct, label){
+  var f=byId('wlFill'), l=byId('wlLabel');
+  if(f) f.style.width=Math.max(0, Math.min(100, pct))+'%';
+  if(l && label) l.textContent=label;
+}
+function buildYield(){ return new Promise(function(res){ requestAnimationFrame(function(){ setTimeout(res, 0); }); }); }
+async function buildStep(pct, label){ setBuildProgress(pct, label); await buildYield(); }
+/* ============================================================
+   WORLD DETAIL PASS (v19) — the poster's named places, built.
+   ------------------------------------------------------------
+   Every named place on the fantasy world map poster gets a
+   distinct, recognisable landmark model at its real position
+   (region centre + its sub-location offset): towers, spires,
+   a castle, a harbour, a quarry, ruins, a giant tree, animated
+   waterfalls. On top of that: per-region architecture (no more
+   one house recoloured), clustered forests, per-region ground
+   detail, beach rims, glowing bog pools, sea-route buoys and a
+   brighter turquoise sea. Everything follows the ART rules —
+   MeshStandardMaterial, shared procedural textures, shared
+   geometries where repeated, instancing for scatter — and every
+   placement is dry-checked (isWet/findDry) except the harbour
+   and ice floe, which stand on their own platforms in the water
+   by design and are never registered as dry landmarks.
+   ============================================================ */
+var detailPlaces = [];
+window.__detailPlaces = detailPlaces;
+/* ================================================================
+   GROUND TEXTURE PASS — the ground itself, worn and lived-in.
+   The road surfaces carry their own texture (see ART.roadTex and
+   the road build in initWorld); this pass textures everything the
+   roads and landmarks stand on:
+   • Road edges — dirt verge patches, scattered edge stones and
+     grass tufts sampled along both sides of every road, so the
+     road blends into the terrain instead of ending in a clean line.
+   • Tree & stone bases — a dirt ring, a drift of leaf litter and an
+     exposed root at every scattered tree; a dirt ring, pebbles and
+     tufts around every scattered rock, so they sit IN the ground.
+   • Water edges — wet-earth, foam, sand (or ice / basalt) patches,
+     shoreline pebbles and reeds sampled by HEIGHT around every
+     water spot, both moat shores, the continent rim, the
+     Greenhollow stream banks and Embercrag's lava flows, so each
+     shoreline is found where the land actually meets the water.
+   Everything is instanced (a dozen InstancedMeshes, shared
+   geometry/materials) and every placement is height- and
+   wet-checked: detail hugs the shore but never stands in water.
+   ================================================================ */
+function buildGroundTexture(){
+  if(!scene) return;
+  var dummy = new THREE.Object3D(), tmpC = new THREE.Color();
+  var counts = {};
+  // Flat ground patch instanced mesh: list entries [x, y, z, sx, sy, rot]
+  function patchIM(geo, mat, list, cols, key){
+    if(!list.length){ counts[key] = 0; return null; }
+    var im = new THREE.InstancedMesh(geo, mat, list.length);
+    for(var i = 0; i < list.length; i++){
+      var p = list[i];
+      dummy.position.set(p[0], p[1], p[2]);
+      dummy.scale.set(p[3], p[4], 1);
+      dummy.rotation.set(-Math.PI/2, 0, p[5] || 0);
+      dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+      if(cols) im.setColorAt(i, cols[i]);
+    }
+    im.count = list.length; im.receiveShadow = true;
+    scene.add(im); counts[key] = list.length; return im;
+  }
+  // Upright instanced mesh: list entries [x, y, z, s] (+ optional sy, rotY, tilt)
+  function propIM(geo, mat, list, cols, key, shadow){
+    if(!list.length){ counts[key] = 0; return null; }
+    var im = new THREE.InstancedMesh(geo, mat, list.length);
+    for(var i = 0; i < list.length; i++){
+      var p = list[i];
+      dummy.position.set(p[0], p[1], p[2]);
+      dummy.scale.set(p[3], p[4] || p[3], p[3]);
+      dummy.rotation.set(p[6] || 0, p[5] || 0, p[7] || 0);
+      dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+      if(cols) im.setColorAt(i, cols[i]);
+    }
+    im.count = list.length; if(shadow) im.castShadow = true;
+    im.receiveShadow = true;
+    scene.add(im); counts[key] = list.length; return im;
+  }
+  var dirtMat = ART.std(0xffffff, {rough:1, map:ART.dirtTex});
+  dirtMat.polygonOffset = true; dirtMat.polygonOffsetFactor = -1; dirtMat.polygonOffsetUnits = -1;
+  var patchGeo = new THREE.CircleGeometry(1, 10);
+  (function(){ // jitter the rim — no two patches are the same perfect oval, and none reads as a placed "blob"
+    var pp=patchGeo.attributes.position;
+    for(var pvi=1; pvi<pp.count; pvi++){ var pl=Math.hypot(pp.getX(pvi), pp.getY(pvi)); if(pl>.5){ var ps=.72+((pvi*37)%10)/10*.5; pp.setX(pvi, pp.getX(pvi)*ps); pp.setY(pvi, pp.getY(pvi)*ps); } }
+    patchGeo.computeVertexNormals();
+  })();
+  var cDirt = new THREE.Color(0x8a6b4a), cDirtD = new THREE.Color(0x6e5236), cWorn = new THREE.Color(0x7d8a4d);
+
+  /* ---------- 1) Road edges ---------- */
+  var verge = [], vergeCol = [], edgeStone = [], edgeTuft = [], edgeTuftCol = [];
+  REGIONS.forEach(function(r){
+    var len = Math.hypot(r.x, r.z), ux = r.x/len, uz = r.z/len, px = -uz, pz = ux;
+    for(var d = ROAD_START + 8; d < len - 14; d += 3.6){
+      for(var side = -1; side <= 1; side += 2){
+        var off = 3.6 + Math.random()*1.1;
+        var x = ux*d + px*off*side, z = uz*d + pz*off*side;
+        var rr = Math.hypot(x, z);
+        if(rr > 116 && rr < 246) continue; // the moat crossing is bridge deck only
+        if(isWet(x, z, .5)) continue;
+        // No height gate here: groundY() holds every road corridor
+        // level at ≈0 by design, so a beach-style height test would
+        // strip the verge from almost every road. isWet() above is
+        // the water protection — the corridor itself is dry land.
+        var gy = groundY(x, z);
+        if(Math.random() < .82){ // worn dirt verge hugging the road's edge
+          verge.push([x, gy+.045, z, .55 + Math.random()*.65, .45 + Math.random()*.5, Math.random()*3]);
+          // Instance colours MULTIPLY the dirt texture (already a mid
+          // brown), so they are near-white tints, not browns — a brown
+          // here would double-darken the patch to near-black.
+          if(Math.random() < .45) tmpC.setRGB(.82, .92, .66); // worn grass
+          else tmpC.setRGB(1.0, .9, .74);                      // bare dirt
+          tmpC.offsetHSL(0, 0, (Math.random()-.5)*.07);
+          vergeCol.push(tmpC.clone());
+        }
+        if(Math.random() < .4){ // a stone kicked to the roadside
+          var sx = ux*d + px*(3.5 + Math.random()*1.8)*side, sz = uz*d + pz*(3.5 + Math.random()*1.8)*side;
+          if(!isWet(sx, sz, .5)) edgeStone.push([sx, groundY(sx, sz)+.09, sz, .5 + Math.random()*1.1, .45 + Math.random()*.6, Math.random()*3]);
+        }
+        if(Math.random() < .55){ // grass tuft where feet step off the road
+          var tx = ux*d + px*(4 + Math.random()*2.2)*side, tz = uz*d + pz*(4 + Math.random()*2.2)*side;
+          if(!isWet(tx, tz, .5) && groundY(tx, tz) > -.1){
+            edgeTuft.push([tx, groundY(tx, tz)+.2, tz, .8 + Math.random()*1.2]);
+            edgeTuftCol.push(new THREE.Color(0x3f7a3a).lerp(new THREE.Color(0x69b455), Math.random()));
+          }
+        }
+      }
+    }
+  });
+  patchIM(patchGeo, dirtMat, verge, vergeCol, 'verge');
+  propIM(new THREE.DodecahedronGeometry(.2), ART.stoneMat(0xa89c8c, .95), edgeStone, null, 'edgeStones');
+  propIM(new THREE.ConeGeometry(.17, .6, 5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), edgeTuft, edgeTuftCol, 'edgeTufts');
+
+  /* ---------- 2) Tree & stone bases ---------- */
+  var treePts = window.__treePts || [], rockPts = window.__rockPts || [];
+  var ring = [], ringCol = [], litter = [], litterCol = [], roots = [];
+  var cMoss = new THREE.Color(0x4d7038);
+  var litterPalette = [0x7a6b35, 0x8a7a3a, 0x6b7a35, 0x9a7a3c, 0x5d7038];
+  treePts.forEach(function(p){
+    var gy = groundY(p[0], p[1]), reg = regionAt(p[0], p[1]);
+    var rs = .68 + Math.random()*.45;
+    ring.push([p[0], gy+.04, p[1], rs, rs*(0.8 + Math.random()*.4), Math.random()*3]);
+    tmpC.setRGB(.96, .9, .8).lerp(new THREE.Color(reg.ground).lerp(new THREE.Color(0xffffff), .6), .35).offsetHSL(0, 0, (Math.random()-.5)*.06);
+    if(reg.id === 'duskmire' || reg.id === 'greenhollow') tmpC.lerp(new THREE.Color(0x7d9a5e), .3); // moss in the wet woods
+    ringCol.push(tmpC.clone());
+    var la = Math.random()*Math.PI*2, ld = .3 + Math.random()*.7; // leaf litter drifted to one side
+    litter.push([p[0] + Math.cos(la)*ld, gy+.052, p[1] + Math.sin(la)*ld, .55 + Math.random()*.6, .45 + Math.random()*.5, Math.random()*3]);
+    litterCol.push(new THREE.Color(litterPalette[(Math.random()*litterPalette.length)|0]).offsetHSL(0, 0, (Math.random()-.5)*.05));
+    if(Math.random() < .8){ // one exposed root reaching out of the ring
+      var ra = Math.random()*Math.PI*2;
+      roots.push([p[0] + Math.cos(ra)*.5, gy+.09, p[1] + Math.sin(ra)*.5, .8 + Math.random()*.7, -ra]);
+    }
+  });
+  patchIM(patchGeo, dirtMat, ring, ringCol, 'treeRings');
+  patchIM(new THREE.CircleGeometry(1, 8), ART.std(0xffffff, {rough:1, map:ART.leafTex}), litter, litterCol, 'leafLitter');
+  (function(){ // roots lie flat, pointing outward — their own loop (rotY matters, not rotZ)
+    if(!roots.length){ counts.roots = 0; return; }
+    var im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, .15, .2), ART.std(0xffffff, {rough:.95, map:ART.barkTex}), roots.length);
+    roots.forEach(function(p, i){
+      dummy.position.set(p[0], p[1], p[2]);
+      dummy.scale.set(p[3], 1, 1);
+      dummy.rotation.set(0, p[4], 0);
+      dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+    });
+    im.count = roots.length; im.receiveShadow = true; scene.add(im); counts.roots = roots.length;
+  })();
+  var rockRing = [], rockRingCol = [], peb = [], pebCol = [], rockTuft = [], rockTuftCol = [];
+  rockPts.forEach(function(p){
+    var gy = groundY(p[0], p[1]);
+    rockRing.push([p[0], gy+.04, p[1], .8 + Math.random()*.5, .7 + Math.random()*.4, Math.random()*3]);
+    rockRingCol.push(new THREE.Color(0xf2ede2).lerp(new THREE.Color(0xbfb49c), Math.random()*.5));
+    for(var i = 0; i < 3; i++){ // pebbles shed around the stone
+      var a = Math.random()*Math.PI*2, dd = .7 + Math.random()*1.1;
+      var qx = p[0] + Math.cos(a)*dd, qz = p[1] + Math.sin(a)*dd;
+      if(isWet(qx, qz, .3)) continue;
+      peb.push([qx, groundY(qx, qz)+.06, qz, .5 + Math.random()*.9, .4 + Math.random()*.5, Math.random()*3]);
+      pebCol.push(new THREE.Color(0x8f887a).offsetHSL(0, 0, (Math.random()-.5)*.09));
+    }
+    for(var j = 0; j < 2; j++){ // tufts gripping the stone's base
+      var a2 = Math.random()*Math.PI*2, dd2 = .8 + Math.random()*.8;
+      var tx2 = p[0] + Math.cos(a2)*dd2, tz2 = p[1] + Math.sin(a2)*dd2;
+      if(isWet(tx2, tz2, .3) || groundY(tx2, tz2) < .2) continue;
+      rockTuft.push([tx2, groundY(tx2, tz2)+.2, tz2, .7 + Math.random()*.9]);
+      rockTuftCol.push(new THREE.Color(0x3f7a3a).lerp(new THREE.Color(0x69b455), Math.random()));
+    }
+  });
+  patchIM(patchGeo, dirtMat, rockRing, rockRingCol, 'rockRings');
+  propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), peb, pebCol, 'rockPebbles');
+  propIM(new THREE.ConeGeometry(.17, .6, 5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), rockTuft, rockTuftCol, 'rockTufts');
+
+  /* ---------- 3) Water edges ---------- */
+  var shore = [], shoreCol = [], shorePeb = [], shorePebCol = [], lavaPeb = [], reeds = [], reedCol = [];
+  // Bright values: they multiply the mid-brown dirt texture, landing
+  // as wet earth / sand / foam / ice / basalt on the ground.
+  var cWet = new THREE.Color(0x8a6f52), cSand = new THREE.Color(0xe8d3a2), cFoam = new THREE.Color(0xf7f3e6),
+      cIce = new THREE.Color(0xeaf6ff), cBasalt = new THREE.Color(0x77655a);
+  // One shoreline sample: a patch (and maybe pebbles / reeds) wherever
+  // the land at (x, z) sits in the waterline height band.
+  function shoreSample(x, z, kind){
+    var gy = groundY(x, z);
+    if(gy < -.3 || gy > 2.9) return; // the band now climbs the steep bank: wet at the waterline, sand strip, sandy bank top
+    shore.push([x, Math.max(gy, -.06)+.045, z, .65 + Math.random()*.8, .55 + Math.random()*.6, Math.random()*3]);
+    if(kind === 'lava') tmpC.copy(cBasalt).offsetHSL(0, 0, (Math.random()-.5)*.05);
+    else if(kind === 'ice') tmpC.copy(cIce).offsetHSL(0, 0, (Math.random()-.5)*.04);
+    else if(gy < .1) tmpC.copy(Math.random() < .4 ? cFoam : cWet); // foam flecks in the wet band
+    else if(gy < .55) tmpC.copy(cWet).lerp(cSand, (gy + .3)/.85*.6); // wet sand darkening to dry
+    else tmpC.copy(cSand).offsetHSL(0, 0, (Math.random()-.5)*.05);
+    shoreCol.push(tmpC.clone());
+    if(Math.random() < .45 && gy > -.05 && gy < 1.6){ // shoreline pebbles
+      var px2 = x + (Math.random()-.5)*2.4, pz2 = z + (Math.random()-.5)*2.4, pg = groundY(px2, pz2);
+      if(pg > -.1 && pg < 2.3){
+        if(kind === 'lava') lavaPeb.push([px2, pg+.07, pz2, .5 + Math.random()*.9, .4 + Math.random()*.5, Math.random()*3]);
+        else { shorePeb.push([px2, pg+.06, pz2, .5 + Math.random()*.9, .4 + Math.random()*.5, Math.random()*3]);
+               shorePebCol.push(new THREE.Color(kind === 'ice' ? 0xcfe0ea : 0x9a927f).offsetHSL(0, 0, (Math.random()-.5)*.08)); }
+      }
+    }
+    if(kind !== 'lava' && kind !== 'ice' && Math.random() < .3 && gy > -.08 && gy < .5){ // reeds at the waterline
+      reeds.push([x, gy+.5, z, .8 + Math.random()*.7, 1 + Math.random()*.9, Math.random()*3, (Math.random()-.5)*.14, (Math.random()-.5)*.14]);
+      reedCol.push(new THREE.Color(0x5d7a35).lerp(new THREE.Color(0xa89a55), Math.random()*.6));
+    }
+  }
+  function shoreRing(cx, cz, r, kind){
+    var n = Math.max(14, Math.round(r*1.15));
+    for(var i = 0; i < n; i++){
+      var a = (i/n)*Math.PI*2 + (Math.random()-.5)*.05;
+      var rr = r + (Math.random()-.5)*12;
+      if(Math.random() < .24) continue; // broken, scattered shoreline — never a neat dotted line (the Willowmere pond shore)
+      shoreSample(cx + Math.cos(a)*rr, cz + Math.sin(a)*rr, kind);
+    }
+  }
+  WATER_SPOTS.forEach(function(wp){ // every lake, bay, pond and pool, ringed at several radii — the height band finds the true waterline
+    var kind = 'water', reg = regionAt(wp.x, wp.z);
+    if(reg.id === 'embercrag') kind = 'lava'; else if(reg.id === 'frostmere') kind = 'ice';
+    [.55, .8, 1, 1.14].forEach(function(f){ shoreRing(wp.x, wp.z, wp.r*f, kind); });
+  });
+  shoreRing(0, 0, 126, 'water'); shoreRing(0, 0, 235, 'water'); // both shores of the Crosshaven moat
+  shoreRing(0, 0, 162, 'water'); shoreRing(0, 0, 196, 'water'); // the moat's true waterlines on the new steep banks
+  shoreRing(0, 0, 972, 'water'); // the continent's rim — sand and foam where the land runs out
+  shoreRing(0, 0, 940, 'water'); shoreRing(0, 0, 956, 'water'); // the coast waterline, where the raised land drops to the sea
+  (function(){ // the Greenhollow stream's banks
+    for(var s2 = 0; s2 < STREAM_PTS.length - 1; s2++){
+      var ax = STREAM_PTS[s2][0], az = STREAM_PTS[s2][1], bx2 = STREAM_PTS[s2+1][0], bz2 = STREAM_PTS[s2+1][1];
+      var vx = bx2-ax, vz = bz2-az, vl = Math.hypot(vx, vz) || 1, nx = -vz/vl, nz = vx/vl;
+      var steps = Math.floor(vl/7);
+      for(var st = 0; st <= steps; st++){
+        for(var sd = -1; sd <= 1; sd += 2){
+          var off = (4.8 + Math.random()*2)*sd;
+          shoreSample(ax + vx*st/steps + nx*off, az + vz*st/steps + nz*off, 'water');
+        }
+      }
+    }
+  })();
+  (function(){ // Embercrag's lava flows and the Ashen Crown's foot — basalt crust and glowing pebbles along the molten edges
+    var ec = regionById('embercrag'), vx2 = ec.x + 90, vz2 = ec.z + 54;
+    shoreRing(vx2, vz2, 31, 'lava');
+    [[[vx2, vz2],[ec.x+55, ec.z+40],[ec.x+20, ec.z+30],[ec.x-15, ec.z+38]],
+     [[vx2, vz2],[ec.x+120, ec.z+80],[ec.x+90, ec.z+130],[ec.x+72, ec.z+78]]].forEach(function(flow){
+      for(var s2 = 0; s2 < flow.length - 1; s2++){
+        var ax = flow[s2][0], az = flow[s2][1], bx2 = flow[s2+1][0], bz2 = flow[s2+1][1];
+        var vx = bx2-ax, vz = bz2-az, vl = Math.hypot(vx, vz) || 1, nx = -vz/vl, nz = vx/vl;
+        var steps = Math.floor(vl/6);
+        for(var st = 0; st <= steps; st++){
+          for(var sd = -1; sd <= 1; sd += 2){
+            var off = (3.1 + Math.random()*1.6)*sd;
+            shoreSample(ax + vx*st/steps + nx*off, az + vz*st/steps + nz*off, 'lava');
+          }
+        }
+      }
+    });
+  })();
+  var wetMat = ART.std(0xffffff, {rough:.55, map:ART.dirtTex}); // damp sheen on the waterline band
+  wetMat.polygonOffset = true; wetMat.polygonOffsetFactor = -1; wetMat.polygonOffsetUnits = -1;
+  patchIM(patchGeo, wetMat, shore, shoreCol, 'shorePatches');
+  propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), shorePeb, shorePebCol, 'shorePebbles');
+  propIM(new THREE.DodecahedronGeometry(.17), ART.std(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), lavaPeb, null, 'lavaPebbles');
+  propIM(new THREE.ConeGeometry(.2, 1.25, 5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), reeds, reedCol, 'reeds');
+  window.__groundTexCounts = counts;
+}
+/* ================================================================
+   STREET LAMPS — Crosshaven, the roads and every town, lit at
+   night while the wilds stay dark.
+   ----------------------------------------------------------------
+   The old dressing pass put four lanterns on each road and
+   nothing in the towns, so night fell evenly everywhere. This
+   pass places lamps where people actually live and walk:
+   • every road out of Crosshaven, a lamp roughly every 33 units,
+     alternating sides, plus a lamp at each Grand Gate shore;
+   • Crosshaven's plaza in three rings, flanking every named
+     facility (Market Street, Canal Walk, the Research Hub, the
+     harbour shore…), and along both canal banks;
+   • a ring around every sanctuary, Crosshaven's included;
+   • every town and named place in every region — a ring of five
+     around each main settlement, a pair at each smaller place,
+     and four lamps standing on Sapphire Bay's harbour platform.
+   Styles follow the region: warm lantern gold in Crosshaven and
+   Greenhollow, violet glow in Duskmire, storm-yellow in
+   Stormvale, ember orange in Embercrag, ice-crystal cyan in
+   Frostmere, pale sky-gold in Skyridge.
+   Performance: everything visual is SIX InstancedMeshes (base,
+   post, cap, glass, halo, ground pool) sharing materials — the
+   glass is an unlit material whose brightness, the halo opacity
+   and the pool opacity are all driven from the day/night clock
+   in updateDayNight(), so lamps are dim glass by day and glow
+   from dusk. Real light comes from a POOL of six PointLights
+   that updateDayNight() keeps re-assigning to the lamps nearest
+   the player — never one light per lamp. Every placement is
+   dry-checked, kept off the road surface, and kept clear of
+   every collider and house (Sapphire Bay's platform lamps are
+   the one deliberate exception: they stand on the harbour
+   platform over the water, like its houses).
+   ================================================================ */
+function buildStreetLamps(){
+  if(!scene) return;
+  var STYLE = {
+    crosshaven:{glass:0xffd98a, post:0x4a3826, cap:0x2e4a6b},
+    greenhollow:{glass:0xffd98a, post:0x4a3826, cap:0x3d5c34},
+    duskmire:{glass:0xc9a0ff, post:0x39334a, cap:0x2c2440},
+    azure:{glass:0xffe9b0, post:0x5c4a34, cap:0xc45a7a},
+    stonefall:{glass:0xffd98a, post:0x54483a, cap:0x6e3b2a},
+    stormvale:{glass:0xf7e86b, post:0x3d4657, cap:0x2e3a4d},
+    embercrag:{glass:0xff9a3c, post:0x2c2320, cap:0x1f1a17},
+    skyridge:{glass:0xfff3cf, post:0x6b6252, cap:0x7a94a8},
+    frostmere:{glass:0xaee9ff, post:0x8fa5b5, cap:0xd6ecf7}
+  };
+  var pts = [];
+  function clearOf(x, z){
+    for(var i = 0; i < colliders.length; i++){
+      var c = colliders[i], dx = x - c.x, dz = z - c.z, rr = c.r + 1.1;
+      if(dx*dx + dz*dz < rr*rr) return false;
+    }
+    var hp = window.__housePts || [];
+    for(var j = 0; j < hp.length; j++){
+      var hx = x - hp[j][0], hz = z - hp[j][1];
+      if(hx*hx + hz*hz < 30) return false;
+    }
+    for(var k = 0; k < pts.length; k++){
+      var lx = x - pts[k].x, lz = z - pts[k].z;
+      if(lx*lx + lz*lz < 49) return false; // lamps never crowd: 7+ units apart
+    }
+    return true;
+  }
+  function okLamp(x, z, roadLamp){
+    if(isWet(x, z, 1.2)) return false;
+    if(groundY(x, z) < 0.2) return false;
+    if(distToCanal(x, z) < 4) return false;
+    if(distToRoad(x, z) < 4.4) return false; // beside the road, never on it
+    if(!roadLamp && Math.hypot(x, z) < 130 && distToRoadLine(x, z) < 6) return false; // Crosshaven gate approaches stay clear
+    return clearOf(x, z);
+  }
+  function tryAdd(x, z, st, ax, az, roadLamp){
+    var cx = x, cz = z;
+    if(!okLamp(cx, cz, roadLamp)){
+      var d = findDry(cx, cz, ax, az); cx = d[0]; cz = d[1];
+      if(!okLamp(cx, cz, roadLamp)){
+        var placed = false;
+        for(var rr = 3; rr <= 9 && !placed; rr += 3){
+          for(var aa = 0; aa < 8 && !placed; aa++){
+            var nx = x + Math.cos(aa/8*6.283)*rr, nz = z + Math.sin(aa/8*6.283)*rr;
+            if(okLamp(nx, nz, roadLamp)){ cx = nx; cz = nz; placed = true; }
+          }
+        }
+        if(!placed) return false;
+      }
+    }
+    pts.push({x:cx, z:cz, y:groundY(cx, cz), glass:st.glass, post:st.post, cap:st.cap, platform:false});
+    return true;
+  }
+  function ring(cx, cz, st, n, rad, phase, ax, az){
+    for(var i = 0; i < n; i++){
+      var a = phase + i/n*Math.PI*2;
+      tryAdd(cx + Math.cos(a)*rad, cz + Math.sin(a)*rad, st, ax, az, false);
+    }
+  }
+  var chSt = STYLE.crosshaven;
+  // ---- The roads: a lamp every ~33 units, alternating sides,
+  // plus one at each Grand Gate shore (plaza side and wild side).
+  REGIONS.forEach(function(r){
+    var st = STYLE[r.id] || chSt;
+    var len = Math.hypot(r.x, r.z), ux = r.x/len, uz = r.z/len, px = -uz, pz = ux;
+    var side = 1;
+    for(var d = 246; d < len - 52; d += 33){
+      side = -side;
+      if(!tryAdd(ux*d + px*5.6*side, uz*d + pz*5.6*side, st, r.x, r.z, true)){
+        tryAdd(ux*d - px*5.6*side, uz*d - pz*5.6*side, st, r.x, r.z, true);
+      }
+    }
+    [112, 240].forEach(function(gd, gi){
+      var gs = gi === 0 ? 1 : -1;
+      tryAdd(ux*gd + px*5.8*gs, uz*gd + pz*5.8*gs, chSt, ux*gd, uz*gd, true);
+    });
+  });
+  // ---- Crosshaven: plaza rings, facility lamps, harbour shore,
+  // and lamps along both canal banks.
+  [[26, 8, .3], [52, 12, .55], [86, 14, .15]].forEach(function(rg){
+    for(var i = 0; i < rg[1]; i++){
+      var a = rg[2] + i/rg[1]*Math.PI*2;
+      tryAdd(Math.cos(a)*rg[0], Math.sin(a)*rg[0], chSt, 0, 0, false);
+    }
+  });
+  CH_SUBS.forEach(function(cs){
+    tryAdd(cs[1] + 6.5, cs[2] + 2, chSt, cs[1], cs[2], false);
+    tryAdd(cs[1] - 6.5, cs[2] - 2, chSt, cs[1], cs[2], false);
+  });
+  tryAdd(-18, 121, chSt, -18, 108, false); // the harbour shore
+  tryAdd(21, 120, chSt, 21, 108, false);
+  CANAL_SEGS.forEach(function(seg){
+    var mx = (seg.ax + seg.bx)/2, mz = (seg.az + seg.bz)/2;
+    var vx = seg.bx - seg.ax, vz = seg.bz - seg.az, vl = Math.hypot(vx, vz) || 1;
+    var nx = -vz/vl, nz = vx/vl;
+    [.3, .7].forEach(function(f){
+      var qx = seg.ax + vx*f, qz = seg.az + vz*f;
+      tryAdd(qx + nx*4.6, qz + nz*4.6, chSt, qx, qz, false);
+      tryAdd(qx - nx*4.6, qz - nz*4.6, chSt, qx, qz, false);
+    });
+  });
+  // ---- Sanctuaries: a welcoming ring at every temple.
+  ring(0, 0, chSt, 6, 12.5, .4, 0, 0);
+  REGIONS.forEach(function(r){ ring(r.x, r.z, STYLE[r.id] || chSt, 4, 11.5, (r.x % 7)*.3, r.x, r.z); });
+  // ---- Towns and named places: a ring of five around each main
+  // settlement, a pair at every smaller named place.
+  REGIONS.forEach(function(r){
+    var st = STYLE[r.id] || chSt;
+    var townIdx = (typeof r.townSub === 'number' ? r.townSub : 1);
+    r.subs.forEach(function(s, si){
+      var cx = r.x + s[1], cz = r.z + s[2];
+      if(si === townIdx) ring(cx, cz, st, 5, 11, si*1.3 + .5, r.x, r.z);
+      else { tryAdd(cx + 8, cz + 3, st, r.x, r.z, false); tryAdd(cx - 7, cz - 5, st, r.x, r.z, false); }
+    });
+  });
+  // ---- Sapphire Bay: four lamps on the harbour platform itself,
+  // standing on its deck like the houses do (fixed deck height).
+  (function(){
+    var az = regionById('azure'), bay = null;
+    az.subs.forEach(function(s){ if(s[0] === 'Sapphire Bay') bay = [az.x + s[1], az.z + s[2]]; });
+    if(!bay) return;
+    [[-9, -7], [9.5, -5], [-4, 9.5], [10.5, 8]].forEach(function(off){
+      var x = bay[0] + off[0], z = bay[1] + off[1], clash = false;
+      for(var k = 0; k < pts.length; k++){ var dx = x - pts[k].x, dz = z - pts[k].z; if(dx*dx + dz*dz < 49) clash = true; }
+      if(!clash) pts.push({x:x, z:z, y:.55, glass:STYLE.azure.glass, post:STYLE.azure.post, cap:STYLE.azure.cap, platform:true});
+    });
+  })();
+  if(!pts.length) return;
+  window.__lampPts = pts;
+  window.__lampCount = pts.length;
+  // ---- Instanced lamp furniture: flared base, tapered post,
+  // lantern cap, glowing glass, soft halo, pool of light.
+  var dummy = new THREE.Object3D(), tmpC = new THREE.Color();
+  var N = pts.length;
+  var baseIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.17, .22, .34, 8), ART.stoneMat(0xffffff, .95), N);
+  var postIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.06, .095, 2.7, 7), ART.woodMat(0xffffff, .8), N);
+  var capIM  = new THREE.InstancedMesh(new THREE.ConeGeometry(.44, .42, 8), ART.std(0xffffff, {rough:.55, metal:.35}), N);
+  var glassMat = new THREE.MeshBasicMaterial({color:0xffffff});
+  glassMat.color.setScalar(.25); // dim glass until the first dusk
+  var glassIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.23, 10, 8), glassMat, N);
+  var haloMat = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
+  var haloIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 10, 8), haloMat, N);
+  var poolCv = document.createElement('canvas'); poolCv.width = poolCv.height = 128;
+  var pg = poolCv.getContext('2d');
+  var grad = pg.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,255,255,.85)'); grad.addColorStop(.45, 'rgba(255,255,255,.32)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  pg.fillStyle = grad; pg.fillRect(0, 0, 128, 128);
+  var poolTex = new THREE.CanvasTexture(poolCv);
+  var poolMat = new THREE.MeshBasicMaterial({map:poolTex, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
+  poolMat.polygonOffset = true; poolMat.polygonOffsetFactor = -3; poolMat.polygonOffsetUnits = -3;
+  var poolIM = new THREE.InstancedMesh(new THREE.CircleGeometry(6.2, 20), poolMat, N);
+  poolIM.renderOrder = 2;
+  pts.forEach(function(p, i){
+    dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+    dummy.position.set(p.x, p.y + .17, p.z); dummy.updateMatrix(); baseIM.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(p.x, p.y + 1.62, p.z); dummy.updateMatrix(); postIM.setMatrixAt(i, dummy.matrix);
+    tmpC.setHex(p.post); baseIM.setColorAt(i, tmpC); postIM.setColorAt(i, tmpC);
+    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.updateMatrix(); glassIM.setMatrixAt(i, dummy.matrix);
+    tmpC.setHex(p.glass); glassIM.setColorAt(i, tmpC); haloIM.setColorAt(i, tmpC); poolIM.setColorAt(i, tmpC);
+    dummy.position.set(p.x, p.y + 3.38, p.z); dummy.updateMatrix(); capIM.setMatrixAt(i, dummy.matrix);
+    tmpC.setHex(p.cap); capIM.setColorAt(i, tmpC);
+    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); haloIM.setMatrixAt(i, dummy.matrix);
+    dummy.rotation.set(-Math.PI/2, 0, 0);
+    var ps = p.platform ? .55 : (.9 + (i % 5)*.07);
+    dummy.scale.set(ps, ps, ps);
+    dummy.position.set(p.x, p.y + .1, p.z); dummy.updateMatrix(); poolIM.setMatrixAt(i, dummy.matrix);
+    dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+  });
+  baseIM.count = postIM.count = capIM.count = glassIM.count = haloIM.count = poolIM.count = N;
+  postIM.castShadow = true;
+  scene.add(baseIM); scene.add(postIM); scene.add(capIM); scene.add(glassIM); scene.add(haloIM); scene.add(poolIM);
+  window.__lampMats = {glass:glassMat, pool:poolMat, halo:haloMat};
+  // ---- The pooled real lights: six PointLights that
+  // updateDayNight() keeps moving to the lamps nearest the
+  // player, so lit streets cost six lights however many lamps
+  // there are.
+  window.__lampLights = [];
+  for(var li = 0; li < 6; li++){
+    var pl = new THREE.PointLight(0xffd98a, 0, 21, 1.7);
+    pl.userData.on = false;
+    scene.add(pl);
+    window.__lampLights.push(pl);
+  }
+}
+function buildWorldDetail(){
+  if(!scene) return;
+  var S = function(c, o){ return ART.std(c, o || {}); };
+  // ---- shared materials ----
+  var stoneM  = ART.stoneMat(0xd9d2c2, .95), stoneDk = ART.stoneMat(0x8f887a, .97),
+      darkRock= S(0x3c3430, {rough:.95, map:ART.barkTex}), woodM = ART.woodMat(0xb08a5c, .82),
+      woodDk  = ART.woodMat(0x7d5f3a, .85), goldM = S(0xd9a441, {rough:.3, metal:.85}),
+      slateM  = S(0x3d4657, {rough:.8, map:ART.roofTex}), blueRoof = S(0x2e5f9e, {rough:.7, map:ART.roofTex}),
+      iceM    = S(0xbfe2f2, {rough:.18, metal:.05}), iceGlow = S(0x9fd8f2, {rough:.15, emissive:0x2c6a8a, emissiveIntensity:.5}),
+      coralM  = S(0xcf8296, {rough:.7}), coralDk = S(0xb96a7e, {rough:.75}), // coral, toned down from the old saturated pink
+      lavaM   = S(0xe85d1e, {rough:.55, emissive:0x8a2c00, emissiveIntensity:.9}),
+      emberM  = S(0xff8a3c, {rough:.4, emissive:0xa83c00, emissiveIntensity:1}),
+      sandM   = S(0xdcc493, {rough:1}), leafM = S(0x3d7d3a, {rough:.92, map:ART.leafTex, flat:true}),
+      leafLt  = S(0x5da24e, {rough:.92, map:ART.leafTex, flat:true}),
+      lampM   = S(0xd8e2ea, {rough:.3, emissive:0xa86f14, emissiveIntensity:.04}),
+      stormM  = S(0xf2d13c, {rough:.35, emissive:0xa8860e, emissiveIntensity:.8});
+  (window.__winMats=window.__winMats||[]).push(lampM);
+  // ---- tiny geometry helpers (target group first) ----
+  function bx(g, mat, w, h, d, x, y, z, ry){ var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); if(ry) m.rotation.y = ry; g.add(m); return m; }
+  function cy(g, mat, rt, rb, h, seg, x, y, z){ var m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function cn(g, mat, r, h, seg, x, y, z){ var m = new THREE.Mesh(new THREE.ConeGeometry(r, h, seg), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function sph(g, mat, r, x, y, z){ var m = new THREE.Mesh(ART.ball(r, 12, 9), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function oct(g, mat, r, x, y, z){ var m = new THREE.Mesh(new THREE.OctahedronGeometry(r), mat); m.position.set(x, y, z); g.add(m); return m; }
+  function labelAbove(g, name, color, y, s){ var lb = labelSprite(name, color || '#ffffff', s || 8); lb.position.y = y; g.add(lb); return lb; }
+  // Place a landmark group: dry-nudged toward (tx,tz) unless it is a
+  // platform build standing in water on purpose ('water' / 'float').
+  function put(name, x, z, tx, tz, mode){
+    var px = x, pz = z, py = null;
+    if(mode === 'water'){ py = 0; }
+    else if(mode === 'float'){ py = .1; }
+    else if(mode === 'crag'){ py = groundY(x, z); } // rim places where the horizon droop dips the shore: the landmark stands on its own rock crag at its exact named spot
+    else { var d = findDry(x, z, tx, tz); px = d[0]; pz = d[1]; }
+    var g = new THREE.Group();
+    g.position.set(px, py !== null ? py : groundY(px, pz), pz);
+    scene.add(g);
+    detailPlaces.push({name:name, x:px, z:pz, mode:mode || 'dry'});
+    return g;
+  }
+  function collide(x, z, r){ colliders.push({x:x, z:z, r:r}); }
+  function subPos(r, name){ for(var i = 0; i < r.subs.length; i++) if(r.subs[i][0] === name) return [r.x + r.subs[i][1], r.z + r.subs[i][2]]; return [r.x, r.z]; }
+
+  /* ---------- animated waterfall material ---------- */
+  window.__fallTexs = window.__fallTexs || [];
+  function fallMat(){
+    var c = document.createElement('canvas'); c.width = 32; c.height = 128;
+    var cg = c.getContext('2d');
+    cg.fillStyle = 'rgba(168,216,248,.92)'; cg.fillRect(0, 0, 32, 128);
+    cg.fillStyle = 'rgba(255,255,255,.95)';
+    for(var i = 0; i < 26; i++){ var sx = Math.random()*30, sy = Math.random()*128, ln = 12+Math.random()*26; cg.fillRect(sx, sy, 2.2, ln); }
+    cg.fillStyle = 'rgba(110,180,235,.8)';
+    for(var j = 0; j < 12; j++){ cg.fillRect(Math.random()*30, Math.random()*128, 3, 18+Math.random()*20); }
+    var tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 2);
+    window.__fallTexs.push(tex);
+    return new THREE.MeshStandardMaterial({map:tex, color:0xd8f2ff, roughness:.18, metalness:.02, transparent:true, opacity:.88, side:THREE.DoubleSide, depthWrite:false});
+  }
+  function waterfall(x, z, w, h, ry){
+    var g = new THREE.Group();
+    var fm = fallMat();
+    var p1 = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fm); p1.position.y = h/2; g.add(p1);
+    var foam = new THREE.Mesh(new THREE.CircleGeometry(w*.62, 14), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.55}));
+    foam.rotation.x = -Math.PI/2; foam.position.y = .1; foam.name = 'ground'; g.add(foam);
+    // rocky lip the water pours over
+    bx(g, stoneDk, w+1.6, 1.1, 1.4, 0, h+.3, -.5);
+    g.position.set(x, groundY(x, z), z); g.rotation.y = ry || 0;
+    scene.add(g); return g;
+  }
+
+  /* ================================================================
+     1) LANDMARKS — one distinct silhouette per named place
+     ================================================================ */
+  var GH = regionById('greenhollow'), DM = regionById('duskmire'), AZ = regionById('azure'),
+      SF = regionById('stonefall'), SV = regionById('stormvale'), EC = regionById('embercrag'),
+      SK = regionById('skyridge'), FM = regionById('frostmere');
+  var P, g;
+
+  // ---- GREENHOLLOW ----
+  P = subPos(GH, 'Fernbridge'); g = put('Fernbridge', P[0], P[1], GH.x, GH.z);
+  (function(){ // an arched wooden bridge on stone piers, lanterns on its posts
+    [-3.4, 3.4].forEach(function(px){ bx(g, stoneM, 1.6, 2.2, 3.4, px, .4, 0); });
+    for(var s = -3; s <= 3; s++){ var seg = bx(g, woodM, 1.15, .22, 3.0, s*1.02, 1.9 - Math.abs(s)*.16, 0); seg.rotation.z = -s*.1; }
+    [-1.42, 1.42].forEach(function(pz){ bx(g, woodDk, 7.4, .13, .13, 0, 2.95, pz); bx(g, woodDk, 7.4, .1, .1, 0, 2.45, pz); }); // Fernbridge handrails
+    [-3.2, 0, 3.2].forEach(function(px){ cy(g, woodDk, .07, .09, 1.15, 6, px, 2.35, 1.42); cy(g, woodDk, .07, .09, 1.15, 6, px, 2.35, -1.42); });
+    [-3.2, 3.2].forEach(function(px){ cy(g, woodDk, .09, .11, 2.6, 6, px, 2.6, 1.35); sph(g, lampM, .2, px, 4.05, 1.35); cy(g, woodDk, .09, .11, 2.6, 6, px, 2.6, -1.35); sph(g, lampM, .2, px, 4.05, -1.35); });
+    collide(g.position.x, g.position.z, 2.2);
+  })();
+  P = subPos(GH, "The Ancients' Grove"); g = put("The Ancients' Grove", P[0], P[1], GH.x, GH.z);
+  (function(){ // THE giant tree — a trunk you could build a house in, roots, a vast layered canopy
+    var barkM = S(0x6e4f30, {rough:.97, map:ART.barkTex});
+    cy(g, barkM, 2.5, 3.6, 13, 12, 0, 6.5, 0);
+    for(var r = 0; r < 6; r++){ var ra = r/6*Math.PI*2, root = bx(g, barkM, 3.6, .9, 1.1, Math.cos(ra)*3.1, .3, Math.sin(ra)*3.1, -ra); root.rotation.z = Math.cos(ra)*.18; }
+    [[0,15.5,0,5.6],[3.8,13.6,1.6,4.1],[-3.9,14.2,-1.2,4.3],[1.2,17.6,-2.8,4.0],[-2.2,17.2,2.6,3.8]].forEach(function(cn2){ var cm = sph(g, Math.random()<.5?leafM:leafLt, cn2[3], cn2[0], cn2[1], cn2[2]); cm.scale.y = .72; });
+    // A lower canopy tier at head height from the path, so the crown
+    // reads from ground level instead of starting out of frame.
+    [[5.6,10.6,2.6,3.5],[-5.4,11.2,-2.2,3.7],[.4,12.4,5.2,3.9],[1.6,10.4,-4.8,3.3],[-3.4,9.8,4.4,3.1]].forEach(function(cn3){ var cm2 = sph(g, Math.random()<.5?leafM:leafLt, cn3[3], cn3[0], cn3[1], cn3[2]); cm2.scale.y = .7; });
+    for(var lb2 = 0; lb2 < 3; lb2++){ var la2 = lb2*2.2+.9, br3 = cy(g, barkM, .13, .24, 5.2, 6, Math.cos(la2)*2.9, 9.6, Math.sin(la2)*2.9); br3.rotation.z = Math.cos(la2)*.95; br3.rotation.x = -Math.sin(la2)*.95; }
+    for(var vn = 0; vn < 6; vn++){ var va = vn/6*Math.PI*2+ .4, vine = cn(g, leafM, .16, 2.4, 5, Math.cos(va)*5.4, 8.6, Math.sin(va)*5.4); vine.rotation.x = Math.PI; } // hanging vines
+    for(var b = 0; b < 4; b++){ var ba = b*1.7+.4, br = cy(g, barkM, .16, .3, 4.6, 6, Math.cos(ba)*2.6, 12.4, Math.sin(ba)*2.6); br.rotation.z = Math.cos(ba)*.8; br.rotation.x = -Math.sin(ba)*.8; }
+    var doorGlow = bx(g, lampM, .8, 1.3, .14, 0, 1.15, 3.32);
+    for(var m = 0; m < 7; m++){ var ma = m/7*Math.PI*2, mg = new THREE.Group(); cy(mg, S(0xe8dcc2,{rough:.9}), .07, .1, .3, 6, 0, .15, 0); var cap = sph(mg, S(0x7fd8a8,{rough:.5, emissive:0x1c5c34, emissiveIntensity:.7}), .26, 0, .34, 0); cap.scale.y = .55; mg.position.set(Math.cos(ma)*4.6, 0, Math.sin(ma)*4.6); g.add(mg); }
+    collide(g.position.x, g.position.z, 4.2);
+  })();
+  P = subPos(GH, 'Willowmere'); // the pond itself — willows ring its shore, a dock reaches in
+  (function(){
+    for(var i = 0; i < 6; i++){
+      var a = i/6*Math.PI*2 + .5, wx = P[0] + Math.cos(a)*46, wz = P[1] + Math.sin(a)*46;
+      var wg = put('Willowmere willow', wx, wz, GH.x, GH.z);
+      cy(wg, S(0x5c4630,{rough:.95, map:ART.barkTex}), .3, .48, 3.4, 7, 0, 1.7, 0);
+      var wc = sph(wg, leafLt, 2.5, 0, 4.6, 0); wc.scale.y = .62;
+      for(var d = 0; d < 5; d++){ var da = d/5*Math.PI*2, drip = cn(wg, leafM, .34, 2.6, 6, Math.cos(da)*2.0, 3.1, Math.sin(da)*2.0); drip.rotation.x = Math.PI; }
+    }
+    var dg = new THREE.Group(); dg.position.set(P[0]+30, groundY(P[0]+30, P[1]+16), P[1]+16); dg.rotation.y = -.6; scene.add(dg);
+    bx(dg, woodM, 9, .22, 2.2, 0, .3, 0);
+    [-4, 0, 4].forEach(function(px){ cy(dg, woodDk, .12, .12, .8, 6, px, -.1, .8); cy(dg, woodDk, .12, .12, .8, 6, px, -.1, -.8); });
+  })();
+  // Mosslight Falls — a second, wider animated fall beside the original
+  waterfall(-279, 13.5, 4.6, 7.6, Math.PI/2);
+  P = subPos(GH, 'Meadow Trail'); g = put('Meadow Trail trailhead', P[0]+10, P[1]-12, GH.x, GH.z);
+  (function(){ // trailhead arch where the journey begins
+    [-2.2, 2.2].forEach(function(px){ cy(g, woodDk, .16, .2, 3.6, 7, px, 1.8, 0); });
+    var beam = bx(g, woodM, 5.6, .4, .5, 0, 3.7, 0); sph(g, lampM, .24, 0, 3.25, .3);
+    bx(g, woodDk, 1.1, .7, .7, 3.4, .35, .8); bx(g, woodM, .9, .55, .9, -3.6, .28, -.6);
+  })();
+
+  // ---- DUSKMIRE ----
+  P = subPos(DM, 'Reedhollow'); g = put('Reedhollow', P[0], P[1], DM.x, DM.z);
+  (function(){ // bog-stilt huts: platforms on poles, thatch cones, reed bundles
+    [[0,0],[5.5,2.5],[-4.5,4.5]].forEach(function(hp, hi){
+      var hg = new THREE.Group(); hg.position.set(hp[0], 0, hp[1]); hg.rotation.y = hi*1.3; g.add(hg);
+      [[-1.3,-1.1],[1.3,-1.1],[-1.3,1.1],[1.3,1.1]].forEach(function(pp){ cy(hg, woodDk, .11, .13, 1.7, 6, pp[0], .85, pp[1]); });
+      bx(hg, woodM, 3.6, .24, 3.2, 0, 1.75, 0);
+      bx(hg, S(0x5c5244,{rough:.95, map:ART.plasterTex}), 3.1, 1.7, 2.7, 0, 2.7, 0);
+      cn(hg, S(0x8a7a4a,{rough:1, map:ART.leafTex}), 2.6, 1.9, 8, 0, 4.5, 0);
+      bx(hg, lampM, .5, .6, .08, .8, 2.7, 1.4);
+    });
+    for(var rd = 0; rd < 8; rd++){ var rdx = (Math.random()-.5)*16, rdz = (Math.random()-.5)*16; cn(g, leafM, .3, 2.6+Math.random(), 5, rdx, 1.2, rdz); }
+    collide(g.position.x, g.position.z, 4.5);
+  })();
+  P = subPos(DM, 'The Mirewoods'); g = put('The Mirewoods', P[0], P[1], DM.x, DM.z);
+  (function(){ // a stand of huge twisted swamp trees with hanging moss and glow fungi
+    [[0,0],[7,-4],[-6,-6],[3,7],[-8,4]].forEach(function(tp, ti){
+      var tg = new THREE.Group(); tg.position.set(tp[0], 0, tp[1]); tg.rotation.y = ti*1.1; g.add(tg);
+      var tr = cy(tg, S(0x4a423a,{rough:.97, map:ART.barkTex}), .5, .85, 5.6, 7, 0, 2.8, 0); tr.rotation.z = .07*ti;
+      for(var b = 0; b < 3; b++){ var ba = b*2.1+ti, br2 = cy(tg, tr.material, .08, .16, 3.0, 5, Math.cos(ba)*1.1, 6.1, Math.sin(ba)*1.1); br2.rotation.z = Math.cos(ba)*.85; br2.rotation.x = -Math.sin(ba)*.85; var moss = cn(tg, S(0x5c6e4a,{rough:1}), .3, 1.9, 5, Math.cos(ba)*2.1, 5.2, Math.sin(ba)*2.1); moss.rotation.x = Math.PI; }
+      var mush = sph(tg, S(0xa68ae0,{rough:.5, emissive:0x3c2472, emissiveIntensity:.9}), .3, .8, .5, .5); mush.scale.y = .5;
+    });
+    collide(g.position.x, g.position.z, 3.5);
+  })();
+  P = subPos(DM, 'The Sunken Temple'); g = put('The Sunken Temple', P[0], P[1], DM.x, DM.z);
+  (function(){ // drowned temple: tilted columns, a fallen lintel, a glowing umbral crystal
+    [[-3.6,-2.6],[3.6,-2.6],[-3.6,2.6],[3.6,2.6],[0,-3.4]].forEach(function(cp, ci){
+      var col = cy(g, stoneDk, .55, .68, ci%2 ? 2.2 : 3.6, 10, cp[0], (ci%2 ? 1.1 : 1.8)-.5, cp[1]); col.rotation.z = (ci%2 ? .13 : .04);
+      bx(g, stoneM, 1.5, .4, 1.5, cp[0], .05, cp[1]);
+    });
+    var lin = bx(g, stoneM, 8.6, .8, 1.4, .6, .5, 3.9); lin.rotation.z = .1;
+    bx(g, stoneDk, 6.4, .5, 5.6, 0, .1, 0);
+    var cry = oct(g, S(0x8a6fc9,{rough:.2, emissive:0x4a2c8a, emissiveIntensity:1}), .7, 0, 1.7, 0); cry.userData.baseY = 1.7; sanctuaryCrystals.push(cry);
+    collide(g.position.x, g.position.z, 4.6);
+  })();
+  P = subPos(DM, 'Mirelight Bog'); g = put('Mirelight Bog lamps', P[0]+14, P[1]+10, DM.x, DM.z);
+  (function(){ // lantern posts ringing the bog so the dry path reads at dusk
+    for(var i = 0; i < 5; i++){ var a = i/5*Math.PI*2; cy(g, woodDk, .09, .12, 2.8, 6, Math.cos(a)*7, 1.4, Math.sin(a)*7); sph(g, S(0xc9a0ff,{rough:.4, emissive:0x5c3a9e, emissiveIntensity:1}), .24, Math.cos(a)*7, 3.0, Math.sin(a)*7); }
+  })();
+
+  // ---- AZURE REACH ----
+  P = subPos(AZ, 'Tidewatch'); g = put('Tidewatch', P[0], P[1], AZ.x, AZ.z);
+  (function(){ // lighthouse isle: sand rim, striped tower, lamp room, keeper's hut
+    var rim = cy(g, sandM, 13, 14.5, 1.0, 20, 0, -.35, 0); rim.name = 'ground';
+    cy(g, S(0xf2ead6,{rough:.85, map:ART.plasterTex}), 1.5, 1.9, 6.4, 12, 0, 3.2, 0);
+    cy(g, coralDk, 1.62, 1.98, 1.5, 12, 0, 2.2, 0); cy(g, coralDk, 1.56, 1.9, 1.5, 12, 0, 4.6, 0);
+    cy(g, slateM, 1.15, 1.15, .5, 12, 0, 6.65, 0);
+    sph(g, lampM, .62, 0, 7.5, 0);
+    cn(g, slateM, 1.2, 1.3, 10, 0, 8.6, 0);
+    bx(g, S(0xf2ead6,{rough:.9, map:ART.plasterTex}), 3.2, 2.0, 2.6, 4.6, 1.0, 2.2, .4);
+    cn(g, coralM, 2.4, 1.4, 4, 4.6, 2.7, 2.2, .4+Math.PI/4);
+    collide(g.position.x, g.position.z, 3.2);
+  })();
+  P = subPos(AZ, 'Sapphire Bay'); g = put('Sapphire Bay', P[0], P[1], AZ.x, AZ.z, 'water');
+  (function(){ // harbour town on a timber platform over the bay: piers, boats, lighthouse, coral roofs
+    var plat = cy(g, woodM, 15, 16, .8, 18, 0, .1, 0); plat.name = 'ground';
+    // Timber piles under the platform, down into the bay, with cross-bracing — the harbour stands ON something
+    for(var pa = 0; pa < 10; pa++){ var pax = Math.cos(pa/10*Math.PI*2)*12.6, paz = Math.sin(pa/10*Math.PI*2)*12.6; cy(g, woodDk, .34, .44, 2.8, 7, pax, -1.15, paz); }
+    [[0,0],[7,7],[-7,-7],[7,-7],[-7,7]].forEach(function(pp){ cy(g, woodDk, .34, .44, 2.8, 7, pp[0], -1.15, pp[1]); });
+    for(var pb = 0; pb < 6; pb++){ var pba = pb/6*Math.PI*2, brc = bx(g, woodDk, 8.4, .22, .22, Math.cos(pba)*8.9, -.75, Math.sin(pba)*8.9, -pba); }
+    var rim2 = cy(g, sandM, 16.5, 17.5, .5, 18, 0, -.25, 0); rim2.name = 'ground';
+    [[-6,-4,.3],[5,-6,-.4],[-1,6,.9],[8,3,2.2]].forEach(function(hp){
+      var hg = new THREE.Group(); hg.position.set(hp[0], .5, hp[1]); hg.rotation.y = hp[2]; g.add(hg);
+      bx(hg, S(0xf2ead6,{rough:.9, map:ART.plasterTex}), 3.6, 2.2, 3.0, 0, 1.1, 0);
+      [[-1.72,-1.42],[1.72,-1.42],[-1.72,1.42],[1.72,1.42]].forEach(function(cp){ bx(hg, woodDk, .2, 2.2, .2, cp[0], 1.1, cp[1]); }); // timber corner posts
+      var sr1 = bx(hg, S(0xbf7f8f,{rough:.82, map:ART.roofTex}), 2.7, .15, 3.7, -1.08, 3.0, 0); sr1.rotation.z = .6;
+      var sr2 = bx(hg, S(0xbf7f8f,{rough:.82, map:ART.roofTex}), 2.7, .15, 3.7, 1.08, 3.0, 0); sr2.rotation.z = -.6; // a gabled coral-tile roof, not a pink cone
+      bx(hg, woodDk, .32, .2, 3.8, 0, 3.82, 0);
+      bx(hg, woodDk, .95, 1.7, .1, -.8, .85, 1.53); // door
+      bx(hg, lampM, .55, .65, .08, .9, 1.25, 1.54);
+    });
+    // lighthouse on its own rock at the harbour mouth
+    var lg2 = new THREE.Group(); lg2.position.set(-11, 0, 9); g.add(lg2);
+    cy(lg2, stoneDk, 2.2, 2.9, 1.2, 9, 0, .2, 0);
+    cy(lg2, S(0xf2ead6,{rough:.85, map:ART.plasterTex}), 1.0, 1.3, 4.6, 10, 0, 3.0, 0);
+    cy(lg2, coralDk, 1.1, 1.36, 1.1, 10, 0, 2.4, 0);
+    sph(lg2, lampM, .5, 0, 5.7, 0); cn(lg2, slateM, .95, 1.0, 8, 0, 6.6, 0);
+    // piers + boats
+    [[13, 4, 0],[-13, -6, .7],[4, -14, 1.57]].forEach(function(pp){
+      var pier = bx(g, woodM, 7, .3, 2.2, pp[0], .45, pp[1]); pier.rotation.y = pp[2];
+    });
+    [[16, 7],[-16, -3],[7, -17]].forEach(function(bp, bi){
+      var boat = new THREE.Group(); boat.position.set(bp[0], .3, bp[1]); boat.rotation.y = bi*1.2; g.add(boat);
+      bx(boat, woodDk, 1.7, .62, 3.9, 0, .25, -.25); // hull
+      var bow = cn(boat, woodDk, .84, 1.6, 4, 0, .25, 2.15); bow.rotation.x = Math.PI/2; bow.rotation.y = Math.PI/4; // a tapered bow
+      bx(boat, woodM, 1.9, .14, .3, 0, .6, -2.05); // stern board
+      [-.88, .88].forEach(function(gx){ bx(boat, woodM, .12, .12, 4.4, gx, .58, 0); }); // gunwale rails
+      cy(boat, woodDk, .05, .05, 3.4, 5, 0, 2.0, -.2);
+      var sailShape = new THREE.Shape(); sailShape.moveTo(0, 0); sailShape.lineTo(0, 2.5); sailShape.lineTo(1.75, .3); sailShape.lineTo(0, 0);
+      var sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), S(0xf2ead6,{rough:.9, side:THREE.DoubleSide})); sail.position.set(.07, .8, -.2); sail.rotation.y = Math.PI/2; boat.add(sail); // a real triangular sail
+      var boom = cy(boat, woodDk, .035, .035, 1.9, 5, .07, .82, .55); boom.rotation.x = Math.PI/2;
+    });
+    collide(g.position.x, g.position.z, 6);
+  })();
+  P = subPos(AZ, 'Coral Spire'); g = put('Coral Spire', P[0], P[1], AZ.x, AZ.z);
+  (function(){ // a tower of living coral rising off its isle
+    var rim3 = cy(g, sandM, 12, 13.5, .9, 18, 0, -.3, 0); rim3.name = 'ground';
+    cn(g, coralM, 2.6, 11, 9, 0, 5.5, 0);
+    cn(g, coralDk, 1.7, 7.5, 8, 2.6, 3.7, 1.4); cn(g, coralM, 1.3, 5.6, 7, -2.4, 2.8, -1.2);
+    for(var i = 0; i < 6; i++){ var a = i/6*Math.PI*2; cn(g, i%2?coralM:coralDk, .5, 1.6+Math.random(), 6, Math.cos(a)*4.6, .8, Math.sin(a)*4.6); }
+    var tip = oct(g, S(0x9fd8e8,{rough:.2, emissive:0x2c6a8a, emissiveIntensity:.7}), .55, 0, 11.6, 0); tip.userData.baseY = 11.6; sanctuaryCrystals.push(tip);
+    collide(g.position.x, g.position.z, 3.6);
+  })();
+  P = subPos(AZ, 'The Blue Grotto'); g = put('The Blue Grotto', P[0], P[1], AZ.x, AZ.z);
+  (function(){ // a rock arch over a glowing turquoise pool
+    [-3.6, 3.6].forEach(function(px){ var rk = sph(g, stoneDk, 2.2, px, .6, 0); rk.scale.y = 1.25; });
+    var arch = bx(g, stoneDk, 9.4, 1.8, 3.0, 0, 3.6, 0); arch.rotation.z = .03;
+    var pool = cy(g, S(0x2fd8d0,{rough:.1, emissive:0x0e7a78, emissiveIntensity:.85, transparent:true, opacity:.92}), 3.1, 3.3, .16, 18, 0, .12, 0); pool.name = 'ground';
+    for(var i = 0; i < 4; i++){ var a = i*1.9; cn(g, coralM, .4, 1.2, 6, Math.cos(a)*4.4, .6, Math.sin(a)*4.4); }
+    collide(g.position.x, g.position.z, 3.4);
+  })();
+
+  // ---- STONEFALL ----
+  P = subPos(SF, 'The Great Quarry'); g = put('The Great Quarry', P[0], P[1], SF.x, SF.z);
+  (function(){ // terraced quarry pit: stepped stone rings descending, a crane, cut blocks
+    [11, 8.6, 6.2, 3.8].forEach(function(rr, ri){ var ring = cy(g, ri%2?stoneM:stoneDk, rr, rr+.7, 1.15, 18, 0, -.4-ri*1.05, 0); ring.name = 'ground'; });
+    bx(g, S(0x6e5a34,{rough:.9}), .5, 9, .5, -6.5, 4.5, -4); var jib = bx(g, woodDk, 7.5, .4, .4, -3.4, 8.6, -4); jib.rotation.z = .12;
+    cy(g, woodDk, .04, .04, 3.4, 4, -.2, 6.8, -4); bx(g, stoneM, 1.3, 1.3, 1.3, -.2, 4.9, -4);
+    [[4,3],[5.6,1.4],[-3,5.5]].forEach(function(bp){ bx(g, stoneM, 1.4, 1.1, 1.4, bp[0], .55, bp[1], bp[0]); });
+    collide(g.position.x, g.position.z, 5);
+  })();
+  P = subPos(SF, 'Stonebridge'); g = put('Stonebridge', P[0], P[1], SF.x, SF.z);
+  (function(){ // a proper stone bridge: two towers, arched deck, parapets
+    [-5.2, 5.2].forEach(function(px){ bx(g, stoneM, 2.0, 5.4, 2.6, px, 2.2, 0); cn(g, slateM, 1.9, 1.7, 4, px, 5.8, 0, Math.PI/4); });
+    for(var s = -4; s <= 4; s++){ var seg = bx(g, stoneM, 1.35, .5, 3.4, s*1.28, 3.4-Math.abs(s)*.22, 0); seg.rotation.z = -s*.075; }
+    [-1.55, 1.55].forEach(function(pz){ bx(g, stoneDk, 11.5, .55, .35, 0, 4.15, pz); });
+    collide(g.position.x, g.position.z, 3);
+  })();
+  P = subPos(SF, 'Ruined Bastion'); g = put('Ruined Bastion', P[0], P[1], SF.x, SF.z);
+  (function(){ // broken fortress walls and a toppled tower
+    bx(g, stoneDk, 9, 3.4, 1.2, 0, 1.7, -3.6); bx(g, stoneDk, 1.2, 2.4, 8, -4.4, 1.2, 0);
+    bx(g, stoneM, 6, 1.6, 1.1, 1.6, .8, 3.8, .2);
+    var tw = cy(g, stoneDk, 1.5, 1.7, 4.6, 9, 5.6, 1.4, 3.4); tw.rotation.z = 1.25;
+    cy(g, stoneM, 1.6, 1.9, 3.2, 9, -5.8, 1.6, 3.2);
+    [[2,1],[-2,-1],[4,-3]].forEach(function(rp){ bx(g, stoneM, 1.2, .9, 1.0, rp[0], .45, rp[1], rp[0]*2); });
+    collide(g.position.x, g.position.z, 4.5);
+  })();
+  P = subPos(SF, 'Terrace Fields'); g = put('Terrace Fields terraces', P[0]+16, P[1]+14, SF.x, SF.z);
+  (function(){ // stepped crop terraces with hay bales
+    [0, 1, 2].forEach(function(ti){
+      bx(g, stoneDk, 12-ti*2.4, .7, 3.4, 0, .35+ti*.72, -ti*3.1);
+      bx(g, S(0x69b455,{rough:1}), 11.4-ti*2.4, .22, 2.9, 0, .8+ti*.72, -ti*3.1);
+    });
+    [[-3.4,2.8],[2.8,3.4]].forEach(function(bp){ var bale = cy(g, S(0xc9a86a,{rough:1}), .75, .75, 1.1, 10, bp[0], .75, bp[1]); bale.rotation.z = Math.PI/2; });
+  })();
+  // Stonefall cliff waterfall — animated, beside the static fall, with strata bands on the cliff face
+  waterfall(SF.x+126, SF.z+24, 4.2, 12, -Math.PI/2);
+  (function(){
+    var sg = new THREE.Group(); sg.position.set(SF.x+96, groundY(SF.x+96, SF.z+118), SF.z+118); scene.add(sg);
+    [0xe0d6c2, 0xb09a72, 0x8a7a5e, 0xcbb489, 0x77694f].forEach(function(cc, ci){
+      cy(sg, S(cc, {rough:.97, map:ART.stoneTex || ART.leatherTex}), 7-ci*.7, 7.6-ci*.7, 2.6, 9, 0, 1.3+ci*2.6, 0);
+    });
+    collide(sg.position.x, sg.position.z, 6.5);
+    detailPlaces.push({name:'Stonefall strata cliff', x:sg.position.x, z:sg.position.z, mode:'dry'});
+  })();
+
+  // ---- STORMVALE ----
+  P = subPos(SV, 'Stormwatch Tower'); g = put('Stormwatch Tower', P[0], P[1], SV.x, SV.z);
+  (function(){ // tall storm-dark watch tower with battlements and a storm lantern
+    cy(g, S(0x4c5468,{rough:.92, map:ART.stoneTex || ART.leatherTex}), 2.0, 2.6, 10.5, 10, 0, 5.25, 0);
+    cy(g, slateM, 2.7, 2.7, .8, 10, 0, 10.9, 0);
+    for(var b = 0; b < 6; b++){ var ba = b/6*Math.PI*2; bx(g, stoneDk, .7, 1.1, .7, Math.cos(ba)*2.45, 11.8, Math.sin(ba)*2.45); }
+    sph(g, stormM, .5, 0, 12.9, 0);
+    cy(g, goldM, .06, .06, 2.2, 5, 0, 14.2, 0);
+    bx(g, lampM, .6, .8, .1, 0, 6.4, 2.35);
+    collide(g.position.x, g.position.z, 3.1);
+  })();
+  P = subPos(SV, 'The Conductor Spire'); g = put('The Conductor Spire', P[0], P[1], SV.x, SV.z, 'crag');
+  (function(){ // a black spire drinking the lightning, on a storm crag at the continent's edge: gold rings, crackling orb
+    cy(g, darkRock, 4.6, 6.8, 3.4, 9, 0, 1.2, 0);
+    cy(g, stoneDk, 4.7, 5.0, .55, 10, 0, 3.15, 0);
+    var top = new THREE.Group(); top.position.y = 3.4; g.add(top);
+    cn(top, darkRock, 3.4, 15, 9, 0, 7.5, 0);
+    [4.5, 8.5, 12].forEach(function(hy, hi){ var ring = new THREE.Mesh(new THREE.TorusGeometry(3.3-hi*.75, .16, 8, 22), goldM); ring.rotation.x = Math.PI/2; ring.position.y = hy; top.add(ring); });
+    var orb = sph(top, stormM, .95, 0, 16.4, 0);
+    cy(top, goldM, .07, .07, 3.4, 5, 0, 18.6, 0);
+    [[-4.4,2],[4.2,-2.6],[0,5]].forEach(function(rp){ cn(top, darkRock, .8, 3.4, 6, rp[0], 1.7, rp[1]); });
+    collide(g.position.x, g.position.z, 4.5);
+  })();
+  P = subPos(SV, 'Thunder Moor'); g = put('Thunder Moor stones', P[0], P[1], SV.x, SV.z);
+  (function(){ // a ring of storm-struck standing stones
+    for(var i = 0; i < 7; i++){ var a = i/7*Math.PI*2, st = bx(g, stoneDk, .9, 2.6+Math.random()*1.4, .6, Math.cos(a)*5.2, 1.4, Math.sin(a)*5.2, -a); st.rotation.z = (Math.random()-.5)*.14; }
+    sph(g, stormM, .4, 0, .5, 0);
+  })();
+  P = subPos(SV, 'Voltstead'); g = put('Voltstead conductor', P[0]+13, P[1]-11, SV.x, SV.z);
+  (function(){ // Voltstead's town conductor mast with copper dome houses at its feet
+    cy(g, darkRock, .3, .5, 8.6, 8, 0, 4.3, 0);
+    [2.6, 5.2].forEach(function(hy){ var ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, .12, 8, 18), S(0xc47f42,{rough:.4, metal:.8})); ring.rotation.x = Math.PI/2; ring.position.y = hy; g.add(ring); });
+    sph(g, stormM, .55, 0, 9.2, 0);
+    [[-4.6,2.6],[4.4,3.4]].forEach(function(hp){ bx(g, stoneDk, 3.0, 2.0, 2.6, hp[0], 1.0, hp[1]); var dome = sph(g, S(0xc47f42,{rough:.35, metal:.8}), 1.6, hp[0], 2.1, hp[1]); dome.scale.y = .6; });
+    collide(g.position.x, g.position.z, 2.4);
+  })();
+
+  // ---- EMBERCRAG ----
+  P = subPos(EC, 'Cinderhold'); g = put('Cinderhold forge', P[0]+14, P[1]-12, EC.x, EC.z);
+  (function(){ // black-rock forge hall: lava-trimmed door, tall chimney, ember windows
+    bx(g, darkRock, 6.4, 3.6, 5.0, 0, 1.8, 0);
+    bx(g, S(0x2a2320,{rough:.95}), 7.0, .5, 5.6, 0, 3.85, 0);
+    bx(g, darkRock, 1.1, 4.6, 1.1, 2.2, 5.6, -1.4);
+    sph(g, S(0x9a958c,{rough:1, transparent:true, opacity:.45}), 1.1, 2.2, 8.6, -1.4);
+    bx(g, lavaM, 1.3, 2.2, .14, 0, 1.1, 2.56);
+    [-1.9, 1.9].forEach(function(wx){ bx(g, emberM, .8, .8, .12, wx, 2.3, 2.54); });
+    var chan = bx(g, lavaM, .8, .12, 6.5, -3.9, .1, 2.5); chan.rotation.y = .5;
+    collide(g.position.x, g.position.z, 4.2);
+  })();
+  P = subPos(EC, 'Emberwatch'); g = put('Emberwatch', P[0], P[1], EC.x, EC.z, 'crag');
+  (function(){ // watch tower on a black crag over the volcanic shore, ember beacon lit
+    cy(g, darkRock, 3.6, 5.2, 3.2, 9, 0, 1.1, 0);
+    cy(g, stoneDk, 3.7, 4.1, .5, 10, 0, 2.95, 0);
+    var top = new THREE.Group(); top.position.y = 3.2; g.add(top);
+    cy(top, darkRock, 1.7, 2.3, 8.6, 9, 0, 4.3, 0);
+    cy(top, stoneDk, 2.3, 2.3, .7, 9, 0, 8.9, 0);
+    sph(top, emberM, .55, 0, 10.1, 0);
+    bx(top, lavaM, .5, 3.4, .14, 0, 2.6, 2.02);
+    collide(g.position.x, g.position.z, 3.2);
+  })();
+  P = subPos(EC, 'Cinder Fields'); g = put('Cinder Fields vents', P[0], P[1], EC.x, EC.z);
+  (function(){ // basalt columns and smoking ember vents
+    [[0,0,4.6],[3.4,1.8,3.4],[-3.2,2.4,3.9],[1.8,-3.4,2.8],[-2.6,-2.8,3.1]].forEach(function(bc){
+      cy(g, darkRock, .85, 1.0, bc[2], 6, bc[0], bc[2]/2, bc[1]);
+    });
+    sph(g, emberM, .5, .6, .4, -1.2);
+    collide(g.position.x, g.position.z, 3);
+  })();
+  P = subPos(EC, 'Ashen Crown'); g = put('Ashen Crown rim', P[0]-24, P[1]+20, EC.x, EC.z);
+  (function(){ // jagged lava-rock spires on the volcano's shoulder (the cone itself already stands at the Crown)
+    [[0,0],[5,3],[-4.6,4.4],[3,-5]].forEach(function(rp, ri){ cn(g, darkRock, 1.1, 4.4-ri*.7, 6, rp[0], 2, rp[1]); });
+    sph(g, emberM, .45, 1.4, .35, 1.8);
+  })();
+
+  // ---- SKYRIDGE ----
+  P = subPos(SK, 'Aerlith'); g = put('Aerlith castle', P[0], P[1], SK.x, SK.z);
+  (function(){ // Aerlith castle: pale walls, blue spires, gold finials, banners
+    var wall = S(0xe9e2d2, {rough:.88, map:ART.plasterTex});
+    bx(g, wall, 8.6, 4.2, 6.4, 0, 2.1, 0);
+    bx(g, wall, 4.6, 6.4, 4.6, 0, 3.2, 0);
+    cn(g, blueRoof, 3.6, 3.4, 4, 0, 8.1, 0, Math.PI/4);
+    [[-4,-2.8],[4,-2.8],[-4,2.8],[4,2.8]].forEach(function(cp){
+      cy(g, wall, .95, 1.15, 6.8, 9, cp[0], 3.4, cp[1]);
+      cn(g, blueRoof, 1.5, 2.6, 9, cp[0], 8.1, cp[1]);
+      sph(g, goldM, .22, cp[0], 9.7, cp[1]);
+    });
+    sph(g, goldM, .3, 0, 10.4, 0);
+    [-2.6, 2.6].forEach(function(bx2){ var ban = bx(g, S(0x2e5f9e,{rough:.85}), .8, 1.7, .06, bx2, 2.6, 3.24); });
+    bx(g, lampM, .7, .9, .1, 0, 2.2, 3.24);
+    collide(g.position.x, g.position.z, 5.6);
+  })();
+  P = subPos(SK, 'Windrest'); g = put('Windrest', P[0], P[1], SK.x, SK.z);
+  (function(){ // a windmill village green: turning-style sails, sky cottages
+    cy(g, S(0xe9e2d2,{rough:.9, map:ART.plasterTex}), 1.3, 1.8, 6.2, 10, 0, 3.1, 0);
+    cn(g, blueRoof, 1.9, 1.8, 10, 0, 7.1, 0);
+    var hub2 = new THREE.Group(); hub2.position.set(0, 6.2, 1.55); g.add(hub2);
+    for(var s = 0; s < 4; s++){ var sail = bx(hub2, S(0xf2ead6,{rough:.9}), .55, 3.1, .06, 0, 0, 0); sail.geometry.translate(0, 1.55, 0); var piv = new THREE.Group(); piv.rotation.z = s*Math.PI/2 + .4; piv.add(sail); hub2.add(piv); }
+    [[6.5,3],[-6,4.5]].forEach(function(hp){ bx(g, S(0xe9e2d2,{rough:.9, map:ART.plasterTex}), 3.2, 2.1, 2.7, hp[0], 1.05, hp[1]); cn(g, blueRoof, 2.6, 1.6, 4, hp[0], 2.9, hp[1], Math.PI/4); });
+    collide(g.position.x, g.position.z, 3);
+  })();
+  P = subPos(SK, 'Cloudspire Peak'); g = put('Cloudspire Peak', P[0], P[1], SK.x, SK.z);
+  (function(){ // a needle of rock crowned with a sky crystal
+    cn(g, stoneDk, 3.2, 13, 8, 0, 6.5, 0);
+    cn(g, stoneM, 1.8, 8, 7, 1.8, 4, 1.2);
+    var cry = oct(g, iceGlow, .9, 0, 14.2, 0); cry.userData.baseY = 14.2; sanctuaryCrystals.push(cry);
+    collide(g.position.x, g.position.z, 3.4);
+  })();
+  P = subPos(SK, 'Skybridge Flats'); g = put('Skybridge Flats', P[0], P[1], SK.x, SK.z);
+  (function(){ // rope bridge strung between two floating islets above the flats
+    [-9, 9].forEach(function(ix){
+      var isle = new THREE.Group(); isle.position.set(ix, 6.5, 0); g.add(isle);
+      cy(isle, leafLt, 4.4, 3.6, .7, 9, 0, 0, 0);
+      var under = cn(isle, stoneDk, 3.6, 4.6, 9, 0, -2.6, 0); under.rotation.x = Math.PI;
+    });
+    for(var s = -4; s <= 4; s++){ bx(g, woodM, 1.9, .16, 1.6, s*1.95, 6.9-Math.abs(s)*.14, 0); }
+    [-.75, .75].forEach(function(pz){ cy(g, woodDk, .05, .05, 1, 4, 0, 7.6, pz).rotation.z = Math.PI/2; });
+    sph(g, lampM, .22, 0, 7.6, 0);
+  })();
+
+  // ---- FROSTMERE ----
+  P = subPos(FM, 'Frosthollow'); g = put('Frosthollow', P[0], P[1], FM.x, FM.z);
+  (function(){ // ice-blue crystal halls: translucent walls, crystal spire roofs, snow caps
+    [[0,0,1],[6,3,.7],[-5.4,4.2,.8]].forEach(function(hp, hi){
+      var hg = new THREE.Group(); hg.position.set(hp[0], 0, hp[1]); hg.scale.setScalar(hp[2]); hg.rotation.y = hi*1.2; g.add(hg);
+      cy(hg, S(0xd8edf7,{rough:.22, metal:.05, transparent:true, opacity:.93}), 1.95, 2.2, 2.7, 6, 0, 1.35, 0); // a faceted ice drum for walls — no box
+      [[0,4.7,1.05],[-1.35,3.8,.72],[1.3,4.0,.82],[.25,3.4,.55],[-.5,3.55,.5]].forEach(function(sp){ var oc = oct(hg, iceGlow, sp[2], sp[0], sp[1], 0); oc.scale.y = 1.9; }); // crystal spires grown from the roof
+      bx(hg, S(0xffffff,{rough:.6}), 4.4, .3, 4.0, 0, .16, 0); // snow skirt banked at the base
+      bx(hg, lampM, .6, .8, .1, 0, 1.4, 2.06);
+    });
+    collide(g.position.x, g.position.z, 4.6);
+  })();
+  P = subPos(FM, 'Glacierpoint'); g = put('Glacierpoint', P[0], P[1], FM.x, FM.z, 'float');
+  (function(){ // an ice floe of towering glacier spires at the continent's edge
+    var floe = cy(g, iceM, 13, 15, .8, 16, 0, -.3, 0); floe.name = 'ground';
+    [[0,0,11],[4.6,2.4,7.6],[-4.2,3.4,8.4],[2,-4.8,6.2],[-3.8,-3.6,5.4]].forEach(function(sp2){
+      cn(g, iceGlow, 1.7, sp2[2], 6, sp2[0], sp2[2]/2+.2, sp2[1]);
+    });
+    collide(g.position.x, g.position.z, 5);
+  })();
+  P = subPos(FM, 'Icetide Ruins'); g = put('Icetide Ruins', P[0], P[1], FM.x, FM.z);
+  (function(){ // frozen ruins: ice-locked broken columns and a cracked arch
+    [[-3.4,-2.4],[3.4,-2.4],[-3.4,2.4],[3.4,2.4]].forEach(function(cp, ci){
+      cy(g, iceM, .55, .7, ci%2 ? 2.0 : 3.4, 8, cp[0], (ci%2 ? 1.0 : 1.7), cp[1]);
+      bx(g, stoneM, 1.4, .35, 1.4, cp[0], .15, cp[1]);
+    });
+    var lin = bx(g, iceM, 8.2, .7, 1.2, 0, 3.6, -2.4); lin.rotation.z = .05;
+    var fallen = cy(g, iceM, .55, .65, 3.2, 8, 1.8, .6, 3.6); fallen.rotation.z = Math.PI/2.2;
+    collide(g.position.x, g.position.z, 4.2);
+  })();
+  P = subPos(FM, 'Aurora Lake'); // aurora ribbons over the frozen lake + crystal shore
+  (function(){
+    var ag = new THREE.Group(); ag.position.set(P[0], groundY(P[0], P[1]) + 15, P[1]); scene.add(ag);
+    [[0x5fe8b0, 0, 0], [0x7fb2ff, 4, -3], [0xc99ae0, -4, 3]].forEach(function(rb, ri){
+      var rib = new THREE.Mesh(new THREE.PlaneGeometry(46-ri*7, 5.5, 24, 1), new THREE.MeshBasicMaterial({color:rb[0], transparent:true, opacity:.17, side:THREE.DoubleSide, depthWrite:false}));
+      var posA = rib.geometry.attributes.position;
+      for(var vi = 0; vi < posA.count; vi++){ posA.setZ(vi, Math.sin(posA.getX(vi)*.22 + ri*2)*1.6); }
+      rib.geometry.computeVertexNormals();
+      rib.position.set(rb[1], ri*2.2, rb[2]); rib.rotation.y = .5; ag.add(rib);
+    });
+    detailPlaces.push({name:'Aurora Lake aurora', x:P[0], z:P[1], mode:'sky'});
+    for(var i = 0; i < 5; i++){
+      var a = i/5*Math.PI*2 + .7, cx2 = P[0] + Math.cos(a)*88, cz2 = P[1] + Math.sin(a)*88;
+      var cg2 = put('Aurora shore crystal', cx2, cz2, FM.x, FM.z);
+      cn(cg2, iceGlow, .7, 2.8+Math.random()*1.6, 6, 0, 1.4, 0);
+    }
+  })();
+  P = subPos(FM, 'Pinewhite'); g = put('Pinewhite snowpines', P[0]+15, P[1]+13, FM.x, FM.z);
+  (function(){ // a stand of snow-laden pines around the town
+    [[0,0],[5,2],[-4.4,3.4],[2.6,-4.6],[-3.4,-3.8],[7,-2.4]].forEach(function(tp){
+      cy(g, S(0x5c4630,{rough:.95, map:ART.barkTex}), .22, .34, 2.2, 6, tp[0], 1.1, tp[1]);
+      cn(g, S(0x2e5c46,{rough:.95, map:ART.leafTex}), 1.7, 3.2, 8, tp[0], 3.6, tp[1]);
+      var cap = cn(g, S(0xffffff,{rough:.7}), 1.15, 1.9, 8, tp[0], 4.6, tp[1]);
+    });
+  })();
+
+  // ---- CROSSHAVEN extras: compass-star monument + more market life ----
+  g = put('Compass-Star Monument', -14, 52, 0, 0);
+  (function(){
+    cy(g, stoneM, 2.6, 3.1, .7, 8, 0, .35, 0);
+    cy(g, goldM, .3, .42, 3.4, 8, 0, 2.4, 0);
+    var star = oct(g, goldM, .85, 0, 4.9, 0); star.scale.set(1, 1.5, .35); star.userData.baseY = 4.9; sanctuaryCrystals.push(star);
+    [0, Math.PI/2].forEach(function(ra){ var arm = bx(g, goldM, 3.4, .16, .16, 0, 4.35, 0); arm.rotation.y = ra; });
+    collide(g.position.x, g.position.z, 3.1);
+  })();
+  [[-52, 30, .9],[-15, -4, -.5]].forEach(function(sp2){
+    var st = put('Market stall', sp2[0], sp2[1], 0, 0);
+    bx(st, woodM, 3.4, 1, 1.6, 0, .5, 0);
+    var awn = bx(st, S(sp2[2] > 0 ? 0x2e6b4f : 0xb8432c, {rough:.9}), 3.8, .14, 2.2, 0, 2.15, 0); awn.rotation.z = .06;
+    [-1.6, 1.6].forEach(function(px){ cy(st, woodDk, .06, .06, 2.2, 5, px, 1.1, .8); });
+    bx(st, woodDk, .9, .6, .9, 2.4, .3, .6);
+    collide(sp2[0], sp2[1], 2.2);
+  });
+  [[-30, 210], [33, 208]].forEach(function(bp){ // two more harbour boats riding the moat
+    var boat = new THREE.Group(); boat.position.set(bp[0], .05, bp[1]); boat.rotation.y = bp[0]*.02; scene.add(boat);
+    bx(boat, woodDk, 1.7, .7, 4.4, 0, .15, 0);
+    cy(boat, woodDk, .06, .06, 3.4, 5, 0, 2, 0);
+    var sail = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.2), S(0xf2ead6,{rough:.9, side:THREE.DoubleSide})); sail.position.set(.45, 2.1, 0); boat.add(sail);
+    detailPlaces.push({name:'Harbour boat', x:bp[0], z:bp[1], mode:'water'});
+  });
+
+  /* ================================================================
+     2) PER-REGION ARCHITECTURE — two region-styled buildings per
+        region near its town, so no two regions build alike.
+     ================================================================ */
+  function regionHouse(r, dx, dz){
+    var tx = r.x + dx, tz = r.z + dz, d = findDry(tx, tz, r.x, r.z);
+    var hx = d[0], hz = d[1], tries = 0;
+    while((distToRoad(hx, hz) < 8.5 || Math.hypot(hx-r.x, hz-r.z) < 13) && tries < 10){
+      var a = Math.random()*Math.PI*2, rr = 20+Math.random()*22;
+      var nd = findDry(r.x+Math.cos(a)*rr, r.z+Math.sin(a)*rr, r.x, r.z); hx = nd[0]; hz = nd[1]; tries++;
+    }
+    var g = new THREE.Group(); g.position.set(hx, groundY(hx, hz)-.1, hz); g.rotation.y = Math.random()*Math.PI*2;
+    scene.add(g);
+    (window.__housePts = window.__housePts || []).push([hx, hz]);
+    colliders.push({x:hx, z:hz, r:3.4});
+    return g;
+  }
+  REGIONS.forEach(function(r){
+    var ts = r.subs[(typeof r.townSub === 'number' ? r.townSub : 1)];
+    var bx2 = ts[1], bz2 = ts[2];
+    for(var hi = 0; hi < 2; hi++){
+      var g = regionHouse(r, bx2 + (hi ? 17 : -15), bz2 + (hi ? -13 : 16));
+      if(r.id === 'greenhollow'){ // timber log cottage, mossy shingle roof
+        [[-1.9, 0], [-.95, 0], [0, 0], [.95, 0], [1.9, 0]].forEach(function(lg3){ var log = cy(g, ART.woodMat(0x9a7a56, .85), .34, .34, 3.6, 7, lg3[0], 1.15, -1.55); log.rotation.x = Math.PI/2; var log2 = cy(g, ART.woodMat(0x8a6c48, .85), .34, .34, 3.6, 7, lg3[0], 1.85, -1.55); log2.rotation.x = Math.PI/2; });
+        bx(g, ART.woodMat(0xa8835e, .82), 4.4, 2.4, 3.4, 0, 1.5, .2);
+        cn(g, S(0x4d7a44,{rough:.95, map:ART.roofTex}), 3.6, 2.0, 4, 0, 3.7, .2, Math.PI/4);
+        bx(g, lampM, .55, .65, .08, 1, 1.6, 1.95);
+      } else if(r.id === 'frostmere'){ // ice-blue crystal hall
+        cy(g, S(0xd8edf7,{rough:.22, metal:.05, transparent:true, opacity:.93}), 2.0, 2.25, 2.7, 6, 0, 1.35, 0); // ice drum walls
+        [[0,4.6,1.0],[-1.3,3.8,.7],[1.3,3.95,.78]].forEach(function(sp){ var oc2 = oct(g, iceGlow, sp[2], sp[0], sp[1], 0); oc2.scale.y = 1.9; });
+        bx(g, S(0xffffff,{rough:.6}), 4.6, .3, 4.1, 0, .16, 0); // snow skirt
+        bx(g, lampM, .6, .8, .1, 0, 1.4, 2.1);
+      } else if(r.id === 'embercrag'){ // black-rock house, lava trim
+        bx(g, darkRock, 4.4, 2.6, 3.6, 0, 1.3, 0);
+        bx(g, S(0x2a2320,{rough:.95}), 4.8, .4, 4.0, 0, 2.8, 0);
+        bx(g, lavaM, 4.5, .22, .14, 0, 2.45, 1.83);
+        bx(g, emberM, .7, .7, .12, 1.1, 1.5, 1.84); bx(g, ART.woodMat(0x5c422a, .85), .95, 1.7, .1, -.8, .95, 1.84);
+        // Roof, chimney and a second window — a house, not a trimmed box
+        var er1 = bx(g, S(0x241e1b,{rough:.95, map:ART.roofTex}), 2.8, .18, 4.2, -1.14, 3.3, 0); er1.rotation.z = .58;
+        var er2 = bx(g, S(0x241e1b,{rough:.95, map:ART.roofTex}), 2.8, .18, 4.2, 1.14, 3.3, 0); er2.rotation.z = -.58;
+        bx(g, darkRock, .55, 1.4, .55, 1.4, 3.7, -1.0); // chimney
+        var esm = sph(g, S(0x9a958c,{rough:1, transparent:true, opacity:.38}), .55, 1.4, 4.9, -1.0); esm.scale.y = .8; // chimney smoke
+        bx(g, emberM, .62, .62, .12, -1.55, 1.55, 1.84); // second ember window
+        bx(g, lavaM, .3, .1, 2.6, -2.6, .06, 1.2); // a lava runnel in the yard
+      } else if(r.id === 'azure'){ // coral & plaster shore house
+        bx(g, S(0xf2ead6,{rough:.9, map:ART.plasterTex}), 4.2, 2.3, 3.4, 0, 1.15, 0);
+        cn(g, coralM, 3.4, 1.9, 4, 0, 3.25, 0, Math.PI/4);
+        cn(g, coralDk, .4, 1.1, 6, 2.4, .55, 1.6); cn(g, coralM, .32, .9, 6, -2.4, .45, -1.4);
+        bx(g, lampM, .55, .65, .08, .9, 1.35, 1.76);
+      } else if(r.id === 'stonefall'){ // stone quarry house, slab roof
+        bx(g, ART.stoneMat(0xcabfa8, .97), 4.6, 2.5, 3.8, 0, 1.25, 0);
+        bx(g, stoneDk, 5.1, .35, 4.3, 0, 2.68, 0);
+        bx(g, stoneM, .7, 1.6, .7, 1.5, 3.4, -1.1);
+        bx(g, lampM, .55, .65, .08, -1, 1.5, 1.96);
+      } else if(r.id === 'stormvale'){ // storm-dark tower house with a lightning rod
+        cy(g, S(0x4c5468,{rough:.92, map:ART.leafTex}), 1.9, 2.2, 4.6, 9, 0, 2.3, 0);
+        cn(g, slateM, 2.7, 2.2, 9, 0, 5.7, 0);
+        cy(g, goldM, .05, .05, 1.9, 4, 0, 7.6, 0); sph(g, stormM, .2, 0, 8.6, 0);
+        bx(g, lampM, .5, .65, .1, 0, 1.6, 2.02);
+      } else if(r.id === 'duskmire'){ // bog-stilt hut
+        [[-1.4, -1.2], [1.4, -1.2], [-1.4, 1.2], [1.4, 1.2]].forEach(function(pp){ cy(g, woodDk, .11, .13, 1.8, 6, pp[0], .9, pp[1]); });
+        bx(g, woodM, 3.8, .24, 3.4, 0, 1.85, 0);
+        bx(g, S(0x5c5244,{rough:.95, map:ART.plasterTex}), 3.3, 1.7, 2.9, 0, 2.8, 0);
+        cn(g, S(0x8a7a4a,{rough:1, map:ART.leafTex}), 2.8, 2.0, 8, 0, 4.65, 0);
+        bx(g, lampM, .5, .6, .08, .8, 2.8, 1.5);
+      } else { // skyridge — white sky dwelling, blue dome, pennant
+        bx(g, S(0xe9e2d2,{rough:.9, map:ART.plasterTex}), 4.0, 2.3, 3.3, 0, 1.15, 0);
+        var dome = sph(g, blueRoof, 2.2, 0, 2.3, 0); dome.scale.y = .55;
+        cy(g, goldM, .04, .04, 1.3, 4, 0, 4.1, 0);
+        var pen = bx(g, S(0xb8432c,{rough:.85}), .9, .4, .05, .45, 4.5, 0);
+        bx(g, lampM, .55, .65, .08, .9, 1.35, 1.7);
+      }
+    }
+  });
+
+  /* ================================================================
+     3) DENSER DRESSING — clustered forests, per-region ground
+        detail (instanced), glowing bog pools, sea-route buoys
+     ================================================================ */
+  // Clustered forest — trees grow in woods, not evenly scattered:
+  // grove centres are scattered, then each grove is planted thick.
+  (function(){
+    var NT2 = 850, dummy = new THREE.Object3D();
+    var trunkIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.26, .48, 2.6, 8), ART.std(0xffffff, {rough:.95, map:ART.barkTex}), NT2);
+    var crownIM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0, 1), ART.std(0xffffff, {rough:.92, map:ART.leafTex, flat:true}), NT2);
+    var crown2IM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0, 1), crownIM.material, NT2);
+    var crown3IM = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0, 1), crownIM.material, NT2);
+    var placed = 0, centres = 0, guard = 0;
+    var green = new THREE.Color(0x2f6b35), tmpC = new THREE.Color();
+    while(placed < NT2 && centres < 60 && guard < 400){
+      guard++;
+      var c = scatterPos(130, WORLD_R-40); if(!c) continue;
+      centres++;
+      var inGrove = 14 + Math.floor(Math.random()*10);
+      for(var i = 0; i < inGrove && placed < NT2; i++){
+        var a = Math.random()*Math.PI*2, rr = Math.sqrt(Math.random())*30;
+        var x = c[0] + Math.cos(a)*rr, z = c[1] + Math.sin(a)*rr;
+        if(Math.hypot(x, z) > WORLD_R-26 || Math.hypot(x, z) < 112) continue;
+        if(isWet(x, z, 4) || groundY(x, z) < .3 || distToRoad(x, z) < 6) continue;
+        (window.__treePts = window.__treePts || []).push([x, z]);
+        var sc = .8 + Math.random()*.9;
+        dummy.position.set(x, groundY(x, z)+1.05*sc-.25, z); dummy.scale.set(sc, sc*1.12, sc); dummy.rotation.set(0, Math.random()*3, 0); dummy.updateMatrix();
+        trunkIM.setMatrixAt(placed, dummy.matrix);
+        dummy.position.y = groundY(x, z)+3.75*sc-.25; dummy.scale.set(sc*(0.9+Math.random()*.35), sc*(0.8+Math.random()*.3), sc*(0.9+Math.random()*.35)); dummy.rotation.set(Math.random()*.4, Math.random()*3, Math.random()*.4); dummy.updateMatrix();
+        crownIM.setMatrixAt(placed, dummy.matrix);
+        var oa2=placed*2.399;
+        dummy.position.set(x+Math.cos(oa2)*1.05*sc, groundY(x, z)+3.0*sc-.25, z+Math.sin(oa2)*1.05*sc); dummy.scale.set(sc*.62, sc*.55, sc*.62); dummy.rotation.set(Math.random()*.5, Math.random()*3, Math.random()*.5); dummy.updateMatrix();
+        crown2IM.setMatrixAt(placed, dummy.matrix);
+        dummy.position.set(x-Math.cos(oa2)*.55*sc, groundY(x, z)+4.6*sc-.25, z-Math.sin(oa2)*.55*sc); dummy.scale.set(sc*.55, sc*.5, sc*.55); dummy.updateMatrix();
+        crown3IM.setMatrixAt(placed, dummy.matrix);
+        trunkIM.setColorAt(placed, new THREE.Color().setHSL(.07,.3,.3+Math.random()*.15));
+        var nr = regionAt(x, z);
+        tmpC.copy(green).lerp(new THREE.Color(nr.ground), .35).offsetHSL(0, 0, (Math.random()-.5)*.06);
+        if(nr.id==='frostmere') tmpC.lerp(new THREE.Color(0xe9f3f9), .62);
+        else if(nr.id==='duskmire') tmpC.offsetHSL(.03, -.04, -.035);
+        crownIM.setColorAt(placed, tmpC);
+        crown2IM.setColorAt(placed, tmpC.clone().offsetHSL(0, 0, .045));
+        crown3IM.setColorAt(placed, tmpC.clone().offsetHSL(0, 0, -.03));
+        placed++;
+      }
+    }
+    trunkIM.count = placed; crownIM.count = placed; crown2IM.count = placed; crown3IM.count = placed;
+    trunkIM.castShadow = true; crownIM.castShadow = true; crown2IM.castShadow = true; crown3IM.castShadow = true;
+    scene.add(trunkIM); scene.add(crownIM); scene.add(crown2IM); scene.add(crown3IM);
+    window.__clusterTrees = placed;
+  })();
+  // Per-region ground detail, instanced: Frostmere/Skyridge crystals,
+  // Azure shore coral, Duskmire glow-shrooms, Embercrag lava rocks.
+  (function(){
+    var dummy = new THREE.Object3D();
+    function scatterIn(regionIds, tries, accept){
+      var out = [];
+      for(var i = 0; i < tries; i++){
+        var a = Math.random()*Math.PI*2, rr = 60 + Math.sqrt(Math.random())*230;
+        var r = regionIds[Math.floor(Math.random()*regionIds.length)];
+        var x = r.x + Math.cos(a)*rr, z = r.z + Math.sin(a)*rr;
+        if(regionAt(x, z) !== r) continue;
+        if(isWet(x, z, 2) || distToRoad(x, z) < 5 || groundY(x, z) < .2) continue;
+        if(accept && !accept(x, z)) continue;
+        out.push([x, z]);
+      }
+      return out;
+    }
+    var cryPts = scatterIn([FM, SK], 900);
+    var cryIM = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 2.0, 6), iceGlow, Math.max(1, cryPts.length));
+    cryPts.forEach(function(p, i){ var s = .7+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.8*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set((Math.random()-.5)*.2, Math.random()*3, (Math.random()-.5)*.2); dummy.updateMatrix(); cryIM.setMatrixAt(i, dummy.matrix); });
+    cryIM.count = cryPts.length; scene.add(cryIM);
+    // Coral on the dry shore ring around Azure's water spots
+    var coralPts = [];
+    WATER_SPOTS.forEach(function(wp){
+      if(Math.hypot(wp.x-AZ.x, wp.z-AZ.z) > 330) return;
+      for(var i = 0; i < 60; i++){
+        var a = Math.random()*Math.PI*2, rr = wp.r + 2 + Math.random()*15;
+        var x = wp.x + Math.cos(a)*rr, z = wp.z + Math.sin(a)*rr;
+        // Shore test by height, not by the (deliberately conservative)
+        // water-spot discs: ground above .3 stands clear of the water
+        // plane (.03) even where two bay discs overlap on the chart.
+        var gy = groundY(x, z);
+        if(gy < .3 || gy > 2.4 || distToRoad(x, z) < 4) continue;
+        coralPts.push([x, z]);
+      }
+    });
+    var coralIM = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.3, 7), coralM, Math.max(1, coralPts.length));
+    coralPts.forEach(function(p, i){ var s = .7+Math.random()*1.2; dummy.position.set(p[0], groundY(p[0], p[1])+.5*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(0, Math.random()*3, 0); dummy.updateMatrix(); coralIM.setMatrixAt(i, dummy.matrix); });
+    coralIM.count = coralPts.length; scene.add(coralIM);
+    // Glow-shrooms ringing Duskmire's bog pools
+    var mushPts = [];
+    WATER_SPOTS.forEach(function(wp){
+      if(Math.hypot(wp.x-DM.x, wp.z-DM.z) > 190) return;
+      for(var i = 0; i < 22; i++){
+        var a = Math.random()*Math.PI*2, rr = wp.r + 3 + Math.random()*9;
+        var x = wp.x + Math.cos(a)*rr, z = wp.z + Math.sin(a)*rr;
+        if(isWet(x, z, 1)) continue;
+        mushPts.push([x, z]);
+      }
+    });
+    var mushIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.34, 8, 6), S(0x8a6fc9, {rough:.5, emissive:0x3c2472, emissiveIntensity:.9}), Math.max(1, mushPts.length));
+    mushPts.forEach(function(p, i){ var s = .7+Math.random()*1.3; dummy.position.set(p[0], groundY(p[0], p[1])+.3*s, p[1]); dummy.scale.set(s, s*.6, s); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); mushIM.setMatrixAt(i, dummy.matrix); });
+    mushIM.count = mushPts.length; scene.add(mushIM);
+    var lavaPts = scatterIn([EC], 500);
+    var lavaIM = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.6), S(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), Math.max(1, lavaPts.length));
+    lavaPts.forEach(function(p, i){ var s = .6+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.3*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(Math.random(), Math.random()*3, Math.random()); dummy.updateMatrix(); lavaIM.setMatrixAt(i, dummy.matrix); });
+    lavaIM.count = lavaPts.length; scene.add(lavaIM);
+    window.__detailCounts = {crystals:cryPts.length, coral:coralPts.length, shrooms:mushPts.length, lavaRocks:lavaPts.length};
+  })();
+  // Duskmire bog pools get a faint umbral glow at their heart
+  WATER_SPOTS.forEach(function(wp){
+    if(Math.hypot(wp.x-DM.x, wp.z-DM.z) > 190) return;
+    var glow = new THREE.Mesh(new THREE.CircleGeometry(wp.r*.45, 18), new THREE.MeshBasicMaterial({color:0x8a6fc9, transparent:true, opacity:.16, depthWrite:false}));
+    glow.rotation.x = -Math.PI/2; glow.position.set(wp.x, .07, wp.z); glow.name = 'ground'; scene.add(glow);
+  });
+  // Sea-route buoys — a dotted sailing lane between the Azure isles
+  (function(){
+    var buoyM = S(0xd94848, {rough:.5}), buoyTop = S(0xffffff, {rough:.4, emissive:0x888888, emissiveIntensity:.3});
+    var routes = [
+      [subPos(AZ, 'Sapphire Bay'), subPos(AZ, 'Tidewatch')],
+      [subPos(AZ, 'Sapphire Bay'), subPos(AZ, 'Coral Spire')],
+      [subPos(AZ, 'Sapphire Bay'), subPos(AZ, 'The Blue Grotto')],
+      [subPos(AZ, 'Tidewatch'), [0, 246]]
+    ];
+    routes.forEach(function(rt){
+      var dx = rt[1][0]-rt[0][0], dz = rt[1][1]-rt[0][1], len = Math.hypot(dx, dz), n = Math.floor(len/30);
+      for(var i = 1; i < n; i++){
+        var bg = new THREE.Group();
+        bg.position.set(rt[0][0]+dx*i/n, .3, rt[0][1]+dz*i/n);
+        var b1 = sph(bg, buoyM, .42, 0, 0, 0); b1.scale.y = .8;
+        sph(bg, buoyTop, .16, 0, .5, 0);
+        scene.add(bg);
+      }
+    });
+  })();
+  window.__detailBuilt = detailPlaces.length;
+}
+window.__detailAudit = function(){
+  var wet = [];
+  detailPlaces.forEach(function(p){ if(p.mode === 'dry' && isWet(p.x, p.z, 1)) wet.push(p.name + '@' + Math.round(p.x) + ',' + Math.round(p.z)); });
+  return {places: detailPlaces.length, wet: wet.length, bad: wet.slice(0, 20), counts: window.__detailCounts || {}, clusterTrees: window.__clusterTrees || 0, fallTexs: (window.__fallTexs || []).length};
+};
+
+
+async function initWorld(){
+  if(worldBuilt){
+    if(playerMesh){ scene.remove(playerMesh); }
+    if(kinariMesh){ scene.remove(kinariMesh); }
+    playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+    playerMesh.position.set(SPAWN.x,0,SPAWN.z); scene.add(playerMesh);
+    if(player) ensureCollection();
+    kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(SPAWN.x-1.4,0,SPAWN.z+1); scene.add(kinariMesh);
+    enableShadows(playerMesh); enableShadows(kinariMesh);
+    shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
+    refreshSanctuaryVisuals(); syncResidents();
+    startGameLoop(); return;
+  }
+  worldBuilt=true;
+  var wlEl=byId('worldLoading'); if(wlEl) wlEl.classList.add('on');
+  setBuildProgress(2, 'Waking the continent…');
+  await buildYield();
+  var wrap=byId('gameCanvasWrap'); wrap.innerHTML='';
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x9fc8e8);
+  scene.fog=new THREE.Fog(0xbdd9ea, 300, 1500); // pale blue atmospheric haze (board reference) — distance melts into sky, not green
+  camera=new THREE.PerspectiveCamera(55, innerWidth/innerHeight, .1, 3600);
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth<820 ? 1.6 : 2)); // phones render fewer pixels per frame — the biggest single frame-rate win there
+  // Richer rendering: sRGB output, filmic tone mapping, soft shadows
+  if('outputEncoding' in renderer) renderer.outputEncoding=THREE.sRGBEncoding;
+  if('toneMapping' in renderer){ renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.2; } // brighter high-key daylight
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  wrap.appendChild(renderer.domElement);
+  clock=new THREE.Clock();
+
+  // Warmer sun, softer sky/ground ambient, gentle warm fill.
+  // References are kept on window so the day/night cycle (in the
+  // game loop) can relight the whole scene from the in-game clock.
+  var hemi=new THREE.HemisphereLight(0xfff3d6, 0x3a5c40, .95); scene.add(hemi); window.__hemi=hemi;
+  var amb=new THREE.AmbientLight(0xffe9c4, .22); scene.add(amb); window.__amb=amb;
+  var sun=new THREE.DirectionalLight(0xffdf9e, 1.3);
+  sun.position.set(120,180,80);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.camera.left=-70; sun.shadow.camera.right=70; sun.shadow.camera.top=70; sun.shadow.camera.bottom=-70;
+  sun.shadow.camera.near=10; sun.shadow.camera.far=420; sun.shadow.bias=-0.0006; sun.shadow.radius=4;
+  scene.add(sun); scene.add(sun.target);
+  window.__sun=sun;
+  var fill=new THREE.DirectionalLight(0xbfe0ff, .28); fill.position.set(-90,60,-120); scene.add(fill); window.__fill=fill;
+  // The explorer's lantern — ONE warm point light that fades up as
+  // darkness falls, so the player and their Kinari stay readable at
+  // night and nearby ground pools with light. Off by day.
+  var lantern=new THREE.PointLight(0xffb36b, 0, 30, 1.35); scene.add(lantern); window.__lantern=lantern;
+  // Portal lights live here from the very first frame (intensity 0
+  // until a portal borrows one), so opening/closing a portal later
+  // never changes the scene's light count — see spawnPortal.
+  initPortalLights();
+
+  // ---- Sky — a real sky, not a flat backdrop: a gradient dome
+  // (deep zenith blue melting through soft mid-sky to a warm, hazy
+  // horizon), the sun drawn into it as a disc with a warm glow, and
+  // a layer of soft cloud puffs drifting far overhead. The dome and
+  // clouds follow the player (see the game loop), so the horizon
+  // stays a horizon wherever you stand. ----
+  var skyMat=new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite:false,
+    uniforms:{
+      sunDir:{ value:new THREE.Vector3(120,180,80).normalize() },
+      // Day/night palette — the defaults are the daytime values; the
+      // cycle in the game loop rewrites these uniforms every frame.
+      uZen:{ value:new THREE.Color(0.19,0.40,0.74) },
+      uMid:{ value:new THREE.Color(0.50,0.72,0.91) },
+      uHor:{ value:new THREE.Color(0.90,0.96,0.88) },
+      uSunCol:{ value:new THREE.Color(1.0,0.86,0.56) },
+      uSunI:{ value:1.0 }
+    },
+    vertexShader:'varying vec3 vDir; void main(){ vDir=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader:[
+      'varying vec3 vDir; uniform vec3 sunDir; uniform vec3 uZen; uniform vec3 uMid; uniform vec3 uHor; uniform vec3 uSunCol; uniform float uSunI;',
+      'void main(){',
+      ' float h=clamp(vDir.y,-1.0,1.0);',
+      ' vec3 col=mix(uHor, uMid, smoothstep(0.0,0.22,h));',
+      ' col=mix(col, uZen, smoothstep(0.18,0.65,h));',
+      ' col=mix(uHor*0.72, col, smoothstep(-0.10,0.01,h));',
+      ' float s=max(dot(normalize(vDir), normalize(sunDir)), 0.0);',
+      ' col+=uSunCol*pow(s,240.0)*1.25*uSunI;',
+      ' col+=uSunCol*pow(s,8.0)*0.15*uSunI;',
+      ' gl_FragColor=vec4(col,1.0); }'
+    ].join('\n')
+  });
+  window.__skyMat=skyMat;
+  var skyDome=new THREE.Mesh(new THREE.SphereGeometry(3100, 28, 14), skyMat);
+  skyDome.name='sky'; skyDome.frustumCulled=false; skyDome.userData.noCast=true; scene.add(skyDome);
+  window.__sky=skyDome;
+  var cloudGroup=new THREE.Group(); cloudGroup.name='clouds';
+  var cloudMat=new THREE.MeshLambertMaterial({color:0xffffff, transparent:true, opacity:.9});
+  var cloudShadeM=new THREE.MeshLambertMaterial({color:0xdfe9f2, transparent:true, opacity:.85});
+  for(var ci=0; ci<24; ci++){
+    var cg=new THREE.Group();
+    var puffs=4+Math.floor(Math.random()*3);
+    for(var cp=0; cp<puffs; cp++){
+      var pr=14+Math.random()*20;
+      var pm=new THREE.Mesh(new THREE.SphereGeometry(pr,14,10), cp%2?cloudShadeM:cloudMat);
+      // Puffs stack UP as well as across — a domed, cauliflower top over
+      // a shaded base, not a row of flat pills.
+      pm.position.set((cp-(puffs-1)/2)*pr*.92, (cp===0? 2.5 : Math.random()*pr*.30), (Math.random()-.5)*16);
+      pm.scale.y=.68; pm.userData.noCast=true; cg.add(pm);
+      if(cp===1){ var top=new THREE.Mesh(new THREE.SphereGeometry(pr*.55,12,9), cloudMat); top.position.set(pm.position.x, pm.position.y+pr*.42, pm.position.z); top.scale.y=.75; top.userData.noCast=true; cg.add(top); }
+    }
+    var ca=Math.random()*Math.PI*2, cr2=200+Math.random()*1150;
+    cg.position.set(Math.cos(ca)*cr2, 125+Math.random()*85, Math.sin(ca)*cr2);
+    cloudGroup.add(cg);
+  }
+  scene.add(cloudGroup); window.__clouds=cloudGroup; window.__cloudMats=[cloudMat, cloudShadeM];
+
+  // Stars and the moon — children of the sky dome, so they ride
+  // along with the player for free. Both start invisible; the
+  // day/night cycle fades them in as the sun drops.
+  (function(){
+    var starGeo=new THREE.BufferGeometry(); var sp2=[];
+    for(var si=0; si<850; si++){
+      var sx=(Math.random()*2-1), sy=Math.random()*0.92+0.06, sz=(Math.random()*2-1);
+      var sl=Math.hypot(sx, sy, sz)||1;
+      sp2.push(sx/sl*2880, sy/sl*2880, sz/sl*2880);
+    }
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp2, 3));
+    var starMat=new THREE.PointsMaterial({color:0xdfeaff, size:2.6, sizeAttenuation:false, transparent:true, opacity:0, depthWrite:false, fog:false});
+    var stars=new THREE.Points(starGeo, starMat);
+    stars.frustumCulled=false; stars.userData.noCast=true;
+    skyDome.add(stars); window.__stars=starMat;
+    var mc=document.createElement('canvas'); mc.width=mc.height=128;
+    var mg=mc.getContext('2d');
+    var grad=mg.createRadialGradient(64,64,10, 64,64,62);
+    grad.addColorStop(0,'rgba(238,244,255,1)'); grad.addColorStop(0.55,'rgba(214,228,252,0.95)');
+    grad.addColorStop(0.72,'rgba(170,196,238,0.35)'); grad.addColorStop(1,'rgba(170,196,238,0)');
+    mg.fillStyle=grad; mg.fillRect(0,0,128,128);
+    mg.globalAlpha=0.16; mg.fillStyle='#8fa8cc'; // faint maria
+    [[48,52,11],[76,70,8],[58,82,6],[84,44,5]].forEach(function(c){ mg.beginPath(); mg.arc(c[0],c[1],c[2],0,7); mg.fill(); });
+    var moonTex=new THREE.CanvasTexture(mc);
+    var moonMat=new THREE.SpriteMaterial({map:moonTex, transparent:true, opacity:0, depthWrite:false, fog:false});
+    var moon=new THREE.Sprite(moonMat); moon.scale.set(340,340,1); moon.userData.noCast=true;
+    skyDome.add(moon); window.__moon=moon; window.__moonMat=moonMat;
+  })();
+
+  // Sea beyond the continent, then the continent itself — a subdivided
+  // ground mesh displaced by groundY() and coloured per-vertex, so the
+  // land rolls, each region's biome tints its ground, meadows vary
+  // patch by patch, and the rim runs down to a real shoreline.
+  var sea=new THREE.Mesh(new THREE.RingGeometry(0.5, 2700, 128, 18), waterMat(0x2f9fd0, .96, 12, 12, .006, .004));
+  sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
+  regWaterSurf(sea, .16, .011); // the open sea swells gently on its vertices
+  foamRing(0, 0, 916, 950, -.28, .5); // foam where the raised coast drops into the sea — it laps (opacity breathes in the loop)
+  await buildStep(9, 'Shaping the continent…');
+  var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
+  gGeo.rotateX(-Math.PI/2);
+  (function paintTerrain(){
+    var pos=gGeo.attributes.position, cols=[];
+    var cGrassA=new THREE.Color(0x55803f), cGrassB=new THREE.Color(0x3d6b35), cRock=new THREE.Color(0x7d7a6d),
+        cSand=new THREE.Color(0xcbb489), cDeep=new THREE.Color(0x2c5a4a), tmp=new THREE.Color(), bc=new THREE.Color(), rc=new THREE.Color(),
+        cSnow=new THREE.Color(0xe8eef2), cSkyG=new THREE.Color(0x7fae7d), cMeadow=new THREE.Color(0x6d8a3f);
+    for(var vi=0; vi<pos.count; vi++){
+      var vx=pos.getX(vi), vz=pos.getZ(vi), vr=Math.hypot(vx, vz), vh=groundY(vx, vz);
+      pos.setY(vi, vh);
+      var patch=.5+.5*Math.sin(vx*.018+2.0)*Math.cos(vz*.016-1.0)+.25*Math.sin(vx*.0043)*Math.sin(vz*.0057+3.0);
+      tmp.copy(cGrassB).lerp(cGrassA, Math.max(0, Math.min(1, patch)));
+      // Large-scale variation that reads at PLAY zoom, not just up
+      // close: broad meadow/dry patches tens of units across drift
+      // over the small detail.
+      var bigPatch=.5+.5*Math.sin(vx*.0031+1.2)*Math.cos(vz*.0027-.4)+.3*Math.sin((vx+vz)*.0016+2.2);
+      tmp.lerp(cMeadow, Math.max(0, Math.min(1, (bigPatch-.45)*.8))*.38);
+      // Organic biome blend: every vertex takes a distance-weighted
+      // mix of ALL regions in warped space (regionAt's warp), so the
+      // biome colours bend and flow into each other across shared,
+      // wavy borders — no circles, and no unclaimed gaps between them.
+      var wx=warpX(vx, vz), wz=warpZ(vx, vz), wr2=0, wg2=0, wb2=0, wsum=0;
+      for(var ri2=0; ri2<REGIONS.length; ri2++){
+        var rg=REGIONS[ri2], dd=Math.hypot(wx-rg.x, wz-rg.z), w=1/Math.pow(dd+60, 4);
+        rc.setHex(rg.ground); wr2+=rc.r*w; wg2+=rc.g*w; wb2+=rc.b*w; wsum+=w;
+      }
+      var cd0=Math.hypot(wx, wz), w0=1/Math.pow(cd0+60, 4); // Crosshaven's hub green
+      rc.setHex(0x6f7f4c); wr2+=rc.r*w0; wg2+=rc.g*w0; wb2+=rc.b*w0; wsum+=w0;
+      bc.setRGB(wr2/wsum, wg2/wsum, wb2/wsum);
+      tmp.lerp(bc, .78);
+      // Frostmere wears real snow — bright, slightly blue-white ground
+      // with the biome tint only ghosting through — and Skyridge's
+      // isles get pale sky-meadow variation instead of flat sage.
+      var fmd=Math.hypot(wx-615, wz+615);
+      if(fmd<460) tmp.lerp(cSnow, smoothstep(460, 190, fmd)*.82*(0.75+0.25*Math.sin(vx*.05)*Math.cos(vz*.045)));
+      var skd=Math.hypot(wx, wz+450);
+      if(skd<340) tmp.lerp(cSkyG, smoothstep(340, 150, skd)*.4);
+      // Azure Reach beaches: low ground in the Reach turns to sand, so
+      // every isle and bay wears a pale beach rim above the waterline.
+      var azr=regionById('azure');
+      if(Math.hypot(wx-azr.x, wz-azr.z)<430 && vh<0.65) tmp.lerp(cSand, smoothstep(.65, .05, vh)*.85);
+      if(vh>4.4) tmp.lerp(cRock, smoothstep(4.4, 7.5, vh)*.45); // only true high ground reads as rock now the land itself is raised
+      if(vr>900) tmp.lerp(cSand, smoothstep(900, 978, vr)*.75);
+      // The waterline sand strip — a SHORT flat band right at the
+      // water's edge wherever land actually meets water (coast,
+      // basins, the moat ring, the stream): sand by height, gated by
+      // proximity to real water so inland hollows stay grass.
+      if(vh<1.15 && vh>-.55){
+        var prox=0;
+        if(vr>845) prox=1;
+        else if(Math.abs(vr-177)<48) prox=1;
+        else { for(var bi2=0; bi2<WATER_BASINS.length; bi2++){ var bb3=WATER_BASINS[bi2]; if(Math.hypot(vx-bb3.x, vz-bb3.z) < bb3.s*2.6){ prox=1; break; } } }
+        if(!prox && typeof STREAM_PTS!=='undefined'){ for(var si3=0; si3<STREAM_PTS.length-1; si3++){ if(distToSeg(vx, vz, STREAM_PTS[si3][0], STREAM_PTS[si3][1], STREAM_PTS[si3+1][0], STREAM_PTS[si3+1][1])<26){ prox=1; break; } } }
+        if(prox) tmp.lerp(cSand, smoothstep(1.15, .3, vh)*.8);
+      }
+      if(vh<-.4) tmp.lerp(cDeep, Math.min(1, (-vh-.4)/2.2)*.6);
+      cols.push(tmp.r, tmp.g, tmp.b);
+    }
+    gGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    gGeo.computeVertexNormals();
+  })();
+  // Fine ground grain, tiled over the vertex colours, so the surface
+  // has texture at boot level as well as patch colour at play zoom.
+  var gTexC=document.createElement('canvas'); gTexC.width=gTexC.height=256;
+  (function(){ var gg=gTexC.getContext('2d'); gg.fillStyle='#f4f1ea'; gg.fillRect(0,0,256,256);
+    for(var gi=0; gi<2600; gi++){ gg.fillStyle=(gi%3?'rgba(120,110,90,':'rgba(255,255,255,')+(0.05+((gi*29)%10)/10*0.13)+')'; gg.fillRect((gi*67)%256, (gi*113)%256, 1+((gi*13)%3), 1+((gi*7)%2)); }
+    for(var gj=0; gj<130; gj++){ gg.fillStyle='rgba(105,95,75,'+(0.05+((gj*17)%10)/10*0.1)+')'; gg.fillRect((gj*41)%256, (gj*97)%256, 5+((gj*11)%9), 1.4); }
+  })();
+  var gTex=new THREE.CanvasTexture(gTexC); gTex.wrapS=gTex.wrapT=THREE.RepeatWrapping; gTex.repeat.set(150,150);
+  if('colorSpace' in gTex && THREE.SRGBColorSpace) gTex.colorSpace=THREE.SRGBColorSpace;
+  var ground=new THREE.Mesh(gGeo, new THREE.MeshStandardMaterial({vertexColors:true, roughness:1, metalness:0, map:gTex}));
+  ground.receiveShadow=true; ground.name='ground'; scene.add(ground);
+
+  await buildStep(20, 'Raising landmarks and waters…');
+  // Region signature features — the biome tint now lives in the
+  // terrain's vertex colours; these are the landmark waters & wonders.
+  REGIONS.forEach(function(r){
+    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), waterMat(0x3f8fc4, .85, 3, 3, .009, .006)); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
+    if(r.id==='embercrag'){ var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), new THREE.MeshStandardMaterial({color:0xd96a2c, roughness:.6, emissive:0x5c2400})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); scene.add(lv); }
+    if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), new THREE.MeshStandardMaterial({color:0xd8ecf5, roughness:.22, metalness:.05})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
+    // sub-location labels
+    r.subs.forEach(function(s){
+      var lb=labelSprite(s[0], '#ffffff', 8.5);
+      // The Ancients' Grove label stands BESIDE the giant trunk and
+      // high, so the trunk never swallows it.
+      var lox = s[0]==="The Ancients' Grove" ? -13 : 0, loz = s[0]==="The Ancients' Grove" ? 9 : 0, loy = s[0]==="The Ancients' Grove" ? 7.5 : 0;
+      lb.position.set(r.x+s[1]+lox, 4.6+loy+groundY(r.x+s[1], r.z+s[2]), r.z+s[2]+loz); scene.add(lb);
+    });
+  });
+
+  // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
+  // runs from the pond down past the Meadow Trail — all sitting in the
+  // basins groundY() carves for them, so the water meets a real shore.
+  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), waterMat(0x3f8fc4, .87, 3, 3, .011, .007));
+  pond.rotation.x=-Math.PI/2; pond.position.set(-498, .03, -42); pond.name='ground'; scene.add(pond);
+  foamRing(-498, -42, 19, 27, .09, .5); // foam at the pond's true waterline, inside its steep new banks
+  [[-450,540,27],[-567,447,22.5],[-420,423,25.5],[-435,455,24],[-565,555,24],[-465,575,22],[-535,405,22]].forEach(function(p){
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), waterMat(0x51628c, .87, 2, 2, .011, .007));
+    pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
+  });
+  (function(){
+    var pts=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]];
+    var verts=[], idx=[], uvs=[];
+    for(var i=0; i<pts.length; i++){
+      var p=pts[i], q=pts[Math.min(i+1, pts.length-1)], o=pts[Math.max(i-1, 0)];
+      var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx, dz)||1, nx=-dz/dl*3.9, nz=dx/dl*3.9;
+      var lx=p[0]+nx, lz=p[1]+nz, rx2=p[0]-nx, rz2=p[1]-nz;
+      verts.push(lx, groundY(lx, lz)+.07, lz, rx2, groundY(rx2, rz2)+.07, rz2);
+      uvs.push(i*1.4, 0, i*1.4, 1); // u runs along the course, so the scrolling wave texture reads as flow
+      if(i>0){ var a=(i-1)*2; idx.push(a, a+1, a+2, a+1, a+3, a+2); }
+    }
+    var sg=new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    sg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    sg.setIndex(idx); sg.computeVertexNormals();
+    var streamMat=waterMat(0x4aa3c7, .84, 1, 1, -.32, 0); // fast u-scroll — the stream flows from the pond toward Crosshaven
+    streamMat.side=THREE.DoubleSide;
+    var stream=new THREE.Mesh(sg, streamMat);
+    stream.name='ground'; scene.add(stream);
+  })();
+
+
+  // ---- Prototype-map layout: island Crosshaven, sky isles, islets ----
+  (function buildLayout(){
+    var waterM=waterMat(0x3f8fc4, .88, 5, 5, .01, .006);
+    var woodM=ART.woodMat(0xcfa878, .78);
+    var woodD=ART.woodMat(0xa87f52, .82);
+    var deckM=ART.woodMat(0xcfa878, .78); // the bridge decks get their own plank run — grain along the span, softer striping
+    deckM.map=ART.woodTex.clone(); deckM.map.needsUpdate=true; deckM.map.wrapS=deckM.map.wrapT=THREE.RepeatWrapping; deckM.map.repeat.set(1, 9);
+    var stoneM2=ART.stoneMat(0xe6dfd2, .92);
+    // The moat — Crosshaven's lake RING (the plaza island sits inside
+    // it). A ring, not a disc: the old full disc also painted a blue
+    // annulus across the island's dry shore inside the waterline.
+    var moat=new THREE.Mesh(new THREE.RingGeometry(130, 224, 144, 5), waterM); // finer segments — no hard faceted polygon edges
+    moat.rotation.x=-Math.PI/2; moat.position.y=.02; moat.name='ground'; scene.add(moat);
+    regWaterSurf(moat, .05, .05); // the moat ripples gently on its vertices too
+    foamRing(0, 0, 152, 169, .08, .55); // foam lapping the plaza island's steep bank
+    foamRing(0, 0, 187, 204, .08, .5);  // foam lapping the outer shore
+    // Bridges on every road out of the island (N/E/W/S and the diagonals)
+    REGIONS.forEach(function(r){
+      var ang=Math.atan2(r.x, r.z);
+      var bg=new THREE.Group();
+      var deck=new THREE.Mesh(new THREE.BoxGeometry(8.6,.5,108), deckM); deck.position.y=.28; bg.add(deck);
+      [-4.1,4.1].forEach(function(off){ var rail=new THREE.Mesh(new THREE.BoxGeometry(.28,.8,108), woodD); rail.position.set(off,.85,0); bg.add(rail); });
+      for(var bp2=-48; bp2<=48; bp2+=12){ var post=new THREE.Mesh(new THREE.BoxGeometry(8.2,1.1,.5), woodD); post.position.set(0,-.3,bp2); bg.add(post); }
+      // Rail posts along both handrails, and stone piers dropping
+      // into the moat — the deck is carried, not a floating slab.
+      for(var rp3=-48; rp3<=48; rp3+=8){ [-4.1,4.1].forEach(function(off){ var rpost=new THREE.Mesh(new THREE.BoxGeometry(.22,1.05,.22), woodD); rpost.position.set(off,.95,rp3); bg.add(rpost); }); }
+      [-38,-13,13,38].forEach(function(pz3){ var pier=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.5,3.6,8), stoneM2); pier.position.set(0,-1.5,pz3); bg.add(pier); });
+      bg.position.set(Math.sin(ang)*177, LAND_LIFT, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
+      foamDisc(Math.sin(ang)*177, Math.cos(ang)*177, 6.4, .07, .5); // foam swirling where the bridge crosses the moat
+    });
+    // ---- THE CASTLE — walls, gates, a true moat, and the keep ----
+    // Crosshaven is a castle now, not an open plaza town: a stone
+    // curtain wall rings the island at WALL_R, with battlements, a
+    // tower at every wedge midpoint between roads, and a gatehouse
+    // on every road where it leaves the city — the Grand Gate (the
+    // Azure road, south) grander than the rest. Every bridge starts
+    // at its gate and crosses the moat, and the moat's banks are
+    // faced in stone so the water reads as a dug moat hugging the
+    // walls, not a vague lake. Repeated pieces share geometries and
+    // materials throughout, and the merlons are one InstancedMesh.
+    var WALL_R=121;
+    window.__wallR=WALL_R;
+    var wallMat=stoneM2;
+    var trimMat=ART.stoneMat(0xcfc4ae, .95);
+    var slateMat=new THREE.MeshLambertMaterial({color:0x2e4a6b});
+    var goldMat=new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x6a4a08});
+    var unitBox=new THREE.BoxGeometry(1,1,1);
+    var gateDirs=REGIONS.map(function(r){ var l=Math.hypot(r.x, r.z); return {ux:r.x/l, uz:r.z/l, id:r.id, name:r.name}; });
+    window.__gatePts=gateDirs.map(function(gd){ return {id:gd.id, x:+(gd.ux*WALL_R).toFixed(1), z:+(gd.uz*WALL_R).toFixed(1)}; });
+    // Moat revetment — vertical stone faces at both true waterlines
+    // (foam rings already lap there), so the moat reads as a
+    // channelled ring: an inner bank under the walls, an outer bank
+    // on the far shore, water held between them.
+    [159.5, 198.5].forEach(function(rr9){
+      var revMat=ART.stoneMat(0xbfb49c, .97); revMat.side=THREE.DoubleSide;
+      var rev=new THREE.Mesh(new THREE.CylinderGeometry(rr9, rr9, 2.3, 128, 1, true), revMat);
+      rev.position.y=-.15; rev.name='ground'; scene.add(rev);
+    });
+    // Curtain wall — chord segments with a parapet, instanced
+    // merlons along the outer lip, and a chain of colliders so the
+    // wall is solid: the gates (and their bridges) are the only
+    // way in or out.
+    var wallSegCount=0;
+    var wallSegPts=[]; // every visible wall piece (segments + gate cheeks), for __testCastle's gap check
+    window.__wallSegPts=wallSegPts;
+    (function buildWall(){
+      var step=0.098, WALL_H=6.4;
+      for(var a=0; a<Math.PI*2-0.001; a+=step){
+        var mid=a+step/2, mx=Math.cos(mid)*WALL_R, mz=Math.sin(mid)*WALL_R;
+        if(distToRoadLine(mx, mz)<8.6) continue; // a gate opening
+        var segLen=2*WALL_R*Math.sin(step/2)+0.7, gy=groundY(mx, mz);
+        var seg=new THREE.Mesh(unitBox, wallMat);
+        seg.scale.set(segLen, WALL_H, 2.4); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=-mid-Math.PI/2; scene.add(seg);
+        var par=new THREE.Mesh(unitBox, trimMat);
+        par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; scene.add(par);
+        wallSegPts.push({x:mx, z:mz, len:segLen});
+        wallSegCount++;
+      }
+      var merlonAngs=[];
+      for(var ma=0; ma<Math.PI*2; ma+=0.0182){
+        if(distToRoadLine(Math.cos(ma)*WALL_R, Math.sin(ma)*WALL_R)<8.8) continue;
+        merlonAngs.push(ma);
+      }
+      var merlonIM=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,.95,.55), trimMat, merlonAngs.length);
+      var dummy=new THREE.Object3D();
+      merlonAngs.forEach(function(ma2, mi2){
+        dummy.position.set(Math.cos(ma2)*(WALL_R+1.05), groundY(Math.cos(ma2)*WALL_R, Math.sin(ma2)*WALL_R)+6.78, Math.sin(ma2)*(WALL_R+1.05));
+        dummy.rotation.set(0, -ma2-Math.PI/2, 0); dummy.updateMatrix();
+        merlonIM.setMatrixAt(mi2, dummy.matrix);
+      });
+      merlonIM.count=merlonAngs.length; scene.add(merlonIM);
+      var colCount=0;
+      for(var ca=0; ca<Math.PI*2; ca+=0.038){
+        var cx=Math.cos(ca)*WALL_R, cz=Math.sin(ca)*WALL_R;
+        if(distToRoadLine(cx, cz)<7.6) continue; // the gate gaps stay open
+        colliders.push({x:cx, z:cz, r:2.9}); colCount++;
+      }
+      window.__wallStats={segments:wallSegCount, merlons:merlonAngs.length, colliders:colCount};
+    })();
+    // Wall towers — shared geometry, slate roofs, gold finials.
+    var towerBodyGeo=new THREE.CylinderGeometry(1, 1.18, 1, 10);
+    var towerRimGeo=new THREE.CylinderGeometry(1.22, 1.22, .5, 10);
+    var towerRoofGeo=new THREE.ConeGeometry(1.55, 2.3, 10);
+    function wallTower(x, z, h, rr){
+      var g=new THREE.Group();
+      var body=new THREE.Mesh(towerBodyGeo, wallMat); body.scale.set(rr, h, rr); body.position.y=h/2-.4; g.add(body);
+      var rim=new THREE.Mesh(towerRimGeo, trimMat); rim.scale.set(rr, 1, rr); rim.position.y=h-.35; g.add(rim);
+      var roof=new THREE.Mesh(towerRoofGeo, slateMat); roof.scale.set(rr, 1, rr); roof.position.y=h+.8; g.add(roof);
+      var fin=new THREE.Mesh(new THREE.OctahedronGeometry(.32), goldMat); fin.position.y=h+2.1; g.add(fin);
+      g.position.set(x, groundY(x, z), z); scene.add(g);
+      colliders.push({x:x, z:z, r:rr+.5});
+      return g;
+    }
+    // A tower at every wedge midpoint between gates.
+    var gateAngles=gateDirs.map(function(gd){ return Math.atan2(gd.uz, gd.ux); }).sort(function(a,b){ return a-b; });
+    for(var wi=0; wi<gateAngles.length; wi++){
+      var wa1=gateAngles[wi], wa2=gateAngles[(wi+1)%gateAngles.length]+(wi===gateAngles.length-1? Math.PI*2 : 0);
+      var midA=(wa1+wa2)/2;
+      wallTower(Math.cos(midA)*WALL_R, Math.sin(midA)*WALL_R, 10, 2.7);
+    }
+    // Gatehouses — one per road: twin towers flanking the wall gap,
+    // a battlemented lintel over the bridge deck (opening 9+ wide
+    // and 5.5+ high, so the deck and the explorer pass cleanly),
+    // hanging banners, and the compass-star in gold over the arch.
+    // Each bridge now visibly starts at its gate.
+    var bannerMats=[new THREE.MeshLambertMaterial({color:0xb8432c, side:THREE.DoubleSide}), new THREE.MeshLambertMaterial({color:0x2e6b6e, side:THREE.DoubleSide})];
+    // Gate planters — shared geometry/materials: a dressed-stone box,
+    // a plush shrub and a trio of flower heads, the board reference's
+    // foreground dressing, flanking every gate inside the walls.
+    var shrubM=ART.std(0x4d8a4f, {rough:.95, map:ART.leafTex});
+    var flowerMats=[0xf5efdd, 0xf2c14e, 0xe2703a].map(function(c){ return new THREE.MeshLambertMaterial({color:c}); });
+    var planterBoxGeo=new THREE.BoxGeometry(1.7,.62,1.0);
+    var shrubGeo=new THREE.IcosahedronGeometry(.52,1);
+    var flowerGeo=new THREE.IcosahedronGeometry(.11,0);
+    var cheekCount=0;
+    gateDirs.forEach(function(gd, gi){
+      var grand=gd.id==='azure';
+      var s=grand? 1.25 : 1;
+      var gx=gd.ux*WALL_R, gz=gd.uz*WALL_R, gy=groundY(gx, gz);
+      var tx=-gd.uz, tz=gd.ux; // the wall's tangent at this gate
+      wallTower(gx+tx*7.8*s, gz+tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
+      wallTower(gx-tx*7.8*s, gz-tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
+      // WALL CHEEKS — the gap fix. The curtain wall is built from
+      // chord segments on a fixed angular grid and skips any segment
+      // whose centre falls in the gate opening; depending on how a
+      // gate's angle lands on that grid, the first surviving segment
+      // could start up to ~14 units from the road line while the
+      // gate tower's rim only reaches ~11 — a see-through slit
+      // beside the gate (the collider chain, on a finer grid, stayed
+      // solid, so the wall LOOKED open where it was actually shut).
+      // Each gate now gets a cheek wall on BOTH sides: a full-height
+      // wall piece centred on the circle between tower and curtain
+      // wall, spanning from inside the tower's rim to well past the
+      // worst-case first segment, built a touch proud (radius +0.06,
+      // thickness 2.55 vs 2.4) so it reads as a reinforced gate cheek
+      // and never z-fights the segments it overlaps. Its colliders
+      // sit on the same span, so sight and solidity agree exactly.
+      var gateAng=Math.atan2(gd.uz, gd.ux);
+      [-1,1].forEach(function(sd){
+        var cOff=sd*12.8*s, cLen=16.4*s;
+        var ca=gateAng + cOff/WALL_R;
+        var cx2=Math.cos(ca)*(WALL_R+.06), cz2=Math.sin(ca)*(WALL_R+.06);
+        var cgy=groundY(cx2, cz2);
+        var cheek=new THREE.Mesh(unitBox, wallMat);
+        cheek.scale.set(cLen, 6.4, 2.55); cheek.position.set(cx2, cgy+6.4/2-.5, cz2); cheek.rotation.y=-ca-Math.PI/2; scene.add(cheek);
+        var cpar=new THREE.Mesh(unitBox, trimMat);
+        cpar.scale.set(cLen, .8, 3.25); cpar.position.set(cx2, cgy+6.4-.1, cz2); cpar.rotation.y=-ca-Math.PI/2; scene.add(cpar);
+        wallSegPts.push({x:cx2, z:cz2, len:cLen});
+        [-cLen/4, 0, cLen/4].forEach(function(off){
+          var a2=ca + off/WALL_R;
+          colliders.push({x:Math.cos(a2)*WALL_R, z:Math.sin(a2)*WALL_R, r:2.9});
+        });
+        cheekCount++;
+        // A flower planter just inside the wall beside each gate
+        // tower — the gate every traveller passes, dressed.
+        var px=gd.ux*(WALL_R-6)+tx*sd*7.6*s, pz=gd.uz*(WALL_R-6)+tz*sd*7.6*s;
+        var pgy=groundY(px, pz);
+        var pg=new THREE.Group();
+        var pbox=new THREE.Mesh(planterBoxGeo, trimMat); pbox.position.y=.31; pg.add(pbox);
+        var shrub=new THREE.Mesh(shrubGeo, shrubM); shrub.position.y=.88; shrub.scale.y=.8; pg.add(shrub);
+        [[-.45,.95,.1],[.4,1.02,-.12],[.02,1.12,.28]].forEach(function(fp, fi2){
+          var fl=new THREE.Mesh(flowerGeo, flowerMats[(gi+fi2)%3]); fl.position.set(fp[0], fp[1], fp[2]); pg.add(fl);
+        });
+        pg.position.set(px, pgy, pz); pg.rotation.y=Math.atan2(gd.ux, gd.uz); scene.add(pg);
+        colliders.push({x:px, z:pz, r:1.15});
+      });
+      var g=new THREE.Group();
+      [-1,1].forEach(function(sd){
+        var post=new THREE.Mesh(unitBox, wallMat);
+        post.scale.set(1.7*s, 5.9*s, 3.3); post.position.set(sd*5.35*s, 5.9*s/2-.3, 0); g.add(post);
+        var pcap=new THREE.Mesh(unitBox, trimMat);
+        pcap.scale.set(2.1*s, .55, 3.7); pcap.position.set(sd*5.35*s, 5.9*s-.05, 0); g.add(pcap);
+      });
+      var lintel=new THREE.Mesh(unitBox, wallMat);
+      lintel.scale.set(12.6*s, 1.55*s, 3.4); lintel.position.y=6.65*s-.3; g.add(lintel);
+      var lstep=new THREE.Mesh(unitBox, trimMat);
+      lstep.scale.set(10.6*s, .8, 3.0); lstep.position.y=7.8*s-.3; g.add(lstep);
+      for(var mi3=-2; mi3<=2; mi3++){
+        var mer=new THREE.Mesh(unitBox, trimMat);
+        mer.scale.set(1.05, .85, .5); mer.position.set(mi3*2.35*s, 8.2*s+.12, 1.25); g.add(mer);
+      }
+      var star=new THREE.Mesh(new THREE.CylinderGeometry(.95*s, .95*s, .3, 8), goldMat);
+      star.rotation.x=Math.PI/2; star.position.set(0, 6.65*s-.3, 1.8); g.add(star);
+      [-1,1].forEach(function(sd2){
+        var ban=new THREE.Mesh(new THREE.PlaneGeometry(1.15*s, 2.3*s), bannerMats[gi%2]);
+        ban.position.set(sd2*3.3*s, 4.1*s, 1.72); g.add(ban);
+      });
+      g.position.set(gx, gy, gz); g.rotation.y=Math.atan2(gd.ux, gd.uz);
+      scene.add(g);
+      if(gd.id!=='azure'){ // the south gate is the Grand Gate — its label rides in CH_SUBS
+        var gl=labelSprite(gd.name+' Gate', '#dff5e9', 6.5);
+        gl.position.set(gx, gy+10.8, gz); scene.add(gl);
+      }
+    });
+    if(window.__wallStats) window.__wallStats.cheeks=cheekCount;
+    // The Castle — Crosshaven's keep on the Upper Terrace side,
+    // replacing the old lone citadel tower: a great stone keep with
+    // battlements, four corner towers, a taller central tower
+    // carrying the sanctuary crystal, a gabled great hall facing
+    // the plaza, banners, and lamplit windows that glow at dusk
+    // with the rest of the city's windows.
+    var cit=new THREE.Group();
+    var plat=new THREE.Mesh(unitBox, trimMat); plat.scale.set(21, 1, 21); plat.position.y=.5; cit.add(plat);
+    var keep=new THREE.Mesh(unitBox, wallMat); keep.scale.set(13, 9, 11); keep.position.y=5.5; cit.add(keep);
+    [[0,-5.3,13.4,.6],[0,5.3,13.4,.6],[-6.3,0,.6,11.2],[6.3,0,.6,11.2]].forEach(function(pw){
+      var par2=new THREE.Mesh(unitBox, trimMat); par2.scale.set(pw[2], .9, pw[3]); par2.position.set(pw[0], 10.45, pw[1]); cit.add(par2);
+    });
+    for(var km=-5; km<=5; km+=2){ [-5.3, 5.3].forEach(function(kz){ var mer2=new THREE.Mesh(unitBox, trimMat); mer2.scale.set(1.1, .8, .5); mer2.position.set(km, 11.3, kz); cit.add(mer2); }); }
+    [[-6.5,-5.5],[6.5,-5.5],[-6.5,5.5],[6.5,5.5]].forEach(function(cn){
+      var tw=new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.2, 13.5, 10), wallMat); tw.position.set(cn[0], 7.75, cn[1]); cit.add(tw);
+      var trim=new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, .55, 10), trimMat); trim.position.set(cn[0], 14.2, cn[1]); cit.add(trim);
+      var rf=new THREE.Mesh(new THREE.ConeGeometry(2.9, 3.4, 10), slateMat); rf.position.set(cn[0], 16.1, cn[1]); cit.add(rf);
+      var fin2=new THREE.Mesh(new THREE.OctahedronGeometry(.34), goldMat); fin2.position.set(cn[0], 18.1, cn[1]); cit.add(fin2);
+    });
+    var tower=new THREE.Mesh(new THREE.CylinderGeometry(2.5, 3.0, 16.5, 12), wallMat); tower.position.y=9.25; cit.add(tower);
+    var tTrim=new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.85, .6, 12), trimMat); tTrim.position.y=17.2; cit.add(tTrim);
+    var tRoof=new THREE.Mesh(new THREE.ConeGeometry(3.6, 4.6, 12), slateMat); tRoof.position.y=19.8; cit.add(tRoof);
+    var tCry=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x8ad9c2, emissive:0x2c7a64})); tCry.position.y=23; tCry.userData.baseY=23; cit.add(tCry); sanctuaryCrystals.push(tCry);
+    var hall=new THREE.Mesh(unitBox, wallMat); hall.scale.set(9.5, 5.5, 7); hall.position.set(0, 3.75, 8.6); cit.add(hall);
+    var slabGeoK=new THREE.BoxGeometry(6.4, .18, 8.2);
+    var hsl1=new THREE.Mesh(slabGeoK, slateMat); hsl1.position.set(-2.35, 8.6, 8.6); hsl1.rotation.z=.68; cit.add(hsl1);
+    var hsl2=new THREE.Mesh(slabGeoK, slateMat); hsl2.position.set(2.35, 8.6, 8.6); hsl2.rotation.z=-.68; cit.add(hsl2);
+    var doorK=new THREE.Mesh(unitBox, ART.woodMat(0x6e4a2c, .8)); doorK.scale.set(1.9, 3.1, .18); doorK.position.set(0, 2.55, 12.2); cit.add(doorK);
+    var paneMK=ART.std(0xa9c8e2, {rough:.16, metal:.3, emissive:0xa86f14, emissiveIntensity:.04});
+    (window.__winMats=window.__winMats||[]).push(paneMK);
+    [[-3.6,12.16],[3.6,12.16]].forEach(function(wp2){ var win=new THREE.Mesh(unitBox, paneMK); win.scale.set(1.0, 1.3, .12); win.position.set(wp2[0], 4.4, wp2[1]); cit.add(win); });
+    [[-4.2,-5.56],[4.2,-5.56]].forEach(function(wp3){ var win2=new THREE.Mesh(unitBox, paneMK); win2.scale.set(1.0, 1.3, .12); win2.position.set(wp3[0], 6.4, wp3[1]); cit.add(win2); });
+    [[-6.56,-2],[6.56,2]].forEach(function(wp4){ var win3=new THREE.Mesh(unitBox, paneMK); win3.scale.set(.12, 1.3, 1.0); win3.position.set(wp4[0], 6.4, wp4[1]); cit.add(win3); });
+    [-1,1].forEach(function(sd3){
+      var ban2=new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.6), bannerMats[sd3<0? 0 : 1]);
+      ban2.position.set(sd3*1.9, 3.6, 12.24); cit.add(ban2);
+    });
+    cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
+    colliders.push({x:27, z:-27, r:12.5});
+    // The plaza fountain — the board reference's centrepiece (a
+    // circular fountain plaza): a dressed-stone basin ring with a
+    // raised rim, still water, a two-tier centrepiece and the gold
+    // compass-star floating over it, in the open wedge between the
+    // east and south-east gate roads, clear of roads, canals, the
+    // keep and the sanctuary.
+    (function buildFountain(){
+      var fx=52, fz=-14, fgy=groundY(fx, fz);
+      var fg=new THREE.Group();
+      var basin=new THREE.Mesh(new THREE.CylinderGeometry(4.7, 5.0, .95, 24, 1, true), wallMat); basin.position.y=.48; fg.add(basin);
+      var rim=new THREE.Mesh(new THREE.TorusGeometry(4.7, .3, 10, 28), trimMat); rim.rotation.x=Math.PI/2; rim.position.y=.98; fg.add(rim);
+      var floor=new THREE.Mesh(new THREE.CylinderGeometry(4.75, 4.75, .18, 24), trimMat); floor.position.y=.1; fg.add(floor);
+      var fwater=new THREE.Mesh(new THREE.CircleGeometry(4.45, 24), waterM); fwater.rotation.x=-Math.PI/2; fwater.position.y=.8; fwater.name='ground'; fg.add(fwater);
+      var ped=new THREE.Mesh(new THREE.CylinderGeometry(.55, .8, 1.7, 12), wallMat); ped.position.y=1.55; fg.add(ped);
+      var bowl=new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.15, .5, 16), trimMat); bowl.position.y=2.45; fg.add(bowl);
+      var bwater=new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), waterM); bwater.rotation.x=-Math.PI/2; bwater.position.y=2.68; bwater.name='ground'; fg.add(bwater);
+      var fstar=new THREE.Mesh(new THREE.OctahedronGeometry(.5), goldMat); fstar.position.y=3.6; fstar.userData.baseY=3.6; fg.add(fstar); sanctuaryCrystals.push(fstar);
+      fg.position.set(fx, fgy, fz); scene.add(fg);
+      colliders.push({x:fx, z:fz, r:5.3});
+      var flab=labelSprite('Compass Fountain', '#dff5e9', 6.5); flab.position.set(fx, fgy+6.4, fz); scene.add(flab);
+    })();
+    var citLab=labelSprite('Crosshaven Castle', '#bff0dd', 10); citLab.position.set(27, groundY(27,-27)+24.5, -27); scene.add(citLab);
+    // Harbour on the south shore — docks reaching into the moat, two boats
+    var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,20), woodM); dock.position.set(-18,.3,198); scene.add(dock);
+    var dock2=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,16), woodM); dock2.position.set(21,.3,195); scene.add(dock2);
+    [[-18,206],[21,202]].forEach(function(bp3){
+      var boat=new THREE.Group();
+      var hull=new THREE.Mesh(new THREE.BoxGeometry(1.7,.7,4.4), woodD); hull.position.y=.15; boat.add(hull);
+      var mast=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,6), woodD); mast.position.y=2; boat.add(mast);
+      var sail=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.2), new THREE.MeshLambertMaterial({color:0xf2ead6, side:THREE.DoubleSide})); sail.position.set(.45,2.1,0); boat.add(sail);
+      boat.position.set(bp3[0], .05, bp3[1]); boat.rotation.y=.4; scene.add(boat);
+    });
+    var harLab=labelSprite('Crosshaven Harbour', '#bff0dd', 9); harLab.position.set(0, 4.5, 200); scene.add(harLab);
+    // Canals — real channels cut across the plaza island, not flat
+    // blue strips: each is a recessed water ribbon flanked by raised
+    // stone banks with end caps, and CANAL_SEGS (above) keeps every
+    // spawn out of the water. These were the "random blue strips".
+    [[0,57,.5],[-42,-36,-.4]].forEach(function(cn2){
+      var cg=new THREE.Group();
+      var cwat=new THREE.Mesh(new THREE.BoxGeometry(66,.07,2.4), waterM); cwat.position.y=.05; cwat.name='ground'; cg.add(cwat);
+      [-1.5,1.5].forEach(function(boff){
+        var bank=new THREE.Mesh(new THREE.BoxGeometry(66,.17,.55), stoneM2); bank.position.set(0,.1,boff); cg.add(bank);
+      });
+      // Stone balustrade along both banks (the reference's canal-side
+      // dressing): one InstancedMesh of balusters per canal plus a
+      // smooth top rail each side, with a gap at the midpoint where
+      // the paths cross the channel.
+      var balIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.72,.13), trimMat, 40);
+      var bdum=new THREE.Object3D(), bidx=0;
+      for(var bx2=-31.5; bx2<=31.5; bx2+=3.15){
+        if(Math.abs(bx2)<2.6) continue; // the crossing gap
+        [-1.92,1.92].forEach(function(boff2){
+          if(bidx>=40) return;
+          bdum.position.set(bx2, .55, boff2); bdum.rotation.set(0,0,0); bdum.updateMatrix();
+          balIM.setMatrixAt(bidx++, bdum.matrix);
+        });
+      }
+      balIM.count=bidx; cg.add(balIM);
+      [-1.92,1.92].forEach(function(boff3){
+        [-17.6,17.6].forEach(function(rcx){
+          var rail=new THREE.Mesh(unitBox, trimMat);
+          rail.scale.set(29.5, .11, .2); rail.position.set(rcx, .95, boff3); cg.add(rail);
+        });
+      });
+      [-33,33].forEach(function(eoff){
+        var cap=new THREE.Mesh(new THREE.BoxGeometry(.55,.17,3.55), stoneM2); cap.position.set(eoff,.1,0); cg.add(cap);
+      });
+      cg.position.set(cn2[0], groundY(cn2[0], cn2[1]), cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
+    });
+    // Crosshaven facilities — the places the key art names: market
+    // stalls on Market Street, the Research Hub tower, and the
+    // Airship Port's moored skyship over the Upper Terrace shore.
+    [[-40,16],[-26,8]].forEach(function(sp2, si2){
+      var stall=new THREE.Group();
+      var counter=new THREE.Mesh(new THREE.BoxGeometry(3.4,1,1.6), woodM); counter.position.y=.5; stall.add(counter);
+      var awn=new THREE.Mesh(new THREE.BoxGeometry(3.8,.14,2.2), new THREE.MeshLambertMaterial({color:si2? 0x2e6b4f : 0xb8432c})); awn.position.y=2.15; awn.rotation.z=.06; stall.add(awn);
+      [-1.6,1.6].forEach(function(px9){ var pole2=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.2,6), woodD); pole2.position.set(px9,1.1,.8); stall.add(pole2); });
+      stall.position.set(sp2[0], groundY(sp2[0],sp2[1]), sp2[1]); stall.rotation.y=.5; scene.add(stall);
+      colliders.push({x:sp2[0], z:sp2[1], r:2.2});
+    });
+    var hub=new THREE.Group();
+    var hubBase=new THREE.Mesh(new THREE.BoxGeometry(5,6.5,5), stoneM2); hubBase.position.y=3.25; hub.add(hubBase);
+    var hubRoof=new THREE.Mesh(new THREE.ConeGeometry(3.9,2.4,4), new THREE.MeshLambertMaterial({color:0x2e4a6b})); hubRoof.position.y=7.7; hubRoof.rotation.y=Math.PI/4; hub.add(hubRoof);
+    var hubOrb=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x9fd8e8, emissive:0x2c5a74})); hubOrb.position.y=9.6; hubOrb.userData.baseY=9.6; hub.add(hubOrb); sanctuaryCrystals.push(hubOrb);
+    hub.position.set(72, groundY(72,78), 78); scene.add(hub);
+    colliders.push({x:72, z:78, r:4});
+    var ship=new THREE.Group();
+    var balloon=new THREE.Mesh(new THREE.SphereGeometry(3.1,14,12), new THREE.MeshLambertMaterial({color:0xb8432c})); balloon.scale.set(1.45,.85,.85); balloon.position.y=6.4; ship.add(balloon);
+    var gondola=new THREE.Mesh(new THREE.BoxGeometry(4.6,.9,1.5), woodD); gondola.position.y=3.4; ship.add(gondola);
+    [-1.6,1.6].forEach(function(rx9){ var rope=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,2.6,5), woodD); rope.position.set(rx9,4.9,0); ship.add(rope); });
+    var mastP=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.2,6), woodD); mastP.position.y=1.6; ship.add(mastP);
+    ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
+    colliders.push({x:-81, z:-87, r:2.6});
+    // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
+    CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : 4.6, cs[2]); scene.add(lb); });
+    // Skyridge — floating islands above the northern approach, bobbing gently
+    var sky=regionById('skyridge');
+    [[-96,-24,12.5],[84,-66,15],[18,-120,13],[-54,48,16.5],[108,36,11.5],[-132,78,14]].forEach(function(isl){
+      var ig=new THREE.Group();
+      var top=new THREE.Mesh(new THREE.CylinderGeometry(6.5,5.2,.9,9), new THREE.MeshStandardMaterial({color:0x86b877, roughness:1, map:ART.leafTex})); top.position.y=0; ig.add(top);
+      var under=new THREE.Mesh(new THREE.ConeGeometry(5.2,7,9), new THREE.MeshLambertMaterial({color:0x7d7a6d})); under.rotation.x=Math.PI; under.position.y=-3.9; ig.add(under);
+      if(isl[0]%2===0){ var tt2=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,1.6,6), woodD); tt2.position.set(1.5,1.2,1); ig.add(tt2); var tc=new THREE.Mesh(new THREE.ConeGeometry(1.4,3.2,7), new THREE.MeshLambertMaterial({color:0x4d8a5f})); tc.position.set(1.5,3.4,1); ig.add(tc); }
+      ig.position.set(sky.x+isl[0], isl[2], sky.z+isl[1]); ig.userData.baseY=isl[2];
+      scene.add(ig); sanctuaryCrystals.push(ig);
+    });
+    // Azure Reach — tiny offshore islets (a tree or two is allowed here)
+    var az=regionById('azure');
+    [[144,-90,11],[-120,120,9],[60,138,8]].forEach(function(isl, ii){
+      var disc=new THREE.Mesh(new THREE.CylinderGeometry(isl[2], isl[2]*.8, 1.1, 12), new THREE.MeshLambertMaterial({color:0x77b06a}));
+      disc.position.set(az.x+isl[0], .1, az.z+isl[1]); disc.name='ground'; scene.add(disc);
+      if(ii<2){ var pg=new THREE.Group(); var pt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,2.2,6), woodD); pt.rotation.z=.18; pt.position.y=1.1; pg.add(pt); for(var lf=0; lf<4; lf++){ var fr=new THREE.Mesh(new THREE.ConeGeometry(.32,2.0,5), new THREE.MeshLambertMaterial({color:0x3f9e57})); var fa3=lf/4*Math.PI*2; fr.position.set(Math.cos(fa3)*.8, 2.5, Math.sin(fa3)*.8); fr.rotation.set(Math.sin(fa3)*.9, 0, Math.cos(fa3)*.9); pg.add(fr); } pg.position.set(az.x+isl[0]+2, .6, az.z+isl[1]-1); scene.add(pg); }
+    });
+    // Waterfalls — Mosslight Falls on Greenhollow's river, and Stonefall's cliff fall
+    var fallM=new THREE.MeshStandardMaterial({color:0xbfe6ff, roughness:.15, metalness:.05, transparent:true, opacity:.75, side:THREE.DoubleSide});
+    var fall1=new THREE.Mesh(new THREE.PlaneGeometry(3.0,6.5), fallM); fall1.position.set(-279, groundY(-279,6)+2.2, 6); fall1.rotation.y=Math.PI/2; scene.add(fall1);
+    var foam1=new THREE.Mesh(new THREE.CircleGeometry(2.2,12), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.5})); foam1.rotation.x=-Math.PI/2; foam1.position.set(-279,.12,6); foam1.name='ground'; scene.add(foam1);
+    var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-279, groundY(-279,6)+6.4, 6); scene.add(fallLab);
+    var sf=regionById('stonefall');
+    var fall2=new THREE.Mesh(new THREE.PlaneGeometry(3.4,11), fallM); fall2.position.set(sf.x+120, groundY(sf.x+120,sf.z+24)+3.4, sf.z+24); fall2.rotation.y=-Math.PI/2; scene.add(fall2);
+    // Stonefall's cliffs — a wall of tall rock pillars along the
+    // mesa's southern face, so the region reads as big tall cliffs
+    // from the road, not gentle hills.
+    var cliffM=new THREE.MeshLambertMaterial({color:0x8a7f6d});
+    var cliffD=new THREE.MeshLambertMaterial({color:0x6e6355});
+    [[-40,120,26],[30,132,32],[100,118,24],[-110,96,20],[170,90,28],[60,150,22],[-150,20,24],[-130,-50,20]].forEach(function(cf, ci3){
+      var pillar=new THREE.Mesh(new THREE.CylinderGeometry(cf[2]*.62, cf[2], cf[2]*1.15, 7), ci3%2? cliffD : cliffM);
+      var cx2=sf.x+cf[0], cz2=sf.z+cf[1];
+      pillar.position.set(cx2, groundY(cx2,cz2)+cf[2]*.42, cz2);
+      pillar.rotation.y=ci3*1.3; scene.add(pillar);
+      colliders.push({x:cx2, z:cz2, r:cf[2]*.8});
+    });
+    // Embercrag's volcano — Ashen Crown: a broad dark cone with a
+    // glowing crater, and two lava flows running down its flanks as
+    // proper emissive rivers ending in the lava lake.
+    var ecR=regionById('embercrag');
+    var vx2=ecR.x+90, vz2=ecR.z+54, vBase=groundY(vx2, vz2);
+    var vGeo=new THREE.CylinderGeometry(8.5, 30, 24, 28, 6);
+    (function(){ // strata: each height band of the cone is pushed in/out, so the flanks read as layered rock shelves, not a smooth cone
+      var vp=vGeo.attributes.position;
+      for(var vpi=0; vpi<vp.count; vpi++){
+        var vy=vp.getY(vpi), vx3=vp.getX(vpi), vz3=vp.getZ(vpi), vl=Math.hypot(vx3, vz3)||1;
+        var push=1 + (Math.sin(vy*1.35)*1.15 + Math.sin(vy*.5+2)*.8)*.045 + Math.sin(Math.atan2(vz3, vx3)*5+vy)*.03;
+        vp.setX(vpi, vx3*push); vp.setZ(vpi, vz3*push);
+      }
+      vGeo.computeVertexNormals();
+    })();
+    var cone=new THREE.Mesh(vGeo, new THREE.MeshStandardMaterial({color:0x4a382e, roughness:.97, map:ART.barkTex, flatShading:true}));
+    cone.position.set(vx2, vBase+10.5, vz2); scene.add(cone);
+    var crater=new THREE.Mesh(new THREE.CircleGeometry(8.5, 18), new THREE.MeshLambertMaterial({color:0xff7a2c, emissive:0xa83c00}));
+    crater.rotation.x=-Math.PI/2; crater.position.set(vx2, vBase+22.6, vz2); scene.add(crater);
+    // A jagged crater rim you can see from the ground, and glowing
+    // cracks running down the flanks from it.
+    var vrim=new THREE.Mesh(new THREE.TorusGeometry(8.4, 1.0, 8, 26), cone.material);
+    vrim.rotation.x=Math.PI/2; vrim.position.set(vx2, vBase+22.3, vz2); vrim.scale.set(1, 1, .72); scene.add(vrim);
+    var crackM=new THREE.MeshStandardMaterial({color:0xff6a1e, roughness:.4, emissive:0xff4400, emissiveIntensity:1.5});
+    for(var ci2=0; ci2<5; ci2++){
+      var ca2=ci2/5*Math.PI*2+.7;
+      var crack=new THREE.Mesh(new THREE.BoxGeometry(.5, 13, .18), crackM);
+      crack.position.set(vx2+Math.cos(ca2)*16.5, vBase+13.5, vz2+Math.sin(ca2)*16.5);
+      crack.rotation.y=-ca2+Math.PI/2; crack.rotation.x=Math.sin(ca2)*.42; crack.rotation.z=-Math.cos(ca2)*.42;
+      scene.add(crack);
+    }
+    var smoke=new THREE.Mesh(new THREE.SphereGeometry(3.4,10,8), new THREE.MeshLambertMaterial({color:0x9a958c, transparent:true, opacity:.5}));
+    smoke.position.set(vx2, vBase+27, vz2); smoke.userData.baseY=vBase+27; scene.add(smoke); sanctuaryCrystals.push(smoke);
+    colliders.push({x:vx2, z:vz2, r:27});
+    [[[vx2,vz2],[ecR.x+55,ecR.z+40],[ecR.x+20,ecR.z+30],[ecR.x-15,ecR.z+38]],
+     [[vx2,vz2],[ecR.x+120,ecR.z+80],[ecR.x+90,ecR.z+130],[ecR.x+72,ecR.z+78]]].forEach(function(flow){
+      var fv=[], fi=[];
+      for(var fvi=0; fvi<flow.length; fvi++){
+        var fp=flow[fvi], fq=flow[Math.min(fvi+1, flow.length-1)], fo=flow[Math.max(fvi-1, 0)];
+        var fdx=fq[0]-fo[0], fdz=fq[1]-fo[1], fdl=Math.hypot(fdx, fdz)||1, fnx=-fdz/fdl*3.1, fnz=fdx/fdl*3.1; // a wider river of lava, not a painted stripe
+        fv.push(fp[0]+fnx, groundY(fp[0]+fnx, fp[1]+fnz)+.09, fp[1]+fnz, fp[0]-fnx, groundY(fp[0]-fnx, fp[1]-fnz)+.09, fp[1]-fnz);
+        if(fvi>0){ var fa=(fvi-1)*2; fi.push(fa, fa+1, fa+2, fa+1, fa+3, fa+2); }
+      }
+      var fg=new THREE.BufferGeometry();
+      fg.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
+      fg.setIndex(fi); fg.computeVertexNormals();
+      var fm=new THREE.Mesh(fg, new THREE.MeshStandardMaterial({color:0xd94f12, roughness:.32, emissive:0xff5a00, emissiveIntensity:1.2, side:THREE.DoubleSide}));
+      scene.add(fm);
+    });
+    // Duskmire — bare dead trees standing in the bog (on dry ground only)
+    var dm=regionById('duskmire');
+    // A boardwalk over the boggiest ground by Mirelight Bog — planks
+    // following the terrain from the sanctuary toward Reedhollow.
+    for(var bw=0; bw<12; bw++){
+      var bwx=dm.x+14+bw*4.4, bwz=dm.z-6-bw*2.6;
+      var plank=new THREE.Mesh(new THREE.BoxGeometry(4.6,.22,2.6), woodM);
+      plank.position.set(bwx, groundY(bwx,bwz)+.35, bwz); plank.rotation.y=.53; scene.add(plank);
+    }
+    [[-42,90],[66,48],[-90,-12],[36,-90],[102,102]].forEach(function(off){
+      var dp=findDry(dm.x+off[0], dm.z+off[1], dm.x, dm.z);
+      var dg=new THREE.Group();
+      var tr=new THREE.Mesh(new THREE.CylinderGeometry(.14,.3,3.6,6), new THREE.MeshLambertMaterial({color:0x4a423a})); tr.position.y=1.8; tr.rotation.z=.09; dg.add(tr);
+      var br1=new THREE.Mesh(new THREE.CylinderGeometry(.05,.09,1.7,5), tr.material); br1.position.set(.6,3.6,0); br1.rotation.z=-.8; dg.add(br1);
+      var br2=new THREE.Mesh(new THREE.CylinderGeometry(.04,.07,1.3,5), tr.material); br2.position.set(-.5,3.2,.2); br2.rotation.z=.9; dg.add(br2);
+      dg.position.set(dp[0], groundY(dp[0],dp[1]), dp[1]); scene.add(dg);
+    });
+    // Border transition zones — soft named seams where regions meet
+    TRANSITIONS.forEach(function(tz){
+      var lb=labelSprite(tz[0], '#d9e8cf', 7.5); lb.position.set(tz[1], groundY(tz[1],tz[2])+4.2, tz[2]); scene.add(lb);
+    });
+  })();
+
+  await buildStep(32, 'Building Crosshaven…');
+  // Crosshaven plaza
+  var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), ART.stoneMat(0xd8c9a8, .95));
+  plaza.rotation.x=-Math.PI/2; plaza.position.y=groundY(0,0)+.035; plaza.name='ground'; scene.add(plaza);
+
+  // Roads — from Crosshaven's EDGE (the Grand Gate shore, where the
+  // bridges land) to every region. They no longer cut through the
+  // city: inside Crosshaven you walk the plaza on foot.
+  // Each road wears the cobble-and-packed-earth road texture (wheel
+  // ruts, foot-worn centre, edges feathered to nothing), tinted per
+  // region — pale sand toward Azure, ash-dark toward Embercrag,
+  // snow-dusted toward Frostmere — and the strip is DRAPED over
+  // groundY() segment by segment, so it climbs the Skyridge terrace
+  // and the Stonefall mesa with the land instead of vanishing under
+  // the hills on a flat plane.
+  var roadTints={greenhollow:0xffffff, duskmire:0xd8cfe0, azure:0xf5e6c4, stonefall:0xddd6c8, stormvale:0xccd0da, embercrag:0xc4a184, skyridge:0xefe9dc, frostmere:0xf6f9fb};
+  REGIONS.forEach(function(r){
+    var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len;
+    var segLen=len-ROAD_START;
+    var geo=new THREE.PlaneGeometry(7, segLen, 1, Math.max(8, Math.round(segLen/6)));
+    geo.rotateX(-Math.PI/2);
+    var rt=ART.roadTex.clone(); rt.needsUpdate=true; rt.repeat.set(1, Math.max(1, Math.round(segLen/7)));
+    var rm=ART.std(roadTints[r.id]||0xffffff, {rough:1, map:rt, transparent:true});
+    rm.polygonOffset=true; rm.polygonOffsetFactor=-2; rm.polygonOffsetUnits=-2;
+    var road=new THREE.Mesh(geo, rm);
+    var mx=(ux*ROAD_START+r.x)/2, mz=(uz*ROAD_START+r.z)/2, rot=Math.atan2(-ux, -uz);
+    var rp2=geo.attributes.position, cs=Math.cos(rot), sn=Math.sin(rot);
+    for(var rvi=0; rvi<rp2.count; rvi++){
+      var lx=rp2.getX(rvi), lz=rp2.getZ(rvi);
+      var wx=mx + lx*cs + lz*sn, wz=mz - lx*sn + lz*cs;
+      rp2.setY(rvi, groundY(wx, wz)+.055);
+    }
+    geo.computeVertexNormals();
+    road.position.set(mx, 0, mz);
+    road.rotation.y=rot;
+    road.receiveShadow=true;
+    road.name='ground'; scene.add(road);
+  });
+
+  await buildStep(42, 'Raising the sanctuaries…');
+  // Sanctuaries — Crosshaven's great sanctuary + one per region
+  makeSanctuary(0, 0, 0x8ad9c2, true, 'Crosshaven', 'crosshaven');
+  var hubLight=new THREE.PointLight(0x8ad9c2, 1.1, 26); hubLight.position.set(0,3,0); scene.add(hubLight);
+  REGIONS.forEach(function(r){ makeSanctuary(r.x, r.z, KINARI[r.kinari].color, false, r.name+' Sanctuary', r.id); });
+
+  // Houses — Crosshaven ring + a few per region
+  var wallMats=[0x8a6a4a].map(function(c){return ART.std(c, {rough:.94, map:ART.plasterTex});}); // legacy handle — house() builds its own per-cottage materials
+  var roofMat=ART.std(0x6e3b2a, {rough:.88, map:ART.roofTex}); // legacy handle — house() builds its own
+  var baseGeo=new THREE.BoxGeometry(4.6,3,4), roofGeo=new THREE.ConeGeometry(3.9,2.2,4), doorGeo=new THREE.BoxGeometry(.9,1.7,.1);
+  var doorMat=new THREE.MeshLambertMaterial({color:0x4a2f1d});
+  function house(x, z, rot, mi){
+    /* A cottage, not a box with a cone on it: a rubble-stone
+       foundation, plastered walls with dark timber framing,
+       a shingled gable roof with a chimney, framed windows with
+       warm lamplight in them, and an arched door with a step. */
+    var h = new THREE.Group();
+    var wallM = ART.std([0xcbb59a, 0xd8c4a2, 0xbf9f78][mi % 3], {rough:.94, map:ART.plasterTex});
+    var regH = regionAt(x, z); // cottages dress for their region: snow-pale walls in Frostmere, black rock in Embercrag
+    if(regH.id==='frostmere') wallM = ART.std(0xdcebf2, {rough:.8, map:ART.plasterTex});
+    if(regH.id==='embercrag') wallM = ART.std(0x4a423c, {rough:.95, map:ART.barkTex});
+    var foundM = ART.stoneMat(0xd8d2c6, .95);
+    var timberM = ART.woodMat(0x9a7a56, .8);
+    var roofM = ART.std([0xa85a44, 0x7a4a5c, 0x5c6e7a][mi % 3], {rough:.88, map:ART.roofTex});
+    if(regH.id==='frostmere') roofM = ART.std(0xbcd9ea, {rough:.5, map:ART.roofTex}); // snow-dusted ice-blue shingles
+    var found = new THREE.Mesh(new THREE.BoxGeometry(5.0, .7, 4.4), foundM); found.position.y = .3; h.add(found);
+    var base = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.9, 4), wallM); base.position.y = 2.05; h.add(base);
+    // Timber frame: corner posts, top plate, and a cross brace each face
+    [[-2.24,-1.94],[2.24,-1.94],[-2.24,1.94],[2.24,1.94]].forEach(function(cn){
+      var post = new THREE.Mesh(new THREE.BoxGeometry(.3, 2.9, .3), timberM); post.position.set(cn[0], 2.05, cn[1]); h.add(post);
+    });
+    var plate = new THREE.Mesh(new THREE.BoxGeometry(4.75, .28, 4.15), timberM); plate.position.y = 3.55; h.add(plate);
+    var sill = new THREE.Mesh(new THREE.BoxGeometry(4.75, .24, 4.15), timberM); sill.position.y = .72; h.add(sill);
+    // Gabled roof: two sloped shingled slabs + gable ends + ridge + chimney
+    var slabGeo = new THREE.BoxGeometry(3.1, .16, 4.7);
+    var slabL = new THREE.Mesh(slabGeo, roofM); slabL.position.set(-1.25, 4.45, 0); slabL.rotation.z = .72; h.add(slabL);
+    var slabR = new THREE.Mesh(slabGeo, roofM); slabR.position.set(1.25, 4.45, 0); slabR.rotation.z = -.72; h.add(slabR);
+    var ridge = new THREE.Mesh(new THREE.BoxGeometry(.34, .22, 4.8), timberM); ridge.position.y = 5.45; h.add(ridge);
+    [1.93, -2.09].forEach(function(gz){
+      var tri = new THREE.Shape(); tri.moveTo(-2.3, 0); tri.lineTo(2.3, 0); tri.lineTo(0, 1.5); tri.closePath();
+      var gable = new THREE.Mesh(new THREE.ExtrudeGeometry(tri, {depth:.16, bevelEnabled:false}), wallM);
+      gable.position.set(0, 3.55, gz); h.add(gable);
+    });
+    var chim = new THREE.Mesh(new THREE.BoxGeometry(.62, 1.5, .62), foundM); chim.position.set(1.15, 5.1, -.9); h.add(chim);
+    var chimCap = new THREE.Mesh(new THREE.BoxGeometry(.8, .16, .8), timberM); chimCap.position.set(1.15, 5.9, -.9); h.add(chimCap);
+    // Arched door with iron handle + a stone step
+    var doorM = ART.woodMat(0xa8835e, .75);
+    var door = new THREE.Mesh(new THREE.BoxGeometry(.95, 1.75, .1), doorM); door.position.set(-.8, 1.5, 2.03); h.add(door);
+    var arch = new THREE.Mesh(new THREE.CircleGeometry(.475, 16, 0, Math.PI), doorM);
+    arch.position.set(-.8, 2.375, 2.04); h.add(arch);
+    var knob = new THREE.Mesh(ART.ball(.045, 8, 6), ART.std(0xd9a441, {rough:.3, metal:.85})); knob.position.set(-.45, 1.5, 2.1); h.add(knob);
+    var step = new THREE.Mesh(new THREE.BoxGeometry(1.5, .18, .7), foundM); step.position.set(-.8, .68, 2.35); h.add(step);
+    // Door awning + flower planters — the board reference's cottage
+    // dressing: a sloped matte-cloth awning over the door (coral,
+    // red and teal in rotation) and a dressed-stone planter with a
+    // plush shrub flanking the step on both sides.
+    var awnM = ART.std([0xd96f4a, 0xb8432c, 0x2e6b6e][mi % 3], {rough:.92, map:ART.fabricTex});
+    var awn = new THREE.Mesh(new THREE.BoxGeometry(1.8, .07, 1.0), awnM); awn.position.set(-.8, 2.78, 2.42); awn.rotation.x = .42; h.add(awn);
+    var shrubCM = (regH.id==='frostmere') ? 0x9fc4ae : (regH.id==='embercrag' ? 0x66713c : 0x4d8a4f);
+    var shrubM2 = ART.std(shrubCM, {rough:.95, map:ART.leafTex});
+    [-2.05, .5].forEach(function(px2){
+      var pbox = new THREE.Mesh(new THREE.BoxGeometry(.95, .42, .55), foundM); pbox.position.set(px2, .82, 2.28); h.add(pbox);
+      var shrub = new THREE.Mesh(new THREE.IcosahedronGeometry(.44, 1), shrubM2); shrub.position.set(px2, 1.22, 2.28); shrub.scale.y = .78; h.add(shrub);
+    });
+    // Windows: timber frames, cross muntins, warm lamplight panes —
+    // reflective blue-tinted glass by day (board reference)
+    var paneM = ART.std(0xa9c8e2, {rough:.16, metal:.3, emissive:0xa86f14, emissiveIntensity:.04});
+    (window.__winMats=window.__winMats||[]).push(paneM);
+    function window_(wx, wz, ry){
+      var wg = new THREE.Group();
+      var fr = new THREE.Mesh(new THREE.BoxGeometry(.86, 1.0, .08), timberM); wg.add(fr);
+      var pane = new THREE.Mesh(new THREE.BoxGeometry(.68, .82, .1), paneM); wg.add(pane);
+      var mullV = new THREE.Mesh(new THREE.BoxGeometry(.07, .84, .12), timberM); wg.add(mullV);
+      var mullH = new THREE.Mesh(new THREE.BoxGeometry(.7, .07, .12), timberM); wg.add(mullH);
+      var sillW = new THREE.Mesh(new THREE.BoxGeometry(1.0, .1, .18), timberM); sillW.position.y = -.56; wg.add(sillW);
+      wg.position.set(wx, 2.25, wz); wg.rotation.y = ry; h.add(wg);
+    }
+    window_(1.05, 2.03, 0); window_(-1.55, -2.03, Math.PI); window_(2.33, .4, Math.PI/2); window_(-2.33, -.6, -Math.PI/2);
+    h.position.set(x, groundY(x, z) - .12, z); h.rotation.y = rot; scene.add(h);
+    colliders.push({x:x, z:z, r:3.4});
+    (window.__housePts = window.__housePts || []).push([x, z]);
+  }
+
+  // Crosshaven houses sit in the wedges BETWEEN the eight gate roads
+  // (the Residential District side of the plaza) — never on a road or
+  // a gate approach, never in a canal, and clear of the citadel, the
+  // Great Sanctuary and the named facilities. The old ring placement
+  // dropped houses straight onto the diagonal roads.
+  (function crosshavenHouses(){
+    var angs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
+    var placedPts=[];
+    var done=0;
+    for(var bi=0; bi<angs.length && done<8; bi++){
+      var a1=angs[bi], a2=angs[(bi+1)%angs.length]+(bi===angs.length-1? Math.PI*2 : 0);
+      var mid=(a1+a2)/2;
+      var ok=false;
+      var radii=[81,88,74,95], offs=[0,.09,-.09,.17,-.17];
+      for(var oi=0; oi<offs.length && !ok; oi++) for(var rj=0; rj<radii.length && !ok; rj++){
+        var ang=mid+offs[oi], hx=Math.cos(ang)*radii[rj], hz=Math.sin(ang)*radii[rj];
+        if(distToRoadLine(hx, hz) < 10) continue;         // clear of every gate road
+        if(distToCanal(hx, hz) < 6) continue;             // clear of the canals
+        if(Math.hypot(hx-27, hz+27) < 17) continue;       // the castle keep
+        if(Math.hypot(hx, hz) < 15) continue;             // the Great Sanctuary
+        if(Math.hypot(hx-72, hz-78) < 9) continue;        // the Research Hub
+        if(Math.hypot(hx+81, hz+87) < 9) continue;        // the Airship Port
+        if(isWet(hx, hz, 2.5)) continue;
+        var clash=false;
+        for(var pi2=0; pi2<placedPts.length; pi2++) if(Math.hypot(hx-placedPts[pi2][0], hz-placedPts[pi2][1])<11) clash=true;
+        if(clash) continue;
+        house(hx, hz, -ang+Math.PI/2, done);
+        placedPts.push([hx, hz]); done++; ok=true;
+      }
+    }
+  })();
+  REGIONS.forEach(function(r, ri){
+    for(var hj=0; hj<3; hj++){
+      var a=(hj/3)*Math.PI*2 + ri*.8 + .9, rr=72+hj*15, hx=0, hz=0, placedH=false;
+      for(var attempt=0; attempt<12 && !placedH; attempt++){
+        hx=r.x+Math.cos(a)*rr; hz=r.z+Math.sin(a)*rr;
+        if(!isWet(hx, hz, 2.5) && distToRoad(hx, hz)>=8.5){ placedH=true; }
+        else a+=.55;
+      }
+      if(!placedH){ var hd=findDry(hx, hz, r.x, r.z); hx=hd[0]; hz=hd[1]; }
+      house(hx, hz, -a, ri+hj);
+    }
+    // The region's main town — a small cluster of houses at its named
+    // main settlement, so every region has a lived-in town, not just
+    // a sanctuary in the wilds.
+    var ts=r.subs[(typeof r.townSub==='number' ? r.townSub : 1)], tx=r.x+ts[1], tz=r.z+ts[2];
+    for(var tj=0; tj<3; tj++){
+      var ta=tj*2.2 + ri*1.1, tr2=13+(tj%2)*6;
+      var thx=tx+Math.cos(ta)*tr2, thz=tz+Math.sin(ta)*tr2, tok=false;
+      for(var tat=0; tat<10 && !tok; tat++){
+        thx=tx+Math.cos(ta)*tr2; thz=tz+Math.sin(ta)*tr2;
+        // dry, off the road, clear of the sanctuary building and of
+        // the townsfolk who stand in these towns (Warden Tila and
+        // Sella in the Meadow Trail village, the region guides)
+        if(!isWet(thx, thz, 2.5) && distToRoad(thx, thz)>=8
+           && Math.hypot(thx-r.x, thz-r.z)>=13
+           && Math.hypot(thx-(r.x+27), thz-(r.z+27))>=7) tok=true; else ta+=.6;
+      }
+      if(!tok){ var td=findDry(thx, thz, tx, tz); thx=td[0]; thz=td[1]; }
+      house(thx, thz, -ta, ri*3+tj+1);
+    }
+  });
+
+  await buildStep(52, 'Planting the forests…');
+  // Decorative forest & rocks — instanced for performance. The
+  // forest is deliberately dense (2,500 trees): with the continent
+  // 3× bigger, thick woodland belts break up the long sightlines so
+  // you can never see clear across the map — there is always a
+  // treeline, a hill or haze between you and the far side.
+  var dummy=new THREE.Object3D();
+  var NT=2500;
+  var trunkIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.26,.48,2.6,8), ART.std(0xffffff, {rough:.95, map:ART.barkTex}), NT);
+  var crownIM=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0,1), ART.std(0xffffff, {rough:.92, map:ART.leafTex, flat:true}), NT);
+  var crown2IM=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0,1), crownIM.material, NT);
+  var crown3IM=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.0,1), crownIM.material, NT);
+  var placed=0, guard=0;
+  var green=new THREE.Color(0x2f6b35), tmpC=new THREE.Color();
+  while(placed<NT && guard<NT*30){
+    guard++;
+    var p=scatterPos(120, WORLD_R-24); if(!p) continue;
+    (window.__treePts=window.__treePts||[]).push(p);
+    var sc=.8+Math.random()*.9;
+    dummy.position.set(p[0],groundY(p[0],p[1])+1.05*sc-.25,p[1]); dummy.scale.set(sc,sc*1.12,sc); dummy.rotation.set(0,Math.random()*3,0); dummy.updateMatrix();
+    trunkIM.setMatrixAt(placed, dummy.matrix);
+    dummy.position.y=groundY(p[0],p[1])+3.75*sc-.25; dummy.scale.set(sc*(0.9+Math.random()*.35),sc*(0.8+Math.random()*.3),sc*(0.9+Math.random()*.35)); dummy.rotation.set(Math.random()*.4,Math.random()*3,Math.random()*.4); dummy.updateMatrix();
+    crownIM.setMatrixAt(placed, dummy.matrix);
+    // Two more puffs per tree — offset low and high — so every crown is
+    // a layered, irregular mass of foliage, never one faceted ball.
+    var oa1=placed*2.399;
+    dummy.position.set(p[0]+Math.cos(oa1)*1.05*sc, groundY(p[0],p[1])+3.0*sc-.25, p[1]+Math.sin(oa1)*1.05*sc); dummy.scale.set(sc*.62,sc*.55,sc*.62); dummy.rotation.set(Math.random()*.5,Math.random()*3,Math.random()*.5); dummy.updateMatrix();
+    crown2IM.setMatrixAt(placed, dummy.matrix);
+    dummy.position.set(p[0]-Math.cos(oa1)*.55*sc, groundY(p[0],p[1])+4.6*sc-.25, p[1]-Math.sin(oa1)*.55*sc); dummy.scale.set(sc*.55,sc*.5,sc*.55); dummy.rotation.set(Math.random()*.5,Math.random()*3,0); dummy.updateMatrix();
+    crown3IM.setMatrixAt(placed, dummy.matrix);
+    trunkIM.setColorAt(placed, new THREE.Color().setHSL(.07,.3,.3+Math.random()*.15));
+    var nearestR=REGIONS[0], nd=1e9;
+    REGIONS.forEach(function(rg){ var d=Math.hypot(p[0]-rg.x,p[1]-rg.z); if(d<nd){nd=d;nearestR=rg;} });
+    tmpC.copy(green).lerp(new THREE.Color(nearestR.ground), .35).offsetHSL(0, 0, (Math.random()-.5)*.06);
+    if(nearestR.id==='frostmere') tmpC.lerp(new THREE.Color(0xe9f3f9), .62); // snow-loaded crowns in Frostmere — never green lollipops in the snow
+    else if(nearestR.id==='duskmire') tmpC.offsetHSL(.03, -.04, -.035);
+    else if(nearestR.id==='embercrag') tmpC.offsetHSL(-.02, .05, -.02);
+    crownIM.setColorAt(placed, tmpC);
+    crown2IM.setColorAt(placed, tmpC.clone().offsetHSL(0, 0, .045));
+    crown3IM.setColorAt(placed, tmpC.clone().offsetHSL(0, 0, nearestR.id==='frostmere' ? .02 : -.03));
+    placed++;
+  }
+  trunkIM.count=placed; crownIM.count=placed; crown2IM.count=placed; crown3IM.count=placed;
+  trunkIM.castShadow=true; crownIM.castShadow=true; crown2IM.castShadow=true; crown3IM.castShadow=true;
+  scene.add(trunkIM); scene.add(crownIM); scene.add(crown2IM); scene.add(crown3IM);
+  var NR=460;
+  var rockIM=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1), ART.stoneMat(0xa39682, .95), NR);
+  var rp=0; guard=0;
+  while(rp<NR && guard<NR*30){
+    guard++;
+    var p2=scatterPos(120, WORLD_R-24); if(!p2) continue;
+    (window.__rockPts=window.__rockPts||[]).push(p2);
+    var s2=.6+Math.random()*1.1;
+    dummy.position.set(p2[0],groundY(p2[0],p2[1])+.35*s2,p2[1]); dummy.scale.set(s2,s2,s2); dummy.rotation.set(Math.random(),Math.random()*3,Math.random()); dummy.updateMatrix();
+    rockIM.setMatrixAt(rp, dummy.matrix);
+    tmpC.setHex([0x8f867a,0x9a8a74,0x7d7468,0xa89a84][rp%4]).offsetHSL(0,0,(Math.random()-.5)*.05); rockIM.setColorAt(rp, tmpC); // grey-brown stone variation
+    rp++;
+  }
+  rockIM.count=rp; scene.add(rockIM);
+
+  // Grass — thousands of small tufts so the ground reads as living
+  // meadow, not a painted disc: varied greens everywhere, brightest in
+  // Greenhollow, kept off the roads, the plaza and the water.
+  var NG=6000;
+  var grassIM=new THREE.InstancedMesh(new THREE.ConeGeometry(.17,.6,5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:1}), NG);
+  var gp2=0; guard=0;
+  var gA=new THREE.Color(0x69b455), gB=new THREE.Color(0x3f7a3a);
+  while(gp2<NG && guard<NG*24){
+    guard++;
+    var gp3=scatterPos(110, WORLD_R-30); if(!gp3) continue;
+    var gy3=groundY(gp3[0], gp3[1]); if(gy3<.25) continue;
+    var gs=.8+Math.random()*1.1;
+    dummy.position.set(gp3[0], gy3+.22*gs, gp3[1]); dummy.scale.set(gs,gs,gs); dummy.rotation.set((Math.random()-.5)*.25, Math.random()*3, (Math.random()-.5)*.25); dummy.updateMatrix();
+    grassIM.setMatrixAt(gp2, dummy.matrix);
+    tmpC.copy(gB).lerp(gA, Math.random());
+    if(Math.hypot(gp3[0]+450, gp3[1]-30)<255) tmpC.lerp(new THREE.Color(0x86cc62), .35);
+    grassIM.setColorAt(gp2, tmpC);
+    gp2++;
+  }
+  grassIM.count=gp2; scene.add(grassIM);
+  // Meadow flowers dotted through Greenhollow
+  var NF=340;
+  var flowerIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,6,5), new THREE.MeshStandardMaterial({color:0xffffff, roughness:.7}), NF);
+  var fCols=[new THREE.Color(0xffffff), new THREE.Color(0xf2c96b), new THREE.Color(0xc99ae0), new THREE.Color(0xf29ac0)];
+  for(var fi=0; fi<NF; fi++){
+    var fa=Math.random()*Math.PI*2, fr2=Math.sqrt(Math.random())*234;
+    var fx=-450+Math.cos(fa)*fr2, fz=30+Math.sin(fa)*fr2;
+    if(distToRoad(fx,fz)<4 || isWet(fx,fz,2.5)){ var fd=findDry(fx,fz,-450,30); fx=fd[0]; fz=fd[1]; }
+    var fs=.7+Math.random()*.9;
+    dummy.position.set(fx, groundY(fx,fz)+.34*fs, fz); dummy.scale.set(fs,fs,fs); dummy.rotation.set(0,0,0); dummy.updateMatrix();
+    flowerIM.setMatrixAt(fi, dummy.matrix);
+    flowerIM.setColorAt(fi, fCols[fi%4]);
+  }
+  scene.add(flowerIM);
+
+  await buildStep(64, 'Marking gather groves…');
+  // Interactive gather nodes. The decorative forest is instanced and
+  // inert, so every gatherable tree/rock is MARKED — a gold ring at its
+  // base and a floating name ("Meadow Oak · Chop") — so players can
+  // always tell a usable node from scenery.
+  var trunkGeo=new THREE.CylinderGeometry(.26,.46,2.6,8), crownGeo=new THREE.IcosahedronGeometry(1.55,1);
+  var trunkMat=ART.std(0xffffff, {rough:.95, map:ART.barkTex});
+  var leafMats=[0x2f6b35,0x3a7d3f,0x2a5c46].map(function(c){return ART.std(c, {rough:.92, map:ART.leafTex, flat:true});});
+  var rockGeo=new THREE.DodecahedronGeometry(.95), rockMat=ART.stoneMat(0x9c9081, .95);
+  function gatherLabel(text){
+    var c=document.createElement('canvas'); c.width=256; c.height=56;
+    var g=c.getContext('2d'); g.font='bold 25px sans-serif'; g.textAlign='center';
+    g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=6; g.fillStyle='#ffe9a3'; g.fillText(text,128,37);
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c), transparent:true, depthWrite:false}));
+    sp.scale.set(5.6, 1.22, 1);
+    sp.userData.labelBase={w:5.6, h:1.22};
+    LABEL_SPRITES.push(sp);
+    return sp;
+  }
+  function addGatherMarker(mesh, type, label){
+    var ring=new THREE.Mesh(new THREE.TorusGeometry(type==='tree'?1.05:.95, .07, 8, 22), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x7a5516}));
+    ring.rotation.x=Math.PI/2; ring.position.y=(type==='tree' ? .14 : -.33); mesh.add(ring);
+    var lab=gatherLabel((label||(type==='tree'?'Tree':'Rock'))+(type==='tree'?' · Chop':' · Mine'));
+    lab.position.y=(type==='tree' ? 7.1 : 1.9); mesh.add(lab);
+  }
+  function makeTreeNode(x, z, label, road){
+    var t=new THREE.Group();
+    var tr=new THREE.Mesh(trunkGeo, trunkMat); tr.position.y=1.3; t.add(tr);
+    var lm9=leafMats[Math.floor(Math.random()*leafMats.length)];
+    var cr=new THREE.Mesh(crownGeo, lm9); cr.position.set(0,3.9,.2); cr.scale.set(1.15,.95,1.15); t.add(cr);
+    var cr2=new THREE.Mesh(crownGeo, lm9); cr2.position.set(.85,3.1,-.3); cr2.scale.set(.72,.62,.72); t.add(cr2);
+    var cr3=new THREE.Mesh(crownGeo, lm9); cr3.position.set(-.8,3.25,.35); cr3.scale.set(.66,.58,.66); t.add(cr3);
+    t.position.set(x, groundY(x, z), z); scene.add(t);
+    addGatherMarker(t, 'tree', label);
+    gatherNodes.push({mesh:t, x:x, z:z, hp:3, type:'tree', road:!!road, label:label});
+    colliders.push({x:x, z:z, r:.7});
+  }
+  function makeRockNode(x, z, label, road, bonus){
+    var rk=new THREE.Mesh(rockGeo, rockMat); rk.position.set(x, groundY(x, z)+.45, z); scene.add(rk);
+    addGatherMarker(rk, 'rock', label);
+    gatherNodes.push({mesh:rk, x:x, z:z, hp:3, type:'rock', road:!!road, label:label, bonus:bonus||null});
+    colliders.push({x:x, z:z, r:1});
+  }
+  // A generous spread in every region — 6 trees + 4 rocks each
+  REGIONS.forEach(function(r){
+    var placedN=0, triesN=0;
+    while(placedN<10 && triesN<48){
+      triesN++;
+      var a=Math.random()*Math.PI*2, rr=54+Math.random()*132;
+      var x=r.x+Math.cos(a)*rr, z=r.z+Math.sin(a)*rr;
+      if(distToRoad(x,z)<5) continue;
+      if(isWet(x,z,3.5)) continue;
+      if(placedN<6) makeTreeNode(x, z, TREE_NAMES[r.id], false);
+      else makeRockNode(x, z, ROCK_NAMES[r.id], false, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
+      placedN++;
+    }
+  });
+  // Starter grove — guaranteed wood & stone within a few steps of the
+  // Meadow Trail spawn, so the very first quest can always be done.
+  makeTreeNode(-408, 96, 'Meadow Oak', false);
+  makeTreeNode(-447, 102, 'Meadow Oak', false);
+  makeTreeNode(-387, 123, 'Meadow Oak', false);
+  makeTreeNode(-468, 135, 'Meadow Oak', false);
+  makeRockNode(-444, 132, 'Field Stone', false, null);
+  makeRockNode(-390, 93, 'Field Stone', false, null);
+  makeRockNode(-459, 90, 'Field Stone', false, null);
+
+  await buildStep(74, 'Stocking the roads…');
+  // ---- Road content: a named landmark, roadside gathering, wild Kinari and roaming shades on every road ----
+  REGIONS.forEach(function(r){
+    var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
+    function rp(t, off){ return [ux*len*t + px*off, uz*len*t + pz*off]; }
+    // Named landmark beside the road's midpoint (never in water)
+    var lp=rp(.52, 10);
+    if(isWet(lp[0], lp[1], 3)){ var lp2=rp(.52, -10); if(!isWet(lp2[0], lp2[1], 3)) lp=lp2; else lp=findDry(lp[0], lp[1], ux*len*.52, uz*len*.52); }
+    lp=offMoat(lp[0], lp[1]); // beside the road, on a shore — never in the moat
+    if(isWet(lp[0], lp[1], 2)) lp=findDry(lp[0], lp[1], ux*len*.52, uz*len*.52);
+    var lg=new THREE.Group();
+    var pilGeo=new THREE.BoxGeometry(.9,4.6,.9), pilMat=ART.stoneMat(0xb8ab90, .95);
+    var p1=new THREE.Mesh(pilGeo, pilMat); p1.position.set(-1.8,2.3,0); lg.add(p1);
+    var p2=new THREE.Mesh(pilGeo, pilMat); p2.position.set(1.8,2.3,0); lg.add(p2);
+    var lintel=new THREE.Mesh(new THREE.BoxGeometry(4.6,.8,.9), pilMat); lintel.position.y=4.9; lg.add(lintel);
+    // Depth and stonework: a second beam behind the first, pillar
+    // bases and capstones, and moss hanging off the join — the arch
+    // is a built thing standing on the ground, not a flat frame.
+    var beam2=new THREE.Mesh(new THREE.BoxGeometry(4.6,.8,.9), pilMat); beam2.position.set(0,4.9,1.0); lg.add(beam2);
+    [-1.8,1.8].forEach(function(px){ var bs=new THREE.Mesh(new THREE.BoxGeometry(1.5,.7,1.9), pilMat); bs.position.set(px,.35,.45); lg.add(bs); var cp2=new THREE.Mesh(new THREE.BoxGeometry(1.3,.45,1.9), pilMat); cp2.position.set(px,4.72,.45); lg.add(cp2); });
+    var vine2=new THREE.Mesh(new THREE.ConeGeometry(.3,1.7,6), new THREE.MeshLambertMaterial({color:0x4d7a44})); vine2.position.set(-1.75,3.7,.55); vine2.rotation.x=Math.PI; lg.add(vine2);
+    var vine3=vine2.clone(); vine3.position.set(1.9,3.9,.5); lg.add(vine3);
+    var lc=new THREE.Mesh(new THREE.OctahedronGeometry(.5), new THREE.MeshLambertMaterial({color:KINARI[r.kinari].color, emissive:KINARI[r.kinari].color}));
+    lc.position.y=3.4; lc.userData.baseY=3.4; lg.add(lc); sanctuaryCrystals.push(lc);
+    var llab=labelSprite(LANDMARKS[r.id], '#ffe9a3', 10); llab.position.y=6.6; lg.add(llab);
+    lg.position.set(lp[0],groundY(lp[0],lp[1]),lp[1]); lg.rotation.y=Math.atan2(ux,uz);
+    scene.add(lg); landmarks.push({x:lp[0], z:lp[1], name:LANDMARKS[r.id], region:r.id});
+    colliders.push({x:lp[0], z:lp[1], r:2.6});
+    // Roadside gather nodes, flavoured for the region (kept out of water)
+    [[.28,-6.5,'tree'],[.46,6.5,'rock'],[.63,-7,'rock'],[.82,6.5,'tree']].forEach(function(spec){
+      var gp=rp(spec[0], spec[1]);
+      if(isWet(gp[0], gp[1], 2)){ var alt=rp(spec[0], -spec[1]); gp = isWet(alt[0], alt[1], 2) ? findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]) : alt; }
+      gp=offMoat(gp[0], gp[1]);
+      if(isWet(gp[0], gp[1], 2)) gp=findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]);
+      if(spec[2]==='tree') makeTreeNode(gp[0], gp[1], TREE_NAMES[r.id], true);
+      else makeRockNode(gp[0], gp[1], ROCK_NAMES[r.id], true, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
+    });
+    // Wild Kinari roaming the road — FOUR per road now, so every stretch
+    // holds several of the region's species and duplicates are there to
+    // be bonded. Each one respawns ~20s after it leaves through a portal.
+    [[.24,7],[.44,-7],[.64,7],[.84,-7]].forEach(function(spec, slot){
+      // Two species share every road now: the starter Kinari takes
+      // slots 0 and 2, the region's second species slots 1 and 3 —
+      // same dry-land placement rules for both.
+      var sp2 = (slot % 2 === 1 && r.kinari2) ? r.kinari2 : r.kinari;
+      var wp=rp(spec[0], spec[1]);
+      if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
+      wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
+      if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]);
+      var wm=makeKinariMesh(KINARI[sp2], true); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
+      var wl=labelSprite('Wild '+KINARI[sp2].name, KINARI[sp2].css, 5.5); wl.position.y=1.9; wm.add(wl);
+      var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
+      ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; wm.add(ring);
+      scene.add(wm);
+      wildKinari.push({mesh:wm, ring:ring, species:sp2, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
+    });
+    // Wild Kinari roaming the region itself — two more per region
+    [[102,.7],[132,2.6]].forEach(function(spec, slot){
+      // One of the region's starter species, one of its second species
+      var sp3 = (slot === 1 && r.kinari2) ? r.kinari2 : r.kinari;
+      var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
+      if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
+      var wm2=makeKinariMesh(KINARI[sp3], true); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
+      var wl2=labelSprite('Wild '+KINARI[sp3].name, KINARI[sp3].css, 5.5); wl2.position.y=1.9; wm2.add(wl2);
+      var ring2=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
+      ring2.rotation.x=Math.PI/2; ring2.position.y=.12; ring2.visible=false; wm2.add(ring2);
+      scene.add(wm2);
+      wildKinari.push({mesh:wm2, ring:ring2, species:sp3, region:r.id, ax:wx, az:wz, x:wx, z:wz, phase:Math.random()*6, respawnAt:0});
+    });
+    // Roaming Hollow shades on the road (kept on dry road)
+    [[.56,3],[.87,-3]].forEach(function(spec){
+      var sp=rp(spec[0], spec[1]);
+      if(isWet(sp[0], sp[1], 1)){ var dsp=findDry(sp[0], sp[1], ux*len*spec[0], uz*len*spec[0]); sp=dsp; }
+      var rsh=makeShade(r); rsh.position.set(sp[0],0,sp[1]);
+      rsh.userData.anchor={x:sp[0], z:sp[1]}; rsh.userData.road=true;
+      scene.add(rsh); shades.push(rsh);
+    });
+  });
+
+  await buildStep(84, 'Dressing the wilds…');
+  // ---- Set dressing: fences, road lanterns, bushes, wildflower
+  // meadows and per-region props. Every placement is dry-checked —
+  // nothing decorative stands in water either. ----
+  (function buildDressing(){
+    var dummy2=new THREE.Object3D();
+    // Fences: post-and-rail runs BESIDE the roads — every run parallel
+    // to its road, set a few paces off the road's edge, at random
+    // intervals along it, on a random side. No more fences scattered
+    // at random angles across the land. The moat/bridge span (radius
+    // shore (past radius ~252) onward, so no fence stands in the moat,
+    // and runs stop short of each region heart.
+    var runs=[];
+    REGIONS.forEach(function(r){
+      var lenR=Math.hypot(r.x, r.z); if(!lenR) return;
+      var uxR=r.x/lenR, uzR=r.z/lenR;         // road direction
+      var pxR=-uzR, pzR=uxR;                  // sideways, off the road
+      var angR=Math.atan2(-uzR, uxR);         // run direction = road direction
+      var pos=258+Math.random()*30;
+      while(pos < lenR-78){
+        var runLen=8+Math.random()*8;
+        var side=(Math.random()<.5? -1: 1), off=6.8+Math.random()*1.6;
+        runs.push({x:uxR*pos+pxR*side*off, z:uzR*pos+pzR*side*off, ang:angR, len:runLen});
+        pos += runLen + 10 + Math.random()*18; // random gaps between runs
+      }
+    });
+    var dryRuns=[];
+    runs.forEach(function(rn){
+      var mx2=rn.x+Math.cos(rn.ang)*rn.len/2, mz2=rn.z-Math.sin(rn.ang)*rn.len/2;
+      if(isWet(rn.x, rn.z, 1) || isWet(mx2, mz2, 1)) return;
+      if(Math.hypot(rn.x, rn.z)>954) return;
+      dryRuns.push(rn);
+    });
+    var postIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.22,1.15,.22), ART.woodMat(0xb08a5c, .85), Math.max(1,dryRuns.length*9));
+    var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), ART.woodMat(0xc49a68, .85), Math.max(1,dryRuns.length*16));
+    window.__fenceRuns=dryRuns.length;
+    var pi2=0, rai=0;
+    dryRuns.forEach(function(rn){
+      var dx2=Math.cos(rn.ang), dz2=-Math.sin(rn.ang), n=Math.floor(rn.len/2.2);
+      for(var s3=0; s3<=n; s3++){
+        var px3=rn.x+dx2*s3*2.2, pz3=rn.z+dz2*s3*2.2;
+        if(isWet(px3,pz3,1)) continue;
+        dummy2.position.set(px3, groundY(px3,pz3)+.55, pz3); dummy2.rotation.set(0, rn.ang, 0); dummy2.scale.set(1,1,1); dummy2.updateMatrix();
+        if(pi2<postIM.count) postIM.setMatrixAt(pi2++, dummy2.matrix);
+        if(s3<n){ for(var lvl=0; lvl<2; lvl++){
+          var rx3=px3+dx2*1.1, rz3=pz3+dz2*1.1;
+          dummy2.position.set(rx3, groundY(rx3,rz3)+(.42+lvl*.42), rz3); dummy2.updateMatrix();
+          if(rai<railIM.count) railIM.setMatrixAt(rai++, dummy2.matrix);
+        } }
+      }
+    });
+    postIM.count=pi2; railIM.count=rai; postIM.castShadow=true; railIM.castShadow=true;
+    scene.add(postIM); scene.add(railIM);
+    window.__fenceCount=pi2;
+    // Road lanterns: a post + warm glowing orb every ~55 units along
+    // each road, alternating sides, flipped if a side is wet.
+    var lampIM=new THREE.InstancedMesh(new THREE.CylinderGeometry(.09,.12,2.6,6), new THREE.MeshLambertMaterial({color:0x3d3227}), 40);
+    var orbIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.26,10,8), new THREE.MeshLambertMaterial({color:0xffd98a, emissive:0xa86f14}), 40);
+    var li2=0;
+    REGIONS.forEach(function(r){
+      var len2=Math.hypot(r.x, r.z), ux2=r.x/len2, uz2=r.z/len2, px4=-uz2, pz4=ux2;
+      [.18,.4,.62,.84].forEach(function(tt, idx){
+        var side=(idx%2===0? 5.4 : -5.4);
+        var lx=ux2*len2*tt+px4*side, lz=uz2*len2*tt+pz4*side;
+        if(isWet(lx,lz,1.5)){ lx=ux2*len2*tt-px4*side; lz=uz2*len2*tt-pz4*side; }
+        if(isWet(lx,lz,1.5) || li2>=40) return;
+        dummy2.rotation.set(0,0,0); dummy2.scale.set(1,1,1);
+        dummy2.position.set(lx, groundY(lx,lz)+1.3, lz); dummy2.updateMatrix(); lampIM.setMatrixAt(li2, dummy2.matrix);
+        dummy2.position.set(lx, groundY(lx,lz)+2.75, lz); dummy2.updateMatrix(); orbIM.setMatrixAt(li2, dummy2.matrix);
+        li2++;
+      });
+    });
+    lampIM.count=li2; orbIM.count=li2; scene.add(lampIM); scene.add(orbIM);
+    // Bushes — soft green mounds scattered on dry wild land
+    var bushIM=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.85,1), ART.std(0xffffff, {rough:.95, map:ART.leafTex, flat:true}), 620);
+    var bi2=0, bg2=0, bA=new THREE.Color(0x4d8a44), bB=new THREE.Color(0x2f6b35), tmpB=new THREE.Color();
+    while(bi2<620 && bg2<620*24){
+      bg2++;
+      var bp=scatterPos(114, WORLD_R-36); if(!bp) continue;
+      var bs2=.7+Math.random()*1.2;
+      dummy2.position.set(bp[0], groundY(bp[0],bp[1])+.32*bs2, bp[1]); dummy2.scale.set(bs2, bs2*.72, bs2); dummy2.rotation.set(0, Math.random()*3, 0); dummy2.updateMatrix();
+      bushIM.setMatrixAt(bi2, dummy2.matrix);
+      tmpB.copy(bB).lerp(bA, Math.random()); bushIM.setColorAt(bi2, tmpB);
+      bi2++;
+    }
+    bushIM.count=bi2; bushIM.castShadow=true; scene.add(bushIM);
+    // Wildflower meadows continent-wide — region-tinted drifts
+    var wfIM=new THREE.InstancedMesh(new THREE.SphereGeometry(.11,6,5), new THREE.MeshLambertMaterial({color:0xffffff}), 1250);
+    var wi2=0, wg2=0;
+    var wfCols=[0xffffff,0xf2c96b,0xc99ae0,0xf29ac0,0xff9a6a,0x9fd8e8].map(function(c){ return new THREE.Color(c); });
+    while(wi2<1250 && wg2<1250*24){
+      wg2++;
+      var wp2=scatterPos(114, WORLD_R-36); if(!wp2) continue;
+      var ws2=.7+Math.random()*1.1;
+      dummy2.position.set(wp2[0], groundY(wp2[0],wp2[1])+.3*ws2, wp2[1]); dummy2.scale.set(ws2,ws2,ws2); dummy2.rotation.set(0,0,0); dummy2.updateMatrix();
+      wfIM.setMatrixAt(wi2, dummy2.matrix);
+      var nr2=REGIONS[0], nd2=1e9;
+      REGIONS.forEach(function(rg){ var d2=Math.hypot(wp2[0]-rg.x, wp2[1]-rg.z); if(d2<nd2){ nd2=d2; nr2=rg; } });
+      wfIM.setColorAt(wi2, wfCols[(REGIONS.indexOf(nr2)+wi2)%wfCols.length]);
+      wi2++;
+    }
+    wfIM.count=wi2; scene.add(wfIM);
+    window.__flowerCount=340+wi2;
+    // Per-region props, each on dry ground near the region heart
+    function prop(mesh, r, ang, dist){
+      var px5=r.x+Math.cos(ang)*dist, pz5=r.z+Math.sin(ang)*dist;
+      if(isWet(px5,pz5,2)){ var dd=findDry(px5,pz5,r.x,r.z); px5=dd[0]; pz5=dd[1]; }
+      mesh.position.set(px5, groundY(px5,pz5), pz5); mesh.castShadow=true; scene.add(mesh);
+    }
+    REGIONS.forEach(function(r, ri3){
+      var a3=ri3*1.13+.6;
+      if(r.id==='embercrag'){ for(var ci=0;ci<3;ci++){ var coal=new THREE.Mesh(new THREE.DodecahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x3a2a22, emissive:0xd9541e})); coal.position.y=.4; var cg=new THREE.Group(); cg.add(coal); prop(cg, r, a3+ci*.5, 60+ci*9); } }
+      else if(r.id==='frostmere' || r.id==='skyridge'){ for(var ii2=0;ii2<3;ii2++){ var cry=new THREE.Mesh(new THREE.ConeGeometry(.5,1.9,6), new THREE.MeshPhongMaterial({color:KINARI[r.kinari].color, shininess:120, specular:0xffffff, transparent:true, opacity:.85})); cry.position.y=.95; var cg2=new THREE.Group(); cg2.add(cry); prop(cg2, r, a3+ii2*.55, 57+ii2*9); } }
+      else if(r.id==='azure'){ for(var ai2=0;ai2<3;ai2++){ var coral=new THREE.Mesh(new THREE.ConeGeometry(.45,1.3,7), new THREE.MeshLambertMaterial({color:0xf29ac0})); coral.position.y=.65; var cg3=new THREE.Group(); cg3.add(coral); prop(cg3, r, a3+ai2*.5, 63+ai2*9); } }
+      else if(r.id==='duskmire'){ for(var mi2=0;mi2<4;mi2++){ var mush=new THREE.Group(); var stem=new THREE.Mesh(new THREE.CylinderGeometry(.14,.2,.5,7), new THREE.MeshLambertMaterial({color:0xe8dcc2})); stem.position.y=.25; mush.add(stem); var cap=new THREE.Mesh(new THREE.SphereGeometry(.42,10,6,0,Math.PI*2,0,Math.PI/2), new THREE.MeshLambertMaterial({color:0x8a6fc9, emissive:0x2c1c5c})); cap.position.y=.48; mush.add(cap); prop(mush, r, a3+mi2*.45, 54+mi2*7.5); } }
+      else if(r.id==='stonefall'){ for(var hi2=0;hi2<2;hi2++){ var bale=new THREE.Mesh(new THREE.CylinderGeometry(.8,.8,1.2,12), new THREE.MeshLambertMaterial({color:0xc9a86a})); bale.rotation.z=Math.PI/2; bale.position.y=.8; var bg3=new THREE.Group(); bg3.add(bale); prop(bg3, r, a3+hi2*.7, 60+hi2*12); } }
+      else if(r.id==='stormvale'){ for(var si3=0;si3<2;si3++){ var pole=new THREE.Group(); var pm=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.4,7), new THREE.MeshLambertMaterial({color:0x8a5a2b})); pm.position.y=1.7; pole.add(pm); var tip=new THREE.Mesh(new THREE.SphereGeometry(.22,8,8), new THREE.MeshLambertMaterial({color:0xf2d13c, emissive:0xa8860e})); tip.position.y=3.5; pole.add(tip); prop(pole, r, a3+si3*.7, 60+si3*12); } }
+      else { for(var gi2=0;gi2<3;gi2++){ var tuft=new THREE.Mesh(new THREE.ConeGeometry(.7,1.5,7), new THREE.MeshLambertMaterial({color:0x69b455})); tuft.position.y=.7; var gg2=new THREE.Group(); gg2.add(tuft); prop(gg2, r, a3+gi2*.5, 57+gi2*9); } }
+    });
+  })();
+
+  await buildStep(88, 'Raising the named landmarks…');
+  buildWorldDetail();
+
+  await buildStep(90, 'Wearing in the roads and shores…');
+  buildGroundTexture();
+
+  await buildStep(91, 'Lighting the streets…');
+  buildStreetLamps();
+
+  // Drifting motes
+  var pGeo=new THREE.BufferGeometry(); var pos=[];
+  for(var j=0;j<500;j++){ pos.push((Math.random()-.5)*1920, 1+Math.random()*7, (Math.random()-.5)*1920); }
+  pGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  scene.add(new THREE.Points(pGeo, new THREE.PointsMaterial({color:0xffe9a3, size:.5, transparent:true, opacity:.75})));
+
+  // Ember Shards for "Rekindle the Ember" — around the Ashen Plateau & Cinder Fields
+  var ec=regionById('embercrag');
+  var shardMat=new THREE.MeshLambertMaterial({color:0xff8a3c, emissive:0xa83c00});
+  [[-90,-72],[-42,78],[54,-90]].forEach(function(off, i){
+    var shd=findDry(ec.x+off[0], ec.z+off[1], ec.x, ec.z), shx=shd[0], shz=shd[1];
+    var sm=new THREE.Mesh(new THREE.OctahedronGeometry(.65), shardMat);
+    sm.position.set(shx, 1.1, shz); scene.add(sm);
+    var lb=labelSprite('Ember Shard', '#ffb27a', 5.5); lb.position.set(shx, 2.8, shz); scene.add(lb);
+    shardMeshes.push({mesh:sm, label:lb, x:shx, z:shz, idx:i});
+  });
+
+  // NPCs
+  var gh=regionById('greenhollow');
+  var npcData=[
+    {name:'Warden Tila', role:'warden', x:gh.x+21, z:gh.z+66, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612},
+    {name:'Sella the Herbalist', role:'sella', x:gh.x-27, z:gh.z+90, skin:0xf2c9a0, tunic:0x33565e, hair:0x8a5a2b},
+    {name:'Crosshaven Keeper', role:'keeper', x:15, z:18, skin:0xe0ac7e, tunic:0x6b4a8a, hair:0xb8b0a4},
+    {name:'Unity Trials Herald', role:'herald', x:-18, z:-15, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d},
+    {name:'Elder Kaen', role:'kaen', x:ec.x+9, z:ec.z+30, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
+  ];
+  REGIONS.forEach(function(r){
+    if(r.id==='greenhollow' || r.id==='embercrag') return;
+    npcData.push({name:r.name+' Guide', role:'guide', region:r.id, x:r.x+27, z:r.z+27, skin:0xc9976f, tunic:0x2e4a6b, hair:0x201612});
+  });
+  npcData.forEach(function(n){
+    var nearR=REGIONS[0], ndist=1e9; REGIONS.forEach(function(rg){ var dd2=Math.hypot(n.x-rg.x, n.z-rg.z); if(dd2<ndist){ ndist=dd2; nearR=rg; } });
+    var nd2=findDry(n.x, n.z, nearR.x, nearR.z); n.x=nd2[0]; n.z=nd2[1];
+    // Never stand an NPC inside a cottage corner: if a house stands
+    // within 8 units, step clear of it and re-settle on dry ground.
+    var hpList=window.__housePts||[];
+    for(var hpi=0; hpi<hpList.length; hpi++){
+      var hdx=n.x-hpList[hpi][0], hdz=n.z-hpList[hpi][1];
+      if(hdx*hdx+hdz*hdz<64){ n.x+= (hdx>=0?9.5:-9.5); n.z+= (hdz>=0?5:-5); var nd3=findDry(n.x, n.z, nearR.x, nearR.z); n.x=nd3[0]; n.z=nd3[1]; }
+    }
+    var m=humanoid(n.skin, n.tunic, n.hair, 'short', 'standard', 'none');
+    m.position.set(n.x,groundY(n.x,n.z),n.z); m.rotation.y=Math.atan2(-n.x,-n.z);
+    var label=labelSprite(n.name, '#ffe9a3', 6.5); label.position.y=2.7; m.add(label);
+    scene.add(m); npcs.push({mesh:m, name:n.name, role:n.role, region:n.region, x:n.x, z:n.z});
+    colliders.push({x:n.x, z:n.z, r:.8});
+  });
+
+  // Wandering NPCs — travellers, traders and pilgrims walking the roads
+  // and region paths. Each has a home stretch (a point along a road, a
+  // plaza corner, a region path), strolls to a nearby point, pauses,
+  // strolls on. They are ordinary npcs for Interact purposes: walk up
+  // and Talk. No static collider — they move.
+  var wanderData=[
+    {name:'Pell the Cartographer', road:'greenhollow', f:.42, roam:20, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d, hairStyle:'knot',
+     lines:['Mind the moat bridges — fine oak, those. I paced every one for the new continent charts.','Every road out of Crosshaven, I have walked twice. The land is stitching itself back together, Explorer.','If you are lost, follow a road. Roads remember where they are going, even when we do not.']},
+    {name:'Mira the Trader', road:'azure', f:.5, roam:18, skin:0xa06a42, tunic:0x33565e, hair:0x201612, hairStyle:'long',
+     lines:['Salt fish, rope, lamp oil — I walk the Azure road with whatever the boats bring in. Fair prices, mostly.','The tide roads flood at the edges, so keep to the high path. The Kinari do.','Buy low in Crosshaven, sell high in Tidewatch. That is the whole of my philosophy.']},
+    {name:'Joren the Scout', road:'stonefall', f:.55, roam:22, skin:0xe0ac7e, tunic:0x2e4a6b, hair:0x8a5a2b, hairStyle:'short',
+     lines:['Stonefall road is quiet today. Too quiet, some days — keep your Kinari close past the Great Quarry.','I scout for the Trials Herald. When the eight sanctuaries burn bright again, the Trials begin.','See a shade on the road? Drive it off. The roads stay safe because people like us bother.']},
+    {name:'Sister Alba', road:'frostmere', f:.48, roam:18, skin:0xf2c9a0, tunic:0x6b4a8a, hair:0xb8b0a4, hairStyle:'long',
+     lines:['I carry aurora-water from Frostmere to the sanctuaries. It keeps the crystals bright, they say.','Cold roads, warm hearts. That is Frostmere in a sentence.','Every attuned sanctuary is a lamp lit against Severance. Walk on, lamp-lighter.']},
+    {name:'Old Fenwick', road:'duskmire', f:.52, roam:16, skin:0xc9976f, tunic:0x3a5a34, hair:0xb8b0a4, hairStyle:'short',
+     lines:['Mind the bog pools, young Explorer. The dry path is the one with lanterns. Mostly.','I have walked the Mire since before the Severance. It was gloomy then, too. We manage.','Mirekip watches from the reeds. Patient little thing. Scan it proper before you try to bond.']},
+    {name:'Tamsin the Bard', plaza:true, roam:15, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xc98a3d, hairStyle:'long',
+     lines:['I am collecting verses for the Reconnection Ballad. Eight regions, eight verses — I have two and a half.','Sing on the road and the road feels shorter. That is not magic, just arithmetic of the heart.','When you attune a sanctuary, tell me where. It goes in the ballad.']},
+    {name:'Wren the Courier', road:'stormvale', f:.45, roam:20, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612, hairStyle:'knot',
+     lines:['Letters for Voltstead, storm-glass for Crosshaven. My bag is never empty and my boots never dry.','Thunder Pass road — walk it briskly and do not wave anything metal about.','Fastest feet on the continent, me. Present company possibly excepted.']},
+    {name:'Rurik the Smith', road:'embercrag', f:.5, roam:18, skin:0x7a4b2a, tunic:0x5c422a, hair:0x201612, hairStyle:'short',
+     lines:['Cinderhold forge takes commissions, if your coin is good and your patience better.','Kaen keeps the plateau; I keep the fires under it. Fair division.','A shard from the Cinder Fields sings when it cools. Listen for it.']},
+    {name:'Nia the Fisher', road:'azure', f:.78, roam:14, skin:0x54331d, tunic:0x2e6b8f, hair:0x201612, hairStyle:'long',
+     lines:['The Sapphire Bay fish bite at dawn. Everything else is just feeding them, really.','Ripplekin stole my bait bucket once. We are friends now. That is how bonding works, I find.','Watch the water from the bridge — some days you can see straight to the Blue Grotto.']},
+    {name:'Brother Cole', plaza:true, roam:13, skin:0xf2c9a0, tunic:0x8a6a2a, hair:0x4a2f1d, hairStyle:'short',
+     lines:['The Great Sanctuary keeps a candle for every region. Eight candles, Explorer. Count them sometime.','Pilgrims walk all eight roads before the Trials. I am on my second circuit.','Attune a sanctuary and its light reaches further than you would think.']},
+    {name:'Haldor the Pilgrim', road:'skyridge', f:.4, roam:16, skin:0xc9976f, tunic:0x33565e, hair:0xb8b0a4, hairStyle:'knot',
+     lines:['The Skybridge Flats climb toward Aerlith. My knees file a formal complaint every time.','They say the sky isles drift a hand-span a year. I intend to notice, eventually.','Breezebeak rides the updrafts over this road. Scan one if your heart is light.']},
+    {name:'Petra the Herbalist', home:true, roam:17, skin:0xe0ac7e, tunic:0x2e6b4f, hair:0x7a2e2e, hairStyle:'long',
+     lines:['Greenhollow grows a remedy for everything except impatience. Still working on that one.','Sella taught me herbs; I teach the Kinari which berries are safe. Fair trade.','Gather from the gold-ringed trees, Explorer — the plain forest is habitat, not firewood.']}
+  ];
+  wanderData.forEach(function(wd, wi){
+    var hx, hz, anchorR;
+    if(wd.plaza){ hx=(wi%2? -39:33); hz=(wi%2? 39:-45); anchorR={x:0,z:0}; }
+    else if(wd.home){ var ghR=regionById('greenhollow'); hx=ghR.x+78; hz=ghR.z+102; anchorR=ghR; }
+    else { var rr2=regionById(wd.road); hx=rr2.x*wd.f; hz=rr2.z*wd.f; anchorR=rr2; }
+    var dryA=findDry(hx, hz, anchorR.x, anchorR.z); hx=dryA[0]; hz=dryA[1];
+    var wm=humanoid(wd.skin, wd.tunic, wd.hair, wd.hairStyle||'short', 'standard', 'none');
+    wm.position.set(hx, standY(hx,hz), hz); wm.rotation.y=Math.random()*Math.PI*2;
+    var wlab=labelSprite(wd.name, '#ffe9a3', 6.5); wlab.position.y=2.7; wm.add(wlab);
+    scene.add(wm); enableShadows(wm);
+    npcs.push({mesh:wm, name:wd.name, role:'wanderer', region:wd.road||null, x:hx, z:hz,
+      wander:true, hx:hx, hz:hz, tx:hx, tz:hz, roam:(wd.roam||16)*2,
+      state:'wait', wait:1+Math.random()*4, pauseT:0, speed:1.5+Math.random()*.8,
+      walkPhase:Math.random()*6, moveBlend:0, lines:wd.lines, lineIdx:wi%wd.lines.length});
+  });
+  // Test hook: the wandering population, for verifying they exist & roam.
+  window.__wanderers=function(){ return npcs.filter(function(n){ return n.wander; }).map(function(n){ return {name:n.name, x:Math.round(n.x), z:Math.round(n.z), state:n.state}; }); };
+
+  await buildStep(92, 'Waking the shades…');
+  // Shades — three trouble each region (never in water)
+  REGIONS.forEach(function(r){
+    for(var si=0; si<3; si++){
+      var sh=makeShade(r);
+      var sx2=0, sz2=0, okS=false;
+      for(var tr2=0; tr2<14 && !okS; tr2++){
+        var a=Math.random()*Math.PI*2, rr=84+Math.random()*90;
+        sx2=r.x+Math.cos(a)*rr; sz2=r.z+Math.sin(a)*rr;
+        okS=!isWet(sx2, sz2, 2);
+      }
+      if(!okS){ var ds2=findDry(sx2, sz2, r.x, r.z); sx2=ds2[0]; sz2=ds2[1]; }
+      sh.position.set(sx2, 0, sz2);
+      scene.add(sh); shades.push(sh);
+    }
+  });
+
+  // Soft shadows on everything solid built so far (ground & water excluded)
+  scene.traverse(function(o){ if(o.isMesh && o.name!=='ground' && o.name!=='sea' && !o.userData.noCast) o.castShadow=true; });
+
+  // Player + Kinari spawn on the Meadow Trail, Greenhollow
+  if(player) ensureCollection();
+  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  playerMesh.position.set(SPAWN.x,0,SPAWN.z); scene.add(playerMesh);
+  kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(SPAWN.x-1.4,0,SPAWN.z+1); scene.add(kinariMesh);
+  enableShadows(playerMesh); enableShadows(kinariMesh);
+
+  refreshSanctuaryVisuals(); syncResidents();
+  // A returning explorer's saved position is applied here, at the
+  // end of the streamed build — the caller set pendingSpawn before
+  // calling initWorld(), when the player mesh did not exist yet.
+  if(pendingSpawn && playerMesh){
+    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
+    if(kinariMesh) kinariMesh.position.set(pendingSpawn.x-1.4, 0, pendingSpawn.z+1);
+    pendingSpawn=null;
+    syncShardVisibility();
+  }
+  bindWorldInput();
+  setBuildProgress(100, 'Welcome to Continent 1');
+  if(wlEl) wlEl.classList.remove('on');
+  startGameLoop();
+}
+function makeShade(homeRegion){
+  var grp = new THREE.Group();
+  /* A Hollow Shade rebuilt as a wispy wraith, not a ball with eyes:
+     a torn, tapering shroud (lathed, open at the hem), a dim ember
+     core showing through it, three horn-wisps, trailing tendrils
+     and long clawed arms reaching forward. */
+  var shroudM = ART.std(0x2a2536, {rough:.92, transparent:true, opacity:.94});
+  var pts = [];
+  [[.02,-.62],[.34,-.58],[.44,-.3],[.40,.05],[.46,.42],[.38,.78],[.20,1.02],[.02,1.08]].forEach(function(p){ pts.push(new THREE.Vector2(p[0], p[1])); });
+  var shroud = new THREE.Mesh(new THREE.LatheGeometry(pts, 16), shroudM);
+  shroud.position.y = .95; shroud.material.side = THREE.DoubleSide; grp.add(shroud);
+  var core = new THREE.Mesh(ART.ball(.16, 10, 8), ART.std(0xff5544, {rough:.4, emissive:0xa01808, emissiveIntensity:.8, transparent:true, opacity:.85}));
+  core.position.set(0, 1.05, .1); grp.add(core);
+  for(var tw = 0; tw < 3; tw++){ // horn-wisps curling off the crown
+    var wa = (tw - 1) * .5;
+    var wisp = new THREE.Mesh(ART.capsule(.028, .2), shroudM);
+    wisp.position.set(wa * .35, 2.12, -.02); wisp.rotation.z = -wa * .9; grp.add(wisp);
+  }
+  for(var td = 0; td < 5; td++){ // torn tendrils at the hem
+    var ta = td/5 * Math.PI * 2;
+    var ten = new THREE.Mesh(new THREE.ConeGeometry(.055, .42, 6), shroudM);
+    ten.position.set(Math.cos(ta) * .3, .22, Math.sin(ta) * .3); ten.rotation.x = Math.PI + Math.sin(ta) * .25; ten.rotation.z = Math.cos(ta) * .25; grp.add(ten);
+  }
+  [-1, 1].forEach(function(sd){ // long arms, clawed
+    var arm = new THREE.Mesh(ART.capsule(.045, .34), shroudM);
+    arm.position.set(sd * .42, .95, .22); arm.rotation.z = sd * .5; arm.rotation.x = -.7; grp.add(arm);
+    for(var cl = 0; cl < 3; cl++){
+      var claw = new THREE.Mesh(new THREE.ConeGeometry(.018, .12, 5), shroudM);
+      claw.position.set(sd * .55, .68, .48 + (cl - 1) * .05); claw.rotation.x = 1.9; grp.add(claw);
+    }
+  });
+  var eyeMat = new THREE.MeshBasicMaterial({color:0xff6655});
+  var e1 = new THREE.Mesh(ART.ball(.065, 8, 6), eyeMat); e1.position.set(-.15, 1.5, .40); e1.scale.set(1, 1.3, .5); grp.add(e1);
+  var e2 = e1.clone(); e2.position.x = .15; grp.add(e2);
+  var label = labelSprite('Hollow Shade', '#ff9c86', 5); label.position.y = 2.6; grp.add(label);
+  grp.userData = {hp:30, maxHp:30, dead:false, atkT:0, home:homeRegion};
+  return grp;
+}
+
+function respawnShade(sh){
+  if(sh.userData.anchor){
+    var aa=Math.random()*Math.PI*2, ar=2+Math.random()*5;
+    var ax2=sh.userData.anchor.x+Math.cos(aa)*ar, az2=sh.userData.anchor.z+Math.sin(aa)*ar;
+    if(isWet(ax2, az2, 1)){ var dd2=findDry(ax2, az2, sh.userData.anchor.x, sh.userData.anchor.z); ax2=dd2[0]; az2=dd2[1]; }
+    sh.position.set(ax2, 0, az2);
+    sh.userData.hp=sh.userData.maxHp; sh.userData.dead=false; sh.visible=true;
+    return;
+  }
+  var r=sh.userData.home || regionById('greenhollow');
+  var nx=0, nz=0, okR=false;
+  for(var tr3=0; tr3<14 && !okR; tr3++){
+    var a=Math.random()*Math.PI*2, rr=84+Math.random()*90;
+    nx=r.x+Math.cos(a)*rr; nz=r.z+Math.sin(a)*rr; okR=!isWet(nx, nz, 2);
+  }
+  if(!okR){ var dd3=findDry(nx, nz, r.x, r.z); nx=dd3[0]; nz=dd3[1]; }
+  sh.position.set(nx, 0, nz);
+  sh.userData.hp=sh.userData.maxHp; sh.userData.dead=false; sh.visible=true;
+}
+function syncShardVisibility(){
+  if(!player) return;
+  shardMeshes.forEach(function(s){
+    var taken = s.idx < player.shards;
+    s.mesh.visible=!taken; if(s.label) s.label.visible=!taken;
+  });
+}
+
+// ---------- INPUT ----------
+var inputBound=false;
+function bindWorldInput(){
+  if(inputBound) return; inputBound=true;
+  addEventListener('keydown', function(e){
+    keys[e.key.toLowerCase()]=true;
+    if(byId('gameScreen').classList.contains('active')){
+      if(e.key===' '){ e.preventDefault(); doAttack(); }
+      var lk=e.key.toLowerCase();
+      if(lk==='e') doInteract();
+      if(lk==='q') doSkill();
+      if(lk==='f') doSurge();
+      if(lk==='r') doMend();
+      if(lk==='b') toggleBandMenu();
+      if(lk==='t') openBandModal();
+      if(e.key==='Escape'){ closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); }
+    }
+  });
+  addEventListener('keyup', function(e){ keys[e.key.toLowerCase()]=false; });
+  addEventListener('resize', function(){
+    if(camera&&renderer){ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); }
+  });
+  // ---- Camera drag: owns ONE pointer, and never the joystick's ----
+  // The camera only ever follows the single pointer that pressed on the
+  // canvas itself. The joystick's pointer is tracked separately (joyId,
+  // declared with the joystick below): its moves are checked and ignored
+  // here, so pushing the stick around can never pitch the camera down
+  // to the floor — joystick input drives movement only.
+  var dragging=false, camDragId=null, lastX=0, lastY=0, downX=0, downY=0;
+  renderer.domElement.addEventListener('pointerdown', function(e){
+    if(e.target!==renderer.domElement) return;
+    if(typeof joyActive!=='undefined' && joyActive && e.pointerId===joyId) return;
+    dragging=true; camDragId=e.pointerId; lastX=downX=e.clientX; lastY=downY=e.clientY;
+  });
+  addEventListener('pointerup', function(e){
+    if(!dragging || e.pointerId!==camDragId) return;
+    if(Math.hypot(e.clientX-downX, e.clientY-downY)<14 && e.target===renderer.domElement){
+      var rect=renderer.domElement.getBoundingClientRect();
+      var mouse=new THREE.Vector2(((e.clientX-rect.left)/rect.width)*2-1, -((e.clientY-rect.top)/rect.height)*2+1);
+      var rc=new THREE.Raycaster(); rc.setFromCamera(mouse, camera);
+      var hits=rc.intersectObjects(scene.children.filter(function(o){return o.name==='ground';}));
+      if(hits.length) moveTarget=hits[0].point;
+    }
+    dragging=false; camDragId=null;
+  });
+  addEventListener('pointercancel', function(e){ if(e.pointerId===camDragId){ dragging=false; camDragId=null; } });
+  addEventListener('pointermove', function(e){
+    if(!dragging || e.pointerId!==camDragId) return;
+    if(typeof joyActive!=='undefined' && joyActive && e.pointerId===joyId) return;
+    var dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
+    if(Math.abs(dx)+Math.abs(dy)>2){ camYaw-=dx*.005; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004)); moveTarget=null; camHoldT=1.6; }
+  });
+  // Exposed for testing the joystick/camera separation.
+  window.__getCam=function(){ return {yaw:camYaw, pitch:camPitch, dist:camDist, dragging:dragging, dragId:camDragId}; };
+  window.__testCamFollow=function(){
+    // Steps the real auto-follow logic with synthetic frames:
+    // 1) steady travel must swing the camera to behind the character;
+    // 2) a recent manual drag must block alignment completely;
+    // 3) constantly changing direction must never build up alignment.
+    var sYaw=camYaw, sHold=camHoldT, sSteady=camSteadyT, sSY=camSteadyYaw;
+    camYaw=0; camHoldT=0; camSteadyT=0; camSteadyYaw=null;
+    for(var i=0;i<240;i++) updateCamFollow(1/60, true, 0); // travel yaw 0 -> camera belongs at PI
+    var aligned=Math.abs(camAngleDiff(Math.PI, camYaw))<0.05, yawAfterAlign=camYaw;
+    camYaw=0; camHoldT=1.6; camSteadyT=1; camSteadyYaw=0;
+    for(var j=0;j<30;j++) updateCamFollow(1/60, true, 0); // 0.5s, all inside the manual grace period
+    var heldStill=(camYaw===0);
+    camYaw=0.3; camHoldT=0; camSteadyT=0; camSteadyYaw=null;
+    for(var k=0;k<120;k++) updateCamFollow(1/60, true, (k%2)? 2.6 : -2.6); // zig-zag: never steady
+    var noFight=(camYaw===0.3);
+    camYaw=sYaw; camHoldT=sHold; camSteadyT=sSteady; camSteadyYaw=sSY;
+    return { ok:!!(aligned&&heldStill&&noFight), aligned:aligned, yawAfterAlign:+yawAfterAlign.toFixed(3),
+      heldStill:heldStill, noFight:noFight, restored:camYaw===sYaw };
+  };
+  window.__testJoystickCamera=function(){
+    // Drives the real joystick handlers with synthetic pointer events —
+    // a hard push down on the stick — and reports whether the camera
+    // pitch/yaw moved. It must not: the stick is movement-only input.
+    var joyEl=byId('joystick');
+    if(!joyEl || typeof PointerEvent==='undefined') return {ok:false, reason:'no joystick or PointerEvent'};
+    var before={yaw:camYaw, pitch:camPitch};
+    var r=joyEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    function pev(type, x, y){ return new PointerEvent(type, {pointerId:9871, clientX:x, clientY:y, bubbles:true, cancelable:true, pointerType:'touch', isPrimary:true}); }
+    joyEl.dispatchEvent(pev('pointerdown', cx, cy));
+    // Drag the stick hard down and sideways, well past the disc edge,
+    // with window-level moves too (the path the camera handler hears).
+    for(var s=1; s<=6; s++){
+      var mx=cx+14*s, my=cy+22*s;
+      joyEl.dispatchEvent(pev('pointermove', mx, my));
+      dispatchEvent(pev('pointermove', mx, my));
+    }
+    var during={yaw:camYaw, pitch:camPitch, joy:window.__getJoyVec()};
+    joyEl.dispatchEvent(pev('pointerup', cx+84, cy+132));
+    dispatchEvent(pev('pointerup', cx+84, cy+132));
+    return { ok: during.pitch===before.pitch && during.yaw===before.yaw && Math.abs(during.joy.y)>0.5,
+      pitchBefore:before.pitch, pitchDuring:during.pitch, yawBefore:before.yaw, yawDuring:during.yaw,
+      joyVec:during.joy, cam:window.__getCam() };
+  };
+  renderer.domElement.addEventListener('wheel', function(e){ camDist=Math.min(22,Math.max(6,camDist+e.deltaY*.02)); }, {passive:true});
+
+  // ---- Joystick: robust release — never gets stuck ----
+  // Every end path (pointerup, pointercancel, lost capture, touch end/cancel,
+  // finger leaving, window blur, page hidden) funnels into resetJoystick(),
+  // which zeroes movement and re-centres the stick immediately.
+  var joy=byId('joystick'), stick=byId('stick'), joyId=null, joyActive=false;
+  function centerStick(){
+    if(!stick) return;
+    stick.style.transform='translate(0px,0px)';
+  }
+  function resetJoystick(){
+    joyId=null; joyActive=false; joyVec={x:0,y:0};
+    if(typeof moveTarget!=='undefined'){ /* keep tap-to-move target; only stick input stops */ }
+    centerStick();
+  }
+  // Exposed for testing / debugging the touch-end handling.
+  window.__resetJoystick = resetJoystick;
+  window.__getJoyVec = function(){ return {x:joyVec.x, y:joyVec.y, active:joyActive, id:joyId}; };
+  function moveJoy(e){
+    var r=joy.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+    var dx=e.clientX-cx, dy=e.clientY-cy, len=Math.hypot(dx,dy), max=(r.width/2)-14;
+    if(len>max && len>0){ dx*=max/len; dy*=max/len; }
+    // Dead zone so a resting thumb doesn't drift
+    if(Math.hypot(dx,dy)<6){ dx=0; dy=0; }
+    stick.style.transform='translate('+dx+'px,'+dy+'px)';
+    joyVec={x:dx/max, y:dy/max};
+  }
+  function joyEnd(e){
+    if(e && e.pointerId!=null && joyId!==null && e.pointerId!==joyId) return;
+    resetJoystick();
+  }
+  joy.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    e.stopPropagation(); // the stick's touches are movement-only — never camera input
+    joyId=e.pointerId; joyActive=true;
+    try{ joy.setPointerCapture(e.pointerId); }catch(err){}
+    moveJoy(e);
+  });
+  joy.addEventListener('pointermove', function(e){ if(joyActive && e.pointerId===joyId) moveJoy(e); });
+  joy.addEventListener('pointerup', joyEnd);
+  joy.addEventListener('pointercancel', joyEnd);
+  joy.addEventListener('lostpointercapture', function(){ resetJoystick(); });
+  // Finger leaving the joystick area with no button held ends the input too;
+  // while held, movement stays clamped to the disc edge (standard stick behaviour)
+  joy.addEventListener('pointerleave', function(e){ if(joyActive && !e.buttons) resetJoystick(); });
+  joy.addEventListener('pointerout', function(e){ if(joyActive && !e.buttons) resetJoystick(); });
+  // Touch fallbacks (older webviews that don't fire pointercancel reliably)
+  joy.addEventListener('touchend', function(){ resetJoystick(); }, {passive:true});
+  joy.addEventListener('touchcancel', function(){ resetJoystick(); }, {passive:true});
+  // Global safety nets: an end anywhere, blur, or hiding the page stops movement
+  addEventListener('pointerup', joyEnd);
+  addEventListener('pointercancel', joyEnd);
+  addEventListener('blur', function(){ resetJoystick(); });
+  document.addEventListener('visibilitychange', function(){ if(document.hidden) resetJoystick(); });
+  centerStick();
+  byId('tAttack').addEventListener('click', doAttack);
+  byId('tSkill').addEventListener('click', doSkill);
+  byId('tInteract').addEventListener('click', doContextInteract);
+  byId('abAttack').addEventListener('click', doAttack);
+  byId('abSkill').addEventListener('click', doSkill);
+  byId('abSurge').addEventListener('click', doSurge);
+  byId('abGather').addEventListener('click', doContextInteract);
+  byId('abHeal').addEventListener('click', doMend);
+  var abi2=byId('abInteract'); if(abi2) abi2.addEventListener('click', doContextInteract);
+  var abb2=byId('abBag'); if(abb2) abb2.addEventListener('click', function(){ toggleBandMenu(); });
+  var ib=byId('interactBtn'); if(ib) ib.addEventListener('click', doContextInteract);
+  var bb=byId('bandMenuBtn'); if(bb) bb.addEventListener('click', function(e){ e.stopPropagation(); toggleBandMenu(); });
+  var bd=byId('bandMenuBackdrop'); if(bd) bd.addEventListener('click', closeBandMenu);
+  var bm=byId('bmMend'); if(bm) bm.addEventListener('click', function(){ doMend(); renderBandMenu(); });
+  var bmi=byId('bmMendInfo'); if(bmi) bmi.addEventListener('click', function(){ toast('Mend costs '+(getKinari().id==='ripplekin'?10:15)+' Unity and restores 30 Health. Unity refills as you explore.'); });
+  var bks=byId('bmKinariSkill'); if(bks) bks.addEventListener('click', function(){ closeBandMenu(); doSkill(); });
+  var bsg=byId('bmSurge'); if(bsg) bsg.addEventListener('click', function(){ closeBandMenu(); doSurge(); });
+  var btr=byId('bmTravel'); if(btr) btr.addEventListener('click', function(){ closeBandMenu(); openBandModal(); });
+  var bwo=byId('bmWorld'); if(bwo) bwo.addEventListener('click', function(){ closeBandMenu(); renderCodexKinari(); openModal('worldModal'); });
+  var bho=byId('bmHow'); if(bho) bho.addEventListener('click', function(){ closeBandMenu(); openModal('howModal'); });
+  var bpa=byId('bmPause'); if(bpa) bpa.addEventListener('click', function(){ closeBandMenu(); byId('btnPause').click(); });
+  var bcol=byId('bmCollection'); if(bcol) bcol.addEventListener('click', function(){ openCollection(); });
+  var spb=byId('sprintBtn'); if(spb) spb.addEventListener('click', function(e){ e.stopPropagation(); toggleSprint(); });
+  document.querySelectorAll('#bandMenuSheet .bm-home-btn').forEach(function(nb){ nb.addEventListener('click', function(){ setBandPanel(nb.getAttribute('data-bmpanel')); }); });
+  document.querySelectorAll('#bandMenuSheet .bm-back').forEach(function(bb2){ bb2.addEventListener('click', function(){ setBandPanel('home'); }); });
+  var bcb=byId('bmCloseBubble'); if(bcb) bcb.addEventListener('click', closeBandMenu);
+  var bom=byId('bmOpenMap'); if(bom) bom.addEventListener('click', function(){ closeBandMenu(); openFullMap(); });
+  var bct=byId('btnConfirmTransfer'); if(bct) bct.addEventListener('click', doTransfer);
+  var bxt=byId('btnCancelTransfer'); if(bxt) bxt.addEventListener('click', function(){ pendingTransferId=null; closeModals(); openCollection(); });
+}
+
+// ---------- ACTIONS ----------
+function nearest(list, maxD){
+  var best=null, bd=maxD;
+  list.forEach(function(o){ if(o.mesh && !o.mesh.visible) return; var d=Math.hypot(playerMesh.position.x-o.x, playerMesh.position.z-o.z); if(d<bd){bd=d;best=o;} });
+  return best;
+}
+function nearestShard(maxD){
+  var best=null, bd=maxD;
+  shardMeshes.forEach(function(s){ if(!s.mesh.visible) return; var d=Math.hypot(playerMesh.position.x-s.x, playerMesh.position.z-s.z); if(d<bd){bd=d;best=s;} });
+  return best;
+}
+var currentWild=null, lastNoneToast=0;
+function nearestWild(maxD){
+  var best=null, bd=maxD;
+  wildKinari.forEach(function(w){ var d=Math.hypot(playerMesh.position.x-w.mesh.position.x, playerMesh.position.z-w.mesh.position.z); if(d<bd){bd=d;best=w;} });
+  return best;
+}
+function wildState(w){ if(!player||!player.codex) return ''; return (player.codex[w.species]==='scanned' || player.codex[w.species]==='bonded') ? 'scanned' : ''; }
+function countSpecies(species){ return getCollection().filter(function(i){ return i.species===species; }).length; }
+function openKinariPanel(w){
+  if(!player.codex) player.codex={};
+  currentWild=w;
+  var k=KINARI[w.species], info=WILD_INFO[w.species], st=wildState(w);
+  byId('kinName').textContent = 'Wild '+k.name+' · The '+regionById(w.region).name+' Road';
+  var btns=byId('kinBtns'); btns.innerHTML='';
+  function addBtn(label, fn, primary){
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label;
+    b.addEventListener('click', fn); btns.appendChild(b); return b;
+  }
+  if(st==='scanned'){
+    var owned=countSpecies(w.species);
+    byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>'
+      + (owned ? '<br><span style="color:var(--gold2)">You already have '+owned+' '+k.name+' in your collection — duplicates are welcome; each one is its own Kinari in your bag.</span>' : '');
+    byId('kinText').innerHTML = '<b>Behaviour:</b> '+info.behaviour+'<br><b>Approach:</b> '+info.clue+'<br><span style="color:var(--muted)">The ★ approach is the one its behaviour suggests.</span>';
+    addBtn((info.approach==='care'?'★ ':'')+'Care — Offer trail treats (1 Essence)', function(){ bondWild('care'); });
+    addBtn((info.approach==='challenge'?'★ ':'')+'Challenge — A friendly trial (15 Unity)', function(){ bondWild('challenge'); });
+    addBtn((info.approach==='help'?'★ ':'')+'Help — Lend a hand on its road', function(){ bondWild('help'); });
+    addBtn('Leave It Be', function(){ closeModals(); });
+  } else {
+    byId('kinText').textContent = 'A wild '+k.name+' — '+k.species+' of the '+regionById(w.region).name+' road. '+k.desc+' Your Unity Band hums: scan it first to learn its behaviour before you approach. Bonding is never by combat alone.';
+    addBtn('Scan with the Unity Band', function(){
+      triggerCharAction('scan');
+      player.codex[w.species]='scanned'; tone(920,.25); gainXP(10);
+      toast('Scanned '+k.name+' — its behaviour is recorded in your World Codex. +10 XP', 3200);
+      updateHUD(); openKinariPanel(w);
+    }, true);
+    addBtn('Step Back', function(){ closeModals(); });
+  }
+  openModal('kinariModal');
+}
+function bondWild(method){
+  var w=currentWild; if(!w||!player) return;
+  if(!player.codex) player.codex={};
+  var k=KINARI[w.species], info=WILD_INFO[w.species];
+  if(method==='care'){
+    if(player.essence<1){ toast('Care needs 1 Essence for trail treats — gather from trees, rocks and shades first.'); return; }
+    player.essence-=1;
+  }
+  if(method==='challenge'){
+    if(player.unity<15){ toast('A fair challenge needs 15 Unity — let your bond energy recover first.'); return; }
+    player.unity-=15;
+  }
+  if(method==='help'){
+    if(nearestShade(8)){ toast('A Hollow shade is troubling '+k.name+' nearby — drive it off first, then help.'); return; }
+  }
+  triggerCharAction('bond');
+  player.codex[w.species]='bonded';
+  player.gold+=10; closeModals(); tone(720,.3);
+  gainXP(method===info.approach ? 40 : 30);
+  var how = method==='care' ? 'You kneel, offer the treats slowly, and let '+k.name+' come to you. It does — nose first, then trust.'
+    : method==='challenge' ? 'The trial is fair and joyful — a contest of nerve, not harm. '+k.name+' yields with a delighted cry, and chooses you.'
+    : 'You set its road to rights together, side by side. By the end, '+k.name+' is walking in step with you.';
+  // The Unity Band opens a portal: the bonded Kinari steps through to
+  // the player's home-region sanctuary, where it will live. The loop
+  // animates the departure and the arrival. Every bond adds a NEW
+  // individual to the collection — duplicates included.
+  ensureCollection();
+  var inst=makeKinariInstance(w.species, {homeRegion:draft.homeRegion, originRegion:w.region});
+  player.collection.push(inst);
+  w.bondedInstanceId=inst.id;
+  syncResidentsListFromCollection();
+  var homeR=regionById(draft.homeRegion);
+  spawnPortal(w.mesh.position.x, w.mesh.position.z, k.color, 1.9);
+  w.departing=true;
+  departures.push({w:w, t:0, dur:1.5, species:w.species, instanceId:inst.id});
+  toast('Bonded! '+k.name+' joins your collection ('+player.collection.length+' Kinari) · +10 Coins', 4200);
+  showDialogue(k.name+' — Bonded', how+' Then your Unity Band flares — a portal of '+k.element+' light opens beside '+k.name+', and it steps through to your '+homeR.name+' sanctuary, where it will live. It is now in your Kinari Collection — open the Unity Band menu (gold ✦ button) and tap View Kinari Collection to see it, heal it, or make it your active companion, from anywhere.');
+  updateHUD();
+}
+function openResidentPanel(rs){
+  currentWild=null;
+  var k=KINARI[rs.species], inst=findInstance(rs.instanceId), home=regionById((inst&&inst.homeRegion)||draft.homeRegion);
+  var others=getCollection().filter(function(i){ return i.id!==rs.instanceId && i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
+  byId('kinName').textContent = k.name+' — Your '+home.name+' Sanctuary';
+  byId('kinText').textContent = k.name+' lives here at your '+home.name+' sanctuary — it came through the Unity Band portal the moment you bonded, and this is its home now. It wanders the sanctuary grounds, bright-eyed and glad to see you.'
+    + (inst ? ' Bond Level '+inst.bondLevel+' · Health '+Math.ceil(inst.hp)+' / '+inst.maxHp+'. You can heal it or make it your companion from the Kinari Collection in the Unity Band menu — no need to travel here.' : '')
+    + (others.length ? ' Also living here: '+others.join(', ')+'.' : ' Bond more wild Kinari on the roads and they will come through the portal to join it here.');
+  var btns=byId('kinBtns'); btns.innerHTML='';
+  function addBtn(label, fn, primary){
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label;
+    b.addEventListener('click', fn); btns.appendChild(b); return b;
+  }
+  addBtn('Greet '+k.name, function(){
+    triggerCharAction('bond'); tone(840,.2); closeModals();
+    toast(k.name+' bounds over, delighted — the bond holds strong at your '+home.name+' sanctuary.', 3000);
+  }, true);
+  addBtn('View in Kinari Collection', function(){ closeModals(); openCollection(); });
+  addBtn('Travel On', function(){ closeModals(); });
+  openModal('kinariModal');
+}
+// ---------- Unity Band menu ----------
+function isBandMenuOpen(){ var m=byId('bandMenu'); return !!(m && m.classList.contains('open')); }
+function renderBandMenu(){
+  if(!player) return;
+  ensureCollection();
+  var k=getCompanionDef();
+  var set=function(id,v){ var el=byId(id); if(el) el.textContent=v; };
+  set('bmWood', player.wood); set('bmStone', player.stone); set('bmEssence', player.essence); set('bmCoins', player.gold);
+  set('bmShards', player.shards);
+  var sr=byId('bmShardRow'); if(sr) sr.style.display=(player.quest>=3 && player.quest<=5)?'':'none';
+  var cr=byId('bmCharmRow'); if(cr) cr.style.display=player.flameCharm?'':'none';
+  var actI=getActiveInstance();
+  set('bmKinariLine', k.name+' the '+k.species+' · '+k.skill+' / '+k.surge+(actI ? ' · Bond Lv '+actI.bondLevel+' · HP '+Math.ceil(actI.hp)+'/'+actI.maxHp : ''));
+  set('bmKinariBond', 'Active companion');
+  var homeR2=regionById(draft.homeRegion);
+  set('bmResidentsLine', 'At your '+homeR2.name+' Sanctuary');
+  var rn=getCollection().filter(function(i){ return i.id!==player.activeKinariId; }).map(function(i){ return KINARI[i.species].name; });
+  set('bmResidents', rn.length ? rn.join(' · ') : 'None yet');
+  set('bmCollectionCount', player.collection.length+' Kinari');
+  // Portrait tiles on the Kinari sub-page — one per bonded Kinari,
+  // each a cached render of that species' own 3D model. Tapping a
+  // tile opens that Kinari's detail view.
+  var strip=byId('bmKinariStrip');
+  if(strip){
+    strip.innerHTML='';
+    var tiles=getCollection().slice();
+    tiles.sort(function(a,b){ if(a.id===player.activeKinariId) return -1; if(b.id===player.activeKinariId) return 1; return 0; });
+    tiles.forEach(function(inst){
+      var k2=KINARI[inst.species];
+      var url2=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+      var tile=document.createElement('button'); tile.type='button';
+      tile.className='bm-kin-tile'+(inst.id===player.activeKinariId?' live':'');
+      tile.setAttribute('aria-label', k2.name+' — see this Kinari up close');
+      tile.innerHTML=(url2 ? '<img src="'+url2+'" alt="">' : '<span class="bm-kin-fallback" style="color:'+k2.css+'" aria-hidden="true">'+k2.name.charAt(0)+'</span>')
+        +'<span class="bm-kin-name" style="color:'+k2.css+'">'+k2.name+'</span>'
+        +'<span class="bm-kin-sub">'+(inst.id===player.activeKinariId ? '✦ Active' : (jobForInstance(inst.id) ? '🔨 Working' : 'Bond Lv '+(inst.bondLevel||1)))+'</span>';
+      (function(id){ tile.addEventListener('click', function(){ openKinariDetail(id); }); })(inst.id);
+      strip.appendChild(tile);
+    });
+  }
+  var q=questInfo(); set('bmQuestTitle', q[0]); set('bmQuestText', q[1]);
+  var ks=byId('bmKinariSkill'); if(ks) ks.textContent=k.skill+(cds.skill>0?' ('+cds.skill.toFixed(1)+'s)':'');
+  var sg=byId('bmSurge'); if(sg) sg.textContent=k.surge+(cds.surge>0?' ('+cds.surge.toFixed(1)+'s)':' · 25 Unity');
+  renderSanctuariesList();
+}
+function openBandMenu(){ renderBandMenu(); showSanctListView(); setBandPanel('home'); var m=byId('bandMenu'); if(m) m.classList.add('open'); }
+function closeBandMenu(){ stopSanctDetailTimer(); var m=byId('bandMenu'); if(m) m.classList.remove('open'); }
+function toggleBandMenu(){ if(isBandMenuOpen()) closeBandMenu(); else openBandMenu(); }
+// Midway menu sub-pages — only one page shows at a time. The menu
+// opens on its home page (just the destinations); each destination
+// is its own sub-page with a Back button returning here.
+function setBandPanel(name){
+  document.querySelectorAll('#bandMenuSheet .bm-panel').forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-bmpanel')===name); });
+  if(name!=='sanct') stopSanctDetailTimer();
+  if(name==='sanct'){ showSanctListView(); renderSanctuariesList(); }
+}
+function kinariAtSanctuary(regionId){
+  // Kinari live at the player's home-region sanctuary (they arrive
+  // there through the bond portal); the active companion travels.
+  if(!player) return [];
+  return getCollection().filter(function(inst){ return inst.id!==player.activeKinariId && (inst.homeRegion||draft.homeRegion)===regionId; });
+}
+function teleportToSanctuary(regionId){
+  if(!player || !playerMesh) return;
+  var label, x, z;
+  if(regionId==='crosshaven'){ label='Crosshaven — Great Sanctuary'; x=0; z=16; }
+  else {
+    var r=regionById(regionId);
+    if(!player.band || !player.band[r.id]){ toast(r.name+' Sanctuary is not linked yet — visit it in person and attune it (Interact) first.'); return; }
+    label=r.name+' Sanctuary'; x=r.x; z=r.z+14;
+  }
+  if(typeof spawnPortal==='function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
+  playerMesh.position.set(x, 0, z); moveTarget=null;
+  if(kinariMesh) kinariMesh.position.set(x-1.4, 0, z+1);
+  if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} } // redraw NOW — never show the pre-teleport area
+  closeBandMenu(); closeModals();
+  if(typeof spawnPortal==='function') spawnPortal(x, z, 0xd9a441, 1.5);
+  toast('The Unity Band carries you to '+label+'.');
+  updateHUD();
+}
+// ---------- SANCTUARY JOBS ----------
+// Per the design docs, sanctuaries are homes for bonded Kinari, and
+// sanctuary jobs use suitable non-rostered Kinari (residents — never
+// the active companion), with a daily limit of three jobs per day.
+// That cap is kept exactly: player.jobsToday counts jobs STARTED
+// today across all sanctuaries, and resets when the in-game day
+// rolls over at midnight (see updateDayNight). Each sanctuary has
+// three work slots. A job's duration and reward are stated up front,
+// before it is started. Jobs run on real timestamps (endsAt), so
+// progress persists in the save and a job can finish while the game
+// is closed — it waits, ready to collect. A working Kinari is in
+// exactly one place: it cannot be made active companion or
+// transferred until its job is done and collected.
+var SANCT_SLOTS=3, SANCT_JOBS_PER_DAY=3, SANCT_JOB_REST_PCT=0.3;
+var SANCT_JOBS=[
+  {id:'tend',   name:'Tend the Crystal Garden',   secs:60,  reward:{essence:6}},
+  {id:'gather', name:'Gather Sanctuary Supplies', secs:120, reward:{gold:14}},
+  {id:'repair', name:'Repair Paths & Fences',     secs:180, reward:{gold:18, essence:3}}
+];
+var sanctJobSeq=1;
+function sanctJobDef(jobId){ for(var i=0;i<SANCT_JOBS.length;i++) if(SANCT_JOBS[i].id===jobId) return SANCT_JOBS[i]; return SANCT_JOBS[0]; }
+function sanctRewardText(reward){
+  var parts=[];
+  if(reward.gold) parts.push('+'+reward.gold+' Coins');
+  if(reward.essence) parts.push('+'+reward.essence+' Essence');
+  if(reward.wood) parts.push('+'+reward.wood+' Wood');
+  if(reward.stone) parts.push('+'+reward.stone+' Stone');
+  return parts.join(' · ');
+}
+function ensureSanctJobs(){
+  if(!player) return;
+  if(!Array.isArray(player.sanctuaryJobs)) player.sanctuaryJobs=[];
+  if(typeof player.gameDay!=='number' || player.gameDay<1) player.gameDay=1;
+  if(player.jobsDay!==player.gameDay){ player.jobsDay=player.gameDay; player.jobsToday=0; }
+  if(typeof player.jobsToday!=='number') player.jobsToday=0;
+  // Drop jobs whose Kinari is no longer in the collection (old saves,
+  // transfers made before this guard existed) — never strand a slot.
+  player.sanctuaryJobs=player.sanctuaryJobs.filter(function(j){ return j && findInstance(j.instanceId); });
+  player.sanctuaryJobs.forEach(function(j){ var m=/^j(\d+)_/.exec(j.id||''); if(m) sanctJobSeq=Math.max(sanctJobSeq, parseInt(m[1],10)+1); });
+}
+function jobsAtSanctuary(sanctId){ ensureSanctJobs(); return player.sanctuaryJobs.filter(function(j){ return j.sanctuaryId===sanctId; }); }
+function jobForInstance(instId){ ensureSanctJobs(); for(var i=0;i<player.sanctuaryJobs.length;i++) if(player.sanctuaryJobs[i].instanceId===instId) return player.sanctuaryJobs[i]; return null; }
+function isKinariWorking(instId){ return !!jobForInstance(instId); }
+function sanctJobsLeftToday(){ ensureSanctJobs(); return Math.max(0, SANCT_JOBS_PER_DAY-(player.jobsToday||0)); }
+function sanctJobReady(job){ return Date.now()>=job.endsAt; }
+function fmtJobClock(ms){
+  var s=Math.max(0, Math.ceil(ms/1000));
+  var m=Math.floor(s/60), ss=s%60;
+  return m+':'+(ss<10?'0':'')+ss;
+}
+function kinariWorkBlock(inst, sanctId){
+  // Why this Kinari cannot be put to work right now, or '' if it can.
+  if(!player) return 'No explorer yet';
+  if(inst.id===player.activeKinariId) return 'Travelling with you — only Kinari living at a sanctuary can work';
+  if((inst.homeRegion||draft.homeRegion)!==sanctId) return 'Lives at another sanctuary';
+  if(jobForInstance(inst.id)) return 'Already working';
+  if(inst.hp < inst.maxHp*SANCT_JOB_REST_PCT) return 'Too tired to work — heal '+KINARI[inst.species].name+' in the Kinari Collection first';
+  return '';
+}
+function assignSanctJob(sanctId, instId, jobId){
+  if(!player) return false;
+  ensureSanctJobs();
+  var inst=findInstance(instId); if(!inst) return false;
+  var block=kinariWorkBlock(inst, sanctId);
+  if(block){ toast(block+'.'); return false; }
+  if(jobsAtSanctuary(sanctId).length>=SANCT_SLOTS){ toast('All three work slots at this sanctuary are busy.'); return false; }
+  if(sanctJobsLeftToday()<=0){ toast('That is the day\u2019s three sanctuary jobs used — the limit resets when a new in-game day dawns.'); return false; }
+  var def=sanctJobDef(jobId), now=Date.now();
+  player.sanctuaryJobs.push({id:'j'+(sanctJobSeq++)+'_'+instId, instanceId:instId, sanctuaryId:sanctId, jobId:def.id,
+    startedAt:now, endsAt:now+def.secs*1000, notified:false});
+  player.jobsToday=(player.jobsToday||0)+1;
+  saveGame(false);
+  tone(660,.2);
+  toast(KINARI[inst.species].name+' starts work: '+def.name+' — done in '+Math.round(def.secs/60)+' min, reward '+sanctRewardText(def.reward)+'.', 4200);
+  return true;
+}
+function collectSanctJob(jobKey){
+  if(!player) return false;
+  ensureSanctJobs();
+  var job=null;
+  for(var i=0;i<player.sanctuaryJobs.length;i++) if(player.sanctuaryJobs[i].id===jobKey) job=player.sanctuaryJobs[i];
+  if(!job || !sanctJobReady(job)) return false;
+  var def=sanctJobDef(job.jobId), inst=findInstance(job.instanceId);
+  if(def.reward.gold) player.gold+=def.reward.gold;
+  if(def.reward.essence) player.essence+=def.reward.essence;
+  if(def.reward.wood) player.wood+=def.reward.wood;
+  if(def.reward.stone) player.stone+=def.reward.stone;
+  player.sanctuaryJobs=player.sanctuaryJobs.filter(function(j){ return j.id!==jobKey; });
+  saveGame(false);
+  tone(880,.25);
+  toast((inst? KINARI[inst.species].name : 'Your Kinari')+' finished '+def.name+' — reward collected: '+sanctRewardText(def.reward)+'.', 4200);
+  updateHUD();
+  return true;
+}
+var sanctJobCheckT=0;
+function checkSanctJobs(dt){
+  // Runs from the game loop (throttled): when a job finishes while
+  // playing, say so once — the reward itself is collected from the
+  // sanctuary page, so nothing is granted silently.
+  if(!player) return;
+  sanctJobCheckT-=dt; if(sanctJobCheckT>0) return; sanctJobCheckT=1;
+  ensureSanctJobs();
+  var changed=false;
+  player.sanctuaryJobs.forEach(function(j){
+    if(!j.notified && sanctJobReady(j)){
+      j.notified=true; changed=true;
+      var inst=findInstance(j.instanceId), def=sanctJobDef(j.jobId);
+      var where=j.sanctuaryId==='crosshaven' ? 'Crosshaven' : regionById(j.sanctuaryId).name;
+      toast((inst? KINARI[inst.species].name : 'A Kinari')+' has finished '+def.name+' at the '+where+' Sanctuary — its reward ('+sanctRewardText(def.reward)+') is ready to collect in the Sanctuaries page.', 4600);
+      tone(760,.2);
+    }
+  });
+  if(changed) saveGame(false);
+}
+// ---------- SANCTUARIES LIST + DETAIL (residents & work slots) ----------
+var sanctDetailId=null, sanctDetailTimer=null;
+function showSanctListView(){
+  sanctDetailId=null; stopSanctDetailTimer();
+  var l=byId('bmSanctList'), d=byId('bmSanctDetail'), h=byId('bmSanctHint');
+  if(l) l.style.display='';
+  if(d) d.style.display='none';
+  if(h) h.style.display='';
+}
+function stopSanctDetailTimer(){ if(sanctDetailTimer){ clearInterval(sanctDetailTimer); sanctDetailTimer=null; } }
+function openSanctuaryDetail(id){
+  sanctDetailId=id;
+  var l=byId('bmSanctList'), d=byId('bmSanctDetail'), h=byId('bmSanctHint');
+  if(l) l.style.display='none';
+  if(h) h.style.display='none';
+  if(d) d.style.display='';
+  renderSanctuaryDetail();
+  stopSanctDetailTimer();
+  sanctDetailTimer=setInterval(updateSanctJobTimers, 1000);
+}
+function sanctDetailLabel(id){
+  if(id==='crosshaven') return {label:'Crosshaven — Great Sanctuary', sub:'Central hub · always linked', linked:true};
+  var r=regionById(id), on=!!(player.band && player.band[r.id]);
+  return {label:r.name+' Sanctuary', sub:r.affinity+' segment '+(on?'lit':'dark')+(r.id===draft.homeRegion?' · Your home sanctuary':''), linked:on};
+}
+function renderSanctuaryDetail(){
+  var d=byId('bmSanctDetail'); if(!d || !player || !sanctDetailId) return;
+  ensureSanctJobs();
+  var id=sanctDetailId, info=sanctDetailLabel(id);
+  var residentsHere=kinariAtSanctuary(id);
+  var jobs=jobsAtSanctuary(id);
+  var left=sanctJobsLeftToday();
+  var html='';
+  html+='<button class="btn sanct-back" id="sanctBackBtn" type="button">← All Sanctuaries</button>';
+  html+='<div class="sanct-detail-head"><div><b>'+info.label+'</b><small>'+info.sub+'</small></div><span class="sanct-pill'+(info.linked?' on':'')+'">'+(info.linked?'● Linked':'○ Not linked')+'</span></div>';
+  if(info.linked) html+='<div class="sanct-actions" style="margin:8px 0 2px"><button class="btn primary" id="sanctDetailTeleport" type="button">✦ Teleport Here</button></div>';
+  else html+='<p class="bm-panel-hint" style="margin-top:8px">Not linked yet — visit this sanctuary in person and attune it (Interact) to open instant travel here. You can still see who lives here and put them to work.</p>';
+  // Who lives here
+  html+='<div class="sanct-sec-title">Kinari living here</div>';
+  if(id==='crosshaven'){
+    html+='<div class="sanct-empty-note">No Kinari live at the Great Sanctuary — it is the continent\u2019s hub, not a home. Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary, sent there through the Unity Band portal the moment you bond.</div>';
+  } else if(!residentsHere.length){
+    html+='<div class="sanct-empty-note">No Kinari live here yet. '+(id===draft.homeRegion ? 'Bond wild Kinari out on the roads and they will come to live here through the portal.' : 'Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary — Kinari only ever live at your home sanctuary, so this page lists who is native here in the wild: '+KINARI[regionById(id).kinari].name+(regionById(id).kinari2 ? ' and '+KINARI[regionById(id).kinari2].name : '')+'.')+'</div>';
+  } else {
+    residentsHere.forEach(function(inst){
+      var k=KINARI[inst.species], job=jobForInstance(inst.id);
+      var rp=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+      html+='<div class="sanct-resident"><div class="sr-head">'
+        +(rp ? '<img class="sr-pic" src="'+rp+'" alt="'+k.name+' — a render of its 3D model">' : '')
+        +'<div style="flex:1;min-width:0"><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span><small>'+k.element+' affinity</small></div></div>'
+        +'<div class="sr-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span></div>';
+      if(job){
+        var jd=sanctJobDef(job.jobId), ready=sanctJobReady(job);
+        html+='<p class="sr-status" style="color:'+(ready?'var(--gold2)':'#cfe4ff')+'">'+(ready ? '✓ Finished '+jd.name+' — collect the reward from its work slot below.' : '🔨 Working — '+jd.name+' · <span data-job-countdown="'+job.id+'">'+fmtJobClock(job.endsAt-Date.now())+'</span> left')+'</p>';
+      } else {
+        var block=kinariWorkBlock(inst, id);
+        if(block) html+='<p class="sr-status" style="color:var(--muted)">'+block+'.</p>';
+        else if(jobs.length>=SANCT_SLOTS) html+='<p class="sr-status" style="color:var(--muted)">Idle — all three work slots here are busy right now.</p>';
+        else if(left<=0) html+='<p class="sr-status" style="color:var(--muted)">Idle — today\u2019s three sanctuary jobs are all used. The limit resets when a new in-game day dawns.</p>';
+        else {
+          html+='<p class="sr-status" style="color:#d7e4d7">Idle — put '+k.name+' to work:</p><div class="job-opts">';
+          SANCT_JOBS.forEach(function(jd2){
+            html+='<button type="button" class="btn" data-job-assign="'+jd2.id+'" data-job-inst="'+inst.id+'"><b>'+jd2.name+'</b><span>Takes '+Math.round(jd2.secs/60)+' min · Reward '+sanctRewardText(jd2.reward)+'</span></button>';
+          });
+          html+='</div>';
+        }
+      }
+      html+='</div>';
+    });
+  }
+  // Work slots
+  if(id!=='crosshaven'){
+    html+='<div class="sanct-sec-title">Work slots</div>';
+    html+='<div class="sanct-jobs-line">Sanctuary jobs started today: <b>'+(player.jobsToday||0)+' of '+SANCT_JOBS_PER_DAY+'</b> · <b>'+left+'</b> left today, across all sanctuaries. The daily limit is three jobs a day; it resets when a new in-game day dawns. Only Kinari living here can work here — never your active companion — and a working Kinari can\u2019t be made your companion or transferred until its job is collected.</div>';
+    for(var si=0; si<SANCT_SLOTS; si++){
+      var job=jobs[si];
+      if(!job){
+        html+='<div class="work-slot"><div class="ws-head"><div><b>Work slot '+(si+1)+'</b><small>Empty</small></div><span class="ws-state">Idle</span></div><p class="sr-status" style="color:var(--muted);font-size:13px;margin:6px 0 0">Put a resident Kinari to work from its card above — the job, its time and its reward are shown before you start.</p></div>';
+      } else {
+        var jd3=sanctJobDef(job.jobId), inst3=findInstance(job.instanceId), ready3=sanctJobReady(job);
+        var total=Math.max(1, job.endsAt-job.startedAt), pct=ready3 ? 100 : Math.max(0, Math.min(100, (Date.now()-job.startedAt)/total*100));
+        html+='<div class="work-slot'+(ready3?' ready':'')+'" data-job-slot="'+job.id+'"><div class="ws-head"><div><b>'+(inst3? KINARI[inst3.species].name : 'Kinari')+' — '+jd3.name+'</b><small>Reward '+sanctRewardText(jd3.reward)+'</small></div><span class="ws-state '+(ready3?'ready':'working')+'">'+(ready3?'Ready':'Working')+'</span></div>'
+          +'<div class="ws-bar"><i data-job-bar="'+job.id+'" style="width:'+pct+'%"></i></div>'
+          +(ready3 ? '<button type="button" class="btn primary" data-job-collect="'+job.id+'">Collect Reward — '+sanctRewardText(jd3.reward)+'</button>'
+                   : '<div class="ws-time"><span data-job-countdown="'+job.id+'">'+fmtJobClock(job.endsAt-Date.now())+'</span> left</div>')
+          +'</div>';
+      }
+    }
+  }
+  d.innerHTML=html;
+  var back=byId('sanctBackBtn'); if(back) back.addEventListener('click', function(){ showSanctListView(); renderSanctuariesList(); });
+  var tp=byId('sanctDetailTeleport'); if(tp) tp.addEventListener('click', function(){ teleportToSanctuary(id); });
+  d.querySelectorAll('[data-job-assign]').forEach(function(b){
+    b.addEventListener('click', function(){
+      if(assignSanctJob(id, b.getAttribute('data-job-inst'), b.getAttribute('data-job-assign'))) renderSanctuaryDetail();
+    });
+  });
+  d.querySelectorAll('[data-job-collect]').forEach(function(b){
+    b.addEventListener('click', function(){
+      if(collectSanctJob(b.getAttribute('data-job-collect'))){ renderSanctuaryDetail(); renderBandMenu(); }
+    });
+  });
+}
+function updateSanctJobTimers(){
+  // Once a second while the detail page is open: tick the countdowns
+  // and progress bars in place, and re-render once when any job flips
+  // to ready (so its Collect button appears without a manual refresh).
+  var d=byId('bmSanctDetail'); if(!d || !sanctDetailId || d.style.display==='none') return;
+  if(!isBandMenuOpen()){ stopSanctDetailTimer(); return; }
+  var needsRender=false, now=Date.now();
+  ensureSanctJobs();
+  player.sanctuaryJobs.forEach(function(j){
+    if(j.sanctuaryId!==sanctDetailId) return;
+    if(sanctJobReady(j)){
+      var slot=d.querySelector('[data-job-slot="'+j.id+'"]');
+      if(slot && !slot.classList.contains('ready')) needsRender=true;
+    }
+  });
+  if(needsRender){ renderSanctuaryDetail(); return; }
+  d.querySelectorAll('[data-job-countdown]').forEach(function(el){
+    var job=null;
+    player.sanctuaryJobs.forEach(function(j){ if(j.id===el.getAttribute('data-job-countdown')) job=j; });
+    if(job) el.textContent=fmtJobClock(job.endsAt-now);
+  });
+  d.querySelectorAll('[data-job-bar]').forEach(function(el){
+    var job=null;
+    player.sanctuaryJobs.forEach(function(j){ if(j.id===el.getAttribute('data-job-bar')) job=j; });
+    if(job){ var total=Math.max(1, job.endsAt-job.startedAt); el.style.width=Math.max(0, Math.min(100, (now-job.startedAt)/total*100))+'%'; }
+  });
+}
+function renderSanctuariesList(){
+  var list=byId('bmSanctList'); if(!list || !player) return;
+  if(sanctDetailId){ renderSanctuaryDetail(); if(!sanctDetailTimer) sanctDetailTimer=setInterval(updateSanctJobTimers, 1000); return; }
+  ensureSanctJobs();
+  list.innerHTML='';
+  function card(opts){
+    var c=document.createElement('div'); c.className='sanct-card'+(opts.linked?' linked':'');
+    c.setAttribute('role','button'); c.setAttribute('tabindex','0');
+    c.setAttribute('aria-label', opts.label+' — view Kinari and work slots');
+    var kinHtml;
+    if(opts.id==='crosshaven') kinHtml='Hub sanctuary — <b>no Kinari live here</b>; your Kinari live at your home sanctuary below.';
+    else if(opts.kinari.length) kinHtml='Kinari here: <b>'+opts.kinari.map(function(inst){ var j=jobForInstance(inst.id); return KINARI[inst.species].name+' · Bond Lv '+(inst.bondLevel||1)+' · HP '+Math.ceil(inst.hp)+'/'+inst.maxHp+(j ? (sanctJobReady(j) ? ' · ✓ work ready to collect' : ' · 🔨 working') : ''); }).join('</b> · <b>')+'</b>';
+    else kinHtml='Kinari here: <b>none yet</b> · Native Kinari: '+KINARI[regionById(opts.id).kinari].name+(opts.id===draft.homeRegion ? ' · This is your home sanctuary — bonded Kinari arrive here through the portal' : ' · Your bonded Kinari live at your '+regionById(draft.homeRegion).name+' Sanctuary');
+    var jobsHere=opts.id==='crosshaven' ? [] : jobsAtSanctuary(opts.id);
+    if(jobsHere.length) kinHtml+='<br>Work: <b>'+jobsHere.filter(function(j){ return !sanctJobReady(j); }).length+' working · '+jobsHere.filter(function(j){ return sanctJobReady(j); }).length+' ready to collect</b> of '+SANCT_SLOTS+' slots';
+    c.innerHTML='<div class="sanct-head"><div><b>'+opts.label+'</b><small>'+opts.sub+'</small></div><span class="sanct-pill'+(opts.linked?' on':'')+'">'+(opts.linked?'● Linked':'○ Not linked')+'</span></div>'
+      +'<p class="sanct-kinari">'+kinHtml+'</p><div class="sanct-view-hint">Tap to view Kinari &amp; work slots ›</div><div class="sanct-actions"></div>';
+    var acts=c.querySelector('.sanct-actions');
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(opts.linked?' primary':'');
+    b.textContent=opts.linked ? '✦ Teleport Here' : 'Visit in person to attune';
+    b.disabled=!opts.linked;
+    (function(id){ b.addEventListener('click', function(e){ e.stopPropagation(); teleportToSanctuary(id); }); })(opts.id);
+    acts.appendChild(b);
+    (function(id){
+      c.addEventListener('click', function(){ openSanctuaryDetail(id); });
+      c.addEventListener('keydown', function(e){ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); openSanctuaryDetail(id); } });
+    })(opts.id);
+    list.appendChild(c);
+  }
+  card({id:'crosshaven', label:'Crosshaven — Great Sanctuary', sub:'Central hub · always linked', linked:true, kinari:[]});
+  REGIONS.forEach(function(r){
+    var on=!!(player.band && player.band[r.id]);
+    card({id:r.id, label:r.name+' Sanctuary', sub:r.affinity+' segment '+(on?'lit':'dark')+(r.id===draft.homeRegion?' · Your home sanctuary':''), linked:on, kinari:kinariAtSanctuary(r.id)});
+  });
+}
+// Test hook: sanctuary midway-menu state for automated checks
+window.__testSanctuariesMenu=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  showSanctListView();
+  renderSanctuariesList();
+  var cards=document.querySelectorAll('#bmSanctList .sanct-card');
+  var linked=0; cards.forEach(function(c){ if(c.classList.contains('linked')) linked++; });
+  return {ok:cards.length===9, cards:cards.length, linked:linked, bandLit:bandCount(),
+          homeKinari:kinariAtSanctuary(draft.homeRegion).map(function(i){ return i.species; })};
+};
+// Test hook: sanctuary detail + jobs — opens the home sanctuary detail,
+// reports residents/slots, and (with {assign:true}) starts, fast-
+// forwards and collects a real job through the real functions.
+window.__testSanctuaryJobs=function(opts){
+  if(!player) return {ok:false, reason:'no player'};
+  opts=opts||{};
+  ensureSanctJobs();
+  var homeId=draft.homeRegion;
+  openSanctuaryDetail(homeId);
+  var residentsHere=kinariAtSanctuary(homeId);
+  var out={ok:true, detailOpen:sanctDetailId===homeId,
+           detailInDom:!!byId('bmSanctDetail') && byId('bmSanctDetail').style.display!=='none',
+           residents:residentsHere.map(function(i){ return i.species; }),
+           slotsRendered:document.querySelectorAll('#bmSanctDetail .work-slot').length,
+           jobsToday:player.jobsToday||0, jobsLeft:sanctJobsLeftToday(), gameDay:player.gameDay||1,
+           activeJobs:player.sanctuaryJobs.map(function(j){ return j.jobId+'@'+j.sanctuaryId; })};
+  if(opts.assign){
+    var eligible=residentsHere.filter(function(i){ return !kinariWorkBlock(i, homeId); })[0];
+    if(!eligible){ out.assignOk=false; out.assignNote='no eligible resident'; return out; }
+    var goldBefore=player.gold, essBefore=player.essence;
+    out.assignOk=assignSanctJob(homeId, eligible.id, 'tend');
+    var job=jobForInstance(eligible.id);
+    out.workingAfterAssign=!!job;
+    out.blockedCompanion=isKinariWorking(eligible.id);
+    if(job){
+      job.endsAt=Date.now()-1; // fast-forward through the real ready/collect path
+      out.readyAfterFastForward=sanctJobReady(job);
+      out.collectOk=collectSanctJob(job.id);
+    }
+    out.rewardDelta={gold:player.gold-goldBefore, essence:player.essence-essBefore};
+    out.jobsTodayAfter=player.jobsToday||0;
+    out.workingAfterCollect=isKinariWorking(eligible.id);
+    var saved=readSave();
+    out.savedJobs=(saved && saved.player) ? (saved.player.sanctuaryJobs||[]).length : -1;
+    renderSanctuaryDetail();
+  }
+  return out;
+};
+// ---------- Kinari Collection — remote bag, heal, transfer, active ----------
+var HEAL_COST=12;
+var pendingTransferId=null;
+function openCollection(){ closeBandMenu(); renderCollection(); openModal('collectionModal'); }
+function renderCollection(){
+  if(!player) return;
+  ensureCollection();
+  var list=byId('collectionList'); if(!list) return;
+  list.innerHTML='';
+  var coll=getCollection().slice();
+  // Active companion first, then by species, then bond level
+  coll.sort(function(a,b){ if(a.id===player.activeKinariId) return -1; if(b.id===player.activeKinariId) return 1; if(a.species!==b.species) return a.species<b.species?-1:1; return (b.bondLevel||1)-(a.bondLevel||1); });
+  var sub=byId('collectionSub');
+  if(sub) sub.textContent='Every Kinari you have bonded, wherever you are — '+coll.length+' in total. Each picture is a render of that Kinari\u2019s own 3D model — tap it to see the Kinari up close. Only one travels with you as your active companion; the rest live at your '+regionById(draft.homeRegion).name+' sanctuary. Duplicates are listed separately.';
+  if(!coll.length){
+    var e=document.createElement('div'); e.className='coll-empty';
+    e.textContent='No Kinari yet. Scan and bond wild Kinari on the roads and they will appear here.';
+    list.appendChild(e);
+  }
+  coll.forEach(function(inst, idx){
+    var k=KINARI[inst.species];
+    var origin=inst.originRegion ? regionById(inst.originRegion) : null;
+    var homeR=regionById(inst.homeRegion||draft.homeRegion);
+    var isActive=inst.id===player.activeKinariId;
+    var sameSpecies=coll.filter(function(i){ return i.species===inst.species; });
+    var dupNote = sameSpecies.length>1 ? ' · #'+(sameSpecies.indexOf(inst)+1)+' of '+sameSpecies.length+' '+k.name : '';
+    var card=document.createElement('div'); card.className='coll-card'+(isActive?' active-comp':'');
+    var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
+    var purl=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+    card.innerHTML='<div class="coll-top"><button type="button" class="coll-pic" data-coll-pic="'+inst.id+'" aria-label="See '+k.name+' up close" title="See '+k.name+' up close">'
+      +(purl ? '<img src="'+purl+'" alt="'+k.name+' — a render of its 3D model">' : '<span class="coll-fallback" style="color:'+k.css+'" aria-hidden="true">'+k.name.charAt(0)+'</span>')
+      +'</button><div class="coll-main"><div class="coll-head"><div><b style="color:'+k.css+'">'+k.name+'</b> <span style="color:var(--muted)">— '+k.species+'</span>'
+      +'<small>'+k.element+' affinity · From '+(origin? origin.name+' ('+origin.affinity+')' : homeR.name)+dupNote+'</small></div>'
+      +'<span class="coll-badge'+(isActive?' live':'')+'">'+(isActive?'✦ Active companion':(jobForInstance(inst.id)?'🔨 Working at sanctuary':'At sanctuary'))+'</span></div>'
+      +'<div class="coll-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>Home: '+homeR.name+' Sanctuary</span><span>Lives: '+instanceHomeLabel(inst)+'</span>'+(inst.starter?'<span>First bond</span>':'')+'</div>'
+      +'<div class="coll-hpbar"><i class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+      +'<div class="coll-viewhint">Tap the picture to see '+k.name+' up close ›</div>'
+      +'</div></div>'
+      +'<div class="coll-actions"></div>';
+    var picBtn=card.querySelector('[data-coll-pic]');
+    if(picBtn) picBtn.addEventListener('click', function(){ openKinariDetail(inst.id); });
+    var acts=card.querySelector('.coll-actions');
+    function abtn(label, fn, primary, disabled){
+      var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label; b.disabled=!!disabled;
+      b.addEventListener('click', fn); acts.appendChild(b); return b;
+    }
+    var working=!!jobForInstance(inst.id);
+    if(isActive) abtn('✦ Travelling With You', function(){}, true, true);
+    else if(working) abtn('🔨 Working — Job In Progress', function(){ setActiveCompanion(inst.id); }, false, false);
+    else abtn('Make Active Companion', function(){ setActiveCompanion(inst.id); });
+    var full=inst.hp>=inst.maxHp;
+    abtn(full ? '♥ Fully Healed' : '✚ Heal — '+HEAL_COST+' Coins', function(){ healInstance(inst.id); }, false, full);
+    abtn(working ? 'Working — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer'), function(){ askTransfer(inst.id); }, false, inst.starter && !working);
+    list.appendChild(card);
+  });
+  var note=byId('collectionNote');
+  if(note) note.textContent='Healing costs '+HEAL_COST+' coins and restores a Kinari to full health (you have '+player.gold+' coins). Transferring releases a Kinari for good and the sanctuary thanks you with 8 coins and 2 Essence. Your first bond can never be transferred.';
+}
+// ---------- Kinari detail — the same portrait, larger ----------
+// Opened by tapping a Kinari's picture in the Collection, a tile on
+// the Band menu's Kinari page, or a sanctuary resident. Shows the
+// cached per-species portrait render at full size with the Kinari's
+// description, moves and bond gift, plus the same Heal / Make
+// Active / Transfer actions as its Collection card.
+var kinariDetailId=null;
+function openKinariDetail(id){
+  if(!player || !findInstance(id)) return;
+  kinariDetailId=id;
+  if(typeof closeBandMenu==='function') closeBandMenu();
+  renderKinariDetail();
+  openModal('kinariDetailModal');
+}
+function closeKinariDetail(){
+  var m=byId('kinariDetailModal'); if(m) m.classList.remove('open');
+  kinariDetailId=null;
+}
+function renderKinariDetail(){
+  var wrap=byId('kinariDetailBody'); if(!wrap) return;
+  var inst=kinariDetailId ? findInstance(kinariDetailId) : null;
+  if(!inst){ wrap.innerHTML='<div class="coll-empty">This Kinari is no longer in your collection.</div>'; return; }
+  var k=KINARI[inst.species];
+  var origin=inst.originRegion ? regionById(inst.originRegion) : null;
+  var homeR=regionById(inst.homeRegion||draft.homeRegion);
+  var isActive=inst.id===player.activeKinariId;
+  var working=!!jobForInstance(inst.id);
+  var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
+  var purl=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
+  var gifts=[];
+  if(k.atk) gifts.push('+'+k.atk+' Attack');
+  if(k.def) gifts.push('+'+k.def+' Defence');
+  if(k.spd) gifts.push('+'+k.spd+' Speed');
+  if(k.hp) gifts.push('+'+k.hp+' Health');
+  if(k.unity) gifts.push('+'+k.unity+' Unity');
+  if(k.gather) gifts.push('Double Essence from gathering');
+  var status=isActive ? '✦ Active companion — travelling with you' : (working ? '🔨 Working at the '+homeR.name+' Sanctuary' : 'At your '+homeR.name+' Sanctuary');
+  wrap.innerHTML='<div class="kd-hero"><div class="kd-pic">'
+    +(purl ? '<img src="'+purl+'" alt="'+k.name+' — a render of its 3D model">' : '<span class="coll-fallback" style="color:'+k.css+'" aria-hidden="true">'+k.name.charAt(0)+'</span>')
+    +'</div><div class="kd-main">'
+    +'<h2 style="margin:0 0 2px;color:'+k.css+'">'+k.name+'</h2>'
+    +'<p style="margin:0;color:var(--muted)">'+k.species+' · '+k.element+' affinity'+(inst.starter?' · Your first bond':'')+'</p>'
+    +'<p style="margin:6px 0 0;color:var(--gold2);font-weight:700;font-size:14px">'+status+'</p>'
+    +'<div class="coll-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>From '+(origin? origin.name : homeR.name)+'</span><span>Home: '+homeR.name+' Sanctuary</span></div>'
+    +'<div class="coll-hpbar"><i class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+    +'<p style="margin:10px 0 0;color:#d7e4d7;font-size:14.5px;line-height:1.55">'+k.desc+'</p>'
+    +'<div class="coll-meta" style="margin-top:8px"><span>Moves: <b style="color:#fff">'+k.skill+'</b> (5s) · <b style="color:#fff">'+k.surge+'</b> (11s, 25 Unity)</span></div>'
+    +'<div class="coll-meta"><span>Bond gift: '+(gifts.length? gifts.join(' · ') : k.bond)+'</span></div>'
+    +'</div></div><div class="kd-actions"></div>';
+  var acts=wrap.querySelector('.kd-actions');
+  function abtn(label, fn, primary, disabled){
+    var b=document.createElement('button'); b.type='button'; b.className='btn'+(primary?' primary':''); b.textContent=label; b.disabled=!!disabled;
+    b.addEventListener('click', fn); acts.appendChild(b); return b;
+  }
+  if(isActive) abtn('✦ Travelling With You', function(){}, true, true);
+  else if(working) abtn('🔨 Working — Job In Progress', function(){ setActiveCompanion(inst.id); renderKinariDetail(); }, false, false);
+  else abtn('Make Active Companion', function(){ setActiveCompanion(inst.id); renderKinariDetail(); });
+  var full=inst.hp>=inst.maxHp;
+  abtn(full ? '♥ Fully Healed' : '✚ Heal — '+HEAL_COST+' Coins', function(){ healInstance(inst.id); renderKinariDetail(); }, false, full);
+  abtn(working ? 'Working — No Transfer' : (inst.starter ? 'First Bond — Kept' : 'Transfer'), function(){ askTransfer(inst.id); }, false, inst.starter && !working);
+}
+(function wireKinariDetail(){
+  var b=byId('kdBackCollection');
+  if(b) b.addEventListener('click', function(){ closeKinariDetail(); openCollection(); });
+})();
+function refreshCompanionMesh(){
+  if(!scene || !player) return;
+  var def=getCompanionDef();
+  var px=playerMesh? playerMesh.position.x : 0, pz=playerMesh? playerMesh.position.z : SPAWN.z;
+  if(kinariMesh){ scene.remove(kinariMesh); }
+  kinariMesh=makeKinariMesh(def);
+  kinariMesh.position.set(px-1.4, 0, pz+1);
+  enableShadows(kinariMesh);
+  scene.add(kinariMesh);
+}
+function setActiveCompanion(id){
+  var inst=findInstance(id); if(!inst || !player || id===player.activeKinariId) return;
+  if(isKinariWorking(id)){ toast(KINARI[inst.species].name+' is working at its sanctuary — collect its job from the Sanctuaries page before it can travel with you.'); return; }
+  var prev=getActiveInstance();
+  player.activeKinariId=id;
+  if(playerMesh) spawnPortal(playerMesh.position.x, playerMesh.position.z, KINARI[inst.species].color, 1.4);
+  refreshCompanionMesh();
+  syncResidents();
+  triggerCharAction('bond'); tone(880,.25);
+  toast(KINARI[inst.species].name+' is now your active companion'+(prev? ' — '+KINARI[prev.species].name+' returns to your '+regionById(draft.homeRegion).name+' sanctuary through the portal.' : '.'), 4200);
+  renderCollection(); updateHUD();
+}
+function healInstance(id){
+  var inst=findInstance(id); if(!inst || !player) return;
+  if(inst.hp>=inst.maxHp){ toast(KINARI[inst.species].name+' is already at full health.'); return; }
+  if(player.gold<HEAL_COST){ toast('Healing costs '+HEAL_COST+' coins — you have '+player.gold+'. Earn coins from quests and bonding.'); return; }
+  player.gold-=HEAL_COST;
+  inst.hp=inst.maxHp;
+  triggerCharAction('mend'); tone(620,.25);
+  toast(KINARI[inst.species].name+' healed to full health ('+inst.maxHp+' HP) for '+HEAL_COST+' coins. ♥', 3600);
+  renderCollection(); updateHUD();
+}
+function askTransfer(id){
+  var inst=findInstance(id); if(!inst || !player) return;
+  if(isKinariWorking(id)){ toast(KINARI[inst.species].name+' is working at its sanctuary — it cannot be transferred until its job is done and collected.'); return; }
+  if(inst.starter){ toast('Your first bond is for life — '+KINARI[inst.species].name+' can never be transferred.'); return; }
+  if(getCollection().length<=1){ toast('This is your only Kinari — bond another before transferring.'); return; }
+  pendingTransferId=id;
+  var k=KINARI[inst.species];
+  byId('transferText').textContent=k.name+' (Bond Level '+(inst.bondLevel||1)+', '+instanceHomeLabel(inst)+') will leave your collection for good and return to the wild roads. This cannot be undone. The sanctuary thanks you with 8 coins and 2 Essence.';
+  byId('btnConfirmTransfer').textContent='Yes — Transfer '+k.name;
+  openModal('transferModal');
+}
+function doTransfer(){
+  var inst=findInstance(pendingTransferId); pendingTransferId=null;
+  closeModals();
+  if(!inst || !player) return;
+  if(inst.id===player.activeKinariId){
+    // Never strand the player: promote the starter (or first remaining) first
+    var rest=getCollection().filter(function(i){ return i.id!==inst.id; });
+    if(!rest.length){ toast('This is your only Kinari — bond another before transferring.'); openCollection(); return; }
+    player.activeKinariId=(rest.filter(function(i){ return i.starter; })[0]||rest[0]).id;
+    refreshCompanionMesh();
+  }
+  player.collection=player.collection.filter(function(i){ return i.id!==inst.id; });
+  player.gold+=8; player.essence+=2;
+  syncResidents();
+  tone(420,.25);
+  toast(KINARI[inst.species].name+' transferred — it returns to the wild roads a friend. +8 Coins · +2 Essence · '+player.collection.length+' Kinari remain.', 4600);
+  openCollection(); updateHUD();
+}
+// Test hook: collection summary for automated checks
+window.__testCollection=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureCollection();
+  return {ok:true, count:getCollection().length, active:getActiveInstance()? getActiveInstance().species : null,
+          species:getCollection().map(function(i){ return i.species; }),
+          wildTotal:wildKinari.length, wildVisible:wildKinari.filter(function(w){ return w.mesh.visible && !w.goneHome; }).length,
+          fences:(window.__fenceCount||0), flowers:(window.__flowerCount||0)};
+};
+// Test hook: Kinari menu portraits — every Collection card and Band
+// menu tile carries a real data-URL render, the cache holds one
+// entry per distinct bonded species, and the detail view opens
+// with the larger version of the same picture.
+window.__testKinariPortraits=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  ensureCollection();
+  renderCollection();
+  var imgs=document.querySelectorAll('#collectionList .coll-pic img');
+  var dataImgs=0; imgs.forEach(function(im){ if(im.src && im.src.indexOf('data:image/')===0) dataImgs++; });
+  renderBandMenu();
+  var tiles=document.querySelectorAll('#bmKinariStrip .bm-kin-tile');
+  var tileImgs=0; tiles.forEach(function(t){ var im=t.querySelector('img'); if(im && im.src.indexOf('data:image/')===0) tileImgs++; });
+  var first=getCollection()[0];
+  var detailOk=false, detailImg=false;
+  if(first){
+    openKinariDetail(first.id);
+    var dm=byId('kinariDetailModal');
+    detailOk=!!(dm && dm.classList.contains('open'));
+    var di=document.querySelector('#kinariDetailBody .kd-pic img');
+    detailImg=!!(di && di.src.indexOf('data:image/')===0);
+    closeKinariDetail();
+  }
+  var distinct={}; getCollection().forEach(function(i){ distinct[i.species]=1; });
+  return {ok: dataImgs===getCollection().length && tileImgs===tiles.length && tiles.length===getCollection().length && detailOk && detailImg,
+          collPortraits:dataImgs, tilePortraits:tileImgs, tiles:tiles.length, collection:getCollection().length,
+          cacheSpecies:Object.keys(_kinariPortraitCache||{}), distinctSpecies:Object.keys(distinct).length,
+          detailOk:detailOk, detailImg:detailImg};
+};
+function doAttune(r){
+  if(!player || player.band[r.id]) return;
+  triggerCharAction('bond');
+  player.band[r.id]=true; player.discovered[r.id]=true;
+  spawnPortal(r.x, r.z, KINARI[r.kinari].color, 1.8);
+  refreshSanctuaryVisuals();
+  gainXP(15); tone(980,.3);
+  toast(r.name+' Sanctuary attuned — its crystal wakes, the '+r.affinity+' segment of your Unity Band lights up, and sanctuary transport is open! ('+bandCount()+'/8 regions reconnected)', 5200);
+  if(r.id===draft.homeRegion) setTimeout(function(){ toast('This is your home sanctuary — your bonded Kinari live here, sent through the portal when you bond them.', 4200); }, 5400);
+  updateHUD();
+}
+// ---------- Single contextual Interact ----------
+// Works out what Interact should do right now, nearest first.
+// Returns {icon,label,sub,action} — used by both the button face and the press.
+function contextAction(){
+  if(!playerMesh || !player) return {icon:'✦', label:'Interact', sub:'', kind:'none'};
+  var npc=nearest(npcs, 3.8);
+  if(npc) return {icon:'»', label:'Talk', sub:npc.name, kind:'talk', target:npc};
+  var att=null;
+  for(var ai=0; ai<REGIONS.length; ai++){ var ar=REGIONS[ai]; if(player.band && !player.band[ar.id] && Math.hypot(playerMesh.position.x-ar.x, playerMesh.position.z-ar.z)<9){ att=ar; break; } }
+  if(att) return {icon:'✦', label:'Attune', sub:att.name+' Sanctuary', kind:'attune', target:att};
+  var res0=nearest(residents, 5.2);
+  if(res0) return {icon:'♥', label:'Greet', sub:KINARI[res0.species].name+' · Sanctuary', kind:'resident', target:res0};
+  var wk=nearestWild(3.8);
+  if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
+  var shard=nearestShard(3.2);
+  if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
+  // Gathering vs combat: whichever is genuinely nearer wins. A shade
+  // only steals the button when it is right on top of you (within 2.6);
+  // otherwise a marked tree/rock in reach is what Interact means. The
+  // gather radius is generous (5.4) so nodes are easy to use on a phone.
+  var res=nearest(gatherNodes, 5.4);
+  var shade=nearestShade(4.4);
+  if(res && shade){
+    var dg=Math.hypot(playerMesh.position.x-res.x, playerMesh.position.z-res.z);
+    var ds=Math.hypot(playerMesh.position.x-shade.position.x, playerMesh.position.z-shade.position.z);
+    if(!(ds<2.6 || dg>ds+1.2)) shade=null;
+  }
+  if(shade){
+    if(cds.strike<=0) return {icon:'⚔', label:'Strike', sub:'Hollow Shade', kind:'strike', target:shade};
+    if(cds.skill<=0) return {icon:'◈', label:getCompanionDef().skill, sub:'Hollow Shade', kind:'skill', target:shade};
+    if(cds.surge<=0 && player.unity>=25) return {icon:'✦', label:getCompanionDef().surge, sub:'Hollow Shade', kind:'surge', target:shade};
+    return {icon:'⚔', label:'Strike', sub: cds.strike>0 ? cds.strike.toFixed(1)+'s' : 'Hollow Shade', kind:'strike', target:shade};
+  }
+  if(res) return {icon:'⛏', label: res.type==='tree'?'Chop':'Mine', sub: (res.label||(res.type==='tree'?'Tree':'Stone'))+' · '+res.hp+' hit'+(res.hp===1?'':'s'), kind:'gather', target:res};
+  return {icon:'✦', label:'Interact', sub:'', kind:'none'};
+}
+function doContextInteract(){
+  if(!playerMesh || !player) return;
+  // If the Band menu is open, Interact closes it first (tap-outside behaviour)
+  if(isBandMenuOpen()){ closeBandMenu(); return; }
+  var ctx=contextAction();
+  if(ctx.kind==='talk'){ talkTo(ctx.target); return; }
+  if(ctx.kind==='attune'){ doAttune(ctx.target); return; }
+  if(ctx.kind==='resident'){ openResidentPanel(ctx.target); return; }
+  if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
+  if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
+  if(ctx.kind==='strike'){ doAttack(); return; }
+  if(ctx.kind==='skill'){ doSkill(); return; }
+  if(ctx.kind==='surge'){ doSurge(); return; }
+  if(ctx.kind==='gather'){ gather(ctx.target); return; }
+  // Nothing in reach — say so, so a press never feels broken or ignored.
+  var nowT=Date.now();
+  if(nowT-lastNoneToast>3500){
+    lastNoneToast=nowT;
+    toast('Nothing in reach — step closer to a gold-ringed tree or rock, a person, a wild Kinari or a shade.', 2400);
+  }
+}
+function doInteract(){ doContextInteract(); }
+// Test hook: walks the real wood-gathering path end to end — teleports
+// beside the nearest standing tree node and presses Interact (the same
+// call the button and the E key make) until the wood lands in the bag.
+window.__testGatherWood=function(){
+  if(!player || !playerMesh) return {ok:false, reason:'no player in world'};
+  var tree=null, bd=1e9;
+  gatherNodes.forEach(function(n){ if(n.type==='tree' && n.mesh.visible){ var d=Math.hypot(playerMesh.position.x-n.x, playerMesh.position.z-n.z); if(d<bd){ bd=d; tree=n; } } });
+  if(!tree) return {ok:false, reason:'no visible tree node'};
+  playerMesh.position.set(tree.x+1.6, groundY(tree.x+1.6, tree.z), tree.z);
+  moveTarget=null;
+  var before=player.wood, presses=0;
+  while(player.wood===before && presses<6){ doContextInteract(); presses++; }
+  return {ok:player.wood>before, before:before, after:player.wood, gatheredWood:player.gathered.wood, presses:presses, tree:tree.label||'tree', ctxLabel:contextAction().label, ctxKind:contextAction().kind};
+};
+// Test hook: walks the real sanctuary-attune path — teleports beside the
+// Greenhollow sanctuary building and presses Interact (the same call the
+// button and the E key make), then reports the Band state.
+window.__testAttune=function(){
+  if(!player || !playerMesh) return {ok:false, reason:'no player in world'};
+  var r=regionById('greenhollow');
+  var wasAttuned=!!player.band[r.id];
+  playerMesh.position.set(r.x+6.5, groundY(r.x+6.5, r.z), r.z);
+  moveTarget=null;
+  var ctx=contextAction();
+  doContextInteract();
+  return {ok:!!player.band[r.id], wasAttuned:wasAttuned, ctxKind:ctx.kind, ctxLabel:ctx.label, bandLit:bandCount()};
+};
+// Test hook: walks the real bond-portal path — stands beside the first
+// unbonded wild Kinari, scans it, bonds by its recommended approach, and
+// reports the portal departure state and the home sanctuary residents.
+window.__testBondPortal=function(){
+  if(!player || !playerMesh) return {ok:false, reason:'no player in world'};
+  var w=null;
+  wildKinari.forEach(function(x){ if(!w && !x.goneHome && wildState(x)!=='bonded') w=x; });
+  if(!w) return {ok:false, reason:'no unbonded wild kinari'};
+  player.essence=Math.max(player.essence, 3);
+  player.unity=player.maxUnity;
+  playerMesh.position.set(w.mesh.position.x+1.5, groundY(w.mesh.position.x+1.5, w.mesh.position.z), w.mesh.position.z);
+  moveTarget=null;
+  if(!player.codex) player.codex={};
+  player.codex[w.species]='scanned'; currentWild=w;
+  bondWild(WILD_INFO[w.species].approach);
+  return {ok:!!w.departing, species:w.species, codex:player.codex[w.species],
+          residents:(player.sanctuaryResidents||[]).slice(), departing:!!w.departing,
+          portalEffects:effects.length, home:regionById(draft.homeRegion).name};
+};
+function collectShard(sh){
+  if(player.quest<4){ toast('An Ember Shard, warm to the touch. Elder Kaen at the Ashen Plateau will want to know of this — speak to him first.'); return; }
+  if(player.quest>4){ return; }
+  triggerCharAction('bond');
+  sh.mesh.visible=false; if(sh.label) sh.label.visible=false;
+  player.shards++;
+  tone(980,.25);
+  gainXP(15);
+  if(player.shards>=3){ player.quest=5; toast('All 3 Ember Shards found! Return to Elder Kaen at the Ashen Plateau.', 4600); }
+  else toast('Ember Shard collected — '+player.shards+' / 3', 2600);
+  updateHUD();
+}
+function gather(res){
+  triggerCharAction('gather');
+  res.hp--;
+  tone(res.type==='tree'?300:180,.08);
+  var k=getKinari();
+  if(res.hp<=0){
+    res.mesh.visible=false;
+    if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled '+(res.label?('a '+res.label):'a tree')+'. +1 Wood · +12 XP'); }
+    else { player.stone++; player.gathered.stone++; gainXP(12); if(res.bonus==='essence'){ player.essence+=1; toast('You split the '+(res.label||'rock')+'. +1 Stone · +1 Essence · +12 XP'); } else { toast('You split the '+(res.label||'rock')+'. +1 Stone · +12 XP'); } }
+    if(Math.random()<.6 || k.gather){ player.essence+= (k.gather?2:1); }
+    setTimeout(function(){ res.hp=3; res.mesh.visible=true; }, k.gather?9000:16000);
+    checkQuestGather();
+  } else {
+    toast((res.type==='tree'?'Chopping ':'Mining ')+(res.label||(res.type==='tree'?'tree':'rock'))+' — '+res.hp+' more hit'+(res.hp===1?'':'s')+' for '+(res.type==='tree'?'Wood':'Stone'), 1400);
+    if(res.mesh) { res.mesh.rotation.z=.03; setTimeout(function(){res.mesh.rotation.z=0;},120); }
+  }
+  updateHUD();
+}
+function checkQuestGather(){
+  if(player.quest===0 && player.gathered.wood>=3 && player.gathered.stone>=2){
+    player.quest=1; toast('Provisions gathered! Now drive off 2 Hollow shades troubling Greenhollow.', 4200); tone(520,.2);
+  }
+  updateHUD();
+}
+function talkTo(npc){
+  triggerCharAction('talk');
+  tone(440,.1);
+  var k=getKinari();
+  if(npc.role==='wanderer'){
+    npc.pauseT=9; // they stop and chat rather than wandering off mid-sentence
+    var wlines=npc.lines && npc.lines.length ? npc.lines : ['Fine roads, these — every one of them leads somewhere worth going.'];
+    var wli=(npc.lineIdx||0)%wlines.length; npc.lineIdx=wli+1;
+    showDialogue(npc.name, wlines[wli]);
+    updateHUD(); return;
+  }
+  if(npc.role==='kaen'){
+    if(player.quest<=3){
+      if(player.quest<2){ showDialogue('Elder Kaen','You walk far from your homeland, Explorer. I am Kaen, keeper of the Ashen Plateau. Hmm — your Unity Band is dark, and Crosshaven\u2019s roads grow cold. But first things first: prove your homeland stands, then we will talk of embers.'); updateHUD(); return; }
+      player.quest=4;
+      showDialogue('Elder Kaen','So Crosshaven sent word, and the road brought you to my plateau. Then hear my charge — Rekindle the Ember. The plateau\u2019s heart-fire died when Severance broke our sanctuary. Three Ember Shards lie scattered around the Ashen Plateau and Cinder Fields, still warm. Find all 3 and bring them back to me, and Embercrag will burn bright again.');
+    } else if(player.quest===4){
+      showDialogue('Elder Kaen','The shards, Explorer. Three of them — around the Ashen Plateau and out in the Cinder Fields, glowing like banked coals. You carry '+player.shards+' of 3. Follow the orange glow; your Band will stir near them.');
+    } else if(player.quest===5){
+      player.quest=6; player.gold+=120; player.flameCharm=true; player.band['embercrag']=true; player.discovered['embercrag']=true;
+      if(typeof refreshSanctuaryVisuals==='function') refreshSanctuaryVisuals();
+      gainXP(80);
+      showDialogue('Elder Kaen','Three shards… and the heart-fire takes! Look — the Ember segment of your Unity Band burns again. Take this Flame Charm, forged in the first fire I ever lit, and 120 coins for the road. Embercrag stands with Crosshaven once more. Seven sanctuaries remain, Explorer — and Severance will not give them up quietly.');
+      toast('Quest complete — Rekindle the Ember! +Flame Charm · +120 Coins · +80 XP', 5200); tone(720,.3);
+    } else {
+      showDialogue('Elder Kaen','The heart-fire burns because of you, '+player.name+'. Keep reconnecting the regions — each sanctuary you attune is another light Severance cannot put out.');
+    }
+  } else if(npc.role==='keeper'){
+    if(player.quest===2){
+      player.quest=3; player.gold+=30; gainXP(30);
+      showDialogue('Crosshaven Keeper','Welcome to Crosshaven, heart of the continent — every road you will ever walk starts at this plaza. Word of your homeland deed reached us. Take 30 coins, and a charge: Elder Kaen of Embercrag, far to the south-east, guards a sanctuary gone dark. Seek him at the Ashen Plateau. And remember — every sanctuary you attune lights your Band and opens its transport link. Press T to travel between them.');
+      toast('Crosshaven reached! +30 Coins · New quest: Rekindle the Ember', 4600);
+    } else if(player.quest<2){
+      showDialogue('Crosshaven Keeper','You have come far ahead of your charge, Explorer — but Crosshaven welcomes you. Finish your homeland\u2019s business in Greenhollow, then return and I will set you on the road properly.');
+    } else {
+      showDialogue('Crosshaven Keeper','Crosshaven stands because Explorers like you walk its roads, '+player.name+'. Sanctuaries attuned: '+bandCount()+' of 8. The Unity Trials will be called when the continent is whole again — be ready.');
+    }
+  } else if(npc.role==='herald'){
+    showDialogue('Unity Trials Herald','When all eight regions stand reconnected, the Unity Trials will be called — the greatest test of bond and Explorer alike. I keep the Trials\u2019 rolls here in Crosshaven. Train well; the chairman expects a worthy field.');
+  } else if(npc.role==='warden'){
+    if(player.quest===0) showDialogue('Warden Tila','There you are — and '+k.name+' chose well, I think. Our homeland needs shoring up before you walk the long roads: gather 3 wood and 2 stone from the gold-ringed Meadow Oaks and Field Stones around the Meadow Trail — the ring and the name mark the ones you can use; the plain forest trees are just forest. Press E beside one, three chops each.');
+    else if(player.quest===1) showDialogue('Warden Tila','Provisions are in. Now the shades — they creep down the Forest Path at dusk. Strike (Space), '+k.skill+' (Q), '+k.surge+' (F): three moves, each ready in its own time. Drive off two of them.');
+    else showDialogue('Warden Tila','Greenhollow breathes easier because of you, '+player.name+'. The Ancient Grove is quiet again. Walk the east road when you are ready — Crosshaven waits.');
+  } else if(npc.role==='sella'){
+    showDialogue('Sella the Herbalist','Your '+k.species+' looks bright-eyed — a good sign. If you are hurt, Mend with R; it draws on your Unity. And remember how bonding truly works out there: scan a wild Kinari, learn its ways, then bond by care and food, by challenge, or by helping it — never by combat alone.');
+  } else if(npc.role==='guide'){
+    var r=regionById(npc.region);
+    showDialogue(npc.name,'Welcome to '+r.name+', Explorer. '+r.desc+' Our sanctuary — the stone temple with the great crystal — stands at the region\u2019s heart. Visit it and attune it with Interact, and your Unity Band will light its '+r.affinity+' segment and open a transport link back here. A dormant sanctuary is dim; an attuned one burns bright. Wild '+KINARI[r.kinari].name+' roam these parts, if your bond ever seeks company.');
+  }
+  updateHUD();
+}
+function nearestShade(maxD){
+  var best=null, bd=maxD;
+  shades.forEach(function(s){ if(s.userData.dead) return; var d=Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z); if(d<bd){bd=d;best=s;} });
+  return best;
+}
+function damageShade(sh, dmg, label){
+  sh.userData.hp-=dmg;
+  sh.position.x += (sh.position.x-playerMesh.position.x)*.1;
+  sh.position.z += (sh.position.z-playerMesh.position.z)*.1;
+  if(sh.userData.hp<=0 && !sh.userData.dead){
+    sh.userData.dead=true; sh.visible=false;
+    player.kills++; player.essence+=2; gainXP(25);
+    toast('Shade dispersed! +2 Essence · +25 XP', 2600); tone(760,.2);
+    gainBondXP(getActiveInstance(), 10);
+    setTimeout(function(){ respawnShade(sh); }, 12000);
+    if(player.quest===1 && player.kills>=2){ player.quest=2; toast('Greenhollow is safe. Walk the east road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
+  } else { toast(label+' — shade at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
+  updateHUD();
+}
+function swingArms(){ triggerCharAction('strike'); }
+function doAttack(){
+  if(!playerMesh||!player||cds.strike>0) return;
+  cds.strike=.5; triggerCharAction('strike');
+  var sh=nearestShade(2.9);
+  if(sh){ tone(220,.08); damageShade(sh, player.atk + Math.floor(Math.random()*5), 'Strike hits'); }
+}
+function doSkill(){
+  if(!playerMesh||!player||cds.skill>0) return;
+  var act=getActiveInstance();
+  if(act && act.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
+  var sh=nearestShade(4.4);
+  if(!sh){ toast(getCompanionDef().name+' looks around — no shade in range for '+getCompanionDef().skill+'.'); return; }
+  cds.skill=5; tone(880,.22); triggerCharAction('skill');
+  damageShade(sh, Math.round(player.atk*1.8), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
+}
+function doSurge(){
+  if(!playerMesh||!player||cds.surge>0) return;
+  var act2=getActiveInstance();
+  if(act2 && act2.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
+  if(player.unity<25){ toast('Bond Surge needs 25 Unity.'); return; }
+  var hit=[];
+  shades.forEach(function(s){ if(!s.userData.dead && Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z)<5.6) hit.push(s); });
+  if(!hit.length){ toast('No shades near enough for '+getCompanionDef().surge+'.'); return; }
+  cds.surge=11; player.unity-=25; tone(660,.35); triggerCharAction('surge');
+  hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6), getCompanionDef().surge+' tears through'); });
+  updateHUD();
+}
+function doMend(){
+  var cost = getCompanionDef().id==='ripplekin' ? 10 : 15;
+  if(!player || player.unity<cost){ toast('Mend needs '+cost+' Unity.'); return; }
+  if(player.hp>=player.maxHp){ toast('You are already at full health.'); return; }
+  triggerCharAction('mend');
+  player.unity-=cost; player.hp=Math.min(player.maxHp, player.hp+30);
+  toast('You mend your wounds. +30 Health'); tone(540,.18); updateHUD();
+}
+
+// ---------- GAME LOOP ----------
+/* ---------- DAY / NIGHT CYCLE ----------
+   One full in-game day lasts 24 real minutes: the clock runs at
+   60×, so 1 real second is 1 in-game minute and 1 real minute is
+   1 in-game hour (minutes swapped for seconds). timeHours is the
+   time of day in hours (0–24); it advances while playing, is
+   written into every save, and Continue resumes at the saved time.
+   A new journey starts at 08:00. updateDayNight() relights the
+   whole scene from the clock each frame: the directional light is
+   the sun by day and the moon by night, the sky-dome palette, fog,
+   hemisphere/ambient/fill light, clouds, stars, the moon sprite
+   and the explorer's lantern all follow — no extra lights are
+   added beyond the one lantern, so night costs almost nothing.
+   Night ambient lift (18:00–06:00): an extra boost is added to
+   the existing hemisphere/ambient/fill lights only, ramped in
+   smoothly through dusk (18:00→19:48) and out through dawn
+   (04:12→06:00) so there is no jump at 18:00 or 06:00. Daytime
+   (06:00–18:00) is untouched. The lift keeps the world, player
+   and Kinari readable anywhere at night while the sky, stars
+   and moon stay night-dark, and lamps still read as brightest. */
+var timeHours = 8;
+var lastClockText = '', lastTimeSaveH = 8, lastDayHour = 8;
+function fmtClock(h){ var hh=Math.floor(h)%24, mm=Math.floor((h-Math.floor(h))*60); return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm; }
+function phaseName(h){
+  if(h<4.5) return 'Deep Night'; if(h<6) return 'First Light'; if(h<7.5) return 'Dawn';
+  if(h<11.5) return 'Morning'; if(h<14) return 'Midday'; if(h<17) return 'Afternoon';
+  if(h<18.75) return 'Golden Hour'; if(h<20) return 'Dusk'; if(h<22) return 'Evening'; return 'Night';
+}
+var DN = { // pre-allocated palette — the cycle lerps between these, no per-frame allocation
+  zenDay:new THREE.Color(0.15,0.37,0.79), zenNight:new THREE.Color(0.012,0.028,0.085),
+  midDay:new THREE.Color(0.47,0.71,0.93), midNight:new THREE.Color(0.045,0.085,0.19),
+  horDay:new THREE.Color(0.86,0.93,0.99), horNight:new THREE.Color(0.09,0.13,0.23),
+  horDusk:new THREE.Color(0.99,0.52,0.24),
+  sunHigh:new THREE.Color(0xffdf9e), sunLow:new THREE.Color(0xff9a4d), moonCol:new THREE.Color(0x93b4e6),
+  fogDay:new THREE.Color(0xbdd9ea), fogNight:new THREE.Color(0x0d1626), fogDusk:new THREE.Color(0xdfa06a),
+  hemiSkyDay:new THREE.Color(0xfff3d6), hemiSkyNight:new THREE.Color(0x2c3e63),
+  hemiGndDay:new THREE.Color(0x3a5c40), hemiGndNight:new THREE.Color(0x0c1420),
+  ambDay:new THREE.Color(0xffe9c4), ambNight:new THREE.Color(0x8fa8d8),
+  cloudDay:new THREE.Color(0xffffff), cloudNight:new THREE.Color(0x46586f),
+  cloudShDay:new THREE.Color(0xdfe9f2), cloudShNight:new THREE.Color(0x39485e),
+  tmpA:new THREE.Color(), tmpB:new THREE.Color(),
+  sunDir:new THREE.Vector3(), moonDir:new THREE.Vector3(), lightDir:new THREE.Vector3()
+};
+function updateDayNight(dt){
+  if(!player) return;
+  timeHours = (timeHours + dt/60) % 24; // 1 real second = 1 in-game minute
+  var t = timeHours;
+  // Midnight rollover: a new in-game day begins — the sanctuary
+  // jobs-per-day limit (three a day, per the design docs) resets.
+  if(lastDayHour - t > 12){
+    player.gameDay = (player.gameDay || 1) + 1;
+    player.jobsToday = 0; player.jobsDay = player.gameDay;
+    if(playerMesh) toast('A new day dawns over the continent — sanctuary jobs have reset (3 available today).', 3600);
+    saveGame(false);
+  }
+  lastDayHour = t;
+  var sunAng = ((t - 6.5)/12.5) * Math.PI;           // sunrise 06:30 → sunset 19:00 — a long, gradual dusk
+  var elev = Math.sin(sunAng);
+  DN.sunDir.set(Math.cos(sunAng)*0.85, elev, 0.38).normalize();
+  var moonAng = ((t >= 19 ? t - 19 : t + 5)/12) * Math.PI; // moonrise 19:00 → moonset 07:00
+  DN.moonDir.set(Math.cos(moonAng)*0.8, Math.sin(moonAng), -0.3).normalize();
+  var dayF = smoothstep(-0.14, 0.52, elev);          // wide band: light falls gradually through dusk, not off a cliff after 18:00
+  var nightF = smoothstep(0.10, -0.34, elev);        // 0 by day → 1 in full night
+  var duskF = Math.max(0, 1 - Math.abs(elev)/0.42);  // peaks as the sun crosses the horizon
+  // Night ambient lift — clock-based, 18:00→06:00 only. 0 all day
+  // (06:00–18:00, so daytime lighting is exactly as before), ramps
+  // 0→1 through dusk 18:00→19:48, holds 1 through deep night, then
+  // ramps 1→0 through dawn 04:12→06:00. Smoothstepped both ends,
+  // so no visible jump at 18:00 or 06:00.
+  var nightLift = 0;
+  if(t >= 18) nightLift = smoothstep(18, 19.8, t);
+  else if(t < 6) nightLift = t < 4.2 ? 1 : 1 - smoothstep(4.2, 6, t);
+  var sun = window.__sun;
+  if(sun && playerMesh){
+    var sunI = 1.52 * smoothstep(-0.10, 0.55, elev); // high-key midday sun (board reference)
+    var moonI = 0.34 * nightF;
+    if(sunI >= moonI){
+      DN.lightDir.copy(DN.sunDir);
+      sun.intensity = sunI;
+      sun.color.copy(DN.tmpA.copy(DN.sunLow).lerp(DN.sunHigh, Math.max(0, Math.min(1, elev*2.2))));
+    } else {
+      DN.lightDir.copy(DN.moonDir);
+      sun.intensity = moonI;
+      sun.color.copy(DN.moonCol);
+    }
+    sun.position.set(playerMesh.position.x + DN.lightDir.x*170, Math.max(14, DN.lightDir.y*170), playerMesh.position.z + DN.lightDir.z*170);
+    sun.target.position.set(playerMesh.position.x, 0, playerMesh.position.z);
+    sun.target.updateMatrixWorld();
+  }
+  var sm = window.__skyMat;
+  if(sm){
+    sm.uniforms.uZen.value.copy(DN.tmpA.copy(DN.zenNight).lerp(DN.zenDay, dayF));
+    sm.uniforms.uMid.value.copy(DN.tmpA.copy(DN.midNight).lerp(DN.midDay, dayF));
+    sm.uniforms.uHor.value.copy(DN.tmpA.copy(DN.horNight).lerp(DN.horDay, dayF)).lerp(DN.horDusk, duskF*0.6);
+    sm.uniforms.uSunCol.value.setRGB(1.0, 0.86 - duskF*0.36, 0.56 - duskF*0.34);
+    sm.uniforms.uSunI.value = Math.max(0, Math.min(1, elev*3)) * (1 - nightF);
+    sm.uniforms.sunDir.value.copy(DN.sunDir);
+  }
+  if(window.__stars) window.__stars.opacity = nightF * 0.95;
+  if(window.__moon){
+    window.__moon.position.copy(DN.moonDir).multiplyScalar(2720);
+    window.__moonMat.opacity = nightF * 0.95;
+  }
+  if(window.__hemi){
+    // Base 0.46 at night / 1.08 by day, plus the night lift (+0.34
+    // at full night → 0.80) so ground and foliage never go near-
+    // black, while staying clearly below daytime brightness.
+    window.__hemi.intensity = 0.46 + dayF*0.62 + nightLift*0.34;
+    window.__hemi.color.copy(DN.tmpA.copy(DN.hemiSkyNight).lerp(DN.hemiSkyDay, dayF));
+    window.__hemi.groundColor.copy(DN.tmpA.copy(DN.hemiGndNight).lerp(DN.hemiGndDay, dayF));
+    // Lift the hemisphere ground colour a touch with the boost too,
+    // so upward-facing ground bounce doesn't stay near-black in woods.
+    if(nightLift > 0) window.__hemi.groundColor.lerp(DN.tmpB.set(0x24344d), nightLift*0.45);
+  }
+  if(window.__amb){
+    // Base 0.17 at night / 0.25 by day, plus the night lift (+0.28
+    // at full night → 0.45) in the existing cool night-blue, so the
+    // player and Kinari stay readable with no lamp or lantern nearby.
+    window.__amb.intensity = 0.17 + dayF*0.08 + nightLift*0.28;
+    window.__amb.color.copy(DN.tmpA.copy(DN.ambNight).lerp(DN.ambDay, dayF));
+  }
+  if(window.__fill) window.__fill.intensity = 0.06 + dayF*0.22 + nightLift*0.12;
+  if(window.__cloudMats){
+    window.__cloudMats[0].color.copy(DN.tmpA.copy(DN.cloudNight).lerp(DN.cloudDay, dayF));
+    window.__cloudMats[1].color.copy(DN.tmpA.copy(DN.cloudShNight).lerp(DN.cloudShDay, dayF));
+    window.__cloudMats[0].opacity = 0.58 + dayF*0.38; // fuller, brighter cumulus by day
+    window.__cloudMats[1].opacity = 0.52 + dayF*0.36;
+  }
+  if(scene && scene.fog){
+    scene.fog.color.copy(DN.tmpA.copy(DN.fogNight).lerp(DN.fogDay, dayF)).lerp(DN.fogDusk, duskF*0.35);
+    if(scene.background && scene.background.isColor) scene.background.copy(scene.fog.color);
+  }
+  if(window.__lantern && playerMesh){
+    window.__lantern.intensity = nightF*2.9 + duskF*0.8; // a real pool of warm light around the explorer at night
+    window.__lantern.position.set(playerMesh.position.x, playerMesh.position.y + 2.6, playerMesh.position.z);
+  }
+  // Street lamps follow the same clock: dim glass by day, then
+  // from dusk the glass brightens, the halos and the pools of
+  // light on the ground fade up, and the six pooled PointLights
+  // are re-assigned (a few times a second) to the lamps nearest
+  // the player — so Crosshaven, the roads and the towns are
+  // genuinely lit at night while the wilds stay dark, for the
+  // cost of six lights however many lamps there are.
+  var lampGlow = Math.max(nightF, duskF*0.55);
+  window.__lampGlow = lampGlow;
+  if(window.__lampMats){
+    window.__lampMats.glass.color.setScalar(0.22 + lampGlow*0.95);
+    window.__lampMats.pool.opacity = lampGlow*0.5;
+    window.__lampMats.halo.opacity = lampGlow*0.3;
+  }
+  if(window.__lampLights && window.__lampPts && playerMesh){
+    DN.lampT = (DN.lampT || 0) + dt;
+    var lampOn = lampGlow > 0.03;
+    if(DN.lampT > 0.22 || !lampOn){
+      DN.lampT = 0;
+      var usedL = {};
+      for(var li = 0; li < window.__lampLights.length; li++){
+        var L = window.__lampLights[li], bestI = -1, bestD = 1e18;
+        for(var pi = 0; pi < window.__lampPts.length; pi++){
+          if(usedL[pi]) continue;
+          var lp = window.__lampPts[pi];
+          var dd = (lp.x - playerMesh.position.x)*(lp.x - playerMesh.position.x) + (lp.z - playerMesh.position.z)*(lp.z - playerMesh.position.z);
+          if(dd < bestD){ bestD = dd; bestI = pi; }
+        }
+        if(bestI >= 0){
+          usedL[bestI] = 1;
+          var bp = window.__lampPts[bestI];
+          L.position.set(bp.x, bp.y + 3.05, bp.z);
+          L.color.setHex(bp.glass);
+          L.userData.on = lampOn && bestD < 3600; // a pooled light only burns within 60 units
+        } else L.userData.on = false;
+      }
+    }
+    for(var lj = 0; lj < window.__lampLights.length; lj++){
+      window.__lampLights[lj].intensity = window.__lampLights[lj].userData.on ? lampGlow*1.25 : 0;
+    }
+  }
+  // Cottage & landmark window panes share this clock too: dark glass
+  // by day, warm lamplight only from dusk (materials register
+  // themselves on window.__winMats when a house is built).
+  if(window.__winMats){ var wGlow=0.04+Math.max(nightF, duskF*0.7)*1.05; for(var wi=0; wi<window.__winMats.length; wi++){ window.__winMats[wi].emissiveIntensity=wGlow; } }
+  // HUD clock + full-map clock — text updates only when the minute changes
+  var ct = fmtClock(t);
+  if(ct !== lastClockText){
+    lastClockText = ct;
+    var icon = elev > 0 ? '☀' : '☾';
+    var hc = byId('hudClock'); if(hc) hc.textContent = icon + ' ' + ct;
+    var fc = byId('fullMapClock'); if(fc) fc.textContent = icon + ' ' + ct + ' · ' + phaseName(t);
+  }
+  // The clock alone is worth a silent save once a game hour, so a
+  // crash or a closed tab still resumes near the saved time of day.
+  var dh = Math.abs(t - lastTimeSaveH); if(dh > 12) dh = 24 - dh;
+  if(dh >= 1){ lastTimeSaveH = t; if(playerMesh) saveGame(false); }
+}
+function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
+function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
+var walkPhase=0, miniT=0, posSaveT=0, cdUiT=0, animMove=0;
+var prevPX=null, prevPZ=0, speedSm=0; // measured ground speed, for the speed-matched gait
+// Wandering NPCs: stroll to a point near home, pause, stroll on.
+// They face their heading, keep their feet on the ground (standY, so
+// they cross bridges on the deck too), stay out of the water, and stop
+// for a while when the player talks to them (pauseT).
+function updateWanderer(n, dt){
+  var m=n.mesh;
+  if(n.pauseT>0){ n.pauseT-=dt; n.moveBlend+=(0-n.moveBlend)*Math.min(1,dt*8); m.position.y=standY(m.position.x, m.position.z); n.x=m.position.x; n.z=m.position.z; return; }
+  if(n.state==='wait'){
+    n.wait-=dt;
+    n.moveBlend+=(0-n.moveBlend)*Math.min(1,dt*8);
+    if(n.wait<=0){
+      var aa=Math.random()*Math.PI*2, rr=4+Math.random()*n.roam;
+      var cand=findDry(n.hx+Math.cos(aa)*rr, n.hz+Math.sin(aa)*rr, n.hx, n.hz);
+      n.tx=cand[0]; n.tz=cand[1]; n.state='walk';
+    }
+  } else {
+    var dx=n.tx-m.position.x, dz=n.tz-m.position.z, d=Math.hypot(dx,dz);
+    if(d<0.6){ n.state='wait'; n.wait=2+Math.random()*5; }
+    else {
+      var step=Math.min(d, n.speed*dt);
+      var nx2=m.position.x+dx/d*step, nz2=m.position.z+dz/d*step;
+      if(isWet(nx2, nz2, .5)){
+        // The target is dry, but the straight path to it wades through
+        // water (a pond, the stream, the moat). Stop at the water's
+        // edge and pick a fresh target after a pause instead.
+        n.state='wait'; n.wait=1+Math.random()*2;
+        n.moveBlend+=(0-n.moveBlend)*Math.min(1,dt*8);
+      } else {
+        m.position.x=nx2; m.position.z=nz2;
+        var targetYaw=Math.atan2(dx, dz), cur=m.rotation.y, diff=targetYaw-cur;
+        while(diff>Math.PI) diff-=Math.PI*2; while(diff<-Math.PI) diff+=Math.PI*2;
+        m.rotation.y=cur+diff*Math.min(1, dt*6);
+        n.walkPhase+=phaseForDistance(step, n.speed);
+        n.moveBlend+=(0.75-n.moveBlend)*Math.min(1,dt*6);
+      }
+    }
+  }
+  m.position.y=standY(m.position.x, m.position.z);
+  n.x=m.position.x; n.z=m.position.z;
+}
+function loop(){
+  animId=requestAnimationFrame(loop);
+  var dtRaw=clock.getDelta();
+  var dt=Math.min(dtRaw, .05);
+  var t=clock.elapsedTime;
+  if(!playerMesh){ renderer.render(scene,camera); return; }
+
+  // Cooldowns tick down independently
+  cds.strike=Math.max(0, cds.strike-dt); cds.skill=Math.max(0, cds.skill-dt); cds.surge=Math.max(0, cds.surge-dt);
+  cdUiT-=dt;
+  if(cdUiT<=0){
+    cdUiT=.1;
+    byId('cdAttack').textContent = cds.strike>0 ? cds.strike.toFixed(1)+'s' : '';
+    byId('cdSkill').textContent = cds.skill>0 ? cds.skill.toFixed(1)+'s' : '';
+    byId('cdSurge').textContent = cds.surge>0 ? cds.surge.toFixed(1)+'s' : '';
+    byId('abAttack').disabled = cds.strike>0; byId('abSkill').disabled = cds.skill>0; byId('abSurge').disabled = cds.surge>0;
+  }
+
+  // Movement input
+  var mx=0, mz=0;
+  if(keys['w']||keys['arrowup']) mz-=1;
+  if(keys['s']||keys['arrowdown']) mz+=1;
+  if(keys['a']||keys['arrowleft']) mx-=1;
+  if(keys['d']||keys['arrowright']) mx+=1;
+  if(joyVec.x||joyVec.y){ mx+=joyVec.x; mz+=joyVec.y; }
+  var moving=false;
+  var sprint = ((keys['shift'] || sprintToggle) ? 1.55 : 1);
+  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * dt;
+  if(mx||mz){
+    moveTarget=null;
+    var len=Math.hypot(mx,mz); mx/=len; mz/=len;
+    var sin=Math.sin(camYaw), cos=Math.cos(camYaw);
+    var wx = mx*cos + mz*sin, wz = -mx*sin + mz*cos;
+    playerMesh.position.x += wx * speed;
+    playerMesh.position.z += wz * speed;
+    playerMesh.rotation.y=Math.atan2(wx, wz);
+    moving=true;
+  } else if(moveTarget){
+    var dx=moveTarget.x-playerMesh.position.x, dz=moveTarget.z-playerMesh.position.z;
+    var d=Math.hypot(dx,dz);
+    if(d<.5){ moveTarget=null; }
+    else { playerMesh.position.x+=dx/d*speed; playerMesh.position.z+=dz/d*speed; playerMesh.rotation.y=Math.atan2(dx,dz); moving=true; }
+  }
+  var rad=Math.hypot(playerMesh.position.x, playerMesh.position.z);
+  var maxR=WORLD_R-6;
+  if(rad>maxR){ playerMesh.position.x*=maxR/rad; playerMesh.position.z*=maxR/rad; }
+  colliders.forEach(function(c){
+    var dx=playerMesh.position.x-c.x, dz=playerMesh.position.z-c.z, d=Math.hypot(dx,dz);
+    if(d<c.r && d>0.001){ playerMesh.position.x=c.x+dx/d*c.r; playerMesh.position.z=c.z+dz/d*c.r; }
+  });
+  // Character animation — damped locomotion blend + timed action overlay.
+  // The gait phase advances by the distance the character ACTUALLY
+  // covered this frame (after collisions and click-to-move), so the
+  // stride rate always matches the ground passing underneath: slow
+  // steps for a slow walk, a fast turnover at a sprint, and planted
+  // feet that do not slide.
+  var moveTargetBlend = moving ? (sprint>1 ? 1.3 : .8) : 0;
+  animMove += (moveTargetBlend-animMove)*Math.min(1, dt*9);
+  if(Math.abs(animMove)<.01 && !moving) animMove=0;
+  if(prevPX===null){ prevPX=playerMesh.position.x; prevPZ=playerMesh.position.z; }
+  var distF=Math.min(Math.hypot(playerMesh.position.x-prevPX, playerMesh.position.z-prevPZ), 16*dt);
+  prevPX=playerMesh.position.x; prevPZ=playerMesh.position.z;
+  var instS = dt>0 ? distF/dt : 0;
+  speedSm += (instS-speedSm)*Math.min(1, dt*10);
+  if(distF>0.0001) walkPhase += phaseForDistance(distF, Math.max(speedSm,.8));
+  if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
+  animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, action: charAction.name? charAction : null});
+  playerMesh.position.y=standY(playerMesh.position.x, playerMesh.position.z);
+  npcs.forEach(function(n, ni){
+    if(n.wander) updateWanderer(n, dt);
+    animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, speed:n.wander? n.speed : 0, seed:ni*1.7+1});
+  });
+
+  // Kinari follows — but never through water. The follow lerp cuts
+  // corners, which used to drag the companion through the moat beside
+  // the bridges; now a wet step is pulled back toward the (dry)
+  // player, so the companion crosses on the deck like everything else.
+  var kx=playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
+  var kz=playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
+  var knx=kinariMesh.position.x + (kx-kinariMesh.position.x)*Math.min(1,dt*4);
+  var knz=kinariMesh.position.z + (kz-kinariMesh.position.z)*Math.min(1,dt*4);
+  if(isWet(knx, knz, .5) && !isWet(playerMesh.position.x, playerMesh.position.z, .5)){
+    var kDry=findDry(knx, knz, playerMesh.position.x, playerMesh.position.z);
+    knx=kDry[0]; knz=kDry[1];
+  }
+  kinariMesh.position.x=knx; kinariMesh.position.z=knz;
+  kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.02;
+  kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2;
+  updateKinariGait(kinariMesh, dt, t);
+  if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
+  // Day/night cycle — advances the in-game clock (24 real minutes
+  // per day) and relights the scene: sun/moon + shadow frustum
+  // follow the player so soft shadows stay crisp at any hour. The
+  // clock is fed the RAW frame time (capped at 1s), not the
+  // gameplay-clamped dt, so a day really lasts 24 real minutes
+  // even on a slow phone whose frames run long.
+  updateDayNight(Math.min(dtRaw, 1));
+  // Sky dome and clouds ride along with the player, and the clouds
+  // drift slowly overhead — the horizon never gets closer.
+  if(window.__sky && playerMesh) window.__sky.position.set(playerMesh.position.x, 0, playerMesh.position.z);
+  if(window.__clouds && playerMesh){
+    window.__clouds.position.x=playerMesh.position.x; window.__clouds.position.z=playerMesh.position.z;
+    window.__clouds.rotation.y += dt*.0016;
+  }
+
+  // Wild Kinari wander their stretch of road; a bonded slot respawns a
+  // fresh wild Kinari ~20s later, so the world stays populated and
+  // duplicates of every species remain there to be bonded.
+  wildKinari.forEach(function(w){
+    if(w.goneHome){
+      w.mesh.visible=false;
+      if(w.respawnAt && t>=w.respawnAt){
+        w.goneHome=false; w.respawnAt=0; w.departing=false;
+        w.mesh.scale.set(.85,.85,.85); w.mesh.rotation.y=0;
+        w.mesh.position.set(w.ax, groundY(w.ax,w.az), w.az);
+        w.mesh.visible=true;
+        spawnPortal(w.ax, w.az, KINARI[w.species].color, 1.1);
+      }
+      return;
+    }
+    if(w.departing) return; // the departure animation below owns this mesh
+    var bonded = false;
+    if(w.ring) w.ring.visible=false;
+    var tx=w.ax+Math.sin(t*.25+w.phase)*3.2, tz=w.az+Math.cos(t*.2+w.phase)*3.2;
+    // The anchor is dry-checked at spawn, but the wander offset around
+    // it was not — a Kinari anchored near the Duskmire bridge could
+    // drift its 3.2 units sideways into the moat and stand in the
+    // water. Clamp the target through the same dry-land check as
+    // placement, and ease back to the anchor if a step ever lands wet.
+    if(isWet(tx,tz,1)){ var wDry=findDry(tx,tz,w.ax,w.az); tx=wDry[0]; tz=wDry[1]; }
+    var dx=tx-w.mesh.position.x, dz=tz-w.mesh.position.z;
+    w.mesh.position.x+=dx*Math.min(1,dt*.5); w.mesh.position.z+=dz*Math.min(1,dt*.5);
+    if(isWet(w.mesh.position.x, w.mesh.position.z, .5)){
+      w.mesh.position.x+=(w.ax-w.mesh.position.x)*.3; w.mesh.position.z+=(w.az-w.mesh.position.z)*.3;
+    }
+    if(Math.abs(dx)+Math.abs(dz)>.2) w.mesh.rotation.y=Math.atan2(dx,dz)-Math.PI/2;
+    w.mesh.position.y = standY(w.mesh.position.x, w.mesh.position.z) + .02;
+    updateKinariGait(w.mesh, dt, t);
+    w.x=w.mesh.position.x; w.z=w.mesh.position.z;
+  });
+
+  // Sanctuary crystals idle animation + shard spin
+  sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
+  (window.__fallTexs||[]).forEach(function(ftx){ ftx.offset.y -= dt*.85; }); // waterfalls actually fall: their stripe textures scroll downward
+  // Water motion — one shared system: wave textures drift on every
+  // water surface, the sea and moat swell on their vertices, and the
+  // foam rings/discs breathe, so shorelines lap instead of sitting
+  // still. All cheap: texture offsets, ~3k vertices, opacity values.
+  WATER_T += dt;
+  for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
+  for(var wai=0; wai<WATER_ANIMS.length; wai++){
+    var wa2=WATER_ANIMS[wai], wp3=wa2.mesh.geometry.attributes.position;
+    for(var wvi=0; wvi<wp3.count; wvi++){
+      var wx3=wa2.base[wvi*3], wy3=wa2.base[wvi*3+1];
+      wp3.setZ(wvi, Math.sin(wx3*wa2.f+WATER_T*1.25+wa2.ph)*wa2.amp + Math.cos(wy3*wa2.f*.9+WATER_T*.85)*wa2.amp*.7);
+    }
+    wp3.needsUpdate=true; wa2.mesh.geometry.computeVertexNormals();
+  }
+  for(var wfi=0; wfi<FOAM_ANIMS.length; wfi++){ var wf3=FOAM_ANIMS[wfi]; wf3.mat.opacity=wf3.base*(.72+.28*Math.sin(WATER_T*.9+wf3.ph)); }
+  shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = groundY(s.x, s.z) + 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
+
+  // Portal effects — spin up, hold, fade out
+  for(var ei=effects.length-1; ei>=0; ei--){
+    var ef=effects[ei]; ef.t+=dt; var ep=Math.min(1, ef.t/ef.dur);
+    ef.group.rotation.y += dt*2.6;
+    var es=.35+.65*Math.min(1, ep*2.2); ef.group.scale.set(es,es,es);
+    var eop = ep<.65 ? 1 : 1-(ep-.65)/.35;
+    ef.mats.forEach(function(mt){ mt.opacity=eop*mt.userData.baseOp; });
+    if(ef.light) ef.light.intensity=1.3*eop;
+    if(ep>=1){
+      // Return the pooled light (never remove it — the scene's light
+      // count must stay constant) and dispose the ring/disc geometry
+      // and materials so repeated portals don't leak GPU resources.
+      releasePortalLight(ef.lightSlot);
+      ef.group.traverse(function(o){ if(o.isMesh){ if(o.geometry) o.geometry.dispose(); if(o.material) o.material.dispose(); } });
+      scene.remove(ef.group); effects.splice(ei,1);
+    }
+  }
+  // Kinari departures — a bonded Kinari rises, shrinks and spins into
+  // the portal, then arrives at the home sanctuary through a second one
+  for(var di=departures.length-1; di>=0; di--){
+    var dp=departures[di]; dp.t+=dt; var dpp=Math.min(1, dp.t/dp.dur);
+    var dm=dp.w.mesh;
+    dm.position.y = groundY(dm.position.x, dm.position.z) + dpp*1.7;
+    var dsc=.85*(1-dpp*.88); dm.scale.set(Math.max(.02,dsc), Math.max(.02,dsc), Math.max(.02,dsc));
+    dm.rotation.y += dt*6;
+    if(dpp>=1){
+      dm.visible=false; dp.w.goneHome=true; dp.w.departing=false;
+      dp.w.respawnAt=t+20; // a fresh wild Kinari wanders in ~20s later
+      departures.splice(di,1);
+      var homeD=regionById(draft.homeRegion);
+      spawnPortal(homeD.x+2.5, homeD.z+2.5, KINARI[dp.species].color, 1.7);
+      var arrived=findInstance(dp.instanceId);
+      if(arrived) spawnResident(arrived); else syncResidents();
+      toast(KINARI[dp.species].name+' has gone through the portal to your '+homeD.name+' sanctuary — find it any time in your Kinari Collection.', 4600); tone(880,.25);
+      updateHUD();
+    }
+  }
+  // Sanctuary residents wander their home grounds
+  residents.forEach(function(rs){
+    var rtx=rs.ax+Math.sin(t*.3+rs.phase)*3.4, rtz=rs.az+Math.cos(t*.24+rs.phase)*3.4;
+    if(isWet(rtx,rtz,1)){ var rDry=findDry(rtx,rtz,rs.ax,rs.az); rtx=rDry[0]; rtz=rDry[1]; }
+    var rdx=rtx-rs.mesh.position.x, rdz=rtz-rs.mesh.position.z;
+    rs.mesh.position.x+=rdx*Math.min(1,dt*.5); rs.mesh.position.z+=rdz*Math.min(1,dt*.5);
+    if(isWet(rs.mesh.position.x, rs.mesh.position.z, .5)){
+      rs.mesh.position.x+=(rs.ax-rs.mesh.position.x)*.3; rs.mesh.position.z+=(rs.az-rs.mesh.position.z)*.3;
+    }
+    if(Math.abs(rdx)+Math.abs(rdz)>.2) rs.mesh.rotation.y=Math.atan2(rdx,rdz)-Math.PI/2;
+    rs.mesh.position.y=standY(rs.mesh.position.x, rs.mesh.position.z)+.02;
+    updateKinariGait(rs.mesh, dt, t);
+    rs.x=rs.mesh.position.x; rs.z=rs.mesh.position.z;
+  });
+
+  // Shades AI
+  shades.forEach(function(sh){
+    if(sh.userData.dead) return;
+    sh.position.y=standY(sh.position.x, sh.position.z)+.18+Math.sin(t*2+sh.position.x)*.12;
+    var dx=playerMesh.position.x-sh.position.x, dz=playerMesh.position.z-sh.position.z, d=Math.hypot(dx,dz);
+    if(d<14 && d>1.7){ sh.position.x+=dx/d*dt*2.2; sh.position.z+=dz/d*dt*2.2; }
+    else if(d>=14){ sh.position.x+=Math.sin(t*.6+sh.position.z)*dt*.5; sh.position.z+=Math.cos(t*.5+sh.position.x)*dt*.5; }
+    if(isWet(sh.position.x, sh.position.z, .5)){ // shades never drift into water
+      var anchorW=sh.userData.anchor || (sh.userData.home ? {x:sh.userData.home.x, z:sh.userData.home.z} : {x:-450, z:30});
+      sh.position.x+=(anchorW.x-sh.position.x)*.25; sh.position.z+=(anchorW.z-sh.position.z)*.25;
+    }
+    sh.userData.atkT-=dt;
+    if(d<=1.9 && sh.userData.atkT<=0 && player){
+      sh.userData.atkT=1.4;
+      var dmg=Math.max(1, 9 - Math.floor(player.def*.6));
+      player.hp-=dmg; tone(140,.15);
+      // Your active companion takes knocks alongside you — its health
+      // lives in the collection, and healing there restores it.
+      var actC=getActiveInstance();
+      if(actC && actC.hp>0){
+        actC.hp=Math.max(0, actC.hp-4);
+        if(actC.hp<=0) toast(getCompanionDef().name+' is exhausted! Heal it from the Kinari Collection in the Unity Band menu.', 4200);
+      }
+      updateHUD();
+      toast('The shade strikes you for '+dmg+'!', 1300);
+      if(player.hp<=0){
+        player.hp=player.maxHp; player.unity=player.maxUnity;
+        playerMesh.position.set(0,0,30); moveTarget=null;
+        toast('The Hollow overwhelms you… Crosshaven\u2019s ward pulls you back to the Great Sanctuary. Health restored.', 4600);
+        updateHUD();
+      }
+    }
+  });
+
+  // Unity regen
+  if(player && player.unity<player.maxUnity){ player.unity=Math.min(player.maxUnity, player.unity+dt*1.6); if(Math.floor(t*2)!==Math.floor((t-dt)*2)) updateHUD(); }
+
+  // Position autosave — silent and infrequent. Position is only persisted
+  // so Continue resumes roughly where you stopped; it is never announced.
+  // Progress changes save (and may show the pill, throttled) via updateHUD.
+  posSaveT-=dt;
+  if(posSaveT<=0){
+    posSaveT=10;
+    if(player && playerMesh && lastSavedPos && Math.hypot(playerMesh.position.x-lastSavedPos.x, playerMesh.position.z-lastSavedPos.z)>6){ saveGame(false); }
+    else if(player && playerMesh && !lastSavedPos){ saveGame(false); }
+  }
+
+  // Interaction prompt + single Interact button face (contextual)
+  var promptEl=byId('prompt');
+  var ctxNow=contextAction();
+  var ibEl=byId('interactBtn'), icEl=byId('interactIcon'), ilEl=byId('interactLabel'), isEl=byId('interactSub');
+  if(ibEl && icEl && ilEl){
+    icEl.textContent=ctxNow.icon; ilEl.textContent=ctxNow.label;
+    if(isEl) isEl.textContent=ctxNow.sub||'';
+    ibEl.classList.toggle('ready', ctxNow.kind!=='none');
+  }
+  if(ctxNow.kind==='talk'){ promptEl.textContent='Interact — Talk to '+ctxNow.target.name; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='attune'){ promptEl.textContent='Interact — Attune the '+ctxNow.target.name+' Sanctuary'; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='resident'){ promptEl.textContent='Interact — Greet '+KINARI[ctxNow.target.species].name+' at your sanctuary'; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='wild'){ promptEl.textContent='Interact — '+ctxNow.label+' '+KINARI[ctxNow.target.species].name; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='shard'){ promptEl.textContent='Interact — Ember Shard'; promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='gather'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='strike'||ctxNow.kind==='skill'||ctxNow.kind==='surge'){ promptEl.textContent='Interact — '+ctxNow.label+' the shade'; promptEl.classList.add('show'); }
+  else promptEl.classList.remove('show');
+
+  // Camera auto-follow — ease behind the direction of travel when the
+  // player is moving steadily and hasn't dragged the camera recently
+  updateCamFollow(dt, moving, playerMesh.rotation.y);
+
+  // Camera follow — rides the terrain with the player and never dips
+  // under a hillside behind them
+  var cx=playerMesh.position.x + Math.sin(camYaw)*Math.cos(camPitch)*camDist;
+  var cz=playerMesh.position.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist;
+  var cy=playerMesh.position.y + 1.8 + Math.sin(camPitch)*camDist;
+  cy=Math.max(cy, groundY(cx, cz)+1.4);
+  camera.position.set(cx,cy,cz);
+  camera.lookAt(playerMesh.position.x, playerMesh.position.y+1.6, playerMesh.position.z);
+  updateLabels();
+
+  miniT-=dt;
+  if(miniT<=0){ miniT=.1; drawMinimap(); }
+  try{ updateWaypoint(dt, t); }catch(e){}
+  try{ checkSanctJobs(dt); }catch(e){}
+  renderer.render(scene,camera);
+}
+// Organic biome layer for the maps, rendered once to an offscreen
+// canvas and cached. Every PIXEL of the continent disc is painted by
+// the same warped nearest-region rule (regionAt — warpX/warpZ) the 3D
+// terrain uses, so both maps show the new blended continent exactly
+// as the world is built: organic interlocking region shapes with
+// shared wavy borders and no gaps — never the old per-region circles.
+// A second pass darkens the pixels where two regions meet, so the
+// shared borders read as borders on both the minimap and the
+// full-screen map. Crosshaven is painted as it is in the world: the
+// island hub at the centre, ringed by its lake moat (the bridges and
+// roads are drawn over the moat by the map renderers themselves).
+var biomeCache={};
+function biomeLayer(size, cell, alpha, pad){
+  var key=size+'_'+pad;
+  if(biomeCache[key]) return biomeCache[key];
+  var oc=document.createElement('canvas'); oc.width=size; oc.height=size;
+  var og=oc.getContext('2d'), C=size/2, sc=size/(2*(WORLD_R+pad));
+  var img=og.createImageData(size, size), data=img.data;
+  var ids=new Int16Array(size*size);
+  var regionRGB=REGIONS.map(function(rg){ return [(rg.ground>>16)&255, (rg.ground>>8)&255, rg.ground&255]; });
+  var HUB=[111,127,76], MOAT=[63,143,196]; // Crosshaven hub green / moat water — same colours as the terrain & full map
+  for(var py=0; py<size; py++){
+    for(var px=0; px<size; px++){
+      var wx2=(px+.5-C)/sc, wz2=(py+.5-C)/sc, rr=Math.hypot(wx2, wz2);
+      var idx=py*size+px, o=idx*4;
+      if(rr>WORLD_R){ ids[idx]=-1; data[o+3]=0; continue; }
+      var rgb;
+      if(rr>147 && rr<211){ ids[idx]=-2; rgb=MOAT; }        // Crosshaven's moat — the true water band, hugging the castle walls (the wall ring itself is drawn over this by both map renderers)
+      else if(rr<=147){ ids[idx]=-3; rgb=HUB; }             // the island city and its banks
+      else { var ri=REGIONS.indexOf(regionAt(wx2, wz2)); ids[idx]=ri; rgb=regionRGB[ri]; }
+      data[o]=rgb[0]; data[o+1]=rgb[1]; data[o+2]=rgb[2]; data[o+3]=255;
+    }
+  }
+  // Shared-border pass: a land pixel touching a different region is
+  // darkened, tracing the wavy border both regions share.
+  for(var by=0; by<size; by++){
+    for(var bx=0; bx<size; bx++){
+      var bi=by*size+bx, id=ids[bi];
+      if(id<0) continue;
+      var touches=(bx+1<size && ids[bi+1]>=0 && ids[bi+1]!==id) || (by+1<size && ids[bi+size]>=0 && ids[bi+size]!==id);
+      if(touches){ var bo=bi*4; data[bo]=data[bo]*.62; data[bo+1]=data[bo+1]*.62; data[bo+2]=data[bo+2]*.62; }
+    }
+  }
+  og.putImageData(img, 0, 0);
+  biomeCache[key]=oc;
+  return oc;
+}
+// Map colour for each of the world's water bodies (WATER_SPOTS is the
+// same list isWet() uses in the world): open water blue, Frostmere's
+// frozen lake pale ice, Duskmire's bog pools swamp-dark, and
+// Embercrag's crater lava orange — so both maps' water matches the
+// world's water, spot for spot.
+function mapWaterColor(x, z, r){
+  if(x>600 && z>600) return '#d96a2c';  // Embercrag lava
+  if(x>600 && z<-600) return '#d8ecf5'; // Frostmere's frozen Aurora Lake
+  if(x<-300 && z>300 && r<=45) return '#51628c'; // Duskmire bog pools
+  return '#3f8fc4';
+}
+// ---------- WAYPOINT ----------
+// One gold waypoint, set by tapping the full-screen map. It lives on
+// player.waypoint ({x,z} or null), so it is written by saveGame(),
+// restored by Continue, and survives opening/closing either map. It
+// renders three ways, all from that one value: a diamond on the full
+// map, a diamond (or a rim marker, when off the close view) on the
+// heading-up minimap, and a beacon in the 3D world — a gold diamond
+// over a ring with a soft light shaft, built ONCE and only moved /
+// shown / hidden afterwards. It deliberately uses NO PointLight:
+// adding or removing a light mid-game recompiles every material in
+// the scene (that was the sanctuary-teleport freeze), and a beacon
+// reads perfectly well with bright emissive-style basic materials.
+var wpBeacon=null; // {group, diamond, inner, ring, beam, baseY}
+var wpHintT=0;
+function getWaypoint(){ return (player && player.waypoint) ? player.waypoint : null; }
+function waypointDist(){ var wp=getWaypoint(); if(!wp || !playerMesh) return null; return Math.hypot(wp.x-playerMesh.position.x, wp.z-playerMesh.position.z); }
+function waypointBearingDeg(){ // compass bearing, clockwise from north (-Z is north on both maps)
+  var wp=getWaypoint(); if(!wp || !playerMesh) return 0;
+  return Math.atan2(wp.x-playerMesh.position.x, -(wp.z-playerMesh.position.z))*180/Math.PI;
+}
+function waypointCardinal(deg){
+  var dirs=['N','NE','E','SE','S','SW','W','NW'];
+  return dirs[Math.round(((deg%360)+360)%360/45)%8];
+}
+function buildWaypointBeacon(){
+  if(wpBeacon || typeof THREE==='undefined' || !scene) return wpBeacon;
+  var grp=new THREE.Group(); grp.name='waypointBeacon'; grp.visible=false;
+  var gold=new THREE.MeshBasicMaterial({color:0xf2c96b});
+  var ring=new THREE.Mesh(new THREE.RingGeometry(2.3, 3.1, 40), new THREE.MeshBasicMaterial({color:0xf2c96b, transparent:true, opacity:.9, side:THREE.DoubleSide, depthWrite:false}));
+  ring.rotation.x=-Math.PI/2; ring.position.y=.14; grp.add(ring);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(2.3, 32), new THREE.MeshBasicMaterial({color:0xf2c96b, transparent:true, opacity:.16, depthWrite:false}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=.12; grp.add(disc);
+  var beam=new THREE.Mesh(new THREE.CylinderGeometry(.34, .6, 30, 12, 1, true), new THREE.MeshBasicMaterial({color:0xf2c96b, transparent:true, opacity:.3, blending:THREE.AdditiveBlending, depthWrite:false, side:THREE.DoubleSide}));
+  beam.position.y=15; grp.add(beam);
+  var diamond=new THREE.Mesh(new THREE.OctahedronGeometry(1.2), gold);
+  diamond.scale.set(1, 1.55, 1); diamond.position.y=5.4; grp.add(diamond);
+  var inner=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshBasicMaterial({color:0xfff3cf}));
+  inner.scale.set(1, 1.55, 1); inner.position.y=5.4; grp.add(inner);
+  var lab=labelSprite('◆ Waypoint', '#f2c96b', 8); lab.position.y=8.6; grp.add(lab);
+  scene.add(grp);
+  wpBeacon={group:grp, diamond:diamond, inner:inner, ring:ring, beam:beam, baseY:0};
+  return wpBeacon;
+}
+function syncWaypointBeacon(){
+  var wp=getWaypoint();
+  if(!wp){ if(wpBeacon) wpBeacon.group.visible=false; return; }
+  var b=buildWaypointBeacon(); if(!b) return;
+  var y=(typeof standY==='function') ? standY(wp.x, wp.z) : 0;
+  if(typeof isWet==='function' && isWet(wp.x, wp.z, 0)) y=Math.max(y, .8); // float over water/lava, never sunk in it
+  b.baseY=y;
+  b.group.position.set(wp.x, y, wp.z);
+  b.group.visible=true;
+}
+function refreshWaypointUI(){
+  var wp=getWaypoint();
+  var st=byId('fmWpStatus'), cb=byId('fmClearWaypoint');
+  if(st){
+    if(wp){ var d=waypointDist(); st.innerHTML='Waypoint set — <b>'+(d!==null ? Math.round(d)+'m · '+waypointCardinal(waypointBearingDeg()) : 'on the continent')+'</b>. Tap the map to move it, tap it to clear.'; }
+    else st.textContent='No waypoint set — tap the map to place one.';
+  }
+  if(cb) cb.disabled=!wp;
+  updateWaypointHint(true);
+  if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} }
+  if(typeof isFullMapOpen==='function' && isFullMapOpen() && typeof drawFullMap==='function'){ try{ drawFullMap(); }catch(e){} }
+}
+function setWaypoint(x, z, silent){
+  if(!player) return;
+  var r=Math.hypot(x, z), maxR=WORLD_R-8;
+  if(r>maxR){ x*=maxR/r; z*=maxR/r; }
+  player.waypoint={x:+x.toFixed(1), z:+z.toFixed(1)};
+  syncWaypointBeacon();
+  refreshWaypointUI();
+  if(typeof saveGame==='function') saveGame(false);
+  if(!silent && typeof toast==='function') toast('◆ Waypoint set — '+(waypointDist()!==null ? Math.round(waypointDist())+'m '+waypointCardinal(waypointBearingDeg()) : '')+'. Follow the gold beacon, or the ◆ on your minimap.', 2600);
+}
+function clearWaypoint(silent){
+  if(!player || !player.waypoint) return;
+  player.waypoint=null;
+  syncWaypointBeacon();
+  refreshWaypointUI();
+  if(typeof saveGame==='function') saveGame(false);
+  if(!silent && typeof toast==='function') toast('Waypoint cleared.', 1500);
+}
+function updateWaypointHint(force){
+  var hint=byId('waypointHint'); if(!hint) return;
+  var wp=getWaypoint();
+  if(!wp || !playerMesh){ hint.classList.remove('show'); return; }
+  hint.classList.add('show');
+  var d=waypointDist(), deg=waypointBearingDeg();
+  var txt=byId('wpText'); if(txt) txt.textContent='Waypoint · '+Math.round(d)+'m · '+waypointCardinal(deg);
+  var ar=byId('wpArrow');
+  if(ar && playerMesh){
+    // Arrow is relative to the way the explorer faces, so "up" always
+    // means "straight ahead" — turn until the arrow points up.
+    var facing=Math.atan2(Math.sin(playerMesh.rotation.y), -Math.cos(playerMesh.rotation.y))*180/Math.PI;
+    var rel=deg-facing;
+    ar.style.transform='rotate('+rel.toFixed(0)+'deg)';
+  }
+}
+// Per-frame (throttled where it touches the DOM): keep the beacon
+// bobbing and turning, keep the hint fresh, and arrive-clear when the
+// explorer walks right up to the marker.
+function updateWaypoint(dt, t){
+  var wp=getWaypoint();
+  if(!wp){ if(wpBeacon && wpBeacon.group.visible) wpBeacon.group.visible=false; var h0=byId('waypointHint'); if(h0) h0.classList.remove('show'); return; }
+  if(!wpBeacon || !wpBeacon.group.visible) syncWaypointBeacon();
+  if(wpBeacon){
+    wpBeacon.diamond.rotation.y+=dt*1.8; wpBeacon.inner.rotation.y-=dt*2.6;
+    var bobY=wpBeacon.baseY+5.4+Math.sin(t*2.1)*.38;
+    wpBeacon.diamond.position.y=bobY; wpBeacon.inner.position.y=bobY;
+    wpBeacon.beam.material.opacity=.26+.1*Math.sin(t*2.1);
+    var rs=1+.07*Math.sin(t*2.6); wpBeacon.ring.scale.set(rs, rs, 1);
+  }
+  wpHintT-=dt;
+  if(wpHintT<=0){
+    wpHintT=.15;
+    updateWaypointHint(false);
+    var st=byId('fmWpStatus');
+    if(st && typeof isFullMapOpen==='function' && isFullMapOpen()){
+      var d2=waypointDist();
+      if(d2!==null) st.innerHTML='Waypoint set — <b>'+Math.round(d2)+'m · '+waypointCardinal(waypointBearingDeg())+'</b>. Tap the map to move it, tap it to clear.';
+    }
+    var dd=waypointDist();
+    if(dd!==null && dd<6){ clearWaypoint(true); if(typeof toast==='function') toast('◆ Waypoint reached — nice exploring!', 2400); }
+  }
+}
+(function initWaypointUI(){
+  var cb=byId('wpClearBtn'); if(cb) cb.addEventListener('click', function(e){ e.stopPropagation(); clearWaypoint(false); });
+  var fm=byId('fmClearWaypoint'); if(fm) fm.addEventListener('click', function(e){ e.stopPropagation(); clearWaypoint(false); });
+})();
+// Test hook: set a waypoint, verify the beacon + save round-trip, restore.
+window.__testWaypoint=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  var prev=player.waypoint ? {x:player.waypoint.x, z:player.waypoint.z} : null;
+  setWaypoint(-300, -120, true);
+  var wp=getWaypoint(), d=waypointDist();
+  var beaconOk=!!(wpBeacon && wpBeacon.group.visible && Math.abs(wpBeacon.group.position.x-(-300))<.2 && Math.abs(wpBeacon.group.position.z-(-120))<.2);
+  var saved=null; try{ saved=JSON.parse(localStorage.getItem(SAVE_KEY)); }catch(e){}
+  var saveOk=!!(saved && saved.player && saved.player.waypoint && Math.abs(saved.player.waypoint.x-(-300))<.2);
+  var hintShown=!!(byId('waypointHint') && byId('waypointHint').classList.contains('show'));
+  clearWaypoint(true);
+  var cleared=!getWaypoint() && !(wpBeacon && wpBeacon.group.visible);
+  if(prev) setWaypoint(prev.x, prev.z, true);
+  return {ok:!!(wp && beaconOk && saveOk && hintShown && cleared), beaconOk:beaconOk, saveOk:saveOk, hintShown:hintShown, cleared:cleared, dist:(d===null?null:Math.round(d))};
+};
+window.__waypoint=function(){ var wp=getWaypoint(); return wp ? {x:wp.x, z:wp.z, dist:(waypointDist()===null?null:Math.round(waypointDist())), cardinal:waypointCardinal(waypointBearingDeg())} : null; };
+
+// ---------- MINIMAP — close-up, heading-up ----------
+// The corner minimap is a CLOSE view: MINI_VIEW_R world units from
+// the explorer to the rim, so nearby roads, water, trees, rocks and
+// places read in real detail. It is also HEADING-UP: the world is
+// drawn through a transform rotated by the character's facing, so
+// the map turns as the character turns, up on the map is always the
+// way the explorer faces, and the player marker sits fixed at the
+// centre pointing up. Place labels are drawn afterwards in screen
+// space, so they stay upright and readable at any heading, and a
+// small N needle on the rim keeps north findable. The full-screen
+// map stays north-up over the whole continent, as before.
+var MINI_VIEW_R = 120;
+function drawMinimap(){
+  var cv=byId('minimap'); if(!cv||!playerMesh) return;
+  var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=C/MINI_VIEW_R;
+  var px=playerMesh.position.x, pz=playerMesh.position.z, yaw=playerMesh.rotation.y;
+  g.clearRect(0,0,W,W);
+  g.fillStyle='#17384a'; g.fillRect(0,0,W,W); // the sea, same as the full map
+  g.save();
+  g.beginPath(); g.arc(C,C,C-2,0,7); g.clip();
+  g.translate(C,C); g.rotate(yaw+Math.PI); g.scale(scale,scale); g.translate(-px,-pz);
+  function dot(x,z,color,r){ g.fillStyle=color; g.beginPath(); g.arc(x, z, r, 0, 7); g.fill(); }
+  function near(x, z, m){ var dx=x-px, dz=z-pz; return dx*dx+dz*dz < (MINI_VIEW_R+(m||0))*(MINI_VIEW_R+(m||0)); }
+  // The blended continent — a higher-resolution pass of the shared
+  // biome layer (cached under its own key), drawn in world space so
+  // the rotation carries the ground itself.
+  var pad=24, ext=WORLD_R+pad;
+  g.drawImage(biomeLayer(512, 1, 1, pad), -ext, -ext, ext*2, ext*2);
+  // All the world's water near the player, spot for spot, plus the river
+  WATER_SPOTS.forEach(function(wp){ if(near(wp.x, wp.z, wp.r)) dot(wp.x, wp.z, mapWaterColor(wp.x, wp.z, wp.r), wp.r); });
+  g.strokeStyle='#3f8fc4'; g.globalAlpha=.85; g.lineWidth=9.6; g.lineCap='round';
+  g.beginPath();
+  STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); });
+  g.stroke(); g.globalAlpha=1;
+  // Skyridge floats: a pale halo of isles around its heart
+  var skr=regionById('skyridge');
+  if(near(skr.x, skr.z, 90)){
+    g.fillStyle='rgba(234,246,255,.5)';
+    [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(skr.x+o[0], skr.z+o[1], 26, 0, 7); g.fill(); });
+  }
+  // Bridges across the moat at their true deck width, then the roads
+  // at their true 7-unit width — at this zoom they read as roads,
+  // not hairlines. Both start at Crosshaven's edge, never the centre.
+  g.strokeStyle='#7a5c38'; g.lineWidth=8.6; g.lineCap='round';
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(r.x/rl*118, r.z/rl*118); g.lineTo(r.x/rl*238, r.z/rl*238); g.stroke(); });
+  g.strokeStyle='#b39b6d'; g.lineWidth=7;
+  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(r.x/Math.hypot(r.x, r.z)*120, r.z/Math.hypot(r.x, r.z)*120); g.lineTo(r.x, r.z); g.stroke(); });
+  // Crosshaven's castle — the wall ring with a gap at every gate,
+  // gold gate markers, and the keep, drawn as they stand in the world.
+  g.strokeStyle='#d8d2c6'; g.lineWidth=3.4; g.lineCap='butt';
+  var mgAngs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
+  for(var mgi=0; mgi<mgAngs.length; mgi++){
+    var ma1=mgAngs[mgi]+0.075, ma2=(mgi===mgAngs.length-1 ? mgAngs[0]+Math.PI*2 : mgAngs[mgi+1])-0.075;
+    g.beginPath(); g.arc(0, 0, 121, ma1, ma2); g.stroke();
+  }
+  g.fillStyle='#f2c96b';
+  REGIONS.forEach(function(r){ var mrl=Math.hypot(r.x, r.z); g.fillRect(r.x/mrl*121-2.6, r.z/mrl*121-2.6, 5.2, 5.2); });
+  g.fillStyle='#e6dfd2'; g.fillRect(27-4, -27-4, 8, 8);
+  // Trees and rocks around the player — the scatter the world itself
+  // planted, so the close view shows the actual woodland and stone.
+  var tp=window.__treePts||[];
+  g.fillStyle='rgba(34,78,36,.6)'; g.beginPath();
+  for(var ti=0; ti<tp.length; ti++){ var tdx=tp[ti][0]-px, tdz=tp[ti][1]-pz; if(tdx*tdx+tdz*tdz < (MINI_VIEW_R+4)*(MINI_VIEW_R+4)){ g.moveTo(tp[ti][0]+2.3, tp[ti][1]); g.arc(tp[ti][0], tp[ti][1], 2.3, 0, 7); } }
+  g.fill();
+  var rp=window.__rockPts||[];
+  g.fillStyle='rgba(122,116,102,.65)'; g.beginPath();
+  for(var ri2=0; ri2<rp.length; ri2++){ var rdx=rp[ri2][0]-px, rdz=rp[ri2][1]-pz; if(rdx*rdx+rdz*rdz < (MINI_VIEW_R+4)*(MINI_VIEW_R+4)){ g.moveTo(rp[ri2][0]+1.6, rp[ri2][1]); g.arc(rp[ri2][0], rp[ri2][1], 1.6, 0, 7); } }
+  g.fill();
+  // Towns & notable places, sanctuaries, quest markers, landmarks,
+  // Kinari, gather nodes, people and shades — world-sized dots
+  REGIONS.forEach(function(r){
+    r.subs.forEach(function(sb, si){
+      var isTown=(si===r.townSub), sx2=r.x+sb[1], sz2=r.z+sb[2];
+      if(near(sx2, sz2, 0)) dot(sx2, sz2, isTown ? '#ffe9a3' : '#ffffff', isTown ? 3.4 : 2.4);
+    });
+  });
+  REGIONS.forEach(function(r){ if(near(r.x, r.z, 0)) dot(r.x, r.z, player && player.band[r.id] ? '#f2c96b' : '#8a8f8c', 4.4); });
+  if(near(0, 0, 0)) dot(0,0,'#8ad9c2',5.5);
+  if(player && player.quest>=3 && player.quest<=5){
+    var ec=regionById('embercrag'); if(near(ec.x+9, ec.z+30, 0)) dot(ec.x+9, ec.z+30, '#ff8a3c', 5);
+    if(player.quest===4) shardMeshes.forEach(function(s){ if(s.mesh.visible && near(s.x, s.z, 0)) dot(s.x, s.z, '#ffb27a', 3.6); });
+  }
+  landmarks.forEach(function(l){ if(near(l.x, l.z, 0)) dot(l.x,l.z,'#f2c96b',4.2); });
+  wildKinari.forEach(function(w){ if(near(w.mesh.position.x, w.mesh.position.z, 0)) dot(w.mesh.position.x, w.mesh.position.z, KINARI[w.species].css, 3.4); });
+  gatherNodes.forEach(function(n2){ if(n2.road && n2.mesh.visible && near(n2.x, n2.z, 0)) dot(n2.x,n2.z,'#aebfae',2.2); });
+  npcs.forEach(function(n){ if(near(n.x, n.z, 0)) dot(n.x,n.z,'#ffe9a3',2.8); });
+  shades.forEach(function(s){ if(!s.userData.dead && near(s.position.x, s.position.z, 0)) dot(s.position.x,s.position.z,'#ff5544',2.8); });
+  // Waypoint — a gold diamond in world space, so the heading-up
+  // rotation carries it exactly like every other marker. It pulses
+  // (Date.now, since this renderer has no clock of its own) and wears
+  // a pale ring so it never blends into a sanctuary diamond.
+  var wpM=getWaypoint();
+  if(wpM && near(wpM.x, wpM.z, 10)){
+    var pulse=.5+.5*Math.sin(Date.now()/280), wr=6.4+pulse*1.6;
+    g.fillStyle='#f2c96b'; g.strokeStyle='rgba(20,14,2,.85)'; g.lineWidth=1.1;
+    g.beginPath(); g.moveTo(wpM.x, wpM.z-wr); g.lineTo(wpM.x+wr*.72, wpM.z); g.lineTo(wpM.x, wpM.z+wr); g.lineTo(wpM.x-wr*.72, wpM.z); g.closePath(); g.fill(); g.stroke();
+    g.strokeStyle='rgba(255,243,207,'+(.55+.35*pulse)+')'; g.lineWidth=1.4;
+    g.beginPath(); g.arc(wpM.x, wpM.z, wr+3.4, 0, 7); g.stroke();
+  }
+  g.restore();
+  // ---- Screen-space overlays (never rotate) ----
+  // Nearby place labels, upright on dark pills. Screen position comes
+  // from the same heading-up transform, worked by hand.
+  var cy=Math.cos(yaw), sy=Math.sin(yaw);
+  function toScreen(x, z){ var dx=x-px, dz=z-pz; return [C + scale*(-cy*dx + sy*dz), C + scale*(-(sy*dx + cy*dz))]; }
+  g.font='700 9px "Source Sans 3", sans-serif'; g.textAlign='center';
+  function mapLabel(text, x, z){
+    if(!near(x, z, -14)) return;
+    var s=toScreen(x, z); if(s[0]<16 || s[0]>W-16 || s[1]<12 || s[1]>W-6) return;
+    var w=g.measureText(text).width;
+    g.fillStyle='rgba(6,16,12,.55)'; g.fillRect(s[0]-w/2-3.5, s[1]-13.5, w+7, 11);
+    g.fillStyle='#ffe9a3'; g.fillText(text, s[0], s[1]-5);
+  }
+  REGIONS.forEach(function(r){
+    r.subs.forEach(function(sb){ mapLabel(sb[0], r.x+sb[1], r.z+sb[2]); });
+    mapLabel(r.name, r.x, r.z);
+  });
+  if(near(0, 0, -14)) mapLabel('Crosshaven', 0, 0);
+  // North needle on the rim — north swings around the edge as you turn
+  var nx=-sy, ny=cy, nr2=C-11;
+  g.fillStyle='#d9a441';
+  g.beginPath(); g.arc(C+nx*nr2, C+ny*nr2, 7.5, 0, 7); g.fill();
+  g.fillStyle='#12241c'; g.font='800 9px "Source Sans 3", sans-serif';
+  g.fillText('N', C+nx*nr2, C+ny*nr2+3.2);
+  // Waypoint screen-space extras: an upright "Waypoint" label when it
+  // is in view, and a gold diamond pinned to the rim pointing toward
+  // it when it lies beyond the close view — so the player can always
+  // steer by the minimap alone.
+  if(wpM){
+    var ws=toScreen(wpM.x, wpM.z), wdx=ws[0]-C, wdy=ws[1]-C, wlen=Math.hypot(wdx, wdy);
+    if(wlen < C-16){
+      g.font='700 9px "Source Sans 3", sans-serif'; g.textAlign='center';
+      var wl2=g.measureText('Waypoint').width;
+      g.fillStyle='rgba(6,16,12,.6)'; g.fillRect(ws[0]-wl2/2-3.5, ws[1]+6, wl2+7, 11);
+      g.fillStyle='#f2c96b'; g.fillText('Waypoint', ws[0], ws[1]+14.5);
+    } else if(wlen>0.01){
+      var ex=C+wdx/wlen*(C-13), ey=C+wdy/wlen*(C-13), er=6;
+      g.fillStyle='#f2c96b'; g.strokeStyle='rgba(20,14,2,.85)'; g.lineWidth=1.2;
+      g.beginPath(); g.moveTo(ex, ey-er); g.lineTo(ex+er*.72, ey); g.lineTo(ex, ey+er); g.lineTo(ex-er*.72, ey); g.closePath(); g.fill(); g.stroke();
+    }
+  }
+  // Player marker — fixed at the centre, pointing up (the facing way)
+  g.fillStyle='#ffffff'; g.strokeStyle='#d9a441'; g.lineWidth=1.6;
+  g.beginPath(); g.moveTo(C, C-7); g.lineTo(C-5, C+5); g.lineTo(C, C+2.2); g.lineTo(C+5, C+5); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle='#d9a441'; g.lineWidth=1; g.beginPath(); g.arc(C,C,C-2,0,7); g.stroke();
+}
+
+
+// ---------- FULL-SCREEN MAP (tap the minimap) ----------
+var fullMapTimer=null;
+var fmZoom=1, fmPanX=0, fmPanY=0; // full-map zoom (buttons, wheel, pinch) + drag pan
+var fmSanctSel=null; // sanctuary id selected on the full map (teleport popup), or null
+function isFullMapOpen(){ var m=byId('fullMap'); return !!(m && m.classList.contains('open')); }
+function drawFullMap(){
+  var cv=byId('fullMapCanvas'); if(!cv) return;
+  var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=W/(2*(WORLD_R+30));
+  function X(x){ return C + x*scale; } function Y(z){ return C + z*scale; }
+  function css(hex){ return '#'+('000000'+hex.toString(16)).slice(-6); }
+  g.clearRect(0,0,W,W);
+  g.fillStyle='#17384a'; g.fillRect(0,0,W,W);
+  g.save();
+  g.translate(fmPanX, fmPanY); g.translate(C, C); g.scale(fmZoom, fmZoom); g.translate(-C, -C);
+  // Continent disc + organic region biomes — interlocking shapes
+  // that bend into each other, painted by the shared biome layer
+  g.fillStyle='#223d2a'; g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.fill();
+  g.save();
+  g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.clip();
+  g.drawImage(biomeLayer(W, 1, 1, 30), 0, 0);
+  g.restore();
+  // Roads — from Crosshaven's edge (the Grand Gate shore) to every region
+  g.strokeStyle='#6e5c3e'; g.lineWidth=13; g.lineCap='round';
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(X(r.x/rl*120), Y(r.z/rl*120)); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  g.strokeStyle='#b39b6d'; g.lineWidth=8;
+  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(X(r.x/rl*120), Y(r.z/rl*120)); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  // Collision-aware labels: each label claims a rect (drawn on a soft
+  // dark pill so text stays readable over biome colours), and a label
+  // whose preferred spot is taken steps up/down until it finds clear
+  // space. Region names are drawn first, so in the dense corners —
+  // Embercrag, Frostmere, Skyridge — the small labels move, not them.
+  var placedRects=[];
+  function label(text, x, z, size, color, dy, align, hideCrowded){
+    label.hideCrowded=!!hideCrowded;
+    g.font='700 '+size+'px "Source Sans 3", sans-serif';
+    var w=g.measureText(text).width, cx=X(x), baseY=Y(z)+(dy||0), h=size+7;
+    // Two-dimensional search: a label whose preferred spot is taken can
+    // step sideways as well as up/down, in widening rings around its
+    // anchor. The old vertical-only stepping ran out of room in the
+    // dense centre around Crosshaven, where Crosshaven itself, the
+    // Great Sanctuary, four city places, the "You" marker, a transition
+    // zone and the Greenhollow-road landmark all compete for the same
+    // few centimetres — labels ended up stacked on top of each other.
+    var sx=Math.max(30, w/4+12), sy=h+6, offs=[[0,0]];
+    for(var ring=1; ring<=8; ring++){
+      offs.push([0,-ring*sy],[0,ring*sy],[-ring*sx,0],[ring*sx,0],
+        [-ring*sx,-ring*sy],[ring*sx,-ring*sy],[-ring*sx,ring*sy],[ring*sx,ring*sy],
+        [-ring*sx,-ring*sy/2],[ring*sx,-ring*sy/2],[-ring*sx,ring*sy/2],[ring*sx,ring*sy/2]);
+    }
+    // First completely clear spot wins. If the whole neighbourhood is
+    // full (the Greenhollow corner is the tightest), fall back to the
+    // candidate with the fewest collisions — nearest the anchor among
+    // equals — rather than wherever the search happened to end.
+    var chosenX=cx, chosenY=baseY, bestHits=1e9, bestBox=null;
+    for(var oi=0; oi<offs.length; oi++){
+      var tx2=cx+offs[oi][0], ty2=baseY+offs[oi][1];
+      if(tx2-w/2-5<2 || tx2+w/2+5>W-2) continue; // keep the pill on the map
+      var box={l:tx2-w/2-5, t:ty2-h/2, r:tx2+w/2+5, b:ty2+h/2}, hits=0;
+      for(var pi=0; pi<placedRects.length; pi++){ var p=placedRects[pi]; if(box.l<p.r && box.r>p.l && box.t<p.b && box.b>p.t) hits++; }
+      if(hits===0){ chosenX=tx2; chosenY=ty2; placedRects.push(box); bestBox=null; break; }
+      if(hits<bestHits){ bestHits=hits; bestBox={x:tx2, y:ty2, box:box}; }
+    }
+    if(bestBox){
+      // Low-priority labels (transition zones, city sub-places) would
+      // rather not draw at all than sit on top of another label.
+      if(label.hideCrowded && bestHits>=1) return baseY;
+      chosenX=bestBox.x; chosenY=bestBox.y; placedRects.push(bestBox.box);
+    }
+    g.fillStyle='rgba(6,16,12,.55)';
+    g.fillRect(chosenX-w/2-5, chosenY-h/2, w+10, h);
+    g.textAlign=align||'center';
+    g.shadowColor='rgba(0,0,0,.85)'; g.shadowBlur=4;
+    g.fillStyle=color; g.fillText(text, chosenX, chosenY+size*.36);
+    g.shadowBlur=0;
+    return chosenY;
+  }
+  function dot(x, z, color, r){ g.fillStyle=color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); }
+  function diamond(x, z, color, r){
+    g.fillStyle=color; g.beginPath();
+    g.moveTo(X(x), Y(z)-r); g.lineTo(X(x)+r, Y(z)); g.lineTo(X(x), Y(z)+r); g.lineTo(X(x)-r, Y(z)); g.closePath(); g.fill();
+    g.strokeStyle='rgba(0,0,0,.5)'; g.lineWidth=1.5; g.stroke();
+  }
+  // Water — every water body in the world, spot for spot from
+  // WATER_SPOTS (the same list the world itself uses): Azure Reach's
+  // bays and archipelago channels, so the Reach reads as mostly water
+  // with beaches; Frostmere's frozen lake; Greenhollow's pond;
+  // Duskmire's bog pools; Embercrag's lava. Crosshaven's moat ring
+  // and island are already painted into the biome layer beneath, and
+  // Greenhollow's river is stroked along its real course.
+  function waterDisc(x, z, r, color, alpha){ g.fillStyle=color; g.globalAlpha=alpha; g.beginPath(); g.arc(X(x), Y(z), r*scale, 0, 7); g.fill(); g.globalAlpha=1; }
+  WATER_SPOTS.forEach(function(wp){ waterDisc(wp.x, wp.z, wp.r, mapWaterColor(wp.x, wp.z, wp.r), .88); });
+  g.strokeStyle='#3f8fc4'; g.globalAlpha=.88; g.lineWidth=Math.max(3, 9.6*scale); g.lineCap='round';
+  g.beginPath();
+  STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(X(p[0]), Y(p[1])); else g.lineTo(X(p[0]), Y(p[1])); });
+  g.stroke(); g.globalAlpha=1;
+  // Sea routes — dashed sailing lanes between the Azure Reach isles
+  // and up to Crosshaven's south bridge, as the poster draws them.
+  (function(){
+    var azr2=regionById('azure'), pts={};
+    azr2.subs.forEach(function(sb){ pts[sb[0]]=[azr2.x+sb[1], azr2.z+sb[2]]; });
+    var bay=pts['Sapphire Bay']; if(!bay) return;
+    g.strokeStyle='rgba(255,255,255,.75)'; g.lineWidth=2.5; g.setLineDash([7,6]); g.lineCap='round';
+    [['Tidewatch',pts['Tidewatch']],['Coral Spire',pts['Coral Spire']],['The Blue Grotto',pts['The Blue Grotto']]].forEach(function(rt){
+      if(!rt[1]) return; g.beginPath(); g.moveTo(X(bay[0]), Y(bay[1])); g.lineTo(X(rt[1][0]), Y(rt[1][1])); g.stroke();
+    });
+    if(pts['Tidewatch']){ g.beginPath(); g.moveTo(X(pts['Tidewatch'][0]), Y(pts['Tidewatch'][1])); g.lineTo(X(0), Y(238)); g.stroke(); }
+    g.setLineDash([]);
+  })();
+  // Skyridge floats — a halo of pale sky isles around its heart
+  var skr2=regionById('skyridge');
+  g.fillStyle='rgba(234,246,255,.4)';
+  [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(X(skr2.x+o[0]), Y(skr2.z+o[1]), 26*scale, 0, 7); g.fill(); });
+  g.strokeStyle='#7a5c38'; g.lineWidth=5; // bridges across the moat
+  REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*118), Y(Math.cos(la)*118)); g.lineTo(X(Math.sin(la)*238), Y(Math.cos(la)*238)); g.stroke(); });
+  // Sanctuaries + region names — drawn first, so they get first pick of
+  // label space and the smaller labels arrange themselves around them
+  REGIONS.forEach(function(r){
+    var attuned = player && player.band && player.band[r.id];
+    placedRects.push({l:X(r.x)-11, t:Y(r.z)-11, r:X(r.x)+11, b:Y(r.z)+11}); // the diamond itself is an obstacle
+    diamond(r.x, r.z, attuned ? '#f2c96b' : '#9aa39c', 10);
+    var ny=label(r.name, r.x, r.z, 30, '#ffffff', 46);
+    label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+28);
+  });
+  // Crosshaven's castle — the wall ring with a gap at every gate,
+  // gold gate markers, and the keep, as they stand in the world (the
+  // moat ring itself is painted into the biome layer beneath).
+  g.strokeStyle='#d8d2c6'; g.lineWidth=3; g.lineCap='butt';
+  var fgAngs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
+  for(var fgi=0; fgi<fgAngs.length; fgi++){
+    var fa1=fgAngs[fgi]+0.075, fa2=(fgi===fgAngs.length-1 ? fgAngs[0]+Math.PI*2 : fgAngs[fgi+1])-0.075;
+    g.beginPath(); g.arc(C, C, 121*scale, fa1, fa2); g.stroke();
+  }
+  REGIONS.forEach(function(r){ var frl=Math.hypot(r.x, r.z); dot(r.x/frl*121, r.z/frl*121, '#f2c96b', 3.4); });
+  g.fillStyle='#e6dfd2'; g.fillRect(X(27)-4, Y(-27)-4, 8, 8);
+  // Crosshaven
+  dot(0, 0, '#8ad9c2', 11);
+  g.strokeStyle='#ffffff'; g.lineWidth=2; g.beginPath(); g.arc(C, C, 15, 0, 7); g.stroke();
+  placedRects.push({l:C-17, t:C-17, r:C+17, b:C+17}); // the city marker is an obstacle too
+  var cy2=label('Crosshaven', 0, 0, 30, '#bff0dd', 44);
+  label('Great Sanctuary', 0, 0, 17, '#bff0dd', (cy2-Y(0))+26);
+  // Player position — placed early, so the "You" label stays with its
+  // marker and the place labels arrange themselves around it
+  if(playerMesh){
+    var px=playerMesh.position.x, pz=playerMesh.position.z;
+    g.strokeStyle='#d9a441'; g.lineWidth=4; g.beginPath(); g.arc(X(px), Y(pz), 13, 0, 7); g.stroke();
+    dot(px, pz, '#ffffff', 8);
+    placedRects.push({l:X(px)-15, t:Y(pz)-15, r:X(px)+15, b:Y(pz)+15}); // and the "You" ring
+    label('You', px, pz, 20, '#ffffff', -24);
+  }
+  // Waypoint — drawn before the landmark/sub labels so they arrange
+  // around it. A big gold diamond with a white core and a breathing
+  // ring; its label carries the live distance from the player.
+  var wpF=getWaypoint();
+  if(wpF){
+    placedRects.push({l:X(wpF.x)-16, t:Y(wpF.z)-16, r:X(wpF.x)+16, b:Y(wpF.z)+16});
+    var wpPulse=.5+.5*Math.sin(Date.now()/280);
+    g.strokeStyle='rgba(242,201,107,'+(.45+.4*wpPulse)+')'; g.lineWidth=3;
+    g.beginPath(); g.arc(X(wpF.x), Y(wpF.z), 17+wpPulse*5, 0, 7); g.stroke();
+    diamond(wpF.x, wpF.z, '#f2c96b', 13);
+    g.fillStyle='#fff3cf'; g.beginPath();
+    g.moveTo(X(wpF.x), Y(wpF.z)-6); g.lineTo(X(wpF.x)+4.3, Y(wpF.z)); g.lineTo(X(wpF.x), Y(wpF.z)+6); g.lineTo(X(wpF.x)-4.3, Y(wpF.z)); g.closePath(); g.fill();
+    var wpD=waypointDist();
+    label('◆ Waypoint'+(wpD!==null ? ' · '+Math.round(wpD)+'m' : ''), wpF.x, wpF.z, 19, '#f2c96b', -26);
+  }
+  // Selected sanctuary (tap target for the teleport popup) — a
+  // breathing gold ring so it is obvious which marker was tapped
+  if(fmSanctSel){
+    var selPos = fmSanctSel==='crosshaven' ? {x:0, z:0} : regionById(fmSanctSel);
+    var selPulse=.5+.5*Math.sin(Date.now()/280);
+    g.strokeStyle='rgba(242,201,107,'+(.55+.4*selPulse)+')'; g.lineWidth=3.5;
+    g.beginPath(); g.arc(X(selPos.x), Y(selPos.z), 19+selPulse*5, 0, 7); g.stroke();
+    g.strokeStyle='rgba(255,255,255,.85)'; g.lineWidth=1.6;
+    g.beginPath(); g.arc(X(selPos.x), Y(selPos.z), 14, 0, 7); g.stroke();
+  }
+  // Landmarks (one per road) — diamonds are registered as obstacles so
+  // no label ever lands on top of one
+  landmarks.forEach(function(l){ placedRects.push({l:X(l.x)-9, t:Y(l.z)-9, r:X(l.x)+9, b:Y(l.z)+9}); });
+  landmarks.forEach(function(l){
+    diamond(l.x, l.z, '#ffe9a3', 7);
+    label(l.name, l.x, l.z, 17, '#ffe9a3', 24);
+  });
+  // Sub-locations — last, so their labels fill the gaps that remain;
+  // every sub dot is an obstacle too, so text never sits on a marker
+  REGIONS.forEach(function(r){
+    r.subs.forEach(function(sb){
+      placedRects.push({l:X(r.x+sb[1])-8, t:Y(r.z+sb[2])-8, r:X(r.x+sb[1])+8, b:Y(r.z+sb[2])+8});
+    });
+  });
+  REGIONS.forEach(function(r){
+    r.subs.forEach(function(sb){
+      var sx=r.x+sb[1], sz=r.z+sb[2];
+      dot(sx, sz, '#ffffff', 4);
+      label(sb[0], sx, sz, 18, '#eef3ec', -12);
+    });
+  });
+  // Crosshaven's own places
+  // Crosshaven's own places — the densest cluster on the map. Their
+  // dots are registered as obstacles first (they weren't before), so
+  // the four city labels and their neighbours arrange around the
+  // markers instead of piling onto them and each other.
+  CH_SUBS.forEach(function(cs){ placedRects.push({l:X(cs[1])-8, t:Y(cs[2])-8, r:X(cs[1])+8, b:Y(cs[2])+8}); });
+  CH_SUBS.forEach(function(cs){ dot(cs[1], cs[2], '#bff0dd', 4); label(cs[0], cs[1], cs[2], 16, '#dff5e9', -14, 'center', true); });
+  label('Aerlith', 0, -450, 16, '#eaf6ff', -64);
+  // Border transition zones where regions meet
+  TRANSITIONS.forEach(function(tz){ dot(tz[1], tz[2], '#d9e8cf', 3.5); label(tz[0], tz[1], tz[2], 15, '#cfe0bd', -12, 'center', true); });
+  g.restore();
+  // North marker + rim
+  g.fillStyle='#f2c96b'; g.font='900 30px Cinzel, serif'; g.textAlign='center'; g.fillText('N', C, 38);
+  g.beginPath(); g.moveTo(C, 46); g.lineTo(C-8, 62); g.lineTo(C+8, 62); g.closePath(); g.fill();
+  g.strokeStyle='#d9a441'; g.lineWidth=3; g.beginPath(); g.arc(C, C, WORLD_R*scale+4, 0, 7); g.stroke();
+}
+function openFullMap(){
+  if(!playerMesh) return;
+  if(typeof closeBandMenu==='function') closeBandMenu();
+  closeModals();
+  fmSanctSel=null;
+  var pop0=byId('fmSanctPop'); if(pop0) pop0.classList.remove('show');
+  var m=byId('fullMap'); if(!m) return;
+  m.classList.add('open'); refreshWaypointUI(); drawFullMap();
+  if(fullMapTimer) clearInterval(fullMapTimer);
+  fullMapTimer=setInterval(drawFullMap, 450);
+}
+function closeFullMap(){
+  fmSanctSel=null;
+  var pop0=byId('fmSanctPop'); if(pop0) pop0.classList.remove('show');
+  var m=byId('fullMap'); if(m) m.classList.remove('open');
+  if(fullMapTimer){ clearInterval(fullMapTimer); fullMapTimer=null; }
+}
+(function initFullMap(){
+  var mm=byId('minimap');
+  if(mm){
+    mm.addEventListener('click', function(){ openFullMap(); });
+    mm.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); openFullMap(); } });
+  }
+  var fc=byId('fullMapClose'); if(fc) fc.addEventListener('click', function(e){ e.stopPropagation(); closeFullMap(); });
+  var cv=byId('fullMapCanvas');
+  if(cv){
+    var fmDrag=null, fmMoved=0, fmPinch=0;
+    function fmSetZoom(z){ fmZoom=Math.max(1, Math.min(3.2, z)); if(fmZoom===1){ fmPanX=0; fmPanY=0; } var rb=byId('fmZoomReset'); if(rb) rb.textContent=fmZoom.toFixed(1).replace(/\.0$/,'')+'×'; drawFullMap(); }
+    var zi=byId('fmZoomIn'), zo=byId('fmZoomOut'), zr=byId('fmZoomReset');
+    if(zi) zi.addEventListener('click', function(e){ e.stopPropagation(); fmSetZoom(fmZoom*1.35); });
+    if(zo) zo.addEventListener('click', function(e){ e.stopPropagation(); fmSetZoom(fmZoom/1.35); });
+    if(zr) zr.addEventListener('click', function(e){ e.stopPropagation(); fmSetZoom(1); });
+    cv.addEventListener('wheel', function(e){ e.preventDefault(); fmSetZoom(fmZoom*(e.deltaY<0?1.12:0.89)); }, {passive:false});
+    cv.addEventListener('pointerdown', function(e){ cv.setPointerCapture(e.pointerId); if(fmDrag && fmDrag.id!==e.pointerId){ fmPinch=Math.hypot(e.clientX-fmDrag.x, e.clientY-fmDrag.y); fmDrag={id:e.pointerId, x:e.clientX, y:e.clientY, pinch:true}; } else { fmDrag={id:e.pointerId, x:e.clientX, y:e.clientY}; fmMoved=0; } });
+    cv.addEventListener('pointermove', function(e){
+      if(!fmDrag || fmDrag.id!==e.pointerId) return;
+      if(fmDrag.pinch){ var d0=Math.hypot(e.clientX-fmDrag.x, e.clientY-fmDrag.y); /* second finger tracked loosely */ return; }
+      var dx=e.clientX-fmDrag.x, dy=e.clientY-fmDrag.y; fmMoved+=Math.abs(dx)+Math.abs(dy);
+      if(fmMoved>6 && fmSanctSel){ fmSanctSel=null; var pp2=byId('fmSanctPop'); if(pp2) pp2.classList.remove('show'); } // a drag is a pan, not a selection
+      if(fmZoom>1){ fmPanX+=dx*(900/Math.max(280,cv.clientWidth)); fmPanY+=dy*(900/Math.max(280,cv.clientWidth)); var lim=300*(fmZoom-1); fmPanX=Math.max(-lim,Math.min(lim,fmPanX)); fmPanY=Math.max(-lim,Math.min(lim,fmPanY)); drawFullMap(); }
+      fmDrag.x=e.clientX; fmDrag.y=e.clientY;
+    });
+    // Tap-to-waypoint: a press that does not drag (fmMoved stays tiny)
+    // is a tap, not a pan. Convert the tap back through the same
+    // pan/zoom transform drawFullMap() draws with, into world coords.
+    function fmEventToWorld(e){
+      var rect=cv.getBoundingClientRect(); if(!rect.width) return null;
+      var dispX=(e.clientX-rect.left)*(cv.width/rect.width), dispY=(e.clientY-rect.top)*(cv.height/rect.height);
+      var C2=cv.width/2, sc2=cv.width/(2*(WORLD_R+30));
+      var px2=C2+(dispX-fmPanX-C2)/fmZoom, py2=C2+(dispY-fmPanY-C2)/fmZoom;
+      return {x:(px2-C2)/sc2, z:(py2-C2)/sc2, dispX:dispX, dispY:dispY};
+    }
+    // ---------- Sanctuary tap → teleport popup ----------
+    // A tap near a sanctuary marker (within a generous finger
+    // tolerance, in canvas units) opens the travel popup for that
+    // sanctuary INSTEAD of setting a waypoint — the two behaviours
+    // never fight: markers win inside their tolerance, open map
+    // sets the waypoint everywhere else.
+    function fmWorldToDisplay(x, z){
+      var C2=cv.width/2, sc2=cv.width/(2*(WORLD_R+30));
+      var wx=C2+x*sc2, wy=C2+z*sc2;
+      return {x:fmPanX+C2+fmZoom*(wx-C2), y:fmPanY+C2+fmZoom*(wy-C2)};
+    }
+    function fmSanctuaryAt(dispX, dispY){
+      var spots=[{id:'crosshaven', x:0, z:0}];
+      REGIONS.forEach(function(r){ spots.push({id:r.id, x:r.x, z:r.z}); });
+      var best=null, bestD=1e9;
+      spots.forEach(function(s){
+        var p=fmWorldToDisplay(s.x, s.z);
+        var dd=Math.hypot(dispX-p.x, dispY-p.y);
+        if(dd<bestD){ bestD=dd; best=s; }
+      });
+      return (best && bestD<=56) ? {id:best.id, x:best.x, z:best.z, dist:bestD} : null;
+    }
+    function fmSanctLinked(id){ return id==='crosshaven' || !!(player && player.band && player.band[id]); }
+    function hideFmSanctPopup(){ fmSanctSel=null; var pop=byId('fmSanctPop'); if(pop) pop.classList.remove('show'); }
+    function showFmSanctPopup(id){
+      fmSanctSel=id;
+      var pop=byId('fmSanctPop'); if(!pop) return;
+      var title=byId('fmSanctTitle'), text=byId('fmSanctText'), tp=byId('fmSanctTeleport'), wpb=byId('fmSanctWaypoint');
+      var linked=fmSanctLinked(id);
+      if(id==='crosshaven'){
+        if(title) title.textContent='Crosshaven — Great Sanctuary';
+        if(text) text.textContent='The continent\u2019s hub sanctuary — always attuned. The Unity Band can carry you straight there.';
+      } else {
+        var r=regionById(id);
+        if(title) title.textContent=r.name+' Sanctuary';
+        if(text) text.textContent=linked
+          ? r.name+' Sanctuary is attuned and linked — its '+r.affinity+' segment of your Band is lit. Travel there instantly?'
+          : r.name+' Sanctuary is not linked yet. Sanctuary transport only works between attuned sanctuaries — visit it in person, stand before it and attune it (Interact) first, and the Band will remember it. You can still set a waypoint there to walk to it.';
+      }
+      if(tp) tp.style.display=linked?'':'none';
+      if(wpb) wpb.style.display=linked?'none':'';
+      pop.classList.add('show');
+      drawFullMap();
+    }
+    var fmTpBtn=byId('fmSanctTeleport');
+    if(fmTpBtn) fmTpBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      var id=fmSanctSel; if(!id) return;
+      hideFmSanctPopup(); closeFullMap();
+      teleportToSanctuary(id);
+    });
+    var fmWpBtn=byId('fmSanctWaypoint');
+    if(fmWpBtn) fmWpBtn.addEventListener('click', function(e){
+      e.stopPropagation();
+      if(!fmSanctSel || fmSanctSel==='crosshaven') return;
+      var r=regionById(fmSanctSel);
+      hideFmSanctPopup();
+      setWaypoint(r.x, r.z, false);
+      drawFullMap();
+    });
+    var fmPopClose=byId('fmSanctClose');
+    if(fmPopClose) fmPopClose.addEventListener('click', function(e){ e.stopPropagation(); hideFmSanctPopup(); drawFullMap(); });
+    function fmTap(e){
+      var w=fmEventToWorld(e); if(!w) return;
+      if(Math.hypot(w.x, w.z)>WORLD_R) return; // the sea margin is not a place
+      var hit=fmSanctuaryAt(w.dispX, w.dispY);
+      if(hit){ showFmSanctPopup(hit.id); return; } // sanctuary tap: travel options, never a waypoint
+      hideFmSanctPopup();
+      var wp=getWaypoint();
+      if(wp){
+        var C2=cv.width/2, sc2=cv.width/(2*(WORLD_R+30));
+        var wpx=C2+wp.x*sc2, wpy=C2+wp.z*sc2;
+        var dispX2=fmPanX+C2+fmZoom*(wpx-C2), dispY2=fmPanY+C2+fmZoom*(wpy-C2);
+        if(Math.hypot(w.dispX-dispX2, w.dispY-dispY2)<28){ clearWaypoint(false); return; } // tapped the waypoint itself
+      }
+      setWaypoint(w.x, w.z, false);
+    }
+    // Test hook: map sanctuary tap detection + popup state
+    window.__testMapSanctuary=function(){
+      if(!player) return {ok:false, reason:'no player'};
+      var homeId=draft.homeRegion, r=regionById(homeId);
+      var hp=fmWorldToDisplay(r.x, r.z);
+      var hitHome=fmSanctuaryAt(hp.x, hp.y);
+      var cp=fmWorldToDisplay(0, 0);
+      var hitHub=fmSanctuaryAt(cp.x, cp.y);
+      var mid=fmWorldToDisplay(-225, 300); // open ground between regions — no marker
+      var hitOpen=fmSanctuaryAt(mid.x, mid.y);
+      showFmSanctPopup(homeId);
+      var pop=byId('fmSanctPop');
+      var out={ok:!!(hitHome && hitHome.id===homeId && hitHub && hitHub.id==='crosshaven'),
+               homeHit:hitHome ? hitHome.id : null, hubHit:hitHub ? hitHub.id : null, openHit:hitOpen ? hitOpen.id : null,
+               popupShown:!!(pop && pop.classList.contains('show')), selected:fmSanctSel,
+               homeLinked:fmSanctLinked(homeId),
+               teleportBtnShown:!!(byId('fmSanctTeleport') && byId('fmSanctTeleport').style.display!=='none')};
+      hideFmSanctPopup();
+      return out;
+    };
+    function fmEnd(e){
+      if(fmDrag && fmDrag.id===e.pointerId){
+        var wasPinch=!!fmDrag.pinch; fmDrag=null;
+        if(!wasPinch && fmMoved<6 && e.type==='pointerup') fmTap(e);
+      }
+    }
+    cv.addEventListener('pointerup', fmEnd); cv.addEventListener('pointercancel', fmEnd);
+    // Two-finger pinch via touch events (pointer pairs are fiddly in webviews)
+    var pinchD=0;
+    cv.addEventListener('touchstart', function(e){ if(e.touches.length===2){ pinchD=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); fmMoved=99; } }, {passive:true});
+    cv.addEventListener('touchmove', function(e){ if(e.touches.length===2 && pinchD>0){ var nd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY); if(Math.abs(nd-pinchD)>8){ fmSetZoom(fmZoom*nd/pinchD); pinchD=nd; } e.preventDefault(); } }, {passive:false});
+    // (Taps on the canvas set/move/clear the waypoint via fmTap above;
+    // the map closes with the Close button or Esc, as the hint line says.)
+  }
+  addEventListener('keydown', function(e){
+    if(!byId('gameScreen').classList.contains('active')) return;
+    if(e.key==='Escape' && isFullMapOpen()){ closeFullMap(); }
+    else if((e.key==='m' || e.key==='M') && !isFullMapOpen()){ openFullMap(); }
+  });
+})();
+
+// ---------- LIVE 3D EDITOR PREVIEW ----------
+// A second, tiny Three.js stage that renders the same rigged
+// humanoid the game uses, rebuilt from the live draft — so what
+// you see in the editor is exactly who walks the continent.
+var pvRenderer=null, pvScene=null, pvCamera=null, pvModel=null, pvClock2=null, pvAnimId=null;
+var pvMode='idle', pvPhase=0, pvRotY=.5, pvDrag=false, pvAction={name:null,t:0,dur:0}, pvRebuildT=null;
+function initPreview3D(){
+  var cv=byId('pv3d'); if(!cv) return;
+  if(pvRenderer){ updatePreviewModel(); startPvLoop(); return; }
+  try{
+    pvRenderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
+    pvRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
+    pvRenderer.setSize(cv.clientWidth||340, 300, false);
+    pvScene=new THREE.Scene();
+    pvCamera=new THREE.PerspectiveCamera(38, (cv.clientWidth||340)/300, .1, 50);
+    pvCamera.position.set(0, 1.75, 4.6); pvCamera.lookAt(0, 1.05, 0);
+    pvScene.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.15));
+    var key=new THREE.DirectionalLight(0xfff2cf, 1.1); key.position.set(3,5,4); pvScene.add(key);
+    var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); pvScene.add(rim);
+    var disc=new THREE.Mesh(new THREE.CircleGeometry(1.5, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+    disc.rotation.x=-Math.PI/2; pvScene.add(disc);
+    var ringP=new THREE.Mesh(new THREE.TorusGeometry(1.5,.03,8,40), new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x4a3200}));
+    ringP.rotation.x=Math.PI/2; ringP.position.y=.01; pvScene.add(ringP);
+    var lastX=0;
+    cv.addEventListener('pointerdown', function(e){ pvDrag=true; lastX=e.clientX; try{ cv.setPointerCapture(e.pointerId); }catch(err){} });
+    cv.addEventListener('pointermove', function(e){ if(pvDrag){ pvRotY += (e.clientX-lastX)*.012; lastX=e.clientX; } });
+    ['pointerup','pointercancel','lostpointercapture'].forEach(function(ev){ cv.addEventListener(ev, function(){ pvDrag=false; }); });
+    document.querySelectorAll('[data-pvanim]').forEach(function(b){
+      b.addEventListener('click', function(){
+        document.querySelectorAll('[data-pvanim]').forEach(function(x){ x.classList.toggle('sel', x===b); });
+        var m=b.getAttribute('data-pvanim');
+        if(m==='walk'){ pvMode='walk'; pvAction.name=null; }
+        else { pvMode='idle'; if(m!=='idle') pvAction={name:m, t:0, dur:CHAR_ACTIONS[m]||.6}; }
+      });
+    });
+    buildPvModel();
+    startPvLoop();
+  }catch(e){
+    var w=byId('pv3dWrap');
+    if(w) w.innerHTML='<p style="padding:24px;color:var(--muted);line-height:1.5">The 3D preview is unavailable on this device — your choices still shape the in-game character exactly the same way.</p>';
+  }
+}
+function updatePreviewModel(){
+  if(!pvScene || pvRebuildT) return;
+  pvRebuildT=setTimeout(function(){ pvRebuildT=null; buildPvModel(); }, 40);
+}
+function buildPvModel(){
+  if(!pvScene) return;
+  if(pvModel) pvScene.remove(pvModel);
+  pvModel=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  pvModel.rotation.y=pvRotY;
+  pvScene.add(pvModel);
+}
+function startPvLoop(){
+  if(pvAnimId || !pvRenderer) return;
+  if(!pvClock2) pvClock2=new THREE.Clock();
+  pvClock2.getDelta();
+  function tick(){
+    pvAnimId=requestAnimationFrame(tick);
+    if(!byId('createScreen').classList.contains('active')){ pvAnimId=null; return; }
+    var dt=Math.min(pvClock2.getDelta(), .05), t=pvClock2.elapsedTime;
+    if(pvModel){
+      if(pvMode==='walk') pvPhase+=phaseForDistance(5.2*dt, 5.2);
+      if(pvAction.name){
+        pvAction.t+=dt;
+        if(pvAction.t>=pvAction.dur){
+          pvAction.name=null; pvAction.t=0; pvAction.dur=0;
+          document.querySelectorAll('[data-pvanim]').forEach(function(x){ x.classList.toggle('sel', x.getAttribute('data-pvanim')==='idle'); });
+        }
+      }
+      if(!pvDrag) pvRotY+=dt*.35;
+      pvModel.rotation.y=pvRotY;
+      animateHumanoid(pvModel, dt, {time:t, move: pvMode==='walk' ? .85 : 0, phase:pvPhase, speed: pvMode==='walk' ? 5.2 : 0, action: pvAction.name ? pvAction : null, seed:2.3});
+    }
+    pvRenderer.render(pvScene, pvCamera);
+  }
+  tick();
+}
+
+/* ============================================================
+   PLAYER PROFILE — Pokémon Go style
+   ------------------------------------------------------------
+   • The HUD vitals carry labels + exact values, and the circular
+     character picture beside them is a real render of your 3D
+     explorer (captured from the same humanoid() model the game
+     and the editor preview use), refreshed whenever your
+     appearance or companion changes — never per frame.
+   • The profile screen itself shows name / level / XP, outfit
+     changing wired to the same draft the character editor edits
+     (so a change here rebuilds your in-world character at once),
+     a skills tree for Strike / Kinari Skill / Bond Surge with
+     their real cooldowns, costs and damage — plus the next node
+     on each branch, locked and honestly labelled as planned —
+     and the active companion Kinari with its own portrait
+     render, Bond level, health and stats.
+   ============================================================ */
+var _portraitRenderer=null, _charPortraitURL=null, _kinariPortraitURL=null, _charPortraitSig='', _kinariPortraitSig='';
+function _portraitStage(){
+  if(_portraitRenderer) return _portraitRenderer;
+  try{
+    _portraitRenderer=new THREE.WebGLRenderer({antialias:true, alpha:true, preserveDrawingBuffer:true});
+    _portraitRenderer.setPixelRatio(1);
+    _portraitRenderer.setSize(512,512,false);
+    if('outputEncoding' in _portraitRenderer) _portraitRenderer.outputEncoding=THREE.sRGBEncoding;
+  }catch(e){ _portraitRenderer=null; }
+  return _portraitRenderer;
+}
+function _disposeGroup(root){
+  if(!root) return;
+  root.traverse(function(o){ if(o.isMesh){ if(o.geometry) o.geometry.dispose(); if(o.material && o.material.dispose) o.material.dispose(); } });
+}
+function captureCharPortrait(){
+  var r=_portraitStage(); if(!r || typeof humanoid!=='function') return null;
+  var sc=new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.2));
+  var key=new THREE.DirectionalLight(0xfff2cf, 1.15); key.position.set(3,5,4); sc.add(key);
+  var rim=new THREE.DirectionalLight(0x8ad9c2, .55); rim.position.set(-4,3,-3); sc.add(rim);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.45, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=.02; sc.add(disc);
+  var model=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  model.rotation.y=.42; sc.add(model);
+  if(typeof animateHumanoid==='function') animateHumanoid(model, .016, {time:1.35, move:0, phase:0, speed:0, action:null, seed:2.3});
+  var cam=new THREE.PerspectiveCamera(38, 1, .1, 50);
+  cam.position.set(.5, 1.62, 4.35); cam.lookAt(0, .98, 0);
+  r.render(sc, cam);
+  var url=null; try{ url=r.domElement.toDataURL('image/png'); }catch(e){}
+  _disposeGroup(model); _disposeGroup(disc);
+  return url;
+}
+function captureKinariPortrait(def){
+  var r=_portraitStage(); if(!r || typeof makeKinariMesh!=='function' || !def) return null;
+  var sc=new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.25));
+  var key=new THREE.DirectionalLight(0xfff2cf, 1.15); key.position.set(3,5,4); sc.add(key);
+  var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); sc.add(rim);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.35, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=.01; sc.add(disc);
+  var mesh=makeKinariMesh(def, true);
+  mesh.scale.set(1.05,1.05,1.05); sc.add(mesh);
+  var cam=new THREE.PerspectiveCamera(38, 1, .1, 50);
+  cam.position.set(2.55, 1.5, 2.55); cam.lookAt(0, .55, 0);
+  r.render(sc, cam);
+  var url=null; try{ url=r.domElement.toDataURL('image/png'); }catch(e){}
+  _disposeGroup(mesh); _disposeGroup(disc);
+  return url;
+}
+// Per-species portrait cache. Every Kinari picture in the menus —
+// Collection cards, Band menu Kinari tiles, sanctuary residents,
+// the detail view and the profile's companion picture — is the
+// same real offscreen render of that species' own 3D model, made
+// once by captureKinariPortrait and then reused. A species' model
+// never changes, so bonding, healing, transferring or making a
+// Kinari active only re-renders the lists, never the pictures —
+// and nothing renders per frame or per menu open beyond the first
+// sight of each species. No live 3D viewport runs in any menu.
+var _kinariPortraitCache={};
+function kinariPortraitURLFor(speciesId){
+  if(!speciesId || typeof KINARI==='undefined' || !KINARI[speciesId]) return null;
+  if(!_kinariPortraitCache) _kinariPortraitCache={};
+  if(_kinariPortraitCache[speciesId]) return _kinariPortraitCache[speciesId];
+  var url=captureKinariPortrait(KINARI[speciesId]);
+  if(url) _kinariPortraitCache[speciesId]=url;
+  return url||null;
+}
+function charPortraitSig(){
+  return [draft.skin, draft.tunic, draft.hairColor, draft.hairStyle, draft.face, draft.accessory, draft.body, draft.height, draft.build].join('|');
+}
+function setPortraitImg(id, url, fallbackId){
+  var img=byId(id); if(!img) return;
+  if(url){ img.src=url; img.style.display='block'; var fb=byId(fallbackId); if(fb) fb.style.display='none'; }
+}
+function refreshPortraits(force){
+  if(!player || typeof THREE==='undefined') return;
+  var cs=charPortraitSig();
+  if(force || cs!==_charPortraitSig){
+    var url=captureCharPortrait();
+    if(url){ _charPortraitURL=url; _charPortraitSig=cs; }
+  }
+  if(_charPortraitURL){
+    setPortraitImg('hudAvatarImg', _charPortraitURL, 'hudAvatarFallback');
+    setPortraitImg('profCharImg', _charPortraitURL, 'profCharFallback');
+  }
+  var act=(typeof getActiveInstance==='function') ? getActiveInstance() : null;
+  var ks=act ? act.species : '';
+  if(ks!==_kinariPortraitSig){
+    // From the shared per-species cache — the companion's picture
+    // is the very same render the menus show, never a second one.
+    var kurl=ks ? kinariPortraitURLFor(ks) : null;
+    if(kurl){ _kinariPortraitURL=kurl; _kinariPortraitSig=ks; }
+  }
+  if(_kinariPortraitURL) setPortraitImg('profKinariImg', _kinariPortraitURL, 'profKinariFallback');
+}
+// Portraits refresh on change, checked cheaply — no per-frame cost.
+setInterval(function(){
+  var gs=byId('gameScreen');
+  if(player && gs && gs.classList.contains('active')) refreshPortraits(false);
+}, 1400);
+
+function refreshPlayerMeshInWorld(){
+  if(typeof scene==='undefined' || !scene || !playerMesh || typeof humanoid!=='function') return;
+  var px=playerMesh.position.x, py=playerMesh.position.y, pz=playerMesh.position.z, ry=playerMesh.rotation.y;
+  scene.remove(playerMesh);
+  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  playerMesh.position.set(px, py, pz); playerMesh.rotation.y=ry;
+  scene.add(playerMesh);
+  if(typeof enableShadows==='function') enableShadows(playerMesh);
+}
+function onProfileAppearanceChange(){
+  _charPortraitSig='__changed__'; // force a fresh render — never reuse the cached portrait after an outfit change
+  refreshPlayerMeshInWorld();
+  refreshPortraits(true);
+  if(typeof buildAllChoices==='function') buildAllChoices();
+  if(typeof refreshPreview==='function') refreshPreview();
+  renderProfile(true);
+  if(typeof saveGame==='function') saveGame(true);
+  if(typeof toast==='function') toast('Outfit updated — your explorer in the world is wearing it now.', 2200);
+}
+function buildProfileAppearance(){
+  var wrap=byId('profAppearance'); if(!wrap) return;
+  wrap.innerHTML='';
+  function group(label){
+    var d=document.createElement('div'); d.className='prof-appear-group';
+    var l=document.createElement('label'); l.className='field'; l.textContent=label; d.appendChild(l);
+    wrap.appendChild(d); return d;
+  }
+  function swatches(parent, colors, key){
+    var row=document.createElement('div'); row.className='swatches';
+    colors.forEach(function(c){
+      var b=document.createElement('button'); b.type='button'; b.className='sw'+(draft[key]===c?' sel':''); b.style.background=c; b.setAttribute('aria-label', c);
+      b.addEventListener('click', function(){ if(draft[key]!==c){ draft[key]=c; onProfileAppearanceChange(); } });
+      row.appendChild(b);
+    });
+    parent.appendChild(row);
+  }
+  function seg(parent, items, key){
+    var row=document.createElement('div'); row.className='seg';
+    items.forEach(function(it){
+      var b=document.createElement('button'); b.type='button'; b.textContent=it.name; if(draft[key]===it.id) b.className='sel';
+      b.addEventListener('click', function(){ if(draft[key]!==it.id){ draft[key]=it.id; onProfileAppearanceChange(); } });
+      row.appendChild(b);
+    });
+    parent.appendChild(row);
+  }
+  swatches(group('Outfit colour'), TUNICS, 'tunic');
+  swatches(group('Hair colour'), HAIR_COLORS, 'hairColor');
+  swatches(group('Skin tone'), SKINS, 'skin');
+  seg(group('Hair style'), HAIR_STYLES, 'hairStyle');
+  seg(group('Face'), FACES, 'face');
+  seg(group('Accessory'), ACCESSORIES, 'accessory');
+}
+function buildProfileSkills(){
+  var wrap=byId('profSkills'); if(!wrap || !player) return;
+  var def=getCompanionDef(), act=getActiveInstance();
+  var cd=(typeof cds!=='undefined') ? cds : {strike:0, skill:0, surge:0};
+  function ready(cdVal){ return cdVal>0 ? 'Recharging — '+cdVal.toFixed(1)+'s left' : 'Ready now'; }
+  var branches=[
+    { icon:'⚔', name:'Strike', pill:'Unlocked · Core move', meta:'Cooldown 0.5s · No cost · '+ready(cd.strike),
+      body:'Your own blow, always at hand. Damage: your Attack + 0–4 — currently '+player.atk+'–'+(player.atk+4)+' per hit. It grows as you level up (+2 Attack per level).',
+      lockedName:'Power Strike', lockedBody:'A heavier Strike that hits every shade in front of you.' },
+    { icon:'◈', name:def.skill+' — Kinari Skill', pill:'Unlocked · Companion move', meta:'Cooldown 5s · No cost · '+ready(cd.skill),
+      body:def.name+' strikes through your bond. Damage: 1.8 × your Attack — currently ≈'+Math.round(player.atk*1.8)+' per hit.'+(act ? ' It draws on '+def.name+'\u2019s Bond Level '+ (act.bondLevel||1) +' — a tired companion (0 HP) cannot use it until healed.' : ''),
+      lockedName:def.skill+' II', lockedBody:'A stronger '+def.skill+', empowered by a deeper Bond Level.' },
+    { icon:'✦', name:def.surge+' — Bond Surge', pill:'Unlocked · Bond move', meta:'Cooldown 11s · Costs 25 Unity · '+ready(cd.surge),
+      body:'Your bond, unleashed. Damage: 2.6 × your Attack — currently ≈'+Math.round(player.atk*2.6)+' — to every shade near you at once.',
+      lockedName:'Unity Surge', lockedBody:'A wider surge that also restores some Unity to you and your companion.' }
+  ];
+  var html='<div class="skill-root"><b>✦ Unity Bond — Level '+player.level+' Explorer</b><span>'
+    + player.xp+' / '+xpForLevel(player.level)+' XP to Level '+(player.level+1)
+    + (act ? ' · Bond Level '+(act.bondLevel||1)+' with '+def.name : '')
+    + ' · Unity Band '+bandCount()+'/8 segments lit</span></div><div class="skill-stem"></div><div class="skill-branches">';
+  branches.forEach(function(br){
+    html+='<div class="skill-branch"><div class="skill-node"><span class="skill-pill">✓ Unlocked</span><b>'+br.icon+' '+br.name+'</b><div class="skill-meta">'+br.meta+'</div><p>'+br.body+'</p></div>'
+      + '<div class="skill-arrow">↓ grows into</div>'
+      + '<div class="skill-node locked"><span class="skill-pill lock">🔒 Locked — planned</span><b>'+br.lockedName+'</b><p>'+br.lockedBody+'<br><span style="color:var(--muted)">Skill progression is not in this prototype yet — this node shows what is planned, nothing more.</span></p></div></div>';
+  });
+  html+='</div>'
+    + '<div class="skill-node" style="margin-top:10px"><span class="skill-pill">✓ Unlocked</span><b>✚ Mend — Utility</b><div class="skill-meta">No cooldown · Costs '+(def.id==='ripplekin'?10:15)+' Unity</div><p>Restore 30 of your Health, any time you have the Unity. Press R, or find Mend in the Band menu\u2019s Bag.</p></div>';
+  wrap.innerHTML=html;
+}
+function buildProfileCompanion(){
+  var wrap=byId('profCompanion'); if(!wrap || !player) return;
+  var inst=getActiveInstance();
+  if(!inst){ wrap.innerHTML='<div class="coll-empty">No active companion yet. Bond a wild Kinari on the roads and it will travel with you.</div>'; return; }
+  var def=KINARI[inst.species];
+  var origin=inst.originRegion ? regionById(inst.originRegion) : regionById(draft.homeRegion);
+  var pct=Math.max(0, Math.min(100, inst.hp/inst.maxHp*100));
+  var gifts=[];
+  if(def.atk) gifts.push('+'+def.atk+' Attack');
+  if(def.def) gifts.push('+'+def.def+' Defence');
+  if(def.spd) gifts.push('+'+def.spd+' Speed');
+  if(def.hp) gifts.push('+'+def.hp+' Health');
+  if(def.unity) gifts.push('+'+def.unity+' Unity');
+  if(def.gather) gifts.push('Double Essence from gathering');
+  wrap.innerHTML='<div class="prof-comp">'
+    + '<div class="prof-comp-pic"><span class="prof-fallback" id="profKinariFallback" aria-hidden="true" style="position:absolute;inset:0;display:grid;place-items:center;font-size:40px">◈</span><img id="profKinariImg" alt="Your companion Kinari — a live render of the 3D model" style="display:none;position:relative"></div>'
+    + '<div class="prof-comp-main"><b class="comp-name" style="color:'+def.css+'">'+def.name+'</b><span class="aff-chip" style="background:'+def.css+'">'+def.element+' affinity</span>'
+    + '<div style="color:var(--muted);font-size:14px;margin-top:2px">'+def.species+' · From '+origin.name+(inst.starter?' · Your first bond':'')+'</div>'
+    + '<div class="prof-comp-meta"><span>♥ Bond Level <b style="color:#fff">'+(inst.bondLevel||1)+'</b></span><span>Health <b style="color:#fff" id="profCompHpText">'+Math.ceil(inst.hp)+' / '+inst.maxHp+'</b></span><span>'+instanceHomeLabel(inst)+'</span></div>'
+    + '<div class="coll-hpbar"><i id="profCompHpBar" class="'+(pct<35?'low':'')+'" style="width:'+pct+'%"></i></div>'
+    + '<div class="prof-comp-meta"><span>Moves: <b style="color:#fff">'+def.skill+'</b> (5s) · <b style="color:#fff">'+def.surge+'</b> (11s, 25 Unity)</span></div>'
+    + '<div class="prof-comp-meta"><span>Bond gift: '+(gifts.length? gifts.join(' · ') : def.bond)+'</span></div>'
+    + '<p style="margin:4px 0 0;color:#d7e4d7;font-size:14px;line-height:1.55">'+def.desc+'</p>'
+    + '<div class="prof-comp-actions"><button class="btn" id="profCompCollection" type="button">🎒 Kinari Collection</button>'
+    + '<button class="btn primary" id="profCompHeal" type="button" '+(inst.hp>=inst.maxHp?'disabled':'')+'>'+(inst.hp>=inst.maxHp?'♥ Fully Healed':'✚ Heal — 12 Coins')+'</button></div>'
+    + '</div></div>';
+  refreshPortraits(false);
+  var colBtn=byId('profCompCollection');
+  if(colBtn) colBtn.addEventListener('click', function(){ closeModals(); if(typeof openCollection==='function') openCollection(); });
+  var healBtn=byId('profCompHeal');
+  if(healBtn) healBtn.addEventListener('click', function(){ if(typeof healInstance==='function') healInstance(inst.id); renderProfile(true); });
+}
+function renderProfile(rebuild){
+  if(!player) return;
+  var def=getCompanionDef(), act=getActiveInstance();
+  var set=function(id,v){ var el=byId(id); if(el) el.textContent=v; };
+  set('profName', player.name);
+  set('profSub', getBody().name+' Explorer of '+getRegion().name+' · '+currentAreaName()+(act ? ' · Travelling with '+def.name : ''));
+  set('profLevelBadge', 'Lv '+player.level);
+  set('profXpText', player.xp+' / '+xpForLevel(player.level)+' XP · Level '+player.level);
+  var xb=byId('profXpBar'); if(xb) xb.style.width=Math.min(100, player.xp/xpForLevel(player.level)*100)+'%';
+  set('profHpText', Math.ceil(player.hp)+' / '+player.maxHp);
+  var hb=byId('profHpBar'); if(hb) hb.style.width=Math.max(0, player.hp/player.maxHp*100)+'%';
+  set('profUnityText', Math.floor(player.unity)+' / '+player.maxUnity);
+  var ub=byId('profUnityBar'); if(ub) ub.style.width=Math.max(0, player.unity/player.maxUnity*100)+'%';
+  var sg=byId('profStatGrid');
+  if(sg) sg.innerHTML='<div class="prof-stat"><b>'+player.atk+'</b><span>Attack</span></div>'
+    + '<div class="prof-stat"><b>'+player.def+'</b><span>Defence</span></div>'
+    + '<div class="prof-stat"><b>'+player.spd+'</b><span>Speed</span></div>'
+    + '<div class="prof-stat"><b>◉ '+player.gold+'</b><span>Coins</span></div>'
+    + '<div class="prof-stat"><b>'+bandCount()+'/8</b><span>Band lit</span></div>'
+    + '<div class="prof-stat"><b>'+getCollection().length+'</b><span>Kinari bonded</span></div>'
+    + '<div class="prof-stat"><b>'+(act ? (act.bondLevel||1) : '—')+'</b><span>Companion Bond Lv</span></div>'
+    + '<div class="prof-stat"><b>'+(player.kills||0)+'</b><span>Shades defeated</span></div>';
+  var cht=byId('profCompHpText');
+  if(cht && act) cht.textContent=Math.ceil(act.hp)+' / '+act.maxHp;
+  var chb=byId('profCompHpBar');
+  if(chb && act){ var pct2=Math.max(0, Math.min(100, act.hp/act.maxHp*100)); chb.style.width=pct2+'%'; chb.className=(pct2<35?'low':''); }
+  if(rebuild){ buildProfileAppearance(); buildProfileSkills(); buildProfileCompanion(); }
+  refreshPortraits(false);
+}
+function openProfile(){
+  if(!player) return;
+  if(typeof closeBandMenu==='function') closeBandMenu();
+  renderProfile(true);
+  openModal('profileModal');
+}
+// Test hook: profile + labelled vitals state for automated checks
+window.__testProfile=function(){
+  if(!player) return {ok:false, reason:'no player'};
+  openProfile();
+  var hpT=byId('hpText'), unT=byId('unityText');
+  var profOpen=byId('profileModal') && byId('profileModal').classList.contains('open');
+  return { ok:!!(profOpen && hpT && /\d+ \/ \d+/.test(hpT.textContent) && unT && /\d+ \/ \d+/.test(unT.textContent)),
+    hpText:hpT?hpT.textContent:'', unityText:unT?unT.textContent:'',
+    hpLabelVisible:!!(hpT && hpT.closest('.bar-label') && getComputedStyle(hpT.closest('.bar-label')).display!=='none'),
+    avatar:!!_charPortraitURL, kinariPortrait:!!_kinariPortraitURL,
+    skills:document.querySelectorAll('#profSkills .skill-branch').length,
+    companion:!!byId('profCompanion') && byId('profCompanion').textContent.indexOf(getCompanionDef().name)>=0,
+    appearanceControls:document.querySelectorAll('#profAppearance .sw, #profAppearance .seg button').length };
+};
+(function wireProfile(){
+  // The profile's only entry point: the character picture / vitals
+  // panel on the game HUD. The Unity Band menu carries no profile
+  // bits at all.
+  var hv=byId('hudVitals');
+  if(hv){
+    hv.addEventListener('click', function(){ openProfile(); });
+    hv.addEventListener('keydown', function(e){ if(e.key==='Enter' || e.key===' '){ e.preventDefault(); openProfile(); } });
+  }
+  var av=byId('hudAvatarBtn');
+  if(av) av.addEventListener('click', function(e){ e.stopPropagation(); openProfile(); });
+})();
+
+// ---------- INIT ----------
+buildAllChoices();
+refreshPreview();
+refreshMenuSaveUI();
+if(window.innerWidth<=900){ var ir0=byId('invRow'); if(ir0) ir0.classList.add('inv-hidden'); }

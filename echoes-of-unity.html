@@ -34,13 +34,17 @@
     <p class="tagline">Different by nature · United by bond</p>
     <p class="menu-sub">The land is fractured into eight regions around Crosshaven, and Severance works to keep them apart. Take up the Unity Band, bond with your Kinari, and reconnect the continent — region by region.</p>
     <div class="menu-btns">
-      <button class="btn primary" id="btnNewGame">Begin Your Journey</button>
+      <button class="btn primary" id="btnNewGame">Create New Character</button>
       <button class="btn" id="btnContinue" disabled>Continue</button>
+    </div>
+    <h2 class="char-slots-title">Your Explorers</h2>
+    <div id="charSlots" class="char-slots" aria-label="Character slots"></div>
+    <p class="save-note" id="saveNote">No saved journey yet</p>
+    <div class="menu-btns" style="margin-top:14px">
       <button class="btn ghost" id="btnWorld">World of Kinari — Regions &amp; Lore</button>
       <button class="btn ghost" id="btnHow">How to Play</button>
     </div>
-    <p class="save-note" id="saveNote">No saved journey yet</p>
-    <p class="menu-foot">Prototype build · Continent 1: <b>Crosshaven &amp; the eight regions</b> · Journey begins in <b>Greenhollow</b><br>Runs in the browser with WebGL — no install needed.</p>
+    <p class="menu-foot">Prototype build · Continent 1: <b>Crosshaven &amp; the eight regions</b> · Every journey begins in your <b>home region</b><br>Runs in the browser with WebGL — no install needed.</p>
   </div>
 </section>
 
@@ -66,7 +70,7 @@
       <div>
         <div class="card editor-panel active" data-panel="region">
           <h3>Name &amp; Home Region</h3>
-          <p class="hint">Your home region shapes who you are — and which Kinari first bonds with you. Every journey, whatever your home, begins on the Meadow Trail in Greenhollow.</p>
+          <p class="hint">Your home region shapes who you are — and which Kinari first bonds with you. Your journey begins at the edge of your home town, in your own region. <span id="createSlotNote"></span></p>
           <label class="field">Explorer</label>
           <div class="seg" id="genderRow" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
           <label class="field" for="charName">Explorer name</label>
@@ -156,7 +160,11 @@
           <tr><td>Unity (bond energy)</td><td id="stUnity">60</td></tr>
         </table>
         <div class="bond-note" id="bondNote"></div>
-        <button class="btn primary" id="btnEnterWorld" style="width:100%;margin-top:16px">Forge the Bond &amp; Enter Greenhollow</button>
+        <label class="tut-optin" for="tutOptIn">
+          <input type="checkbox" id="tutOptIn" checked>
+          <span><b>Guided tutorial</b> — a step-by-step tour of your home region: moving, the Unity Band, the map, your town, sanctuary and first wild Kinari. You can skip it at any time, and replay it from How to Play.</span>
+        </label>
+        <button class="btn primary" id="btnEnterWorld" style="width:100%;margin-top:16px">Forge the Bond &amp; Enter Your Home Region</button>
         <div class="err" id="createErr"></div>
       </aside>
     </div>
@@ -236,6 +244,25 @@
   <div id="radialMenu" role="menu" aria-label="Quick menu"></div>
   <div id="damageLayer" aria-hidden="true"></div>
   <div class="toast" id="toast"></div>
+  <div id="tutCard" aria-live="polite" aria-label="Tutorial">
+    <div class="tut-head">
+      <span class="tut-kicker">✦ Tutorial · <span id="tutStepLabel">Step 1 of 19</span></span>
+      <span class="tut-head-btns">
+        <button type="button" id="tutMin" aria-label="Minimise tutorial">–</button>
+        <button type="button" id="tutSkip">Skip tutorial</button>
+      </span>
+    </div>
+    <div class="tut-body" id="tutBody">
+      <h3 id="tutTitle">Welcome</h3>
+      <p id="tutText"></p>
+      <div class="tut-dots" id="tutDots" aria-hidden="true"></div>
+      <div class="tut-btns">
+        <button type="button" class="btn primary" id="tutNext">Next</button>
+        <button type="button" class="tut-stuck" id="tutStuck">I’m stuck — next step</button>
+      </div>
+    </div>
+    <button type="button" id="tutResume" style="display:none">✦ Tutorial — tap to resume</button>
+  </div>
   <div class="saved-indicator" id="savedIndicator" role="status" aria-live="polite">✓ Saved</div>
   <div class="prompt" id="prompt"></div>
 
@@ -493,6 +520,11 @@
 <div class="modal" id="howModal" role="dialog" aria-label="How to play">
   <div class="modal-card">
     <h2>How to Play</h2>
+    <div class="bond-note" style="margin-bottom:14px">
+      <b>New here, or want a refresher?</b> The guided tutorial walks you through moving, the Unity Band, the map, your home town and sanctuary, and scanning and bonding a wild Kinari — one step at a time, in your own home region.
+      <button class="btn primary" id="btnReplayTutorial" type="button" style="width:100%;margin-top:10px">▶ Replay the Guided Tutorial</button>
+      <span style="display:block;margin-top:8px;font-size:13px">You can have up to four Explorers, each with their own journey, home region and companion — choose or create one on the main menu. Quality and accessibility settings are shared on this device; gameplay settings belong to each character.</span>
+    </div>
     <dl class="controls-grid">
       <dt>Move</dt><dd>W A S D or arrow keys — or click / tap the ground to walk there. Hold Shift to sprint on PC — the continent is big. On a phone, tap the SPRINT button above the joystick once to toggle sprinting on, and tap it again to walk — no holding anything down.</dd>
       <dt>Camera</dt><dd>Drag with the mouse to look around · Mouse wheel to zoom</dd>
@@ -674,10 +706,22 @@
 <div class="modal" id="newJourneyModal" role="dialog" aria-label="Start a new journey">
   <div class="modal-card" style="max-width:440px;text-align:center">
     <h2>Start a New Journey?</h2>
-    <p id="newJourneyText">You already have a saved journey. Starting a new journey will clear that save — your explorer, level, quest progress, inventory and position will be lost. This cannot be undone.</p>
+    <p id="newJourneyText">Your current Explorer stays saved in their own character slot. A new Explorer gets a separate journey in a free slot.</p>
     <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
-      <button class="btn primary" id="btnConfirmNewJourney">Clear Save &amp; Start New Journey</button>
-      <button class="btn ghost" id="btnCancelNewJourney">Keep My Saved Journey</button>
+      <button class="btn primary" id="btnConfirmNewJourney">Create a New Character</button>
+      <button class="btn ghost" id="btnCancelNewJourney">Keep Playing</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= DELETE CHARACTER CONFIRM ================= -->
+<div class="modal" id="deleteSlotModal" role="dialog" aria-label="Delete character">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Delete this Explorer?</h2>
+    <p id="deleteSlotText">This journey will be lost. This cannot be undone.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <button class="btn primary" id="btnConfirmDeleteSlot" style="background:linear-gradient(180deg,#e0654f,#a83c2a);color:#fff;border-color:#e0654f">Yes — Delete This Character</button>
+      <button class="btn ghost" id="btnCancelDeleteSlot">Keep This Character</button>
     </div>
   </div>
 </div>
@@ -687,5 +731,6 @@
 <script src="assets/sculpt.js"></script>
 
 <script src="assets/world.js"></script>
+<script src="assets/tutorial.js"></script>
 </body>
 </html>

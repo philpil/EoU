@@ -93,6 +93,7 @@ Plus the Resonance Shift button fix (delegated handler).
 - V2.0.0 created as the graphics overhaul line containing all latest features; main link copies it.
 - V2.0.0 materials & lighting stage + HUD fixes (quest toggle, profile HUD cleanup, no text selection).
 - V2.0.0 vegetation/terrain/water stage (region trees, instanced ground vegetation with wind sway, terrain detail, water/lava).
+- V2.1.0 guided tutorial (21 steps, home-region tour) + multiple characters (4 slots, save migration) + abomination shade-swarm fix and boss tuning; main link copies V2.1.0.
 - V1.0.1: Unity Band press opens radial menu only; midway menu removed.
 - V1.0.0 created for the 3D visual overhaul; foundations stage landed
   (sculpting library, GLB loader, environment lighting, Leafkit/cottage/tree

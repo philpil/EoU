@@ -3377,6 +3377,7 @@ async function initWorld(){
     refreshSanctuaryVisuals(); syncResidents();
     if(typeof buildBatch4World==='function') buildBatch4World();
     if(typeof buildBatch5World==='function') buildBatch5World();
+    if(typeof buildBatch6World==='function') buildBatch6World();
     if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
     startGameLoop(); return;
   }
@@ -4656,6 +4657,7 @@ async function initWorld(){
   await buildStep(93, 'Raising resonance waypoints, roosts and harbours…');
   if(typeof buildBatch4World==='function') buildBatch4World();
   if(typeof buildBatch5World==='function') buildBatch5World();
+  if(typeof buildBatch6World==='function') buildBatch6World();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
@@ -5262,6 +5264,7 @@ function kinariAtSanctuary(regionId){
 }
 function teleportToSanctuary(regionId){
   if(!player || !playerMesh) return;
+  if(typeof b6Inside!=='undefined'&&b6Inside){ b6Inside=null; b6Return=null; if(typeof b6CamSave!=='undefined'&&b6CamSave){ camDist=b6CamSave.dist; camPitch=b6CamSave.pitch; b6CamSave=null; } }
   var label, x, z;
   if(regionId==='crosshaven'){ label='Crosshaven — Great Sanctuary'; x=0; z=16; }
   else {
@@ -5561,6 +5564,17 @@ function renderSanctuaryDetail(){
       var natives = id==='crosshaven' ? '' : ' Native Kinari here: '+KINARI[regionById(id).kinari].name+(regionById(id).kinari2 ? ' and '+KINARI[regionById(id).kinari2].name : '')+'.';
       html+='<div class="sanct-empty-note">No Kinari live here yet. Bond wild Kinari out on the roads and choose this sanctuary as their home through the portal.'+natives+'</div>';
     } else {
+      var idleHere=residentsHere.filter(function(i){ return !jobForInstance(i.id); });
+      var bulkDests=moveDestinations(id);
+      if(bulkDests.length&&idleHere.length){
+        html+='<p class="sr-status" style="color:#d7e4d7">Spread residents across attuned sanctuaries so more can work at once — each sanctuary has its own work slots. Moving cancels a working Kinari’s job (slot freed, no reward); recovery carries over; it is not a Dex transfer.</p><div class="job-opts">';
+        bulkDests.forEach(function(destId){
+          var res2=residentsAt(destId).length, cap2=sanctCapacity(destId);
+          var free2=sanctSlots(destId)-jobsAtSanctuary(destId).length;
+          html+='<button type="button" class="btn" data-sanct-move-all="'+destId+'"'+(res2>=cap2?' disabled':'')+'><b>⛩ Move all idle ('+idleHere.length+') → '+sanctLabel(destId)+'</b><span>Residents '+res2+' / '+cap2+' · '+free2+' free work slots</span></button>';
+        });
+        html+='</div>';
+      }
       residentsHere.forEach(function(inst){
         var k=KINARI[inst.species], state=kinariStateLabel(inst);
         var rp=(typeof kinariPortraitURLFor==='function') ? kinariPortraitURLFor(inst.species) : null;
@@ -5590,6 +5604,8 @@ function renderSanctuaryDetail(){
             html+='</div>';
           }
         }
+        html+='<div class="job-opts"><button type="button" class="btn" data-sanct-move-toggle="'+inst.id+'"><b>⛩ Move to…</b><span>Another attuned sanctuary — residents, capacity and free work slots shown</span></button></div>';
+        if(sanctMoveInstId===inst.id) html+=sanctMoveHTML(inst,id);
         html+='</div>';
       });
     }
@@ -5699,6 +5715,25 @@ function renderSanctuaryDetail(){
       var job=null;
       player.sanctuaryJobs.forEach(function(j){ if(j.id===b.getAttribute('data-job-change')) job=j; });
       if(job && cancelSanctJob(job.id)){ sanctAssignJobId=sanctJobDef(job.jobId).id; renderSanctuaryDetail(); }
+    });
+  });
+  d.querySelectorAll('[data-sanct-move-toggle]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var iid=b.getAttribute('data-sanct-move-toggle');
+      sanctMoveInstId=(sanctMoveInstId===iid?null:iid);
+      renderSanctuaryDetail();
+    });
+  });
+  d.querySelectorAll('[data-sanct-move]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var res=moveSanctuaryResident(b.getAttribute('data-sanct-move-inst'), b.getAttribute('data-sanct-move'));
+      if(res.ok){ sanctMoveInstId=null; renderSanctuaryDetail(); renderBandMenu(); }
+    });
+  });
+  d.querySelectorAll('[data-sanct-move-all]').forEach(function(b){
+    b.addEventListener('click', function(){
+      moveAllIdleResidents(id, b.getAttribute('data-sanct-move-all'));
+      sanctMoveInstId=null; renderSanctuaryDetail(); renderBandMenu();
     });
   });
 }
@@ -6082,6 +6117,7 @@ function contextAction(){
   if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
   if(typeof nearestBatch4==='function'){ var b4=nearestBatch4(6.2); if(b4) return b4; }
   if(typeof nearestBatch5==='function'){ var b5=nearestBatch5(6.2); if(b5) return b5; }
+  if(typeof nearestBatch6==='function'){ var b6i=nearestBatch6(6.2); if(b6i) return b6i; }
   var shard=nearestShard(3.2);
   if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
   if(typeof nearestVeil==='function'){ var veil=nearestVeil(5.2); if(veil) return {icon:'◈', label:'Pass Veil', sub:'Veilwalk / Veil Sense', kind:'veil', target:veil}; }
@@ -6118,6 +6154,7 @@ function doContextInteract(){
   if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
   if(ctx.kind==='b4'){ doBatch4Interact(ctx.target); return; }
   if(ctx.kind==='b5'){ doBatch5Interact(ctx.target); return; }
+  if(ctx.kind==='b6'){ doBatch6Interact(ctx.target); return; }
   if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
   if(ctx.kind==='veil'){ passVeil(ctx.target); return; }
   if(ctx.kind==='talent'){ useTalent(ctx.target); return; }
@@ -6226,6 +6263,7 @@ function talkTo(npc){
   triggerCharAction('talk');
   tone(440,.1);
   var k=getKinari();
+  if(npc.b6 && typeof talkBatch6==='function'){ talkBatch6(npc); updateHUD(); return; }
   if(npc.b5 && typeof talkBatch5==='function'){ talkBatch5(npc); updateHUD(); return; }
   if(npc.role==='wanderer'){
     npc.pauseT=9; // they stop and chat rather than wandering off mid-sentence
@@ -6605,7 +6643,7 @@ function loop(){
   var moving=false;
   var preMoveX=playerMesh.position.x, preMoveZ=playerMesh.position.z;
   var sprint = ((keys['shift'] || sprintToggle) ? 1.55 : 1);
-  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * (typeof mountSpeedMul==='function'?mountSpeedMul():1) * dt;
+  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * (typeof mountSpeedMul==='function'?mountSpeedMul():1) * (typeof b6SpeedMul==='function'?b6SpeedMul():1) * dt;
   if(mx||mz){
     moveTarget=null;
     var len=Math.hypot(mx,mz); mx/=len; mz/=len;
@@ -6626,7 +6664,8 @@ function loop(){
   }
   var rad=Math.hypot(playerMesh.position.x, playerMesh.position.z);
   var maxR=WORLD_R-6;
-  if(rad>maxR){ playerMesh.position.x*=maxR/rad; playerMesh.position.z*=maxR/rad; }
+  if(rad>maxR && !(typeof b6Inside!=='undefined'&&b6Inside)){ playerMesh.position.x*=maxR/rad; playerMesh.position.z*=maxR/rad; }
+  if(typeof b6ClampInside==='function') b6ClampInside();
   colliders.forEach(function(c){
     var dx=playerMesh.position.x-c.x, dz=playerMesh.position.z-c.z, d=Math.hypot(dx,dz);
     if(d<c.r && d>0.001){ playerMesh.position.x=c.x+dx/d*c.r; playerMesh.position.z=c.z+dz/d*c.r; }
@@ -6648,7 +6687,7 @@ function loop(){
   if(distF>0.0001) walkPhase += phaseForDistance(distF, Math.max(speedSm,.8));
   if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
   animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, action: charAction.name? charAction : null});
-  playerMesh.position.y=standY(playerMesh.position.x, playerMesh.position.z);
+  playerMesh.position.y=(typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(playerMesh.position.x, playerMesh.position.z);
   npcs.forEach(function(n, ni){
     if(n.wander) updateWanderer(n, dt);
     animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, speed:n.wander? n.speed : 0, seed:ni*1.7+1});
@@ -6662,12 +6701,12 @@ function loop(){
   var kz=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.z:playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
   var knx=kinariMesh.position.x + (kx-kinariMesh.position.x)*Math.min(1,dt*4);
   var knz=kinariMesh.position.z + (kz-kinariMesh.position.z)*Math.min(1,dt*4);
-  if(isWet(knx, knz, .5) && !isWet(playerMesh.position.x, playerMesh.position.z, .5)){
+  if(!(typeof b6Inside!=='undefined'&&b6Inside) && isWet(knx, knz, .5) && !isWet(playerMesh.position.x, playerMesh.position.z, .5)){
     var kDry=findDry(knx, knz, playerMesh.position.x, playerMesh.position.z);
     knx=kDry[0]; knz=kDry[1];
   }
   kinariMesh.position.x=knx; kinariMesh.position.z=knz;
-  kinariMesh.position.y=standY(kinariMesh.position.x, kinariMesh.position.z)+.02;
+  kinariMesh.position.y=((typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(kinariMesh.position.x, kinariMesh.position.z))+.02;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2;
   updateKinariGait(kinariMesh, dt, t);
   if(getCompanionDef().id==='ripplekin' && player && player.hp<player.maxHp) { player.hp=Math.min(player.maxHp, player.hp + dt*.5); }
@@ -7111,6 +7150,19 @@ function drawMinimap(){
   var cv=byId('minimap'); if(!cv||!playerMesh) return;
   var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=C/MINI_VIEW_R;
   var px=playerMesh.position.x, pz=playerMesh.position.z, realYaw=playerMesh.rotation.y, yaw=(player&&player.settings&&player.settings.minimapRotation===false)?Math.PI:realYaw;
+  if(typeof b6Inside!=='undefined'&&b6Inside){
+    g.clearRect(0,0,W,W); g.fillStyle='#2a2118'; g.fillRect(0,0,W,W);
+    g.save(); g.beginPath(); g.arc(C,C,C-2,0,7); g.clip();
+    g.fillStyle='#e8dcc2'; g.fillRect(C-52,C-40,104,80);
+    g.strokeStyle='#6b4a2a'; g.lineWidth=5; g.strokeRect(C-52,C-40,104,80);
+    g.fillStyle='#8a6a45'; g.fillRect(C-8,C+36,16,8);
+    var rx=C+(px-b6Inside.ox)/B6_ROOM_W*104, rz=C+(pz-b6Inside.oz)/B6_ROOM_D*80;
+    g.fillStyle='#d9a441'; g.beginPath(); g.arc(rx,rz,6,0,7); g.fill();
+    g.strokeStyle='#fff'; g.lineWidth=2; g.stroke();
+    g.fillStyle='#ffe9a3'; g.font='bold 13px sans-serif'; g.textAlign='center';
+    g.fillText('🏠 Indoors',C,C-52);
+    g.restore(); return;
+  }
   g.clearRect(0,0,W,W);
   g.fillStyle='#17384a'; g.fillRect(0,0,W,W); // the sea, same as the full map
   g.save();
@@ -8407,7 +8459,8 @@ function questDefs(){
     objectives:[{t:'Sanctuary jobs completed',n:Math.min(3,(player.stats&&player.stats.jobs)||0),of:3}],rewards:'Coins · Essence · produce',target:null,related:[]}
   ];
   var b5q=(typeof batch5QuestDefs==='function')?batch5QuestDefs():[];
-  return main.concat(b5q).concat(side);
+  var b6q=(typeof batch6QuestDefs==='function')?batch6QuestDefs():[];
+  return main.concat(b5q).concat(b6q).concat(side);
 }
 function trackedQuestDef(){ var defs=questDefs(); var t=player&&player.trackedQuest; var d=defs.filter(function(x){ return x.id===t&&x.status==='active'; })[0]; return d||defs.filter(function(x){ return x.kind==='Main'&&x.status==='active'; })[0]||defs.filter(function(x){ return x.status==='active'; })[0]||null; }
 function trackedQuestCard(){
@@ -9341,6 +9394,7 @@ function mountEligible(inst){
   return {ok:true,ability:mountAbility(),def:def};
 }
 function toggleMount(force){
+  if(typeof b6Inside!=='undefined'&&b6Inside){ toast('No riding indoors — your companion walks beside you here.'); return; }
   var act=getActiveInstance();
   if(mountState.mounted&&force!==true){ dismount('You slip down from '+getCompanionDef().name+'.'); return true; }
   var el=mountEligible(act);
@@ -9362,7 +9416,7 @@ function updateMountButton(){
   var b=byId('mountBtn'); if(!b) return;
   var act=getActiveInstance(), el=mountEligible(act);
   var menuOpen=(typeof isBandMenuOpen==='function'&&isBandMenuOpen())||document.querySelector('.modal.open');
-  b.style.display=(el.ok||mountState.mounted)&&!menuOpen?'':'none';
+  b.style.display=(el.ok||mountState.mounted)&&!menuOpen&&!(typeof b6Inside!=='undefined'&&b6Inside)?'':'none'; /* no riding indoors */
   b.textContent=mountState.mounted?'🐾 Dismount':'🐾 Mount';
   b.setAttribute('aria-pressed',mountState.mounted?'true':'false');
 }
@@ -11272,4 +11326,1107 @@ window.__testDex=function(opts){
     if(!opts.keepOpen&&typeof closeBandMenu==='function') closeBandMenu();
   }
   return res;
+};
+
+/* =====================================================================
+   BATCH 6 — SETTLEMENT KITS, INTERIORS, PLAYER HOME / MED CENTRE /
+   NOTICE BOARDS, SHOPS / STALLS / TAVERN DRINKS, BRAND PASS
+   (Phil's approved 31-item programme, items 28-31, plus his fold-ins:
+   enterable interiors with quest NPCs inside; taverns sell drinks for
+   coins that boost health.) Builds on Batches 1-5; state lives in
+   player.batch6 (saved, old saves backfilled). No new point lights —
+   interiors are warm emissive rooms far outside the continent, entered
+   by door Interact; the companion follows inside. Saves always store
+   the outdoor door spot, never the interior, so a reload can never
+   strand the player indoors.
+   Pricing (against 12-coin flights, 80-160 coin named quests, role-NPC
+   basics at 10-22): drinks 12-18, med heal 15 (free under 25% health),
+   Kinari Centre heal 12, stall food 8-18, crafting 14-30, resource
+   buy 3-6 / sell 1-2, gear at Outfitter prices.
+   ===================================================================== */
+var DRINK_DEFS=[
+ {id:'berryCordial',icon:'🍓',name:'Berry Cordial',price:12,desc:'Sweetbloom and heartberry, warmed. Restores 40 Health now.',heal:40},
+ {id:'emberAle',icon:'🍺',name:'Ember Ale',price:18,desc:'Cinderhold-brewed courage. +20 max Health and heal 20, for 5 minutes.',maxHpBonus:20,heal:20,mins:5},
+ {id:'stormStout',icon:'⚡',name:'Storm Stout',price:16,desc:'Voltstead stout with a crackle. Move 20% faster for 3 minutes.',speedMul:1.2,mins:3},
+ {id:'mooncapTea',icon:'🍵',name:'Mooncap Tea',price:14,desc:'Duskmire mooncap, steeped gentle. Restores 25 Unity now.',unity:25}
+];
+var B6_TAVERNS={crosshaven:'The Compass Star Tavern',greenhollow:'The Fernbridge Inn',azure:'The Sapphire Bay Inn',stonefall:'The Stonebridge Inn',stormvale:'The Voltstead Inn',embercrag:'The Cinderhold Inn',skyridge:'The Aerlith Inn',frostmere:'The Pinewhite Inn',duskmire:'The Reedhollow Inn'};
+var B6_SIGNATURE={crosshaven:['Guild Hall','✦'],greenhollow:['Tree Observatory','🌳'],azure:['Lighthouse','🗼'],stonefall:['Quarry Office','⛏'],stormvale:['Storm Beacon','⚡'],embercrag:['Smelter','🔥'],skyridge:['Windmill','🌬'],frostmere:['Aurora Lodge','🌌'],duskmire:['Swamp Dock','🛶']};
+var B6_INNKEEPERS={crosshaven:'Innkeeper Marla',greenhollow:'Innkeeper Fern',azure:'Innkeeper Bibi’s Sister, Ana',stonefall:'Innkeeper Greta’s Brother, Tam',stormvale:'Innkeeper Sable',embercrag:'Innkeeper Hollis’s Wife, Petra',skyridge:'Innkeeper Wren',frostmere:'Innkeeper Sanna’s Aunt, Liv',duskmire:'Innkeeper Moth’s Cousin, Rue'};
+var b6Built=false, b6Inside=null, b6Return=null, b6CamSave=null;
+var b6Buildings=[], b6Interiors={}, b6StallPts=[], b6BoardPts=[], b6DoorPts=[];
+var B6_ROOM_W=17, B6_ROOM_D=13;
+
+function ensureBatch6(p){
+  if(!p) return;
+  if(!p.batch6||typeof p.batch6!=='object') p.batch6={};
+  var b=p.batch6;
+  if(!b.storage||typeof b.storage!=='object') b.storage={};
+  if(!b.buffs||typeof b.buffs!=='object') b.buffs={};
+  if(!b.notice||typeof b.notice!=='object') b.notice={};
+  if(!b.notice.jobs||typeof b.notice.jobs!=='object') b.notice.jobs={};
+  if(!b.visitedInteriors||typeof b.visitedInteriors!=='object') b.visitedInteriors={};
+  if(typeof b.homeRests!=='number') b.homeRests=0;
+  if(p===player) b6PruneBuffs();
+}
+function b6(){ ensureBatch6(player); return player.batch6; }
+function b6PruneBuffs(){
+  if(!player||!player.batch6||!player.batch6.buffs) return;
+  var now=Date.now(), changed=false;
+  Object.keys(player.batch6.buffs).forEach(function(id){
+    var bf=player.batch6.buffs[id];
+    if(!bf||!bf.expiresAt||now>=bf.expiresAt){
+      if(bf&&bf.maxHpBonus){ player.maxHp=Math.max(10,player.maxHp-bf.maxHpBonus); player.hp=Math.min(player.hp,player.maxHp); }
+      delete player.batch6.buffs[id]; changed=true;
+      if(bf&&bf.name) toast('🍺 '+bf.name+' wears off.',2600);
+    }
+  });
+  if(changed){ renderBuffPill(); if(typeof updateHUD==='function') updateHUD(); }
+}
+function b6Buff(id){ if(!player) return null; ensureBatch6(player); var bf=player.batch6.buffs[id]; return (bf&&bf.expiresAt>Date.now())?bf:null; }
+function b6SpeedMul(){ var bf=b6Buff('stormStout'); return bf?1.2:1; }
+function b6FloorY(){ return b6Inside?0:null; }
+function b6SavePos(){ return b6Inside&&b6Return?{x:b6Return.x,z:b6Return.z}:null; }
+function renderBuffPill(){
+  var el=typeof byId==='function'?byId('buffPill'):null; if(!el||!player) return;
+  ensureBatch6(player);
+  var parts=[];
+  Object.keys(player.batch6.buffs).forEach(function(id){
+    var bf=player.batch6.buffs[id]; if(!bf||bf.expiresAt<=Date.now()) return;
+    var s=Math.ceil((bf.expiresAt-Date.now())/1000);
+    parts.push(bf.icon+' '+bf.name+' '+Math.floor(s/60)+':'+('0'+(s%60)).slice(-2));
+  });
+  el.textContent=parts.join('  ·  ');
+  el.style.display=parts.length?'':'none';
+}
+function buyDrink(id,settlementId){
+  var def=DRINK_DEFS.filter(function(d){ return d.id===id; })[0];
+  if(!def||!player) return false;
+  ensureBatch6(player);
+  if(player.gold<def.price){ toast(def.name+' costs '+def.price+' coins — you have '+player.gold+'. Notice boards and quests pay well.'); return false; }
+  var existing=b6Buff(id);
+  player.gold-=def.price;
+  if(def.heal) player.hp=Math.min(player.maxHp+(existing?0:(def.maxHpBonus||0)),player.hp+def.heal);
+  if(def.unity) player.unity=Math.min(player.maxUnity,player.unity+def.unity);
+  if(def.mins){
+    if(def.maxHpBonus&&!existing) player.maxHp+=def.maxHpBonus;
+    player.batch6.buffs[id]={name:def.name,icon:def.icon,expiresAt:Date.now()+def.mins*60000,
+      maxHpBonus:def.maxHpBonus?(existing?existing.maxHpBonus:def.maxHpBonus):0};
+    player.hp=Math.min(player.maxHp,player.hp);
+  }
+  bumpStat('drinks',1); checkAchievements(); tone(700,.2);
+  toast(def.icon+' '+def.name+' — '+def.desc+' ('+def.price+' coins)',4200);
+  renderBuffPill(); saveGame(false); updateHUD();
+  if(settlementId) openTavernMenu(settlementId);
+  return true;
+}
+
+/* ---------- notice-board jobs (repeatable, refresh each in-game day) ---------- */
+function noticeJobPool(settlementId){
+  var region=settlementId==='crosshaven'?draft.homeRegion:settlementId;
+  var r=regionById(region), crop=CROP_DEFS[region];
+  return [
+   {id:settlementId+'-shades',kind:'shades',icon:'⚔',title:'Shades on the '+r.name+' roads',need:3,pay:55,
+    desc:'Drive off 3 Hollow shades anywhere on the roads. The board pays on your word and the Band’s record.'},
+   {id:settlementId+'-crop',kind:'crop',icon:crop.icon,title:'Gather '+crop.name+' for the town',need:3,pay:45,crop:crop,
+    desc:'Gather 3 '+crop.name+' from the labelled '+r.name+' plants and bring them to the board. They go to the town stores.'},
+   {id:settlementId+'-scan',kind:'scan',icon:'◎',title:'Scan Kinari for the Field Guide',need:2,pay:50,
+    desc:'Scan 2 Kinari species you have not recorded before. The Rangers keep the town copy of the Field Guide.'},
+   {id:settlementId+'-timber',kind:'timber',icon:'🪵',title:'Timber for repairs',need:5,pay:40,
+    desc:'Chop 5 wood from gold-ringed trees and stack it by the board. Fences, docks and roofs all need it.'}
+  ];
+}
+function noticeBaseline(kind,cropId){
+  if(kind==='shades') return player.kills||0;
+  if(kind==='scan') return codexCount();
+  if(kind==='timber') return (player.gathered&&player.gathered.wood)||0;
+  if(kind==='crop') return player.items[cropId]||0;
+  return 0;
+}
+function noticeProgress(job){
+  var rec=b6().notice.jobs[job.id];
+  if(!rec||rec.state!=='active') return {n:0,of:job.need};
+  var now=noticeBaseline(job.kind,job.crop?job.crop.id:null);
+  return {n:Math.max(0,Math.min(job.need,now-(rec.baseline||0))),of:job.need};
+}
+function noticeJobState(settlementId,job){
+  var rec=b6().notice.jobs[job.id];
+  if(!rec) return 'available';
+  if(rec.day!==(player.gameDay||1)) return 'available'; /* refreshed overnight */
+  return rec.state;
+}
+function acceptNoticeJob(settlementId,jobId){
+  var job=noticeJobPool(settlementId).filter(function(j){ return j.id===jobId; })[0];
+  if(!job) return false;
+  b6().notice.jobs[jobId]={state:'active',day:player.gameDay||1,baseline:noticeBaseline(job.kind,job.crop?job.crop.id:null),settlement:settlementId};
+  player.trackedQuest='notice:'+jobId;
+  tone(720,.2); saveGame(false); updateHUD();
+  toast('📌 Notice job accepted — '+job.title+' (tracked in Band → Quests)',4200);
+  openNoticeBoard(settlementId);
+  return true;
+}
+function claimNoticeJob(settlementId,jobId){
+  var job=noticeJobPool(settlementId).filter(function(j){ return j.id===jobId; })[0];
+  if(!job) return false;
+  var p=noticeProgress(job);
+  if(p.n<p.of){ toast(job.title+': '+p.n+' / '+p.of+' — not done yet.'); return false; }
+  if(job.kind==='crop') player.items[job.crop.id]=Math.max(0,(player.items[job.crop.id]||0)-job.need);
+  if(job.kind==='timber') player.wood=Math.max(0,(player.wood||0)-job.need);
+  b6().notice.jobs[jobId]={state:'done',day:player.gameDay||1,baseline:0,settlement:settlementId};
+  player.gold+=job.pay;
+  if(settlementId!=='crosshaven') gainHonour(settlementId,25,'notice-board job');
+  bumpStat('noticeJobs',1); checkAchievements(); tone(880,.3);
+  toast('📌 Job done — '+job.title+'! +'+job.pay+' Coins. Fresh notices go up tomorrow.',5200);
+  saveGame(false); updateHUD(); openNoticeBoard(settlementId);
+  return true;
+}
+function batch6QuestDefs(){
+  if(!player) return []; ensureBatch6(player);
+  var out=[];
+  Object.keys(player.batch6.notice.jobs).forEach(function(jobId){
+    var rec=player.batch6.notice.jobs[jobId];
+    if(!rec||rec.day!==(player.gameDay||1)||rec.state!=='active') return;
+    var job=noticeJobPool(rec.settlement).filter(function(j){ return j.id===jobId; })[0];
+    if(!job) return;
+    var p=noticeProgress(job);
+    var board=b6BoardPts.filter(function(b){ return b.settlement===rec.settlement; })[0];
+    out.push({id:'notice:'+jobId,kind:'Side',title:'📌 '+job.title,
+      loc:rec.settlement==='crosshaven'?'Crosshaven':regionById(rec.settlement).name,
+      status:'active',desc:job.desc+' Return to the notice board to claim '+job.pay+' coins.',
+      objectives:[{t:job.title,n:p.n,of:p.of}],rewards:job.pay+' Coins',
+      target:board?{x:board.x,z:board.z,label:'Notice Board'}:null,related:[]});
+  });
+  return out;
+}
+
+/* ---------- settlement kits: buildings, stalls, boards, wells ---------- */
+var B6_MATS={};
+function b6Mat(color,opts){
+  opts=opts||{};
+  var key=color+'|'+(opts.rough!=null?opts.rough:.88)+'|'+(opts.emissive||0)+'|'+(opts.ei||0)+'|'+(opts.flat?1:0);
+  if(!B6_MATS[key]) B6_MATS[key]=new THREE.MeshStandardMaterial({color:color,roughness:opts.rough!=null?opts.rough:.88,metalness:opts.metal||0,emissive:opts.emissive||0x000000,emissiveIntensity:opts.ei||0,flatShading:!!opts.flat});
+  return B6_MATS[key];
+}
+function b6Box(parent,mat,w,h,d,x,y,z,ry){ var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat); m.position.set(x,y,z); if(ry)m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true; parent.add(m); return m; }
+function b6Cyl(parent,mat,r1,r2,h,seg,x,y,z){ var m=new THREE.Mesh(new THREE.CylinderGeometry(r1,r2,h,seg),mat); m.position.set(x,y,z); m.castShadow=true; parent.add(m); return m; }
+function b6Roof(parent,mat,w,d,y,h){
+  var slab=new THREE.BoxGeometry(Math.hypot(w/2,h)+.5,.16,d+.7);
+  var ang=Math.atan2(h,w/2);
+  var l=new THREE.Mesh(slab,mat); l.position.set(-w/4,y+h/2,0); l.rotation.z=ang; l.castShadow=true; parent.add(l);
+  var r=new THREE.Mesh(slab,mat); r.position.set(w/4,y+h/2,0); r.rotation.z=-ang; r.castShadow=true; parent.add(r);
+  b6Box(parent,b6Mat(0x5c422a,{rough:.9}),.34,.22,d+.8,0,y+h+.05,0);
+}
+function makeKitBuilding(kind,label,accent,settlementId){
+  var g=new THREE.Group();
+  var wall=b6Mat(settlementId==='frostmere'?0xdcebf2:settlementId==='embercrag'?0x6b5a4d:0xd8c4a2,{rough:.94});
+  var timber=b6Mat(0x6b4a2a,{rough:.9}), stone=b6Mat(0x9a938a,{rough:.95});
+  var roof=b6Mat(settlementId==='frostmere'?0xbcd9ea:accent,{rough:.85});
+  var glow=b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.65});
+  var tall=(kind==='townhall'||kind==='guild')?5.2:4.1, W=7.2, D=6.0;
+  if(kind==='watchtower'){
+    b6Cyl(g,stone,2.3,2.9,10.5,10,0,5.25,0);
+    b6Cyl(g,timber,3.1,3.1,.5,10,0,10.7,0);
+    for(var i=0;i<8;i++){ var a=i/8*Math.PI*2; b6Box(g,stone,.7,1.0,.7,Math.cos(a)*2.85,11.4,Math.sin(a)*2.85,a); }
+    var cone=new THREE.Mesh(new THREE.ConeGeometry(3.4,2.6,10),roof); cone.position.y=13.2; cone.castShadow=true; g.add(cone);
+    b6Box(g,glow,.7,1.0,.15,0,8.6,2.55);
+    b6Box(g,timber,1.1,2.2,.16,0,1.1,2.95);
+  } else if(kind==='signature'&&settlementId==='skyridge'){ /* Windmill */
+    b6Cyl(g,wall,2.2,3.0,8.6,10,0,4.3,0);
+    var wc=new THREE.Mesh(new THREE.ConeGeometry(3.0,2.2,10),roof); wc.position.y=9.7; wc.castShadow=true; g.add(wc);
+    for(var b=0;b<4;b++){ var blade=b6Box(g,b6Mat(0xf2ead6,{rough:.9}),.55,4.6,.08,0,0,0); blade.position.set(Math.cos(b*Math.PI/2+.4)*2.1,7.6+Math.sin(b*Math.PI/2+.4)*2.1,2.75); blade.rotation.z=b*Math.PI/2+.4-Math.PI/2; }
+    b6Box(g,timber,1.1,2.2,.16,0,1.1,2.95);
+  } else if(kind==='signature'&&settlementId==='azure'){ /* Lighthouse */
+    b6Cyl(g,b6Mat(0xf2ead6,{rough:.85}),1.7,2.4,9.5,12,0,4.75,0);
+    b6Cyl(g,b6Mat(0xb8432c,{rough:.85}),1.95,2.15,1.8,12,0,3.4,0);
+    b6Cyl(g,b6Mat(0xb8432c,{rough:.85}),1.72,1.85,1.8,12,0,6.8,0);
+    b6Cyl(g,glow,1.15,1.15,1.3,10,0,10.1,0);
+    var lc=new THREE.Mesh(new THREE.ConeGeometry(1.7,1.5,10),roof); lc.position.y=11.5; lc.castShadow=true; g.add(lc);
+    b6Box(g,timber,1.0,2.1,.16,0,1.05,2.35);
+  } else if(kind==='signature'&&settlementId==='greenhollow'){ /* Tree Observatory */
+    b6Cyl(g,b6Mat(0x5c422a,{rough:.95}),.9,1.5,7.5,9,0,3.75,0);
+    var crown=new THREE.Mesh(new THREE.IcosahedronGeometry(3.4,1),b6Mat(0x3f7a44,{rough:.95,flat:true})); crown.position.y=9.6; crown.castShadow=true; g.add(crown);
+    b6Cyl(g,timber,2.6,2.6,.35,10,0,6.4,0);
+    b6Box(g,glow,.8,.8,.8,0,7.3,0);
+    b6Box(g,timber,1.0,2.0,.16,0,1.0,1.45);
+  } else {
+    b6Box(g,stone,W+.5,.7,D+.5,0,.35,0);
+    b6Box(g,wall,W,tall,D,0,.7+tall/2,0);
+    [[-W/2,-D/2],[W/2,-D/2],[-W/2,D/2],[W/2,D/2]].forEach(function(c){ b6Box(g,timber,.34,tall,.34,c[0],.7+tall/2,c[1]); });
+    b6Box(g,timber,W+.25,.3,D+.25,0,.7+tall,0);
+    b6Roof(g,roof,W+.6,D,.85+tall,kind==='signature'&&settlementId==='frostmere'?2.6:2.0);
+    b6Box(g,timber,1.15,2.3,.16,0,1.85,D/2+.06);
+    b6Box(g,stone,1.7,.22,.8,0,.62,D/2+.45);
+    b6Box(g,glow,.85,1.0,.12,-2.1,2.9,D/2+.05);
+    b6Box(g,glow,.85,1.0,.12,2.1,2.9,D/2+.05);
+    b6Box(g,b6Mat(accent,{rough:.85}),2.6,.85,.1,0,.7+tall-.55,D/2+.14); /* sign board */
+    if(kind==='tavern'||kind==='home'||kind==='workshop'||(kind==='signature'&&settlementId==='embercrag')){
+      b6Box(g,stone,.7,2.2,.7,2.3,.7+tall+1.5,-1.2);
+      if(kind==='workshop'||settlementId==='embercrag') b6Box(g,b6Mat(0xff8a3c,{emissive:0xa83c00,ei:.8,rough:.5}),.5,.3,.5,2.3,.7+tall+2.65,-1.2);
+    }
+    if(kind==='tavern'){ b6Cyl(g,timber,.55,.6,1.1,9,-3.1,.55,D/2+.7); b6Cyl(g,timber,.55,.6,1.1,9,3.1,.55,D/2+.7); }
+    if(kind==='kinari'){ var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.55),b6Mat(accent,{rough:.25,emissive:accent,ei:.55,flat:true})); cry.scale.y=1.5; cry.position.set(0,.7+tall+2.5,0); g.add(cry); }
+    if(kind==='med'){ b6Box(g,b6Mat(0xf2ead6,{rough:.7}),1.5,1.5,.12,0,.7+tall+1.15,D/2-.4); b6Box(g,b6Mat(0xb8432c,{rough:.7}),.42,1.15,.14,0,.7+tall+1.15,D/2-.32); b6Box(g,b6Mat(0xb8432c,{rough:.7}),1.15,.42,.14,0,.7+tall+1.15,D/2-.32); }
+    if(kind==='guild'||kind==='townhall'){
+      var disc=b6Cyl(g,b6Mat(0xd9a441,{rough:.35,metal:.6,emissive:0x7a5516,ei:.35}),.95,.95,.16,20,0,.7+tall+1.7,D/2-.5);
+      disc.rotation.x=Math.PI/2;
+      var star=new THREE.Mesh(new THREE.OctahedronGeometry(.62),b6Mat(0xf2c96b,{rough:.3,emissive:0xd9a441,ei:.6,flat:true}));
+      star.scale.set(1,1.5,.3); star.position.set(0,.7+tall+1.7,D/2-.35); g.add(star);
+    }
+    if(kind==='signature'&&settlementId==='stormvale'){ var orb=new THREE.Mesh(new THREE.SphereGeometry(.7,12,10),b6Mat(0xf2d13c,{rough:.3,emissive:0xa8860e,ei:.8})); orb.position.set(0,.7+tall+2.7,0); g.add(orb); b6Cyl(g,timber,.12,.16,1.8,7,0,.7+tall+1.6,0); }
+    if(kind==='signature'&&settlementId==='stonefall'){ b6Box(g,timber,1.3,1.3,1.3,-3.2,.65,D/2+.8); b6Box(g,stone,1.1,1.1,1.1,3.2,.55,D/2+.8); }
+    if(kind==='signature'&&settlementId==='duskmire'){ [[-3.4,3.6],[3.4,3.6],[-3.4,-3.4],[3.4,-3.4]].forEach(function(c){ b6Cyl(g,timber,.16,.2,1.6,7,c[0],.4,c[1]); }); b6Box(g,timber,2.0,.5,4.4,4.6,.35,1.5,.4); }
+    if(kind==='home'){ b6Box(g,b6Mat(0x3f7a44,{rough:.95}),3.4,.35,1.2,-2.6,.18,D/2+1.1); b6Box(g,b6Mat(0xe2547a,{rough:.7,emissive:0x7a1c3a,ei:.3}),3.2,.3,1.0,-2.6,.5,D/2+1.1); }
+  }
+  var lb=labelSprite(label,'#ffe9a3',7.5); lb.position.y=(kind==='watchtower'?15.2:kind==='signature'?13.4:9.6); g.add(lb);
+  return g;
+}
+function makeStall(kind,label,accent){
+  var g=new THREE.Group(); var timber=b6Mat(0x6b4a2a,{rough:.9});
+  b6Box(g,timber,3.6,1.05,1.7,0,.55,0);
+  [[-1.65,-.75],[1.65,-.75],[-1.65,.75],[1.65,.75]].forEach(function(c){ b6Cyl(g,timber,.09,.11,2.7,7,c[0],1.35,c[1]); });
+  var canopy=b6Box(g,b6Mat(accent,{rough:.92}),4.1,.12,2.4,0,2.85,0); canopy.rotation.x=.16;
+  var goods={food:0xe2547a,gear:0x8a6a2a,crafting:0x8ad9c2,resource:0xb08d57}[kind]||0xd9a441;
+  for(var i=0;i<4;i++){ var orb=new THREE.Mesh(new THREE.SphereGeometry(.3,9,8),b6Mat(goods,{rough:.55,emissive:goods,ei:.18})); orb.position.set(-1.25+i*.85,1.32,.25); g.add(orb); }
+  var lb=labelSprite(label,'#ffe9a3',6); lb.position.y=4.1; g.add(lb);
+  return g;
+}
+function settlementCentre(id){
+  if(id==='crosshaven') return [0,0];
+  var r=regionById(id), ts=r.subs[(typeof r.townSub==='number'?r.townSub:1)];
+  return [r.x+ts[1],r.z+ts[2]];
+}
+function b6PlacementOk(x,z,settlementId){
+  if(isWet(x,z,2.2)) return false;
+  if(Math.hypot(x,z)>1000) return false;
+  if(distToRoad(x,z)<8) return false;
+  if(distToCanal(x,z)<6.5) return false;
+  var hp=window.__housePts||[];
+  for(var i=0;i<hp.length;i++) if(Math.hypot(x-hp[i][0],z-hp[i][1])<11.5) return false;
+  for(var j=0;j<b6Buildings.length;j++) if(Math.hypot(x-b6Buildings[j].x,z-b6Buildings[j].z)<13.5) return false;
+  for(var s=0;s<b6StallPts.length;s++) if(Math.hypot(x-b6StallPts[s].x,z-b6StallPts[s].z)<8) return false;
+  var centre=settlementCentre(settlementId);
+  if(Math.hypot(x-centre[0],z-centre[1])<15) return false;
+  if(settlementId==='crosshaven'){
+    if(Math.hypot(x,z)<20) return false;
+    if(Math.hypot(x-27,z+27)<17) return false;
+    if(Math.hypot(x,z+58)<11) return false;
+    if(Math.hypot(x+24,z+20)<10) return false;
+    if(Math.hypot(x-72,z-78)<11||Math.hypot(x+81,z+87)<11) return false;
+  } else {
+    var r=regionById(settlementId);
+    if(Math.hypot(x-r.x,z-r.z)<18) return false;
+  }
+  var its=(window.__b4Interact||[]).concat(window.__b5Interact||[]);
+  for(var k=0;k<its.length;k++) if(Math.hypot(x-its[k].x,z-its[k].z)<7.5) return false;
+  for(var n=0;n<npcs.length;n++){ if(npcs[n].b6Inside) continue; if(Math.hypot(x-npcs[n].x,z-npcs[n].z)<6) return false; }
+  return true;
+}
+function b6FindSpot(settlementId,slotIdx,radius){
+  var centre=settlementCentre(settlementId);
+  var base=slotIdx*2.399+(settlementId.length*.7);
+  var radii=[radius,radius+9,radius-7,radius+18,radius+27,radius+38];
+  for(var ri=0;ri<radii.length;ri++){
+    for(var ai=0;ai<28;ai++){
+      var a=base+ai*(Math.PI*2/28)+(ri*.13);
+      var x=centre[0]+Math.cos(a)*radii[ri], z=centre[1]+Math.sin(a)*radii[ri];
+      if(b6PlacementOk(x,z,settlementId)) return [x,z,a];
+    }
+  }
+  var d=findDry(centre[0]+radius,centre[1],centre[0],centre[1]);
+  return [d[0],d[1],0];
+}
+
+/* ---------- interiors: warm emissive rooms, companion follows ---------- */
+var b6InteriorSeq=0;
+function b6NPC(def,x,z,floorY){
+  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none');
+  m.position.set(x,floorY||0,z); m.rotation.y=def.ry!=null?def.ry:Math.PI;
+  var lb=labelSprite(def.name,def.labelColor||'#ffe9a3',6); lb.position.y=2.7; m.add(lb);
+  scene.add(m); if(typeof enableShadows==='function') enableShadows(m);
+  var npc={mesh:m,name:def.name,role:'b6',region:def.region||null,x:x,z:z,b6:true,b6kind:def.b6kind,b6ref:def,b6Inside:def.interiorId||null};
+  npcs.push(npc); colliders.push({x:x,z:z,r:.8});
+  return npc;
+}
+function makeInterior(building){
+  var idx=b6InteriorSeq++;
+  var ox=2600+(idx%6)*90, oz=2600+Math.floor(idx/6)*90;
+  var accent=B4_ACCENT[building.settlement]||0xd9a441;
+  var g=new THREE.Group(); g.position.set(ox,0,oz);
+  var floorM=b6Mat(0x8a6a45,{rough:.9}), wallM=b6Mat(0xe8dcc2,{rough:.95,emissive:0x5c4a2a,ei:.28});
+  var timber=b6Mat(0x6b4a2a,{rough:.9}), warm=b6Mat(0xffc98a,{rough:.5,emissive:0xa86f14,ei:.75});
+  b6Box(g,floorM,B6_ROOM_W,.3,B6_ROOM_D,0,-.15,0);
+  b6Box(g,b6Mat(accent,{rough:.95}),7.5,.06,5.2,0,.04,.6); /* rug */
+  b6Box(g,wallM,B6_ROOM_W,4.4,.4,0,2.2,-B6_ROOM_D/2);
+  b6Box(g,wallM,.4,4.4,B6_ROOM_D,-B6_ROOM_W/2,2.2,0);
+  b6Box(g,wallM,.4,4.4,B6_ROOM_D,B6_ROOM_W/2,2.2,0);
+  /* south wall is a low cutaway (dollhouse style) with a door gap,
+     so the camera always sees the room; other walls full height */
+  b6Box(g,wallM,(B6_ROOM_W-2.2)/2,1.25,.4,-(2.2+(B6_ROOM_W-2.2)/2)/2,.62,B6_ROOM_D/2);
+  b6Box(g,wallM,(B6_ROOM_W-2.2)/2,1.25,.4,(2.2+(B6_ROOM_W-2.2)/2)/2,.62,B6_ROOM_D/2);
+  b6Box(g,timber,.28,2.9,.34,-1.25,1.45,B6_ROOM_D/2);
+  b6Box(g,timber,.28,2.9,.34,1.25,1.45,B6_ROOM_D/2);
+  b6Box(g,timber,2.9,.3,.36,0,2.95,B6_ROOM_D/2);
+  b6Box(g,timber,1.5,2.7,.14,-1.7,1.35,B6_ROOM_D/2-.3,.9); /* open door leaf */
+  b6Box(g,timber,B6_ROOM_W,.32,.4,0,4.55,-B6_ROOM_D/2+.4); /* one beam, north edge only */
+  /* glowing window panes on the north wall */
+  [-5,0,5].forEach(function(wx){ b6Box(g,warm,1.5,1.7,.12,wx,2.7,-B6_ROOM_D/2+.25); b6Box(g,timber,1.7,.14,.16,wx,3.6,-B6_ROOM_D/2+.25); });
+  /* hanging lanterns (emissive only — no new point lights) */
+  [-4.5,4.5].forEach(function(lx){ b6Cyl(g,timber,.05,.05,1.0,6,lx,4.0,0); var lamp=new THREE.Mesh(new THREE.OctahedronGeometry(.34),warm); lamp.position.set(lx,3.35,0); g.add(lamp); });
+  function table(x,z,w){ b6Box(g,timber,w||2.2,.16,1.3,x,.95,z); [[-1,-.5],[1,-.5],[-1,.5],[1,.5]].forEach(function(c){ b6Box(g,timber,.14,.95,.14,x+c[0]*((w||2.2)/2-.15),.48,z+c[1]); }); colliders.push({x:ox+x,z:oz+z,r:1.25}); }
+  function stool(x,z){ b6Cyl(g,timber,.42,.48,.55,9,x,.28,z); }
+  function bed(x,z,blanket){ b6Box(g,timber,2.0,.5,3.4,x,.35,z); b6Box(g,b6Mat(0xf2ead6,{rough:.95}),1.85,.32,3.25,x,.72,z); b6Box(g,b6Mat(blanket||accent,{rough:.95}),1.9,.2,2.1,x,.82,z+.5); b6Box(g,b6Mat(0xffffff,{rough:.95}),1.2,.22,.8,x,.9,z-1.25); colliders.push({x:ox+x,z:oz+z,r:1.6}); }
+  function counter(x,z,w){ b6Box(g,timber,w,1.15,1.1,x,.58,z); b6Box(g,b6Mat(0x8a6a3d,{rough:.8}),w+.3,.14,1.35,x,1.22,z); colliders.push({x:ox+x,z:oz+z,r:1.5}); }
+  function shelf(x,z,ry){ var sg=new THREE.Group(); sg.position.set(x,0,z); sg.rotation.y=ry||0; for(var s2=0;s2<3;s2++){ b6Box(sg,timber,3.2,.12,.6,0,.7+s2*.85,0); for(var j2=0;j2<4;j2++) b6Box(sg,b6Mat([0xb8432c,0x2e6b4f,0x2e5f8a,0xd9a441][(s2+j2)%4],{rough:.8}),.42,.62,.42,-1.2+j2*.8,1.05+s2*.85,0); } g.add(sg); colliders.push({x:ox+x,z:oz+z,r:1.2}); }
+  function fireplace(x,z){ b6Box(g,b6Mat(0x7a6a5c,{rough:.95}),2.6,3.0,1.0,x,1.5,z); b6Box(g,b6Mat(0x2a1c12,{rough:1}),1.5,1.3,.3,x,.85,z+.45); var fire=new THREE.Mesh(new THREE.ConeGeometry(.55,1.15,8),b6Mat(0xff8a3c,{rough:.4,emissive:0xd9541e,ei:1.1,flat:true})); fire.position.set(x,.75,z+.55); g.add(fire); colliders.push({x:ox+x,z:oz+z,r:1.5}); }
+  function barrel(x,z){ b6Cyl(g,timber,.55,.62,1.15,10,x,.58,z); colliders.push({x:ox+x,z:oz+z,r:.75}); }
+  var type=building.kind;
+  if(type==='tavern'){
+    counter(0,-4.6,7); shelf(-6.2,-5.6,0); barrel(5.8,-5.2); barrel(6.9,-4.2);
+    table(-4.4,-.6); stool(-5.6,-.6); stool(-3.2,-.6); table(4.4,-.6); stool(3.2,-.6); stool(5.6,-.6);
+    table(-4.6,3.4); stool(-5.8,3.4); table(4.6,3.4); stool(5.8,3.4);
+    fireplace(-7.2,1.6);
+    [-1.8,0,1.8].forEach(function(mx){ b6Cyl(g,b6Mat(0xd9a441,{rough:.4,metal:.5}),.16,.13,.3,8,mx,1.45,-4.6); });
+  } else if(type==='guild'||type==='townhall'){
+    table(0,-1.6,6.5); stool(-2.4,-.2); stool(0,-.2); stool(2.4,-.2);
+    shelf(-6.4,-5.4,0); shelf(6.4,-5.4,0);
+    var disc=b6Cyl(g,b6Mat(0xd9a441,{rough:.35,metal:.6,emissive:0x7a5516,ei:.4}),1.25,1.25,.16,24,0,3.1,-B6_ROOM_D/2+.45); disc.rotation.x=Math.PI/2;
+    var star=new THREE.Mesh(new THREE.OctahedronGeometry(.8),b6Mat(0xf2c96b,{rough:.3,emissive:0xd9a441,ei:.65,flat:true})); star.scale.set(1,1.5,.3); star.position.set(0,3.1,-B6_ROOM_D/2+.62); g.add(star);
+    b6Box(g,b6Mat(accent,{rough:.92}),1.6,3.0,.1,-6.8,2.2,-2); b6Box(g,b6Mat(accent,{rough:.92}),1.6,3.0,.1,6.8,2.2,-2);
+    fireplace(7.2,2.6);
+  } else if(type==='kinari'){
+    counter(0,-4.6,6);
+    var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.7),b6Mat(accent,{rough:.25,emissive:accent,ei:.7,flat:true})); cry.scale.y=1.5; cry.position.set(0,2.6,-5.4); g.add(cry);
+    [[-4.6,-.8],[4.6,-.8],[-4.6,2.8],[4.6,2.8]].forEach(function(c){ b6Cyl(g,b6Mat(accent,{rough:.95}),1.15,1.3,.45,12,c[0],.23,c[1]); });
+    shelf(-6.4,-5.4,0); shelf(6.4,-5.4,0); table(0,1.2,3.2);
+  } else if(type==='med'){
+    bed(-5.4,-3.4,0x7fc9c9); bed(-5.4,1.6,0x7fc9c9); bed(5.4,-3.4,0x7fc9c9);
+    counter(3.8,3.8,4.2); shelf(6.4,-5.4,0); shelf(-6.4,-5.4,0);
+    b6Box(g,b6Mat(0xf2ead6,{rough:.8}),2.2,2.4,.12,0,1.5,-1.8);
+    b6Box(g,b6Mat(0xb8432c,{rough:.7}),.5,1.4,.14,0,1.9,-1.7); b6Box(g,b6Mat(0xb8432c,{rough:.7}),1.4,.5,.14,0,1.9,-1.7);
+    table(-1.8,3.6,2.6);
+  } else if(type==='home'){
+    bed(-5.6,-3.6,accent); fireplace(7.2,-1.4); table(1.8,1.4,3.0); stool(.4,1.4); stool(3.2,1.4);
+    shelf(-6.4,2.6,Math.PI/2);
+    var chest=b6Box(g,timber,2.2,1.05,1.2,5.6,.55,-5.2); b6Box(g,b6Mat(0xd9a441,{rough:.4,metal:.6}),.4,.4,.16,5.6,.75,-4.55);
+    colliders.push({x:ox+5.6,z:oz-5.2,r:1.2});
+    b6Cyl(g,b6Mat(accent,{rough:.95}),1.2,1.35,.45,12,-2.2,2.9? .23:.23,3.6); /* companion cushion */
+    /* sigil display: eight discs, lit per sigil held (synced on entry) */
+    building.sigilDiscs=[];
+    REGIONS.forEach(function(r,i){
+      var d=b6Cyl(g,b6Mat(0x8a8578,{rough:.5}),.42,.42,.12,16,-5.6+i*1.6,3.35,-B6_ROOM_D/2+.35);
+      d.rotation.x=Math.PI/2; building.sigilDiscs.push({mesh:d,region:r.id});
+    });
+  } else {
+    counter(0,-4.6,6); table(-4.4,0); table(4.4,0); shelf(6.4,-5.4,0); fireplace(-7.2,1.6);
+  }
+  var lb=labelSprite(building.label,'#ffe9a3',7); lb.position.y=5.4; g.add(lb);
+  scene.add(g);
+  var interior={id:building.settlement+'-'+building.kind,building:building,ox:ox,oz:oz,
+    label:building.label,type:type,settlement:building.settlement,
+    spawnX:ox,spawnZ:oz+B6_ROOM_D/2-2.0,exitX:ox,exitZ:oz+B6_ROOM_D/2-1.1};
+  b6Interiors[interior.id]=interior;
+  building.interior=interior;
+  window.__b6Interact.push({x:interior.exitX,z:interior.exitZ,kind:'exit',ref:interior,icon:'🚪',
+    label:function(){ return 'Leave '+interior.label; },
+    sub:function(){ return 'Back outside to '+(interior.settlement==='crosshaven'?'Crosshaven':regionById(interior.settlement).name); }});
+  /* home furniture interactables */
+  if(type==='home'){
+    window.__b6Interact.push({x:ox-5.6,z:oz-2.2,kind:'homebed',ref:interior,icon:'🛏',
+      label:function(){ return 'Rest in your bed'; },sub:function(){ return 'Heal fully · wake at 07:00'; }});
+    window.__b6Interact.push({x:ox+5.6,z:oz-4.0,kind:'homechest',ref:interior,icon:'🧰',
+      label:function(){ return 'Storage chest'; },sub:function(){ return 'Stash or take items'; }});
+    window.__b6Interact.push({x:ox+1.8,z:oz+1.4,kind:'homedisplay',ref:interior,icon:'✦',
+      label:function(){ return 'Sigils & achievements'; },sub:function(){ return 'Your journey so far'; }});
+  }
+  return interior;
+}
+function syncHomeSigils(){
+  var home=b6Interiors['crosshaven-home']; if(!home||!home.building.sigilDiscs) return;
+  home.building.sigilDiscs.forEach(function(d){
+    var lit=player&&player.batch5&&player.batch5.sigils&&player.batch5.sigils[d.region];
+    d.mesh.material=b6Mat(lit?B4_ACCENT[d.region]:0x8a8578,{rough:.4,emissive:lit?B4_ACCENT[d.region]:0x000000,ei:lit?.75:0});
+  });
+}
+function enterInterior(interior){
+  if(!interior||!playerMesh) return false;
+  if(typeof mountState!=='undefined'&&mountState.mounted&&typeof dismount==='function') dismount('You slip down at the door.');
+  b6Return={x:playerMesh.position.x,z:playerMesh.position.z,yaw:playerMesh.rotation.y};
+  b6CamSave={dist:camDist,pitch:camPitch,yaw:camYaw};
+  b6Inside=interior;
+  moveTarget=null;
+  playerMesh.position.set(interior.spawnX,0,interior.spawnZ);
+  playerMesh.rotation.y=Math.PI;
+  if(kinariMesh) kinariMesh.position.set(interior.spawnX-1.6,.02,interior.spawnZ+.6);
+  camDist=10.5; camPitch=.58; camYaw=0; /* indoor camera over the low cutaway south wall */
+  b6().visitedInteriors[interior.id]=true;
+  if(interior.type==='home') syncHomeSigils();
+  tone(520,.18);
+  toast('🚪 '+interior.label+' — your companion comes in with you. Interact at the door to leave.',3800);
+  saveGame(false); updateHUD();
+  return true;
+}
+function exitInterior(){
+  if(!b6Inside||!playerMesh) return false;
+  var ret=b6Return||{x:0,z:30,yaw:0};
+  b6Inside=null; b6Return=null;
+  moveTarget=null;
+  playerMesh.position.set(ret.x,standY(ret.x,ret.z),ret.z);
+  playerMesh.rotation.y=ret.yaw||0;
+  if(kinariMesh) kinariMesh.position.set(ret.x-1.4,standY(ret.x-1.4,ret.z+1)+.02,ret.z+1);
+  if(b6CamSave){ camDist=b6CamSave.dist; camPitch=b6CamSave.pitch; camYaw=b6CamSave.yaw; b6CamSave=null; }
+  tone(460,.15); saveGame(false); updateHUD();
+  return true;
+}
+function b6ClampInside(){
+  if(!b6Inside||!playerMesh) return;
+  var p=playerMesh.position;
+  p.x=Math.max(b6Inside.ox-B6_ROOM_W/2+.8,Math.min(b6Inside.ox+B6_ROOM_W/2-.8,p.x));
+  p.z=Math.max(b6Inside.oz-B6_ROOM_D/2+.8,Math.min(b6Inside.oz+B6_ROOM_D/2-.55,p.z));
+}
+
+/* ---------- build the settlement kits ---------- */
+function buildBatch6World(){
+  if(b6Built||typeof scene==='undefined'||!scene) return;
+  b6Built=true;
+  window.__b6Interact=[];
+  var settlements=['crosshaven'].concat(REGIONS.map(function(r){ return r.id; }));
+  settlements.forEach(function(sid,si){
+    var accent=B4_ACCENT[sid], centre=settlementCentre(sid);
+    var townName=sid==='crosshaven'?'Crosshaven':regionById(sid).subs[regionById(sid).townSub||1][0];
+    var slots=[
+      {kind:'townhall',label:(sid==='crosshaven'?'Crosshaven Town Hall':townName+' Town Hall'),enter:false,icon:'🏛'},
+      {kind:'tavern',label:B6_TAVERNS[sid],enter:true,icon:'🍺'},
+      {kind:'kinari',label:(sid==='crosshaven'?'Crosshaven Kinari Centre':townName+' Kinari Centre'),enter:true,icon:'◈'},
+      {kind:'med',label:(sid==='crosshaven'?'Crosshaven Med Centre':townName+' Med Centre'),enter:true,icon:'✚'},
+      {kind:'workshop',label:(sid==='crosshaven'?'Crosshaven Workshop':townName+' Workshop'),enter:false,icon:'🔨'},
+      {kind:'watchtower',label:(sid==='crosshaven'?'Crosshaven Watchtower':townName+' Watchtower'),enter:false,icon:'🗼'},
+      {kind:'signature',label:B6_SIGNATURE[sid][1]+' '+(sid==='crosshaven'?'Guild Hall':townName+' '+B6_SIGNATURE[sid][0]),enter:sid==='crosshaven',icon:B6_SIGNATURE[sid][1]}
+    ];
+    if(sid==='crosshaven') slots.push({kind:'home',label:'Your Home',enter:true,icon:'🏡'});
+    slots.forEach(function(slot,idx){
+      var spot=b6FindSpot(sid,idx+si*3,sid==='crosshaven'?54:36);
+      var x=spot[0], z=spot[1];
+      var ry=Math.atan2(centre[0]-x,centre[1]-z);
+      var g=makeKitBuilding(slot.kind==='signature'&&sid==='crosshaven'?'guild':slot.kind,slot.label,accent,sid);
+      g.position.set(x,standY(x,z)-.1,z); g.rotation.y=ry; scene.add(g);
+      if(typeof enableShadows==='function') enableShadows(g);
+      var building={kind:slot.kind==='signature'&&sid==='crosshaven'?'guild':slot.kind,slotKind:slot.kind,
+        label:slot.label,settlement:sid,x:x,z:z,ry:ry,enter:slot.enter,icon:slot.icon,mesh:g};
+      building.doorX=x+Math.sin(ry)*4.6; building.doorZ=z+Math.cos(ry)*4.6;
+      b6Buildings.push(building);
+      colliders.push({x:x,z:z,r:slot.kind==='watchtower'?3.3:4.7});
+      (window.__housePts=window.__housePts||[]).push([x,z]);
+      if(slot.enter) makeInterior(building);
+      (function(building){
+        window.__b6Interact.push({x:building.doorX,z:building.doorZ,kind:'building',ref:building,icon:building.icon,
+          label:function(){ return (building.enter?'Enter ':'')+building.label; },
+          sub:function(){ return building.enter?'Step inside — companion welcome':b6BuildingSub(building); }});
+      })(building);
+    });
+    /* marketplace: four stalls around a market spot */
+    var mSpot=b6FindSpot(sid,40+si,sid==='crosshaven'?40:27);
+    var stallKinds=[['food','🍓 Food Stall',0xe2547a],['gear','🧤 Gear Stall',0x8a6a2a],['crafting','✦ Crafting Stall',0x2e8a7a],['resource','🪵 Resource Stall',0xb07a3c]];
+    stallKinds.forEach(function(sk,i){
+      var a=i/4*Math.PI*2+.6, x=mSpot[0]+Math.cos(a)*6.5, z=mSpot[1]+Math.sin(a)*6.5;
+      var d=findDry(x,z,mSpot[0],mSpot[1]); x=d[0]; z=d[1];
+      var ry=Math.atan2(mSpot[0]-x,mSpot[1]-z);
+      var g=makeStall(sk[0],sk[1],sk[2]);
+      g.position.set(x,standY(x,z),z); g.rotation.y=ry; scene.add(g);
+      var stall={kind:sk[0],label:sk[1],settlement:sid,x:x,z:z};
+      b6StallPts.push(stall); colliders.push({x:x,z:z,r:2.1});
+      (function(stall){
+        window.__b6Interact.push({x:stall.x+Math.sin(ry)*2.6,z:stall.z+Math.cos(ry)*2.6,kind:'stall',ref:stall,icon:sk[1].split(' ')[0],
+          label:function(){ return stall.label; },sub:function(){ return 'Buy and sell — coins in hand: '+player.gold; }});
+      })(stall);
+    });
+    var mlb=labelSprite('🛒 '+(sid==='crosshaven'?'Crosshaven Marketplace':townName+' Marketplace'),'#ffe9a3',7.5);
+    mlb.position.set(mSpot[0],standY(mSpot[0],mSpot[1])+6.5,mSpot[1]); scene.add(mlb);
+    /* notice board + well */
+    var bSpot=b6FindSpot(sid,60+si,sid==='crosshaven'?34:23);
+    (function(){
+      var g=new THREE.Group(); g.position.set(bSpot[0],standY(bSpot[0],bSpot[1]),bSpot[1]);
+      g.rotation.y=Math.atan2(centre[0]-bSpot[0],centre[1]-bSpot[1]);
+      b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.12,.15,2.6,7,-1.1,1.3,0);
+      b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.12,.15,2.6,7,1.1,1.3,0);
+      b6Box(g,b6Mat(0x8a6a45,{rough:.9}),2.9,1.9,.14,0,1.95,0);
+      b6Box(g,b6Mat(0xf2ead6,{rough:.95}),.75,.95,.06,-.85,2.05,.1);
+      b6Box(g,b6Mat(0xe8dcc2,{rough:.95}),.75,.95,.06,.1,1.9,.1);
+      b6Box(g,b6Mat(0xf2ead6,{rough:.95}),.65,.8,.06,.95,2.1,.1);
+      var roofB=b6Box(g,b6Mat(accent,{rough:.9}),3.3,.12,1.0,0,3.05,.1); roofB.rotation.x=.3;
+      var lb=labelSprite('📌 Notice Board','#ffe9a3',6.5); lb.position.y=4.3; g.add(lb);
+      scene.add(g); colliders.push({x:bSpot[0],z:bSpot[1],r:1.1});
+      var board={settlement:sid,x:bSpot[0],z:bSpot[1]};
+      b6BoardPts.push(board);
+      window.__b6Interact.push({x:bSpot[0],z:bSpot[1],kind:'notice',ref:board,icon:'📌',
+        label:function(){ return 'Notice Board'; },
+        sub:function(){ return 'Repeatable jobs for coins — fresh notices each day'; }});
+    })();
+    var wSpot=b6FindSpot(sid,80+si,sid==='crosshaven'?30:20);
+    (function(){
+      var g=new THREE.Group(); g.position.set(wSpot[0],standY(wSpot[0],wSpot[1]),wSpot[1]);
+      b6Cyl(g,b6Mat(0x9a938a,{rough:.95}),1.25,1.45,1.05,12,0,.52,0);
+      b6Cyl(g,b6Mat(0x3d7a8a,{rough:.3,emissive:0x1c4a5c,ei:.4}),1.05,1.05,.14,12,0,.98,0);
+      b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.1,.12,2.5,7,-1.25,1.25,0);
+      b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.1,.12,2.5,7,1.25,1.25,0);
+      var wr=b6Box(g,b6Mat(accent,{rough:.9}),3.1,.12,1.7,0,2.62,0); wr.rotation.z=.1;
+      var lb=labelSprite('💧 Well','#bfe8ff',5.5); lb.position.y=3.9; g.add(lb);
+      scene.add(g); colliders.push({x:wSpot[0],z:wSpot[1],r:1.6});
+      window.__b6Interact.push({x:wSpot[0],z:wSpot[1],kind:'well',ref:{settlement:sid},icon:'💧',
+        label:function(){ return 'Drink from the well'; },sub:function(){ return 'Cool, clean water — restores a little Health'; }});
+    })();
+    /* interior staff */
+    var tavern=b6Interiors[sid+'-tavern'], kinariC=b6Interiors[sid+'-kinari'], med=b6Interiors[sid+'-med'];
+    if(tavern) b6NPC({name:B6_INNKEEPERS[sid],b6kind:'innkeeper',settlement:sid,interiorId:tavern.id,tunic:accent,ry:0},tavern.ox,tavern.oz-3.2);
+    if(kinariC) b6NPC({name:(sid==='crosshaven'?'Kinari Keeper Wren':townName+' Kinari Keeper'),b6kind:'kinarikeeper',settlement:sid,interiorId:kinariC.id,tunic:0x2e6b4f,ry:0},kinariC.ox,kinariC.oz-3.2);
+    if(med) b6NPC({name:(sid==='crosshaven'?'Healer Sella’s Sister, Mira':townName+' Healer'),b6kind:'healer',settlement:sid,interiorId:med.id,tunic:0x7fc9c9,hairStyle:'long',ry:0},med.ox+3.8,med.oz+2.2);
+  });
+  var guild=b6Interiors['crosshaven-guild'];
+  if(guild) b6NPC({name:'Guild Clerk',b6kind:'guildclerk',settlement:'crosshaven',interiorId:guild.id,tunic:0x8a6a2a,ry:0},guild.ox+4.6,guild.oz-3.4);
+  relocateQuestNpcsIndoors();
+}
+function b6BuildingSub(b){
+  if(b.kind==='townhall') return 'Town notices, honour and local word';
+  if(b.kind==='workshop') return 'Buy and sell materials and crafting goods';
+  if(b.kind==='watchtower') return 'Look out over the region';
+  if(b.slotKind==='signature') return B6_SIGNATURE[b.settlement][0]+' of '+(b.settlement==='crosshaven'?'Crosshaven':regionById(b.settlement).name);
+  return '';
+}
+function relocateNpcIndoors(name,interiorId,dx,dz,questId){
+  var npc=npcs.filter(function(n){ return n.name===name; })[0];
+  var interior=b6Interiors[interiorId];
+  if(!npc||!interior) return false;
+  /* drop the old outdoor collider (nearest small circle) */
+  var bestI=-1,bestD=4;
+  colliders.forEach(function(c,i){ var d=Math.hypot(c.x-npc.x,c.z-npc.z); if(d<bestD&&c.r<1.2){ bestD=d; bestI=i; } });
+  if(bestI>=0) colliders.splice(bestI,1);
+  npc.x=interior.ox+dx; npc.z=interior.oz+dz; npc.b6Inside=interiorId;
+  npc.mesh.position.set(npc.x,0,npc.z); npc.mesh.rotation.y=0;
+  colliders.push({x:npc.x,z:npc.z,r:.8});
+  if(questId){
+    b5QuestMarkers.forEach(function(m){
+      if(m.questId===questId){ m.x=npc.x; m.z=npc.z; m.mesh.position.set(npc.x,3.6,npc.z); }
+    });
+    var def=b5QuestDef(questId);
+    if(def){
+      var door=interior.building;
+      def.target=function(){ return {x:door.doorX,z:door.doorZ,label:name.split(',')[0]+' (inside '+interior.label+')'}; };
+      def.desc=def.desc.replace(/\s*\(Find them inside[^)]*\)/,'')+' (Find them inside '+interior.label+'.)';
+    }
+  }
+  return true;
+}
+function relocateQuestNpcsIndoors(){
+  /* Phil: quest NPCs positioned inside interiors. The Chairman and
+     Trials Coordinator stay at the outdoor registration desk (stated
+     choice — the desk is their post); Scout Fen stays lost outdoors. */
+  relocateNpcIndoors('Sanctuary Warden','crosshaven-guild',-3.4,-3.4,'q-network');
+  relocateNpcIndoors('Ranger Bram','crosshaven-guild',3.4,.6,'q-scout');
+  relocateNpcIndoors('Keeper Lira','crosshaven-tavern',-5.6,2.2,'q-drier');
+  relocateNpcIndoors('Warden Tila\'s Gardener, Poppy','greenhollow-tavern',5.6,2.2,'q-greener');
+  relocateNpcIndoors('Harbour Cook, Bibi','azure-tavern',5.6,2.2,'q-tide');
+  relocateNpcIndoors('Stormglass Maker, Ivo','stormvale-tavern',5.6,2.2,'q-spark');
+  /* q-scout target: Fen outdoors until found, then Bram inside the Guild */
+  var scout=b5QuestDef('q-scout'), guild=b6Interiors['crosshaven-guild'];
+  if(scout&&guild){
+    scout.target=function(){
+      var q=questRec('q-scout'); var r=regionById('stonefall');
+      return q.found?{x:guild.building.doorX,z:guild.building.doorZ,label:'Ranger Bram (inside the Guild Hall)'}
+                    :{x:r.x+72,z:r.z-24,label:'Scout Fen (Stonefall)'};
+    };
+  }
+}
+
+/* ---------- menus: tavern, shops, med, kinari centre, home, boards ---------- */
+function b6CoinsLine(){ return '<p>You carry <b>'+player.gold+' coins</b>.</p>'; }
+function openTavernMenu(settlementId){
+  var name=B6_TAVERNS[settlementId];
+  var buffs=DRINK_DEFS.filter(function(d){ return b6Buff(d.id); }).map(function(d){
+    return d.icon+' '+d.name+' ('+Math.ceil((b6Buff(d.id).expiresAt-Date.now())/60000)+' min left)';
+  }).join(' · ');
+  var btns=DRINK_DEFS.map(function(d){
+    return {label:d.icon+' '+d.name+' — '+d.price+' coins',disabled:player.gold<d.price,
+      fn:function(){ buyDrink(d.id,settlementId); }};
+  });
+  btns.push({label:'Rest by the fire (heal 15, free)',fn:function(){
+    player.hp=Math.min(player.maxHp,player.hp+15); tone(620,.2); updateHUD(); saveGame(false);
+    toast('🔥 Warmth, stew-smell and road stories. +15 Health.',3400); openTavernMenu(settlementId);
+  }});
+  btns.push({label:'Farewell',fn:closeModals});
+  openB5Modal('🍺 '+name,
+    '<p>'+B6_INNKEEPERS[settlementId]+' polishes a mug. “Drinks that do you good, Explorer — that’s the house rule. Berry Cordial mends, Ember Ale puts heart in you, Storm Stout puts wind in your heels, Mooncap Tea deepens the bond.”</p>'
+    +DRINK_DEFS.map(function(d){ return '<p><b>'+d.icon+' '+d.name+'</b> — '+d.price+' coins. '+d.desc+'</p>'; }).join('')
+    +(buffs?'<p><b>Working on you now:</b> '+buffs+'</p>':'')+b6CoinsLine(),btns);
+}
+var SHOP_ITEMS={
+ sweetbloom:{name:'Sweetbloom Berry',icon:'🍓',price:18},healingSalve:{name:'Healing Salve',icon:'🧴',price:22},
+ trailTreat:{name:'Trail Treats',icon:'🍪',price:10},unityTonic:{name:'Unity Tonic',icon:'🧪',price:24}
+};
+function shopBuyItem(id,price,back){
+  if(player.gold<price){ toast('That costs '+price+' coins — you have '+player.gold+'.'); return false; }
+  player.gold-=price; player.items[id]=(player.items[id]||0)+1;
+  tone(700,.15); saveGame(false); updateHUD(); if(back) back();
+  return true;
+}
+function openShop(kind,settlementId){
+  var town=settlementId==='crosshaven'?'Crosshaven':regionById(settlementId).name;
+  var crop=settlementId==='crosshaven'?CROP_DEFS[draft.homeRegion]:CROP_DEFS[settlementId];
+  var back=function(){ openShop(kind,settlementId); };
+  var btns=[], body='';
+  if(kind==='food'){
+    body='<p>Trail food and Kinari treats, baked and bottled in '+town+'.</p>';
+    Object.keys(SHOP_ITEMS).forEach(function(id){
+      var it=SHOP_ITEMS[id];
+      btns.push({label:it.icon+' Buy '+it.name+' — '+it.price+' coins (hold '+(player.items[id]||0)+')',disabled:player.gold<it.price,
+        fn:function(){ shopBuyItem(id,it.price,back); }});
+    });
+    btns.push({label:crop.icon+' Buy '+crop.name+' — '+(crop.price+6)+' coins (hold '+(player.items[crop.id]||0)+')',disabled:player.gold<crop.price+6,
+      fn:function(){ shopBuyItem(crop.id,crop.price+6,back); }});
+  } else if(kind==='gear'){
+    body='<p>Outfitter gear — tops, trousers, boots and gloves. Buying equips the piece at once; change any time in Bag → Equipment.</p>';
+    EQUIPMENT.filter(function(e){ return e.price>0; }).forEach(function(e){
+      var owned=player.equipmentOwned.indexOf(e.id)>=0;
+      btns.push({label:e.icon+' '+(owned?'Equip ':'Buy ')+e.name+' — '+(owned?'owned':e.price+' coins')+' ('+equipmentEffectsText(e)+')',
+        disabled:!owned&&player.gold<e.price,fn:function(){ buyEquipment(e.id); back(); }});
+    });
+  } else if(kind==='crafting'){
+    body='<p>Essence, tonics and salves for sanctuary work and the road.</p>';
+    btns.push({label:'✦ Buy 5 Essence — 30 coins (hold '+player.essence+')',disabled:player.gold<30,fn:function(){
+      player.gold-=30; player.essence+=5; tone(700,.15); saveGame(false); updateHUD(); back(); }});
+    ['unityTonic','healingSalve'].forEach(function(id){
+      var it=SHOP_ITEMS[id];
+      btns.push({label:it.icon+' Buy '+it.name+' — '+it.price+' coins (hold '+(player.items[id]||0)+')',disabled:player.gold<it.price,
+        fn:function(){ shopBuyItem(id,it.price,back); }});
+    });
+    var shells=player.items.azureBloomShell||0;
+    btns.push({label:'🐚 Sell Azure Bloom Shells — 15 coins each (hold '+shells+')',disabled:shells<=0,fn:function(){
+      player.gold+=shells*15; player.items.azureBloomShell=0; tone(760,.2); saveGame(false); updateHUD();
+      toast('Sold '+shells+' Azure Bloom Shells for '+(shells*15)+' Coins.',3200); back(); }});
+  } else { /* resource */
+    body='<p>Timber, stone and regional forage — bought and sold fair.</p>';
+    btns.push({label:'🪵 Buy Wood — 4 coins (hold '+player.wood+')',disabled:player.gold<4,fn:function(){
+      player.gold-=4; player.wood++; tone(700,.12); saveGame(false); updateHUD(); back(); }});
+    btns.push({label:'🪨 Buy Stone — 5 coins (hold '+player.stone+')',disabled:player.gold<5,fn:function(){
+      player.gold-=5; player.stone++; tone(700,.12); saveGame(false); updateHUD(); back(); }});
+    btns.push({label:'🪵 Sell all Wood — 2 coins each (hold '+player.wood+')',disabled:player.wood<=0,fn:function(){
+      var n=player.wood; player.wood=0; player.gold+=n*2; tone(760,.18); saveGame(false); updateHUD();
+      toast('Sold '+n+' Wood for '+(n*2)+' Coins.',3000); back(); }});
+    btns.push({label:'🪨 Sell all Stone — 2 coins each (hold '+player.stone+')',disabled:player.stone<=0,fn:function(){
+      var n=player.stone; player.stone=0; player.gold+=n*2; tone(760,.18); saveGame(false); updateHUD();
+      toast('Sold '+n+' Stone for '+(n*2)+' Coins.',3000); back(); }});
+    Object.keys(CROP_DEFS).forEach(function(rid){
+      var c=CROP_DEFS[rid], held=player.items[c.id]||0;
+      if(held>0) btns.push({label:c.icon+' Sell all '+c.name+' — '+c.price+' coins each (hold '+held+')',fn:function(){
+        player.items[c.id]=0; player.gold+=held*c.price; tone(760,.18); saveGame(false); updateHUD();
+        toast('Sold '+held+' '+c.name+' for '+(held*c.price)+' Coins.',3000); back(); }});
+    });
+  }
+  btns.push({label:'Farewell',fn:closeModals});
+  var titles={food:'🍓 Food Stall',gear:'🧤 Gear Stall',crafting:'✦ Crafting Stall',resource:'🪵 Resource Stall'};
+  openB5Modal(titles[kind]+' — '+town,body+b6CoinsLine(),btns);
+}
+function medHealPrice(){ return player.hp<player.maxHp*.25?0:15; }
+function openMedMenu(settlementId){
+  var price=medHealPrice(), act=getActiveInstance();
+  var btns=[
+   {label:'✚ Heal me and '+getCompanionDef().name+(price?' — '+price+' coins':' — free (you are badly hurt)'),
+    disabled:player.gold<price,fn:function(){
+      player.gold-=price; player.hp=player.maxHp; player.unity=player.maxUnity;
+      if(act){ act.hp=act.maxHp; act.recoveringUntil=0; }
+      bumpStat('medHeals',1); tone(760,.25); saveGame(false); updateHUD();
+      toast('✚ Patched, rested and fed. You and '+getCompanionDef().name+' are whole again.',4200);
+      openMedMenu(settlementId);
+    }},
+   {label:'Buy Healing Salve — 22 coins',disabled:player.gold<22,fn:function(){ shopBuyItem('healingSalve',22,function(){ openMedMenu(settlementId); }); }},
+   {label:'Farewell',fn:closeModals}];
+  openB5Modal('✚ Med Centre',
+    '<p>Clean beds, herb shelves and a healer who has seen worse. “Shades, falls, lava — sit down, Explorer. Healing is 15 coins, and free when you are badly hurt; nobody is turned away.”</p>'
+    +'<p>Your Health: <b>'+Math.ceil(player.hp)+' / '+player.maxHp+'</b> · '+getCompanionDef().name+': <b>'+(act?Math.ceil(act.hp)+' / '+act.maxHp:'—')+'</b></p>'+b6CoinsLine(),btns);
+}
+function openKinariCentreMenu(settlementId){
+  var act=getActiveInstance();
+  var btns=[
+   {label:'◈ Heal '+getCompanionDef().name+' — 12 coins',disabled:player.gold<12||!act||act.hp>=act.maxHp,fn:function(){
+      player.gold-=12; act.hp=act.maxHp; act.recoveringUntil=0; tone(760,.25); saveGame(false); updateHUD();
+      toast('◈ '+getCompanionDef().name+' is healed and bright-eyed.',3600); openKinariCentreMenu(settlementId);
+    }},
+   {label:'🎒 Open Kinari Collection',fn:function(){ closeModals(); openCollection(); }},
+   {label:'📕 Open Kinari Dex',fn:function(){ closeModals(); if(typeof openBandMenu==='function'){ openBandMenu(); setBandPanel('dex'); renderDex(true); } }},
+   {label:'Farewell',fn:closeModals}];
+  openB5Modal('◈ Kinari Centre',
+    '<p>Cushions, crystal-light and keepers who know every Kinari by name. Heal your companion here, review your Collection, or check the Dex. Sanctuary residents can be moved between attuned sanctuaries from Band → Sanctuaries → Kinari tab, so more of them can work at once.</p>'
+    +'<p>'+getCompanionDef().name+': <b>'+(act?Math.ceil(act.hp)+' / '+act.maxHp:'—')+' Health</b> · Collection: <b>'+getCollection().length+' Kinari</b></p>'+b6CoinsLine(),btns);
+}
+function openNoticeBoard(settlementId){
+  var town=settlementId==='crosshaven'?'Crosshaven':regionById(settlementId).name;
+  var jobs=noticeJobPool(settlementId);
+  var btns=[];
+  var body='<p>Fresh notices for today (day '+(player.gameDay||1)+'). Jobs refresh each in-game day; claim payment here at the board.</p>';
+  jobs.forEach(function(job){
+    var st=noticeJobState(settlementId,job), p=noticeProgress(job);
+    body+='<p><b>'+job.icon+' '+job.title+'</b> — '+job.pay+' coins. '+job.desc
+      +(st==='active'?' <b>Progress '+p.n+' / '+p.of+'.</b>':st==='done'?' <b>Done today — fresh notice tomorrow.</b>':'')+'</p>';
+    if(st==='available') btns.push({label:'📌 Accept — '+job.title+' ('+job.pay+' coins)',primary:true,
+      fn:function(){ acceptNoticeJob(settlementId,job.id); }});
+    else if(st==='active') btns.push({label:'📌 Claim — '+job.title+' ('+p.n+' / '+p.of+', '+job.pay+' coins)',primary:p.n>=p.of,disabled:p.n<p.of,
+      fn:function(){ claimNoticeJob(settlementId,job.id); }});
+  });
+  btns.push({label:'Close',fn:closeModals});
+  openB5Modal('📌 '+town+' Notice Board',body+b6CoinsLine(),btns);
+}
+function homeRest(){
+  player.hp=player.maxHp; player.unity=player.maxUnity;
+  var act=getActiveInstance(); if(act){ act.hp=act.maxHp; act.recoveringUntil=0; }
+  if(timeHours>=7){ player.gameDay=(player.gameDay||1)+1; player.jobsToday=0; player.jobsDay=player.gameDay; }
+  timeHours=7; lastDayHour=7;
+  b6().homeRests++; bumpStat('homeRests',1); checkAchievements();
+  tone(620,.3); saveGame(false); updateHUD();
+  toast('🛏 You sleep in your own bed and wake at 07:00 on day '+player.gameDay+', fully healed. Fresh notice-board jobs are up.',5200);
+  return true;
+}
+function openHomeStorage(){
+  ensureBatch6(player);
+  var store=b6().storage;
+  var entries=[];
+  [['wood','🪵 Wood',function(){ return player.wood; },function(n){ player.wood+=n; }],
+   ['stone','🪨 Stone',function(){ return player.stone; },function(n){ player.stone+=n; }],
+   ['essence','✦ Essence',function(){ return player.essence; },function(n){ player.essence+=n; }]].forEach(function(e){ entries.push(e); });
+  Object.keys(SHOP_ITEMS).concat(Object.keys(CROP_DEFS).map(function(r){ return CROP_DEFS[r].id; })).forEach(function(id){
+    var name=SHOP_ITEMS[id]?SHOP_ITEMS[id].icon+' '+SHOP_ITEMS[id].name:null;
+    if(!name){ Object.keys(CROP_DEFS).forEach(function(r){ if(CROP_DEFS[r].id===id) name=CROP_DEFS[r].icon+' '+CROP_DEFS[r].name; }); }
+    entries.push([id,name,function(){ return player.items[id]||0; },function(n){ player.items[id]=(player.items[id]||0)+n; }]);
+  });
+  var btns=[], body='<p>Your storage chest. Stash supplies here and take them out any time you are home.</p>';
+  entries.forEach(function(e){
+    var held=e[2](), stored=store[e[0]]||0;
+    if(held<=0&&stored<=0) return;
+    body+='<p><b>'+e[1]+'</b> — carrying '+held+' · stored '+stored+'</p>';
+    if(held>0) btns.push({label:'Stash 1 '+e[1],fn:function(){ e[3](-1); store[e[0]]=(store[e[0]]||0)+1; saveGame(false); updateHUD(); openHomeStorage(); }});
+    if(stored>0) btns.push({label:'Take 1 '+e[1],fn:function(){ store[e[0]]--; e[3](1); saveGame(false); updateHUD(); openHomeStorage(); }});
+  });
+  if(!btns.length) body+='<p>Empty for now — gather wood, stone, essence or forage and stash it here.</p>';
+  btns.push({label:'Close chest',fn:closeModals});
+  openB5Modal('🧰 Storage Chest',body,btns);
+}
+function openHomeDisplay(){
+  var ach=player.achievements&&player.achievements.unlocked?Object.keys(player.achievements.unlocked).length:0;
+  openB5Modal('✦ Your Home — Sigils & Achievements',
+    '<p>Eight discs on the wall, one per region. Lit: <b>'+sigilCount()+' / 8 sigils</b>. Abominations defeated: <b>'+abominationCount()+' / 8</b>.'
+    +(b5().projectUnity?' Project Unity is defeated — unity cannot be forced.':'')+'</p>'
+    +'<p>Achievements unlocked: <b>'+ach+' / '+ACHIEVEMENTS.length+'</b> · Sanctuaries attuned: <b>'+bandCount()+' / 8</b> · Kinari in your Collection: <b>'+getCollection().length+'</b> · Nights slept at home: <b>'+b6().homeRests+'</b></p>'
+    +'<p>Rest in the bed to heal and wake at 07:00; the chest keeps supplies safe.</p>',
+    [{label:'🛏 Rest in your bed',primary:true,fn:function(){ closeModals(); homeRest(); }},
+     {label:'🧰 Storage chest',fn:openHomeStorage},{label:'Close',fn:closeModals}]);
+}
+function openBuildingInfo(b){
+  var town=b.settlement==='crosshaven'?'Crosshaven':regionById(b.settlement).name;
+  if(b.kind==='workshop'){ openShop('resource',b.settlement); return; }
+  var body='', btns=[{label:'Close',fn:closeModals}];
+  if(b.kind==='townhall'){
+    body='<p>'+town+' Town Hall. The clerks keep the honour rolls: your standing here is <b>'
+      +(b.settlement==='crosshaven'?'honoured guest of the hub':('Honour '+(player.honour[b.settlement]||0)+' points'))+'</b>.</p>'
+      +'<p>Work for coin is pinned on the <b>notice board</b> in town — shades, forage, scans and timber, refreshed daily. Sanctuary residents can be moved between attuned sanctuaries (Band → Sanctuaries → Kinari) so more can work at once.</p>';
+  } else if(b.kind==='watchtower'){
+    body='<p>From the '+town+' watchtower the roads run out like spokes. '
+      +(b.settlement==='crosshaven'?'Eight gates, eight bridges, one compass-star city.':regionById(b.settlement).desc)+'</p>'
+      +'<p>Sanctuaries attuned: <b>'+bandCount()+' / 8</b> · Sigils: <b>'+sigilCount()+' / 8</b></p>';
+  } else if(b.slotKind==='signature'){
+    body='<p>The '+B6_SIGNATURE[b.settlement][0]+' — '+town+'’s signature building, kept by local folk and lit at dusk.</p>'
+      +(b.settlement==='crosshaven'?'<p>The Guild Hall is enterable: the Sanctuary Warden and Ranger Bram keep their post inside.</p>':'');
+  } else body='<p>'+b.label+'.</p>';
+  openB5Modal(b.icon+' '+b.label,body,btns);
+}
+function talkBatch6(npc){
+  var kind=npc.b6kind, sid=npc.b6ref.settlement;
+  if(kind==='innkeeper'){ openTavernMenu(sid); return; }
+  if(kind==='healer'){ openMedMenu(sid); return; }
+  if(kind==='kinarikeeper'){ openKinariCentreMenu(sid); return; }
+  if(kind==='guildclerk'){
+    openB5Modal('Guild Clerk',
+      '<p>“Guild Hall, Explorer. The Sanctuary Warden and Ranger Bram are inside — mind the long table. Keeper Lira holds court at the Compass Star Tavern, and the Chairman still keeps the Trials rolls at his outdoor desk, banners and all.”</p>'
+      +'<p>“Coin work? Notice boards in every town. Residents idle at one sanctuary while another has free work slots? Move them — Band → Sanctuaries → Kinari tab, <b>Move to…</b>”</p>',
+      [{label:'Thank you',fn:closeModals}]);
+    return;
+  }
+  showDialogue(npc.name,'Fine roads, these.');
+}
+function nearestBatch6(range){
+  if(!playerMesh||!window.__b6Interact) return null;
+  var px=playerMesh.position.x,pz=playerMesh.position.z,best=null,bd=range;
+  window.__b6Interact.forEach(function(it){
+    if(b6Inside&&Math.hypot(it.x-b6Inside.ox,it.z-b6Inside.oz)>40) return;
+    if(!b6Inside&&it.x>2000) return;
+    var d=Math.hypot(it.x-px,it.z-pz);
+    if(d<bd){ bd=d; best=it; }
+  });
+  if(!best) return null;
+  return {kind:'b6',target:best,icon:best.icon,label:best.label(),sub:best.sub()};
+}
+function doBatch6Interact(it){
+  if(!it) return;
+  if(it.kind==='building'){
+    if(it.ref.enter&&it.ref.interior) enterInterior(it.ref.interior);
+    else openBuildingInfo(it.ref);
+    return;
+  }
+  if(it.kind==='exit'){ exitInterior(); return; }
+  if(it.kind==='stall'){ openShop(it.ref.kind,it.ref.settlement); return; }
+  if(it.kind==='notice'){ openNoticeBoard(it.ref.settlement); return; }
+  if(it.kind==='well'){
+    player.hp=Math.min(player.maxHp,player.hp+5); tone(560,.15); updateHUD();
+    toast('💧 Cool well water. +5 Health.',2400); return;
+  }
+  if(it.kind==='homebed'){ homeRest(); return; }
+  if(it.kind==='homechest'){ openHomeStorage(); return; }
+  if(it.kind==='homedisplay'){ openHomeDisplay(); return; }
+}
+
+/* ---------- move sanctuary residents between attuned sanctuaries ----------
+   Phil (2026-12-11): spread residents so more can work at once.
+   Rules, stated in the UI: destination must be Crosshaven or an
+   attuned sanctuary with free capacity. A working Kinari's job is
+   cancelled by the move (work slot freed, no reward, the day's
+   started-job count is not refunded — same as Change). Recovery
+   carries over. This is a relocation, NOT a transfer: the Dex
+   transferred count is not incremented. */
+var sanctMoveInstId=null;
+function moveDestinations(fromId){
+  var ids=['crosshaven'];
+  REGIONS.forEach(function(r){ if(player.band&&player.band[r.id]) ids.push(r.id); });
+  return ids.filter(function(id){ return id!==fromId; });
+}
+function moveSanctuaryResident(instId,destId,quiet){
+  if(!player) return {ok:false,reason:'no player'};
+  ensureSanctJobs(); ensureProgress();
+  var inst=findInstance(instId);
+  if(!inst) return {ok:false,reason:'no such Kinari'};
+  if(inst.id===player.activeKinariId){ if(!quiet) toast(KINARI[inst.species].name+' travels with you — only sanctuary residents can be moved.'); return {ok:false,reason:'active companion'}; }
+  var fromId=inst.homeRegion||draft.homeRegion;
+  if(destId===fromId) return {ok:false,reason:'already there'};
+  if(moveDestinations(fromId).indexOf(destId)<0){
+    if(!quiet) toast(sanctLabel(destId)+' is not attuned yet — attune it in person before moving residents there.');
+    return {ok:false,reason:'destination not attuned'};
+  }
+  if(residentsAt(destId).length>=sanctCapacity(destId)){
+    if(!quiet) toast(sanctLabel(destId)+' is full ('+residentsAt(destId).length+' / '+sanctCapacity(destId)+' residents) — upgrade it or choose another sanctuary.');
+    return {ok:false,reason:'destination full'};
+  }
+  var job=jobForInstance(inst.id), cancelledJob=null;
+  if(job){
+    cancelledJob=sanctJobDef(job.jobId).name;
+    player.sanctuaryJobs=player.sanctuaryJobs.filter(function(j){ return j.id!==job.id; });
+  }
+  inst.homeRegion=destId;
+  if(typeof syncResidentsListFromCollection==='function') syncResidentsListFromCollection();
+  if(typeof syncResidents==='function') syncResidents();
+  bumpStat('sanctuaryMoves',1);
+  saveGame(false); updateHUD();
+  if(!quiet){
+    tone(720,.2);
+    toast('⛩ '+KINARI[inst.species].name+' moves from '+sanctLabel(fromId)+' to '+sanctLabel(destId)
+      +' ('+residentsAt(destId).length+' / '+sanctCapacity(destId)+' residents, '
+      +(sanctSlots(destId)-jobsAtSanctuary(destId).length)+' free work slots).'
+      +(cancelledJob?' Its '+cancelledJob+' job was cancelled and the slot freed.':'')
+      +(kinariRecovering(inst)?' Recovery carries over.':''),5600);
+  }
+  return {ok:true,from:fromId,to:destId,cancelledJob:cancelledJob,
+    destResidents:residentsAt(destId).length,destCapacity:sanctCapacity(destId),
+    destFreeSlots:sanctSlots(destId)-jobsAtSanctuary(destId).length,
+    fromFreeSlots:sanctSlots(fromId)-jobsAtSanctuary(fromId).length};
+}
+function moveAllIdleResidents(fromId,destId){
+  var idle=residentsAt(fromId).filter(function(inst){ return !jobForInstance(inst.id); });
+  var moved=0, refused=0;
+  idle.forEach(function(inst){
+    var res=moveSanctuaryResident(inst.id,destId,true);
+    if(res.ok) moved++; else refused++;
+  });
+  if(moved) toast('⛩ Moved '+moved+' idle resident'+(moved===1?'':'s')+' to '+sanctLabel(destId)
+    +' ('+residentsAt(destId).length+' / '+sanctCapacity(destId)+').'
+    +(refused?' '+refused+' stayed — destination full.':''),5200);
+  else toast('No idle residents could move to '+sanctLabel(destId)+' — '+(idle.length?'it is full.':'none are idle here.'),4200);
+  saveGame(false); updateHUD();
+  return {moved:moved,refused:refused};
+}
+function sanctMoveHTML(inst,fromId){
+  var dests=moveDestinations(fromId);
+  var job=jobForInstance(inst.id);
+  var html='<div class="job-picker"><p class="sr-status" style="color:#d7e4d7">Move '+KINARI[inst.species].name+' to another attuned sanctuary so more residents can work at once.'
+    +(job?' <b>Its current job will be cancelled</b> and the slot freed (no reward; today’s started-job count stays used).':'')
+    +(kinariRecovering(inst)?' Recovery carries over.':'')
+    +' Relocation is not a transfer — the Dex transferred count does not change.</p>';
+  if(!dests.length) html+='<p class="sr-status" style="color:var(--muted)">No other attuned sanctuary yet — attune another region (Crosshaven is always open) and residents can spread out.</p>';
+  dests.forEach(function(destId){
+    var res=residentsAt(destId).length, cap=sanctCapacity(destId);
+    var free=sanctSlots(destId)-jobsAtSanctuary(destId).length;
+    html+='<button type="button" class="btn" data-sanct-move="'+destId+'" data-sanct-move-inst="'+inst.id+'"'+(res>=cap?' disabled':'')+'>'
+      +'<b>⛩ '+sanctLabel(destId)+'</b><span>Residents '+res+' / '+cap+' · '+free+' free work slot'+(free===1?'':'s')+(res>=cap?' · FULL':'')+'</span></button>';
+  });
+  html+='</div>';
+  return html;
+}
+
+/* ---------- Batch 6 test hooks ---------- */
+window.__testInteriors=function(opts){
+  opts=opts||{};
+  var kinds={};
+  b6Buildings.forEach(function(b){ kinds[b.kind]=(kinds[b.kind]||0)+1; });
+  var res={ok:true,buildings:b6Buildings.length,kinds:kinds,
+    interiors:Object.keys(b6Interiors).length,
+    stalls:b6StallPts.length,boards:b6BoardPts.length,
+    wetBuildings:b6Buildings.filter(function(b){ return isWet(b.x,b.z,1); }).length,
+    npcsInside:npcs.filter(function(n){ return n.b6Inside; }).map(function(n){ return n.name; })};
+  if(opts.enter){
+    var interior=b6Interiors[opts.enter];
+    if(!interior){ res.ok=false; res.reason='no interior '+opts.enter; return res; }
+    playerMesh.position.set(interior.building.doorX,standY(interior.building.doorX,interior.building.doorZ),interior.building.doorZ);
+    moveTarget=null;
+    var ctx=contextAction();
+    res.ctxKind=ctx.kind; res.ctxLabel=ctx.label;
+    doContextInteract();
+    res.inside=!!b6Inside&&b6Inside.id===opts.enter;
+    res.playerInRoom=Math.abs(playerMesh.position.x-interior.ox)<B6_ROOM_W/2&&Math.abs(playerMesh.position.z-interior.oz)<B6_ROOM_D/2;
+    res.companionInRoom=Math.abs(kinariMesh.position.x-interior.ox)<B6_ROOM_W/2+2;
+    res.areaName=currentAreaName();
+    res.savePos=b6SavePos();
+    if(!opts.keepInside){
+      playerMesh.position.set(interior.exitX,0,interior.exitZ);
+      var ctx2=contextAction(); res.exitCtx=ctx2.kind+'/'+ctx2.label;
+      doContextInteract();
+      res.exited=!b6Inside;
+      res.backAtDoor=Math.hypot(playerMesh.position.x-interior.building.doorX,playerMesh.position.z-interior.building.doorZ)<1.5;
+    }
+    res.ok=res.ok&&res.inside&&res.playerInRoom&&(opts.keepInside||(res.exited&&res.backAtDoor));
+  }
+  res.ok=res.ok&&res.buildings>=60&&res.interiors>=25&&res.stalls===36&&res.boards===9&&res.wetBuildings===0;
+  return res;
+};
+window.__testHome=function(opts){
+  opts=opts||{};
+  var home=b6Interiors['crosshaven-home'];
+  if(!home) return {ok:false,reason:'no home'};
+  enterInterior(home);
+  player.hp=Math.max(1,player.maxHp-40);
+  var dayBefore=player.gameDay||1;
+  openHomeStorage();
+  var storageShown=byId('b5Modal').classList.contains('open');
+  closeModals();
+  player.wood+=2;
+  b6().storage.wood=(b6().storage.wood||0)+1; player.wood-=1;
+  homeRest();
+  var res={ok:player.hp===player.maxHp&&timeHours===7,storageShown:storageShown,
+    hp:player.hp,maxHp:player.maxHp,timeHours:timeHours,day:player.gameDay,dayBefore:dayBefore,
+    storedWood:b6().storage.wood,homeRests:b6().homeRests,inside:!!b6Inside};
+  if(opts.keepOpen){ openHomeDisplay(); }
+  if(!opts.keepInside) exitInterior();
+  res.exited=!b6Inside;
+  return res;
+};
+window.__testNoticeBoard=function(opts){
+  opts=opts||{};
+  var sid=opts.settlement||'crosshaven';
+  var job=noticeJobPool(sid).filter(function(j){ return j.kind===(opts.kind||'shades'); })[0];
+  player.gold=Math.max(player.gold,50);
+  var goldBefore=player.gold;
+  acceptNoticeJob(sid,job.id); closeModals();
+  if(job.kind==='shades') player.kills+=job.need;
+  else if(job.kind==='crop') player.items[job.crop.id]=(player.items[job.crop.id]||0)+job.need;
+  else if(job.kind==='timber'){ player.gathered.wood+=job.need; player.wood+=job.need; }
+  else if(job.kind==='scan'){ for(var i=0;i<job.need;i++) player.codex['__testscan'+Date.now()+'_'+i]='scanned'; }
+  var p=noticeProgress(job);
+  var questEntry=batch6QuestDefs().filter(function(q){ return q.id==='notice:'+job.id; })[0];
+  var claimed=claimNoticeJob(sid,job.id); closeModals();
+  return {ok:claimed&&player.gold===goldBefore+job.pay&&!!questEntry,
+    job:job.title,progress:p,goldDelta:player.gold-goldBefore,pay:job.pay,
+    state:noticeJobState(sid,job),questListed:!!questEntry};
+};
+window.__testTavern=function(opts){
+  opts=opts||{};
+  var sid=opts.settlement||'crosshaven';
+  player.gold=Math.max(player.gold,100);
+  var goldBefore=player.gold, maxHpBefore=player.maxHp-((b6Buff('emberAle')||{}).maxHpBonus||0);
+  player.hp=Math.max(1,player.maxHp-30);
+  var bought=buyDrink('emberAle',sid); closeModals();
+  var buff=b6Buff('emberAle');
+  var pill=byId('buffPill');
+  var res={ok:bought&&!!buff&&player.maxHp===maxHpBefore+20,
+    goldDelta:player.gold-goldBefore,maxHpBefore:maxHpBefore,maxHpAfter:player.maxHp,
+    hp:player.hp,buffMinsLeft:buff?Math.round((buff.expiresAt-Date.now())/60000):0,
+    pillShown:pill?pill.style.display!=='none':false,pillText:pill?pill.textContent:''};
+  if(opts.expire){
+    player.batch6.buffs.emberAle.expiresAt=Date.now()-1000;
+    b6PruneBuffs();
+    res.expired=!b6Buff('emberAle')&&player.maxHp===maxHpBefore;
+    res.maxHpAfterExpiry=player.maxHp;
+    res.ok=res.ok&&res.expired;
+  }
+  if(opts.open){ openTavernMenu(sid); res.menuOpen=byId('b5Modal').classList.contains('open');
+    res.buttons=byId('b5Btns').querySelectorAll('button').length; if(!opts.keepOpen) closeModals(); }
+  return res;
+};
+window.__testShops=function(opts){
+  opts=opts||{};
+  player.gold=Math.max(player.gold,300);
+  var goldBefore=player.gold, salveBefore=player.items.healingSalve||0;
+  openShop('food','crosshaven');
+  var foodOpen=byId('b5Modal').classList.contains('open');
+  shopBuyItem('healingSalve',22,null);
+  openShop('resource','crosshaven');
+  player.wood+=3; var woodBefore=player.wood;
+  /* sell-all-wood path, same arithmetic as the button */
+  player.wood=0; player.gold+=woodBefore*2;
+  openShop('gear','crosshaven');
+  var gearButtons=byId('b5Btns').querySelectorAll('button').length;
+  if(!opts.keepOpen) closeModals();
+  return {ok:foodOpen&&(player.items.healingSalve||0)===salveBefore+1&&gearButtons>5,
+    goldDelta:player.gold-goldBefore,salve:player.items.healingSalve,gearButtons:gearButtons,
+    stalls:b6StallPts.length,stallKinds:['food','gear','crafting','resource'].map(function(k){
+      return b6StallPts.filter(function(s){ return s.kind===k; }).length; })};
+};
+window.__testSanctuaryMove=function(opts){
+  opts=opts||{};
+  ensureCollection(); ensureProgress(); ensureSanctJobs();
+  var home=draft.homeRegion;
+  var dest=opts.dest||(home==='azure'?'greenhollow':'azure');
+  player.band[home]=true; player.band[dest]=true;
+  /* ensure a resident at home (not the active companion) */
+  var resident=getCollection().filter(function(i){ return i.id!==player.activeKinariId&&(i.homeRegion||home)===home; })[0];
+  if(!resident){
+    resident=makeKinariInstance(regionById(home).kinari,{homeRegion:home,originRegion:home});
+    player.collection.push(resident);
+  }
+  if(typeof syncResidentsListFromCollection==='function') syncResidentsListFromCollection();
+  /* put it to work so the move must free the slot */
+  player.jobsToday=0;
+  var assigned=assignSanctJob(home,resident.id,'garden');
+  var jobsBefore=jobsAtSanctuary(home).length;
+  var dexTransferredBefore=(player.batch5&&player.batch5.dex&&player.batch5.dex.transferred[resident.species])||0;
+  var moved=moveSanctuaryResident(resident.id,dest,true);
+  var jobsAfter=jobsAtSanctuary(home).length;
+  var dexTransferredAfter=(player.batch5&&player.batch5.dex&&player.batch5.dex.transferred[resident.species])||0;
+  /* capacity refusal: fill Crosshaven to capacity with temporary residents */
+  var fillers=[];
+  while(residentsAt('crosshaven').length<sanctCapacity('crosshaven')){
+    var f=makeKinariInstance(regionById(home).kinari,{homeRegion:'crosshaven',originRegion:home});
+    player.collection.push(f); fillers.push(f.id);
+  }
+  var refused=moveSanctuaryResident(resident.id,'crosshaven',true);
+  player.collection=player.collection.filter(function(i){ return fillers.indexOf(i.id)<0; });
+  if(typeof syncResidentsListFromCollection==='function') syncResidentsListFromCollection();
+  if(typeof syncResidents==='function') syncResidents();
+  /* UI: Kinari tab shows Move to… for residents */
+  sanctDetailId=dest; sanctDetailTab='kinari'; sanctMoveInstId=resident.id;
+  renderSanctuaryDetail();
+  var detail=byId('bmSanctDetail');
+  var moveButtons=detail?detail.querySelectorAll('[data-sanct-move]').length:0;
+  var bulkButtons=detail?detail.querySelectorAll('[data-sanct-move-all]').length:0;
+  sanctMoveInstId=null; sanctDetailId=null;
+  saveGame(false);
+  var saved=JSON.parse(localStorage.getItem('echoes-of-unity-save-v2'));
+  var savedInst=(saved.player.collection||[]).filter(function(i){ return i.id===resident.id; })[0];
+  return {ok:assigned&&moved.ok&&jobsAfter===jobsBefore-1&&!refused.ok&&refused.reason==='destination full'
+      &&dexTransferredAfter===dexTransferredBefore&&moveButtons>0&&savedInst&&savedInst.homeRegion===dest,
+    assigned:assigned,jobsBefore:jobsBefore,jobsAfter:jobsAfter,moved:moved,refused:refused,
+    dexTransferredBefore:dexTransferredBefore,dexTransferredAfter:dexTransferredAfter,
+    moveButtons:moveButtons,bulkButtons:bulkButtons,savedHome:savedInst?savedInst.homeRegion:null,
+    residentNowAt:resident.homeRegion};
 };

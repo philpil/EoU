@@ -258,6 +258,7 @@ function saveSig(p){
   progSig+=';b3'+JSON.stringify([p.talentDone||{},p.veilOpen||{}]);
   progSig+=';b4'+JSON.stringify(p.batch4||{});
   progSig+=';b5'+JSON.stringify(p.batch5||{});
+  progSig+=';b6'+JSON.stringify(p.batch6||{});
   progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
@@ -289,7 +290,8 @@ function saveGame(showIndicator){
   if(!player) return;
   try{
     var pos = null;
-    if(typeof playerMesh !== 'undefined' && playerMesh){ pos = {x: playerMesh.position.x, z: playerMesh.position.z}; }
+    if(typeof b6SavePos==='function' && b6SavePos()){ pos = b6SavePos(); } /* indoors: save the outdoor door spot, never strand a reload inside */
+    else if(typeof playerMesh !== 'undefined' && playerMesh){ pos = {x: playerMesh.position.x, z: playerMesh.position.z}; }
     else if(pendingSpawn){ pos = {x: pendingSpawn.x, z: pendingSpawn.z}; }
     else if(lastSavedPos){ pos = lastSavedPos; }
     var data = {
@@ -307,7 +309,7 @@ function saveGame(showIndicator){
                 sanctuaryJobs: player.sanctuaryJobs || [], jobsToday: player.jobsToday || 0, jobsDay: player.jobsDay || 1, gameDay: player.gameDay || 1,
                 items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
-                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {}, batch5: player.batch5 || {},
+                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {}, batch5: player.batch5 || {}, batch6: player.batch6 || {},
                 waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
       position: pos
     };
@@ -354,7 +356,7 @@ function continueJourney(){
              items: sp.items || null, equipmentOwned: sp.equipmentOwned || [], equipment: sp.equipment || {}, favourites: sp.favourites || [], trackedQuest: sp.trackedQuest || null, journalNotes: sp.journalNotes || '', metNpcs: sp.metNpcs || {}, settings: sp.settings || null, bondActivities: sp.bondActivities || {},
              collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
              sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
-             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false, batch4: sp.batch4 || null, batch5: sp.batch5 || null,
+             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false, batch4: sp.batch4 || null, batch5: sp.batch5 || null, batch6: sp.batch6 || null,
              waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
   ensureCollection();
   ensureProgress();
@@ -537,7 +539,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
              band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null,
              sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1,
              items:null, equipmentOwned:[], equipment:{}, favourites:[], trackedQuest:null, journalNotes:'', metNpcs:{}, settings:null, bondActivities:{},
-             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0, batch4:null };
+             sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0, batch4:null, batch5:null, batch6:null };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; lastDayHour = 8; // every new journey begins at 08:00, on day 1
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   player.activeKinariId=player.collection[0].id;
@@ -632,6 +634,7 @@ function updateHUD(){
   byId('invShards').textContent=player.shards;
   byId('invCharm').style.display = player.flameCharm ? '' : 'none';
   byId('hudBand').innerHTML = bandPipsHTML(player.band) + '<span>Unity Band '+bandCount()+'/8</span>';
+  if(typeof renderBuffPill==='function') renderBuffPill();
   byId('abSkillName').textContent = k.skill;
   byId('abSurgeName').textContent = k.surge;
   var q = (typeof trackedQuestCard==='function' && trackedQuestCard()) || questInfo();
@@ -650,6 +653,7 @@ function updateHUD(){
   if(saveSig(player)!==lastSaveSig) scheduleSave();
 }
 function currentAreaName(){
+  if(typeof b6Inside!=='undefined' && b6Inside) return b6Inside.label+' (indoors)';
   if(!playerMesh) return 'Greenhollow';
   var x=playerMesh.position.x, z=playerMesh.position.z;
   if(Math.hypot(x,z) < 40) return 'Crosshaven';
@@ -829,7 +833,11 @@ var ACHIEVEMENTS=[
  {id:'unity-cannot-be-forced',cat:'Story',icon:'✦',name:'Unity Cannot Be Forced',desc:'Defeat Project Unity.',goal:1,reward:'The continent, breathing again',value:function(){ return (player.batch5&&player.batch5.projectUnity)?1:0; }},
  {id:'dex-keeper',cat:'Kinari',icon:'📕',name:'Dex Keeper',desc:'Bond 25 Kinari forms for the Kinari Dex.',goal:25,reward:'Dex keeper’s ribbon',value:function(){ return player.batch5&&player.batch5.dex?Object.keys(player.batch5.dex.everBonded||{}).filter(function(k){return player.batch5.dex.everBonded[k]>0;}).length:0; }},
  {id:'forager',cat:'Special',icon:'🧺',name:'Regional Forager',desc:'Gather 12 regional forage crops.',goal:12,reward:'Forager’s satchel',value:function(){ return statVal('forage'); }},
- {id:'sanctuary-network',cat:'Community',icon:'⛩',name:'Sanctuary Network',desc:'Complete Rebuild the Sanctuary Network — all eight attuned.',goal:8,reward:'Sanctuary Warden’s seal',value:function(){ return bandCount(); }}
+ {id:'sanctuary-network',cat:'Community',icon:'⛩',name:'Sanctuary Network',desc:'Complete Rebuild the Sanctuary Network — all eight attuned.',goal:8,reward:'Sanctuary Warden’s seal',value:function(){ return bandCount(); }},
+ {id:'home-sweet-home',cat:'Special',icon:'🏡',name:'Home Sweet Home',desc:'Rest in your own bed in Crosshaven.',goal:1,reward:'House key, brass and warm',value:function(){ return statVal('homeRests'); }},
+ {id:'first-round',cat:'Special',icon:'🍺',name:'First Round',desc:'Buy a tavern drink that boosts your health.',goal:1,reward:'Compass Star mug',value:function(){ return statVal('drinks'); }},
+ {id:'notice-board-hero',cat:'Community',icon:'📌',name:'Notice Board Hero',desc:'Complete 5 notice-board jobs.',goal:5,reward:'Town thanks, pinned up',value:function(){ return statVal('noticeJobs'); }},
+ {id:'sanctuary-shuffle',cat:'Kinari',icon:'⛩',name:'Sanctuary Shuffle',desc:'Move a resident Kinari to another attuned sanctuary.',goal:1,reward:'Band portal ribbon',value:function(){ return statVal('sanctuaryMoves'); }}
 ];
 function achievementValue(a){ try{ return a.value()||0; }catch(e){ return 0; } }
 function checkAchievements(silent){
@@ -854,6 +862,7 @@ function ensureProgress(){
   if(typeof ensureBatch3==='function') ensureBatch3(player);
   if(typeof ensureBatch4==='function') ensureBatch4(player);
   if(typeof ensureBatch5==='function') ensureBatch5(player);
+  if(typeof ensureBatch6==='function') ensureBatch6(player);
   var fresh=!player.honour;
   if(!player.sanctuaries) player.sanctuaries={};
   SANCT_IDS.forEach(function(id){ sanctState(id); });

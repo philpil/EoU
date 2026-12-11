@@ -4,10 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
-<link rel="icon" href="data:," />
-<title>Echoes of Unity</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27%230d201b%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2743%27%20fill%3D%27none%27%20stroke%3D%27%23d9a441%27%20stroke-width%3D%273%27/%3E%3Cpath%20d%3D%27M50%208%20L57%2043%20L92%2050%20L57%2057%20L50%2092%20L43%2057%20L8%2050%20L43%2043%20Z%27%20fill%3D%27%23f2c96b%27/%3E%3Cpath%20d%3D%27M50%2024%20L54%2046%20L76%2050%20L54%2054%20L50%2076%20L46%2054%20L24%2050%20L46%2046%20Z%27%20fill%3D%27%2317332c%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%276%27%20fill%3D%27%238ad9c2%27/%3E%3C/svg%3E" />
+<title>Echoes of Unity — Different by nature. United by bond.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Lato:wght@400;700;900&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <!-- Three.js is vendored locally (assets/three.min.js) so the whole
      project runs offline from a folder or GitHub Pages — no CDN needed. -->
 <script src="assets/three.min.js"></script>
@@ -18,7 +18,18 @@
 <!-- ================= MAIN MENU ================= -->
 <section id="menuScreen" class="screen active" aria-label="Main menu">
   <div class="menu-inner">
-    <div class="rune-ring" aria-hidden="true"><span>✦</span></div>
+    <div class="crest" aria-hidden="true"><svg viewBox="0 0 120 120" role="img" aria-label="Compass-star crest with leaf wreath">
+      <circle cx="60" cy="60" r="34" fill="none" stroke="#d9a441" stroke-width="2.5"/>
+      <path d="M60 14 L67 53 L106 60 L67 67 L60 106 L53 67 L14 60 L53 53 Z" fill="#f2c96b"/>
+      <path d="M60 32 L64.5 55.5 L88 60 L64.5 64.5 L60 88 L55.5 64.5 L32 60 L55.5 55.5 Z" fill="#17332c"/>
+      <circle cx="60" cy="60" r="6.5" fill="#8ad9c2"/>
+      <g fill="#4f9e57">
+        <ellipse cx="22" cy="88" rx="9" ry="4.5" transform="rotate(48 22 88)"/><ellipse cx="16" cy="70" rx="9" ry="4.5" transform="rotate(78 16 70)"/>
+        <ellipse cx="20" cy="50" rx="9" ry="4.5" transform="rotate(105 20 50)"/><ellipse cx="30" cy="33" rx="9" ry="4.5" transform="rotate(132 30 33)"/>
+        <ellipse cx="98" cy="88" rx="9" ry="4.5" transform="rotate(-48 98 88)"/><ellipse cx="104" cy="70" rx="9" ry="4.5" transform="rotate(-78 104 70)"/>
+        <ellipse cx="100" cy="50" rx="9" ry="4.5" transform="rotate(-105 100 50)"/><ellipse cx="90" cy="33" rx="9" ry="4.5" transform="rotate(-132 90 33)"/>
+      </g>
+    </svg></div>
     <h1 class="game-title">ECHOES<br>of <em>UNITY</em></h1>
     <p class="tagline">Different by nature · United by bond</p>
     <p class="menu-sub">The land is fractured into eight regions around Crosshaven, and Severance works to keep them apart. Take up the Unity Band, bond with your Kinari, and reconnect the continent — region by region.</p>
@@ -157,6 +168,18 @@
        they run instead of a frozen page. -->
   <div id="worldLoading" role="status" aria-live="polite">
     <div class="wl-card">
+      <div class="crest crest-small" aria-hidden="true"><svg viewBox="0 0 120 120" role="img" aria-label="Compass-star crest with leaf wreath">
+      <circle cx="60" cy="60" r="34" fill="none" stroke="#d9a441" stroke-width="2.5"/>
+      <path d="M60 14 L67 53 L106 60 L67 67 L60 106 L53 67 L14 60 L53 53 Z" fill="#f2c96b"/>
+      <path d="M60 32 L64.5 55.5 L88 60 L64.5 64.5 L60 88 L55.5 64.5 L32 60 L55.5 55.5 Z" fill="#17332c"/>
+      <circle cx="60" cy="60" r="6.5" fill="#8ad9c2"/>
+      <g fill="#4f9e57">
+        <ellipse cx="22" cy="88" rx="9" ry="4.5" transform="rotate(48 22 88)"/><ellipse cx="16" cy="70" rx="9" ry="4.5" transform="rotate(78 16 70)"/>
+        <ellipse cx="20" cy="50" rx="9" ry="4.5" transform="rotate(105 20 50)"/><ellipse cx="30" cy="33" rx="9" ry="4.5" transform="rotate(132 30 33)"/>
+        <ellipse cx="98" cy="88" rx="9" ry="4.5" transform="rotate(-48 98 88)"/><ellipse cx="104" cy="70" rx="9" ry="4.5" transform="rotate(-78 104 70)"/>
+        <ellipse cx="100" cy="50" rx="9" ry="4.5" transform="rotate(-105 100 50)"/><ellipse cx="90" cy="33" rx="9" ry="4.5" transform="rotate(-132 90 33)"/>
+      </g>
+    </svg></div>
       <div class="wl-title">Building the world…</div>
       <div class="wl-bar"><i id="wlFill"></i></div>
       <p class="wl-label" id="wlLabel">Waking the continent…</p>
@@ -180,6 +203,7 @@
       <div class="bar-label xp-label"><span>Experience</span><span id="xpText">0 XP</span></div>
       <div class="bar xp"><i id="xpBar" style="width:0%"></i></div>
       <div class="hud-band" id="hudBand" aria-label="Unity Band segments"></div>
+      <div class="buff-pill" id="buffPill" role="status" aria-label="Active drink effects" style="display:none"></div>
       <div class="hud-profile-hint">Tap for profile · outfit · skills</div>
     </div>
   </div>
@@ -279,7 +303,7 @@
       <div class="bm-grab" aria-hidden="true"></div>
       <div class="bm-toprow">
         <div>
-          <h2>✦ Unity Band</h2>
+          <h2><span class="crest-inline" aria-hidden="true">✦</span> Unity Band</h2>
           <p style="color:var(--muted);margin:3px 0 0;font-size:13.5px">Where to?</p>
         </div>
         <div class="bm-bubbles">
@@ -497,6 +521,11 @@
       <dt>Named quests</dt><dd>People with a gold diamond have work for you: the Sanctuary Warden's <i>Rebuild the Sanctuary Network</i>, Keeper Lira of the Crosshaven Rangers and her <i>A Drier Tomorrow</i> (your choice changes the reward), <i>A Greener Tomorrow</i>, <i>Tide to Table</i> (3 Azure Bloom Shells from the Azure shore), <i>A Spark of Curiosity</i> and <i>The Lost Scout</i>. Quests pay coins, and some pay items or equipment. Track them in Band → Quests.</dd>
       <dt>Forage crops &amp; regional folk</dt><dd>Each region grows its own forage crop — Heartberry, Tidepear, Pebblenut, Cloudplum, Frostbell, Sparkpod, Emberpod and Mooncap. Gather them from the labelled plants (they regrow in a few minutes), share them with your companion from the Bag, or sell them to regional folk like the Sanctuary Gardener, Harbour Keeper, Stonemason, Trail Guide, Storm Warden, Forge Tender and Marsh Herbalist, who also buy and sell basics.</dd>
       <dt>Kinari Dex</dt><dd>Band → Kinari Dex lists every Kinari form by region: ??? until scanned, greyed once scanned, in colour once bonded — with how many you hold now, how many you have ever bonded, and how many you have transferred. Tap a form for its affinity, home, evolution line and bond approach. <b>My Kinari</b> opens your Collection of caught Kinari not yet transferred.</dd>
+      <dt>Towns, buildings &amp; interiors</dt><dd>Every town — and Crosshaven — now has a full settlement kit: Town Hall, Inn/Tavern, Marketplace stalls, Kinari Centre, Med Centre, Workshop, Watchtower, a signature building (Smelter, Lighthouse, Tree Observatory, Storm Beacon, Quarry Office, Windmill, Aurora Lodge, Swamp Dock, Crosshaven's Guild Hall), a notice board and a well. Buildings with a door can be entered with Interact — taverns, Kinari Centres, Med Centres, the Guild Hall and your Crosshaven home. Your companion comes inside with you; Interact at the door to leave. Quest people keep their posts indoors now: the Sanctuary Warden and Ranger Bram in the Guild Hall, Keeper Lira in the Compass Star Tavern, Poppy, Bibi and Ivo in their region inns. The Chairman still keeps the Trials desk outdoors.</dd>
+      <dt>Your home, Med Centre &amp; Kinari Centre</dt><dd>Your home in Crosshaven has a bed (rest to heal fully and wake at 07:00), a storage chest for supplies, and a sigil wall. Med Centres heal you and your companion for 15 coins — free when you are badly hurt. Kinari Centres heal your companion for 12 coins and open your Collection and Dex.</dd>
+      <dt>Notice boards</dt><dd>Every town board pins repeatable jobs — drive off shades, gather the regional crop, scan new Kinari, chop timber — paying coins (and honour outside Crosshaven). Accept at the board, track in Band → Quests, claim back at the board. Fresh notices go up each in-game day.</dd>
+      <dt>Shops, stalls &amp; tavern drinks</dt><dd>Marketplace stalls sell Food, Gear (equipment), Crafting goods and Resources, and buy back wood, stone and forage. Taverns sell drinks for coins that boost health: Berry Cordial restores 40 Health, Ember Ale adds +20 max Health for 5 minutes, Storm Stout makes you 20% faster for 3 minutes, Mooncap Tea restores 25 Unity. Active drinks show under your vitals with a timer.</dd>
+      <dt>Moving sanctuary residents</dt><dd>Spread residents across attuned sanctuaries so more can work at once: Band → Sanctuaries → open a sanctuary → Kinari tab → <b>Move to…</b> on a resident (or <b>Move all idle</b>). Destinations show residents/capacity and free work slots. Moving cancels a working Kinari's job (slot freed, no reward), recovery carries over, and it is a relocation — the Dex transferred count does not change. Crosshaven residents can move too.</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), SPRINT toggle above the thumbstick to run without holding anything, tap-to-move, one big Interact button on the right, and the ✦ button in the centre for the midway menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>

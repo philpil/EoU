@@ -4485,7 +4485,7 @@ async function initWorld(){
       // Two species share every road now: the starter Kinari takes
       // slots 0 and 2, the region's second species slots 1 and 3 —
       // same dry-land placement rules for both.
-      var sp2 = (slot % 2 === 1 && r.kinari2) ? r.kinari2 : r.kinari;
+      var sp2 = (typeof wildSpeciesForSlot==='function') ? wildSpeciesForSlot(r, slot + (r.id.length*3)) : r.kinari;
       var wp=rp(spec[0], spec[1]);
       if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
       wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
@@ -4500,7 +4500,7 @@ async function initWorld(){
     // Wild Kinari roaming the region itself — two more per region
     [[102,.7],[132,2.6]].forEach(function(spec, slot){
       // One of the region's starter species, one of its second species
-      var sp3 = (slot === 1 && r.kinari2) ? r.kinari2 : r.kinari;
+      var sp3 = (typeof wildSpeciesForSlot==='function') ? wildSpeciesForSlot(r, slot + 4 + (r.id.length*5)) : r.kinari;
       var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
       if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
       var wm2=makeKinariMesh(KINARI[sp3], true); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
@@ -5369,6 +5369,8 @@ function kinariWorkBlock(inst, sanctId, jobId){
   var def=jobId ? sanctJobDef(jobId) : null;
   if(kinariRecovering(inst) && (!def || def.id!=='rest'))
     return 'Recovering after its last job — ready in '+fmtJobClock(inst.recoveringUntil-Date.now())+', or assign the Rest job';
+  if((inst.energy==null?80:inst.energy)<20 && (!def || def.id!=='rest'))
+    return 'Too tired to work — energy low. Feed or Rest '+KINARI[inst.species].name+' first';
   if(inst.hp < inst.maxHp*SANCT_JOB_REST_PCT && (!def || def.id!=='rest'))
     return 'Too tired to work — heal '+KINARI[inst.species].name+' in the Kinari Collection, or assign the Rest job';
   return '';
@@ -5949,6 +5951,7 @@ function refreshCompanionMesh(){
   scene.add(kinariMesh);
 }
 function setActiveCompanion(id){
+  if(typeof mountState!=='undefined'&&mountState.mounted) dismount();
   var inst=findInstance(id); if(!inst || !player || id===player.activeKinariId) return;
   if(isKinariWorking(id)){ toast(KINARI[inst.species].name+' is working at its sanctuary — collect its job from the Sanctuaries page before it can travel with you.'); return; }
   if(kinariRecovering(inst)){ toast(KINARI[inst.species].name+' is recovering after sanctuary work — Available in '+fmtJobClock(inst.recoveringUntil-Date.now())+', or clear it with the Rest job.'); return; }
@@ -6069,6 +6072,9 @@ function contextAction(){
   if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
   var shard=nearestShard(3.2);
   if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
+  if(typeof nearestVeil==='function'){ var veil=nearestVeil(5.2); if(veil) return {icon:'◈', label:'Pass Veil', sub:'Veilwalk / Veil Sense', kind:'veil', target:veil}; }
+  if(typeof nearestTalent==='function'){ var tspot=nearestTalent(5.2); if(tspot) return {icon:TALENT_DEFS[tspot.talent].icon, label:TALENT_DEFS[tspot.talent].verb, sub:tspot.talent+' · '+getCompanionDef().name, kind:'talent', target:tspot}; }
+  if(typeof mountState!=='undefined' && mountState.mounted) return {icon:'🐾', label:(mountAbility()==='Power Leap'?'Power Leap':'Dismount'), sub:getCompanionDef().name+' · '+mountAbility(), kind:'mount', target:null};
   // Gathering vs combat: whichever is genuinely nearer wins. A shade
   // only steals the button when it is right on top of you (within 2.6);
   // otherwise a marked tree/rock in reach is what Interact means. The
@@ -6099,6 +6105,9 @@ function doContextInteract(){
   if(ctx.kind==='resident'){ openResidentPanel(ctx.target); return; }
   if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
   if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
+  if(ctx.kind==='veil'){ passVeil(ctx.target); return; }
+  if(ctx.kind==='talent'){ useTalent(ctx.target); return; }
+  if(ctx.kind==='mount'){ if(mountAbility()==='Power Leap' && mountState.alt<.2){ mountState.alt=2.3; toast('🐾 Power Leap!'); tone(760,.2); } else dismount('You slip down from '+getCompanionDef().name+'.'); return; }
   if(ctx.kind==='strike'){ doAttack(); return; }
   if(ctx.kind==='skill'){ doSkill(); return; }
   if(ctx.kind==='surge'){ doSurge(); return; }
@@ -6180,6 +6189,7 @@ function gather(res){
     if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled '+(res.label?('a '+res.label):'a tree')+'. +1 Wood · +12 XP'); }
     else { player.stone++; player.gathered.stone++; gainXP(12); if(res.bonus==='essence'){ player.essence+=1; toast('You split the '+(res.label||'rock')+'. +1 Stone · +1 Essence · +12 XP'); } else { toast('You split the '+(res.label||'rock')+'. +1 Stone · +12 XP'); } }
     if(Math.random()<.6 || k.gather){ player.essence+= (k.gather?2:1); }
+    var _scout=getActiveInstance(); if(_scout&&hasPerk(_scout,'scout')&&Math.random()<.35){ player.essence+=1; toast('◈ Affinity Scout finds extra essence. +1 Essence',1800); }
     if(typeof equipmentGatherBonus==='function' && equipmentGatherBonus()>0 && Math.random()<equipmentGatherBonus()/10){ if(res.type==='tree') player.wood++; else player.stone++; toast('Your gloves find a little extra — +1 '+(res.type==='tree'?'Wood':'Stone')+'.', 1800); }
     bumpStat('gathers',1); checkAchievements();
     setTimeout(function(){ res.hp=3; res.mesh.visible=true; }, k.gather?9000:16000);
@@ -6286,18 +6296,20 @@ function doSkill(){
   var sh=nearestShade(4.4);
   if(!sh){ toast(getCompanionDef().name+' looks around — no shade in range for '+getCompanionDef().skill+'.'); return; }
   cds.skill=5; tone(880,.22); triggerCharAction('skill');
-  damageShade(sh, Math.round(player.atk*1.8), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
+  act.energy=Math.max(0,(act.energy==null?80:act.energy)-4); damageShade(sh, Math.round(player.atk*1.8*(hasPerk(act,'guardian')?1.15:1)), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
 }
 function doSurge(){
   if(!playerMesh||!player||cds.surge>0) return;
   var act2=getActiveInstance();
   if(act2 && act2.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
-  if(player.unity<25){ toast('Bond Surge needs 25 Unity.'); return; }
+  var surgeCost=hasPerk(act2,'resonance')?20:25;
+  if(player.unity<surgeCost){ toast('Bond Surge needs '+surgeCost+' Unity.'); return; }
+  if((act2.energy==null?80:act2.energy)<10){ toast(getCompanionDef().name+' is too tired to surge — Feed or Rest to restore energy.'); return; }
   var hit=[];
   shades.forEach(function(s){ if(!s.userData.dead && Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z)<5.6) hit.push(s); });
   if(!hit.length){ toast('No shades near enough for '+getCompanionDef().surge+'.'); return; }
-  cds.surge=11; player.unity-=25; tone(660,.35); triggerCharAction('surge');
-  hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6), getCompanionDef().surge+' tears through'); });
+  cds.surge=11; player.unity-=surgeCost; act2.energy=Math.max(0,(act2.energy==null?80:act2.energy)-10+(hasPerk(act2,'resonance')?8:0)); tone(660,.35); triggerCharAction('surge');
+  hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6*(hasPerk(act2,'guardian')?1.15:1)), getCompanionDef().surge+' tears through'); });
   updateHUD();
 }
 function doMend(){
@@ -6573,8 +6585,9 @@ function loop(){
   if(keys['d']||keys['arrowright']) mx+=1;
   if(joyVec.x||joyVec.y){ mx+=joyVec.x; mz+=joyVec.y; }
   var moving=false;
+  var preMoveX=playerMesh.position.x, preMoveZ=playerMesh.position.z;
   var sprint = ((keys['shift'] || sprintToggle) ? 1.55 : 1);
-  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * dt;
+  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * (typeof mountSpeedMul==='function'?mountSpeedMul():1) * dt;
   if(mx||mz){
     moveTarget=null;
     var len=Math.hypot(mx,mz); mx/=len; mz/=len;
@@ -6589,6 +6602,9 @@ function loop(){
     var d=Math.hypot(dx,dz);
     if(d<.5){ moveTarget=null; }
     else { playerMesh.position.x+=dx/d*speed; playerMesh.position.z+=dz/d*speed; playerMesh.rotation.y=Math.atan2(dx,dz); moving=true; }
+  }
+  if(typeof mountState!=='undefined' && mountState.mounted && typeof mountCanTraverse==='function' && !mountCanTraverse(playerMesh.position.x,playerMesh.position.z)){
+    playerMesh.position.x=preMoveX; playerMesh.position.z=preMoveZ; moveTarget=null;
   }
   var rad=Math.hypot(playerMesh.position.x, playerMesh.position.z);
   var maxR=WORLD_R-6;
@@ -6624,8 +6640,8 @@ function loop(){
   // corners, which used to drag the companion through the moat beside
   // the bridges; now a wet step is pulled back toward the (dry)
   // player, so the companion crosses on the deck like everything else.
-  var kx=playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
-  var kz=playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
+  var kx=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.x:playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
+  var kz=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.z:playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
   var knx=kinariMesh.position.x + (kx-kinariMesh.position.x)*Math.min(1,dt*4);
   var knz=kinariMesh.position.z + (kz-kinariMesh.position.z)*Math.min(1,dt*4);
   if(isWet(knx, knz, .5) && !isWet(playerMesh.position.x, playerMesh.position.z, .5)){
@@ -6823,7 +6839,7 @@ function loop(){
   else if(ctxNow.kind==='resident'){ promptEl.textContent='Interact — Greet '+KINARI[ctxNow.target.species].name+' at your sanctuary'; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='wild'){ promptEl.textContent='Interact — '+ctxNow.label+' '+KINARI[ctxNow.target.species].name; promptEl.classList.add('show'); }
   else if(ctxNow.kind==='shard'){ promptEl.textContent='Interact — Ember Shard'; promptEl.classList.add('show'); }
-  else if(ctxNow.kind==='gather'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
+  else if(ctxNow.kind==='gather'||ctxNow.kind==='talent'||ctxNow.kind==='veil'||ctxNow.kind==='mount'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
   else if(ctxNow.kind==='strike'||ctxNow.kind==='skill'||ctxNow.kind==='surge'){ promptEl.textContent='Interact — '+ctxNow.label+' the shade'; promptEl.classList.add('show'); }
   else promptEl.classList.remove('show');
   if(player && player.settings && player.settings.hints===false) promptEl.classList.remove('show');
@@ -6848,6 +6864,7 @@ function loop(){
   try{ checkSanctJobs(dt); }catch(e){}
   try{ updateProgressTick(dtRaw); }catch(e){}
   try{ updateBatch2HUD(dt); }catch(e){}
+  try{ updateBatch3(dt,t); }catch(e){}
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -7888,6 +7905,7 @@ function buildProfileCompanion(){
     + '<div class="prof-comp-meta"><span>Moves: <b style="color:#fff">'+def.skill+'</b> (5s) · <b style="color:#fff">'+def.surge+'</b> (11s, 25 Unity)</span></div>'
     + '<div class="prof-comp-meta"><span>Bond gift: '+(gifts.length? gifts.join(' · ') : def.bond)+'</span></div>'
     + '<p style="margin:4px 0 0;color:#d7e4d7;font-size:14px;line-height:1.55">'+def.desc+'</p>'
+    + batch3BondHTML(inst)
     + '<div class="prof-comp-actions"><button class="btn" id="profCompCollection" type="button">🎒 Kinari Collection</button>'
     + '<button class="btn primary" id="profCompHeal" type="button" '+(inst.hp>=inst.maxHp?'disabled':'')+'>'+(inst.hp>=inst.maxHp?'♥ Fully Healed':'✚ Heal — 12 Coins')+'</button></div>'
     + '</div></div>';
@@ -8408,12 +8426,16 @@ function renderKinariMenu(force){
   if(coll.length<capacity) html+='<div class="kin-card empty"><span>＋</span><b>Empty Slot</b><small>Bond wild Kinari on the roads</small></div>';
   // Locked silhouettes: undiscovered starter-line evolutions (Batch 3 roster)
   var locked=[];
-  Object.keys(STARTER_LINES).forEach(function(base){
-    var known=player.codex&&player.codex[base];
-    STARTER_LINES[base].slice(1).forEach(function(name){ locked.push({name:known?name:'???',known:!!known,base:base}); });
+  Object.keys(EVOLUTION_LINES).forEach(function(base){
+    var line=EVOLUTION_LINES[base];
+    line.slice(1).forEach(function(id){
+      var owned=coll.some(function(i){return i.species===id;});
+      var known=owned||(player.codex&&(player.codex[id]||player.codex[base]));
+      if(!owned) locked.push({name:known?KINARI[id].name:'???',known:!!known,base:base,id:id});
+    });
   });
   locked.slice(0,8).forEach(function(l){
-    html+='<div class="kin-card locked"><span class="kin-silhouette">?</span><b>'+l.name+'</b><small>'+(l.known?'Evolution — Resonance Shift (coming with Batch 3)':'Undiscovered')+'</small></div>';
+    html+='<div class="kin-card locked"><span class="kin-silhouette">?</span><b>'+l.name+'</b><small>'+(l.known?'Resonance Shift evolution of '+KINARI[l.base].name:'Undiscovered evolution')+'</small></div>';
   });
   html+='</div>';
   var sel=filtered.filter(function(i){return i.id===b2UI.kinSel;})[0]||filtered[0]||coll[0];
@@ -8440,7 +8462,8 @@ function kinariDetailHTML(inst){
     var acts=player.bondActivities[inst.id]||{};
     body='<p><b>Bond Level '+(inst.bondLevel||1)+'</b> '+hearts+'</p>'
       +'<div class="b2-bar"><i style="width:'+Math.min(100,(inst.bondXP||0)/50*100)+'%"></i></div><small>'+(inst.bondXP||0)+' / 50 bond XP to next level</small>'
-      +'<p class="bm-panel-hint">Bond needs: food, attention and travelling together. Activities grow bond XP now; companion perks arrive with Batch 3.</p>'
+      +'<p class="bm-panel-hint">Bond needs: food, attention and travelling together.</p>'
+      +batch3BondHTML(inst)
       +'<div class="b2-actions"><button type="button" class="btn" data-bond-act="pet">🤲 Pet</button>'
       +'<button type="button" class="btn" data-bond-act="feed">🍪 Feed ('+player.items.trailTreat+' treats)</button>'
       +'<button type="button" class="btn" data-bond-act="play">🎾 Play</button>'
@@ -8489,10 +8512,19 @@ function wireKinariDetail(wrap,sel){
       player.items.trailTreat--; sel.hp=Math.min(sel.maxHp,sel.hp+20); gainBondXP(sel,8);
     } else if(act==='rest'){ sel.hp=Math.min(sel.maxHp,sel.hp+10); gainBondXP(sel,3); }
     else gainBondXP(sel,act==='play'?6:4);
-    rec[act]=(rec[act]||0)+1;
+    rec[act]=(rec[act]||0)+1; applyBondActivity(sel,act);
     triggerCharAction('bond'); tone(840,.18);
     toast(KINARI[sel.species].name+' — '+act+' done. Bond grows.',2200);
     updateHUD(); renderKinariMenu(true);
+  }); });
+  wrap.querySelectorAll('[data-evolve]').forEach(function(b){ b.addEventListener('click',function(){
+    var res=performEvolution(sel.id,false);
+    if(!res.ok) toast('Resonance has not aligned yet — Experience, Bond and Essence must all be ready.',4200);
+    renderKinariMenu(true); renderBandMenu();
+  }); });
+  wrap.querySelectorAll('[data-mount-companion]').forEach(function(b){ b.addEventListener('click',function(){
+    if(sel.id!==player.activeKinariId) setActiveCompanion(sel.id);
+    toggleMount(); renderKinariMenu(true);
   }); });
 }
 
@@ -8935,3 +8967,501 @@ window.__testBatch2HUD=function(){
   toggleRadial(false);
   return {ok:!!byId('compassStrip')&&radial===7,compass:!!byId('compassStrip'),scanCard:!!byId('scanCard'),quickSlots:!!byId('quickSlots'),radial:radial};
 };
+
+/* ============================================================
+   BATCH 3 — ROSTER MESHES, TALENTS, MOUNTS, HOOKS
+   ============================================================ */
+function buildRosterKinari(k,noGlow){
+  var grp=new THREE.Group(), bodyG=new THREE.Group(); grp.add(bodyG);
+  var stage=k.stage||0, S=0.88+stage*0.24;
+  var base=new THREE.Color(k.color);
+  var bellyM=ART.std(base.clone().lerp(new THREE.Color(0xffffff),.48).getHex(),{rough:.9});
+  var bodyM=ART.std(k.color,{rough:.82}), darkM=ART.std(base.clone().multiplyScalar(.55).getHex(),{rough:.85});
+  var accentM=ART.std(new THREE.Color(k.dark||'#666666').getHex(),{rough:.7});
+  var creamM=ART.std(0xf6ead2,{rough:.88}), brownM=ART.std(0x7a5230,{rough:.8});
+  var glowM=ART.std(k.color,{rough:.35,emissive:k.color,emissiveIntensity:.55});
+  var whiteM=ART.std(0xf6f1e7,{rough:.3}), irisM=ART.std(0x2a1a10,{rough:.22});
+  var features=(k.traits||'').split(',').filter(Boolean);
+  var arch=k.arch||'fox';
+  var P={len:1.22,r:.33,y:.56,hx:.52,hy:.72,headR:.21,legR:.055,legLen:.42,muzzle:1,ear:'point',tail:'fluffy'};
+  var A={
+    fox:{len:1.3,r:.30,y:.58,hx:.55,hy:.76,headR:.19,legR:.06,ear:'point',tail:'big'},
+    wolf:{len:1.35,r:.34,y:.60,hx:.56,hy:.78,headR:.22,legR:.065,ear:'point',tail:'big'},
+    otter:{len:1.55,r:.27,y:.49,hx:.66,hy:.59,headR:.18,legR:.045,ear:'round',tail:'long',muzzle:.8},
+    buffalo:{len:1.15,r:.40,y:.55,hx:.50,hy:.68,headR:.25,legR:.07,ear:'side',tail:'thin',muzzle:1.3},
+    goat:{len:1.05,r:.36,y:.58,hx:.50,hy:.74,headR:.21,legR:.06,ear:'side',tail:'short'},
+    lynx:{len:1.32,r:.31,y:.56,hx:.54,hy:.72,headR:.20,legR:.052,ear:'tuft',tail:'plume'},
+    bird:{len:1.0,r:.30,y:.60,hx:.48,hy:.82,headR:.19,legR:.04,ear:'none',tail:'feathers',muzzle:.45},
+    capybara:{len:1.05,r:.38,y:.52,hx:.50,hy:.64,headR:.24,legR:.055,ear:'round',tail:'short',muzzle:1.25},
+    mole:{len:.95,r:.40,y:.46,hx:.44,hy:.56,headR:.23,legR:.07,ear:'round',tail:'short',muzzle:1.25},
+    turtle:{len:1.3,r:.42,y:.48,hx:.62,hy:.60,headR:.17,legR:.055,ear:'none',tail:'short',muzzle:.8},
+    deer:{len:1.2,r:.30,y:.66,hx:.54,hy:.92,headR:.19,legR:.045,legLen:.58,ear:'long',tail:'tuft',muzzle:.9},
+    cat:{len:1.25,r:.28,y:.55,hx:.52,hy:.70,headR:.20,legR:.048,ear:'point',tail:'long'},
+    armadillo:{len:1.15,r:.38,y:.50,hx:.52,hy:.58,headR:.19,legR:.06,ear:'round',tail:'long',muzzle:1.1},
+    penguin:{len:.82,r:.34,y:.58,hx:.34,hy:.88,headR:.21,legR:.05,legLen:.28,ear:'none',tail:'short',muzzle:.5,upright:true},
+    glider:{len:1.05,r:.27,y:.58,hx:.50,hy:.70,headR:.20,legR:.045,ear:'big',tail:'fluffy'},
+    ferret:{len:1.5,r:.26,y:.50,hx:.62,hy:.62,headR:.19,legR:.045,ear:'round',tail:'big'},
+    beetle:{len:1.05,r:.40,y:.48,hx:.48,hy:.56,headR:.20,legR:.055,ear:'none',tail:'short',muzzle:.7},
+    frog:{len:.9,r:.36,y:.46,hx:.42,hy:.58,headR:.26,legR:.06,ear:'none',tail:'none',muzzle:.8},
+    rhino:{len:1.25,r:.42,y:.58,hx:.56,hy:.68,headR:.25,legR:.075,ear:'side',tail:'thin',muzzle:1.2},
+    chinchilla:{len:.9,r:.34,y:.52,hx:.44,hy:.64,headR:.23,legR:.05,ear:'big',tail:'fluffy'},
+    crab:{len:.95,r:.36,y:.46,hx:.42,hy:.58,headR:.20,legR:.04,ear:'none',tail:'none',muzzle:.6},
+    puffer:{len:.9,r:.42,y:.55,hx:.42,hy:.62,headR:.24,legR:.04,ear:'none',tail:'fin',muzzle:.7},
+    firefly:{len:1.0,r:.32,y:.56,hx:.46,hy:.66,headR:.21,legR:.04,ear:'none',tail:'glow',muzzle:.7},
+    bear:{len:1.2,r:.40,y:.58,hx:.54,hy:.74,headR:.24,legR:.075,ear:'round',tail:'short',muzzle:1.1},
+    pebble:{len:.85,r:.40,y:.52,hx:.40,hy:.64,headR:.24,legR:.06,ear:'none',tail:'short',muzzle:.8},
+    mammoth:{len:1.35,r:.46,y:.66,hx:.62,hy:.80,headR:.28,legR:.09,legLen:.52,ear:'side',tail:'thin',muzzle:1.2},
+    hare:{len:1.0,r:.29,y:.58,hx:.48,hy:.72,headR:.20,legR:.05,ear:'long',tail:'puff',muzzle:.8},
+    dragon:{len:1.25,r:.30,y:.58,hx:.56,hy:.76,headR:.21,legR:.055,ear:'point',tail:'long',muzzle:1.1},
+    alpaca:{len:1.1,r:.36,y:.66,hx:.50,hy:1.0,headR:.20,legR:.05,legLen:.58,ear:'long',tail:'puff',muzzle:.9},
+    owl:{len:.85,r:.36,y:.62,hx:.36,hy:.86,headR:.27,legR:.045,legLen:.3,ear:'tuft',tail:'feathers',muzzle:.45,upright:true},
+    mushroom:{len:.85,r:.34,y:.55,hx:.38,hy:.72,headR:.24,legR:.055,legLen:.34,ear:'none',tail:'short',muzzle:.8,upright:true}
+  };
+  var src=A[arch]||A.fox; for(var key in src) P[key]=src[key];
+  function B(r,m,sx,sy,sz,x,y,z,parent){ var ms=ART.sball(r,m,sx,sy,sz,x,y,z); (parent||bodyG).add(ms); return ms; }
+  function cone(r,h,m,x,y,z,parent,seg){ var ms=new THREE.Mesh(new THREE.ConeGeometry(r,h,seg||9),m); ms.position.set(x,y,z); (parent||bodyG).add(ms); return ms; }
+  function cap(r,len,m,x,y,z,parent){ var ms=new THREE.Mesh(ART.capsule(r,len),m); ms.position.set(x,y,z); (parent||bodyG).add(ms); return ms; }
+  function has(t){ return features.indexOf(t)>=0; }
+  /* body masses */
+  var body=B(P.r,bodyM,P.len,1,.92,0,P.y,0);
+  B(P.r*.82,bellyM,P.len*.82,.72,.78,.03,P.y-.10,0);
+  B(P.r*.72,bodyM,.9,.95,.9,P.len*.34,P.y+.05,0); /* chest */
+  B(P.r*.74,bodyM,.92,.98,.92,-P.len*.34,P.y+.04,0); /* haunches */
+  if(has('spots')) for(var si=0;si<7;si++) B(.045,creamM,1,.45,1,-.35+si*.13,P.y+P.r*.82,(si%2?.16:-.16));
+  if(has('stripes')||has('bandedShell')||has('layeredShell')||has('heavyShell')||has('shell')||has('domedShell')||has('spiralShell')||has('leafShell')||has('barkShell')||has('leafPlates')){
+    var shellM=has('leafShell')||has('leafPlates')?ART.std(0x4d8a44,{rough:.85}):has('barkShell')?brownM:darkM;
+    B(P.r*1.02,shellM,P.len*.96,.72,1.02,-.03,P.y+.13,0);
+    for(var bi=0;bi<4;bi++){ var band=new THREE.Mesh(new THREE.TorusGeometry(P.r*.92,.028,8,24),accentM); band.position.set(-.36+bi*.24,P.y+.10,0); band.rotation.y=Math.PI/2; band.scale.set(1,1,.72); bodyG.add(band); }
+    if(has('spiralShell')){ var sp=new THREE.Mesh(new THREE.TorusGeometry(.20,.045,8,28),creamM); sp.position.set(-.05,P.y+.38,0); sp.rotation.x=Math.PI/2; bodyG.add(sp); }
+  }
+  if(has('rockPlates')||has('rockArmour')||has('basaltPlates')||has('plates')||has('shoulderPlates')||has('backSlabs')){
+    for(var pi=0;pi<5;pi++){ var pl=B(.16,ART.stoneMat(0x6e6257,.95),1.15,.42,1.25,-.42+pi*.21,P.y+P.r*.88,0); pl.rotation.z=(pi-2)*.08; }
+    if(has('lavaSeams')||has('glowCracks')) for(var li=0;li<4;li++) B(.035,glowM,2.4,.35,.5,-.32+li*.21,P.y+P.r*.98,0);
+  }
+  if(has('mantle')||has('bigMantle')||has('featherMantle')){
+    for(var mi=0;mi<9;mi++){ var lf=cone(.11,.42,mi%2?darkM:ART.std(0x4d7d5a,{rough:.9}),.28-mi*.09,P.y+.24,(mi%3-1)*.17); lf.rotation.z=1.15; lf.scale.z=.45; }
+  }
+  if(has('wool')||has('layeredWool')||has('fluffy')){
+    for(var wi=0;wi<12;wi++) B(.16,bellyM,1,.85,1,-.45+(wi%6)*.18,P.y+.18+Math.floor(wi/6)*.16,(wi%2?.18:-.18));
+  }
+  if(has('glowAbdomen')||has('bigGlow')) B(.24,glowM,1.25,.9,.9,-.48,P.y+.02,0);
+  if(has('spikes')) for(var qi=0;qi<14;qi++){ var q=cone(.035,.16,creamM,-.35+(qi%5)*.17,P.y+.28,((qi*37)%5-2)*.13); q.rotation.z=-.4+((qi*13)%5)*.15; }
+  /* neck + head */
+  var neck=cap(P.r*.48,.30,bodyM,P.hx-.12,P.hy-.14,0); neck.rotation.z=-.75;
+  var head=new THREE.Group(); head.position.set(P.hx,P.hy,0); bodyG.add(head);
+  B(P.headR,bodyM,1.05,.95,.92,0,0,0,head);
+  B(P.headR*.72,bellyM,1,.78,.82,P.headR*.55,-P.headR*.28,0,head); /* muzzle/cheeks */
+  if(P.muzzle>.6) B(P.headR*.42,bellyM,1.25,.72,.78,P.headR*1.05,-P.headR*.34,0,head);
+  var nose=B(.045,ART.std(0x2a1c16,{rough:.3}),1.1,.8,1.15,P.headR*1.38,-P.headR*.22,0,head);
+  if(has('beak')){ var bk=cone(.075,.24,ART.std(0xe8a33c,{rough:.55}),P.headR*1.35,-P.headR*.18,0,head); bk.rotation.z=-Math.PI/2; }
+  if(has('trunk')){ var tr=cap(.07,.42,bodyM,P.headR*1.25,-P.headR*.75,0,head); tr.rotation.z=.25; }
+  if(has('snout')||arch==='mole') B(.07,ART.std(0xe8a0a8,{rough:.6}),1.2,.75,1.2,P.headR*1.42,-P.headR*.3,0,head);
+  [-1,1].forEach(function(side){
+    var eg=new THREE.Group(); eg.position.set(P.headR*.72,P.headR*.28,side*P.headR*.58); head.add(eg);
+    var ew=new THREE.Mesh(ART.ball(has('bigEyes')?.075:.052,14,11),whiteM); ew.scale.set(.62,1,1); eg.add(ew);
+    var ir=new THREE.Mesh(ART.ball(has('bigEyes')?.042:.029,11,9),irisM); ir.position.x=.032; eg.add(ir);
+    var gl=new THREE.Mesh(ART.ball(.013,7,6),new THREE.MeshBasicMaterial({color:0xffffff})); gl.position.set(.05,.026,side*.014); eg.add(gl);
+    if(has('eyeStalks')){ var st=cap(.018,.18,bodyM,P.headR*.35,P.headR*.75,side*P.headR*.45,head); st.rotation.z=-.35; }
+    /* ears */
+    if(P.ear!=='none'){
+      var earLen=P.ear==='long'||P.ear==='big'?.42:P.ear==='tuft'?.24:.28;
+      var ear=cone(P.ear==='big'?.13:.085,earLen,bodyM,-P.headR*.35,P.headR*.95,side*P.headR*.62,head);
+      ear.rotation.x=side*.28; ear.scale.z=.55;
+      var inner=cone(.045,earLen*.62,ART.std(0xf2c9c0,{rough:.8}),-P.headR*.28,P.headR*.9,side*P.headR*.66,head); inner.rotation.x=side*.28; inner.scale.z=.4;
+      if(P.ear==='tuft'){ var tf=cone(.03,.2,darkM,-P.headR*.35,P.headR*1.35,side*P.headR*.62,head); tf.rotation.x=side*.2; }
+    }
+    if(has('antlers')||has('bigAntlers')){
+      var ant=new THREE.Group(); ant.position.set(-P.headR*.25,P.headR*.95,side*P.headR*.5); head.add(ant);
+      var main=cap(.028,has('bigAntlers')?.62:.42,brownM,0,.28,side*.08,ant); main.rotation.x=side*.35; main.rotation.z=.18;
+      for(var ti=0;ti<(has('bigAntlers')?4:3);ti++){ var tine=cap(.018,.24,brownM,-.05-ti*.02,.24+ti*.15,side*(.1+ti*.05),ant); tine.rotation.z=-.75; tine.rotation.x=side*.45; }
+      if(has('canopy')) for(var ci=0;ci<5;ci++) B(.11,ART.std(ci%2?0x4d9e57:0x7fc97f,{rough:.9}),1.25,.45,1.1,-.08+ci*.05,.62+((ci*29)%3)*.07,side*(.12+ci*.04),ant);
+    }
+    if(has('horns')||has('horn')||has('bigHorn')||has('curledHorns')||has('hornNub')){
+      if(arch==='rhino'){ var rh=cone(.07,has('bigHorn')?.52:.36,creamM,P.headR*.95,P.headR*.45,0,head); rh.rotation.z=-.45; }
+      else if(has('curledHorns')){ var ch=new THREE.Mesh(new THREE.TorusGeometry(.17,.055,9,20,Math.PI*1.45),creamM); ch.position.set(-.02,P.headR*.55,side*P.headR*.95); ch.rotation.y=Math.PI/2; head.add(ch); }
+      else { var hn=cone(.055,.34,creamM,-P.headR*.15,P.headR*1.05,side*P.headR*.72,head); hn.rotation.x=side*.55; hn.rotation.z=.25; }
+    }
+    if(has('tusks')||has('smallTusks')||has('bigTusks')){ var tk=cap(.035,has('bigTusks')?.55:.34,creamM,P.headR*1.05,-P.headR*.75,side*P.headR*.55,head); tk.rotation.z=1.15; }
+  });
+  if(has('sprout')||has('crest')||has('iceCrown')||has('mushroomCap')||has('wideCap')){
+    if(has('mushroomCap')||has('wideCap')){ var mc=B(.34,ART.std(0x8a5fa8,{rough:.75}),1.25,.42,1.25,0,P.headR*1.05,0,head); for(var di=0;di<6;di++) B(.045,creamM,1,.4,1,-.2+(di%3)*.2,P.headR*1.28,(di<3?.14:-.14),head); }
+    else for(var cri=0;cri<5;cri++){ var cr=cone(.055,.3,has('iceCrown')?ART.std(0xbfe6f5,{rough:.25,emissive:0x6fb8d8,emissiveIntensity:.25}):accentM,-.12+cri*.06,P.headR*1.15,(cri-2)*.055,head); cr.rotation.z=-.25+cri*.12; cr.scale.z=.5; }
+  }
+  if(has('antennae')) [-1,1].forEach(function(side){ var an=cap(.014,.3,darkM,P.headR*.35,P.headR*1.05,side*P.headR*.4,head); an.rotation.x=side*.5; B(.04,glowM,1,1,1,P.headR*.42,P.headR*1.45,side*P.headR*.62,head); });
+  if(has('beard')) B(.11,creamM,.8,1.25,.8,P.headR*.55,-P.headR*.95,0,head);
+  /* mane / ruff */
+  if(has('leafMane')||has('bigMane')||has('flameMane')||has('cloudMane')||has('ruff')||has('featherMantle')){
+    var maneM=has('flameMane')?ART.std(0xe0652f,{rough:.6,emissive:0xa83c12,emissiveIntensity:.35}):has('cloudMane')?ART.std(0x6a5fa8,{rough:.95}):has('leafMane')||has('bigMane')?ART.std(0x3f8a4d,{rough:.9}):darkM;
+    var n=has('bigMane')?16:11;
+    for(var mani=0;mani<n;mani++){ var ang=mani/n*Math.PI*2; var leaf=cone(.10,has('bigMane')?.46:.34,maneM,P.hx-.22+Math.cos(ang)*.10,P.hy-.08+Math.sin(ang)*.27,Math.cos(ang)*.27); leaf.rotation.z=1.25+Math.sin(ang)*.55; leaf.scale.z=.45; }
+  }
+  /* wings / membranes / fins */
+  var wingL=null,wingR=null;
+  if(has('wings')||has('bigWings')||has('leafWings')||has('smallWings')||has('membrane')||has('bigMembrane')||has('fins')||has('flippers')){
+    [-1,1].forEach(function(side){
+      var wg=new THREE.Group(); wg.position.set(.05,P.y+.22,side*P.r*.72); bodyG.add(wg);
+      var wm=has('membrane')||has('bigMembrane')?ART.std(0xbfe0ee,{rough:.65,transparent:true,opacity:.88}):accentM;
+      for(var fi=0;fi<4;fi++){ var fe=B(.20,wm,1.7-fi*.18,.16,.62,-fi*.13,-fi*.035,side*(.24+fi*.17),wg); fe.rotation.y=side*(.18+fi*.1); }
+      if(side<0) wingL=wg; else wingR=wg;
+    });
+  }
+  if(has('claws')||has('bigClaws')){
+    [-1,1].forEach(function(side){ for(var ci2=0;ci2<3;ci2++){ var cl=cone(.035,has('bigClaws')?.34:.24,creamM,P.len*.48,.14,side*.22+(ci2-1)*.09); cl.rotation.z=-1.25; } });
+  }
+  /* legs */
+  function leg(x,z,front){
+    var hip=new THREE.Group(); hip.position.set(x,P.y-.12,z); bodyG.add(hip);
+    var upper=new THREE.Mesh(ART.capsule(P.legR,P.legLen*.55),bodyM); upper.position.y=-P.legLen*.32; hip.add(upper);
+    var knee=new THREE.Group(); knee.position.y=-P.legLen*.62; hip.add(knee);
+    var lowerM=has('socks')?brownM:bodyM;
+    var lower=new THREE.Mesh(ART.capsule(P.legR*.82,P.legLen*.48),lowerM); lower.position.y=-P.legLen*.28; knee.add(lower);
+    var paw=B(P.legR*1.45,has('socks')?brownM:darkM,1.55,.62,1.25,.055,-P.legLen*.58,0,knee);
+    if(has('flippers')) paw.scale.set(2.1,.45,1.7);
+    return {hip:hip,knee:knee};
+  }
+  var legFL,legFR,legBL,legBR;
+  if(arch==='crab'){
+    legFL=leg(.28,.34,true); legFR=leg(.28,-.34,true); legBL=leg(-.30,.34); legBR=leg(-.30,-.34);
+    [-1,1].forEach(function(side){ var claw=B(has('bigClaw')&&side>0?.24:.16,bodyM,1.25,.8,1,.62,.38,side*.42); var pin=cone(.09,.28,darkM,.82,.42,side*.48); pin.rotation.z=-1.2; });
+  } else if(P.upright){
+    legFL=leg(.10,.18,true); legFR=leg(.10,-.18,true); legBL=leg(-.16,.20); legBR=leg(-.16,-.20);
+    legBL.hip.visible=false; legBR.hip.visible=false;
+    [-1,1].forEach(function(side){ var arm=cap(.045,.34,bodyM,.12,P.y+.12,side*(P.r+.08)); arm.rotation.x=side*.75; });
+  } else {
+    legFL=leg(P.len*.36,P.r*.62,true); legFR=leg(P.len*.36,-P.r*.62,true);
+    legBL=leg(-P.len*.38,P.r*.64); legBR=leg(-P.len*.38,-P.r*.64);
+  }
+  /* tail */
+  var tailG=new THREE.Group(); tailG.position.set(-P.len*.52,P.y+.10,0); bodyG.add(tailG);
+  if(P.tail==='leaf'||has('leafTail')||has('leafFan')){
+    var nleaf=has('leafFan')?5:1;
+    for(var tli=0;tli<nleaf;tli++){ var tl=cone(.16,has('leafFan')?.78:.66,ART.std(tli%2?0x4d9e57:0x7fc97f,{rough:.9}),-.22,.34,(tli-(nleaf-1)/2)*.13,tailG); tl.rotation.z=.55; tl.rotation.x=(tli-(nleaf-1)/2)*.28; tl.scale.z=.42; }
+  } else if(P.tail==='flame'||has('flameTail')){
+    for(var fli=0;fli<4;fli++){ var fl=cone(.13-fli*.018,.52,ART.std(fli%2?0xf29a3c:0xe0652f,{rough:.55,emissive:0xa83c12,emissiveIntensity:.5}),-.18-fli*.07,.24+fli*.05,(fli%2?.07:-.07),tailG); fl.rotation.z=.75; }
+  } else if(P.tail==='feathers'||has('tailFeathers')){
+    for(var fei=0;fei<5;fei++){ var fe2=B(.16,accentM,2.1,.18,.55,-.34,.12,(fei-2)*.11,tailG); fe2.rotation.y=(fei-2)*.18; }
+  } else if(P.tail!=='none'){
+    var tailLen=P.tail==='long'||has('hugeTail')?.78:P.tail==='big'?.58:P.tail==='short'?.3:.48;
+    var tc=cap(P.tail==='big'||has('hugeTail')?.13:.075,tailLen,bodyM,-tailLen*.42,.16,0,tailG); tc.rotation.z=1.05;
+    B(P.tail==='puff'?.16:.11,has('creamTip')?creamM:bellyM,1,1,1,-tailLen*.82,.34,0,tailG);
+    if(has('goldTip')) B(.07,ART.std(0xf2c96b,{rough:.35,metal:.5,emissive:0x7a5516,emissiveIntensity:.3}),1,1,1,-tailLen*.86,.38,0,tailG);
+    if(has('waveTail')){ var wt=B(.22,ART.std(0x7fc7e8,{rough:.45,transparent:true,opacity:.9}),1.7,.55,1.1,-.42,.34,0,tailG); wt.rotation.z=.5; }
+  }
+  if(has('glowSpots')||has('mintMarks')||has('lightningMark')||has('brands')){
+    for(var gi=0;gi<6;gi++) B(.04,glowM,1,.5,1,-.38+gi*.15,P.y+.12,(gi%2?P.r*.92:-P.r*.92));
+  }
+  grp.scale.set(S,S,S);
+  grp.userData.rig={bodyG:bodyG,head:head,tail:tailG,legFL:legFL,legFR:legFR,legBL:legBL,legBR:legBR,wingL:wingL,wingR:wingR};
+  if(arch==='turtle'||arch==='armadillo'||arch==='beetle') grp.userData.rig.ampMul=.55;
+  if(arch==='hare'||arch==='frog') grp.userData.rig.hop=true;
+  if(arch==='glider'||arch==='dragon'||arch==='bird'||arch==='owl'||arch==='firefly') grp.userData.rig.hoverH=.14;
+  grp.userData.artFeatures=features.concat([arch+' body plan','stage '+(stage+1)+' form']);
+  grp.userData.speciesId=k.id;
+  if(!noGlow){ var glow=new THREE.PointLight(k.color,.7,5); glow.position.y=.6; grp.add(glow); }
+  var blob=makeBlobShadow(1.5*S); blob.position.y=.03; grp.add(blob);
+  return grp;
+}
+var _origMakeKinariMesh=makeKinariMesh;
+makeKinariMesh=function(k,noGlow){
+  if(k&&k.plan==='roster') return buildRosterKinari(k,noGlow);
+  return _origMakeKinariMesh(k,noGlow);
+};
+/* Hovering roster forms bob gently; quad gait handles the rest. */
+var _origUpdateKinariGait=updateKinariGait;
+updateKinariGait=function(mesh,dt,t){
+  _origUpdateKinariGait(mesh,dt,t);
+  var rig=mesh&&mesh.userData.rig;
+  if(rig&&rig.hoverH&&mesh.visible) mesh.position.y+=rig.hoverH*(0.65+0.35*Math.sin(t*2.4+(mesh.userData.gSeed||0)));
+  if(rig&&rig.wingL&&rig.wingR){ var flap=Math.sin(t*7+(mesh.userData.gSeed||0))*.35; rig.wingL.rotation.x=flap; rig.wingR.rotation.x=-flap; }
+};
+
+/* ---------- World talents + veil barriers ---------- */
+var TALENT_SPOTS=[], VEIL_BARRIERS=[], talentBuilt=false;
+var TALENT_DEFS={
+ 'Flame':{icon:'🔥',verb:'Burn bramble',done:'The bramble burns away, revealing essence beneath.'},
+ 'Water Jet':{icon:'💧',verb:'Water the dry bed',done:'Water soaks the dry bed — shoots spring up around a gift of essence.'},
+ 'Grow':{icon:'🌿',verb:'Grow the vine',done:'The vine surges upward, flowering with essence.'},
+ 'Electric Bolt':{icon:'⚡',verb:'Charge the conductor',done:'The conductor hums awake and sheds stored essence.'},
+ 'Smash':{icon:'🪨',verb:'Smash cracked rock',done:'The cracked rock splits, spilling essence and stone.'},
+ 'Freeze':{icon:'❄',verb:'Freeze the melt pool',done:'Ice blooms across the pool, trapping bright essence in its heart.'},
+ 'Gust':{icon:'🍃',verb:'Gust the leaf pile',done:'Leaves scatter to the wind, uncovering hidden essence.'},
+ 'Veil Sense':{icon:'◈',verb:'Sense the veil',done:'Veil Sense reveals a hidden cache of essence in the gloom.'}
+};
+function buildTalentSpots(){
+  if(talentBuilt||!scene) return; talentBuilt=true;
+  ensureBatch3(player);
+  REGIONS.forEach(function(r,ri){
+    var talent=AFFINITY_TALENT[r.affinity];
+    for(var i=0;i<2;i++){
+      var a=(ri*1.7+i*2.4), rad=26+i*22;
+      var x=r.x+Math.cos(a)*rad, z=r.z+Math.sin(a)*rad;
+      var dry=findDry(x,z,r.x,r.z); x=dry[0]; z=dry[1];
+      var id=r.id+'-talent-'+i;
+      var g=new THREE.Group(); g.position.set(x,standY(x,z),z);
+      var col=KINARI[r.kinari].color;
+      var mat=ART.std(col,{rough:.55,emissive:col,emissiveIntensity:.28});
+      var stoneM=ART.stoneMat(0x9a8f7d,.95);
+      if(talent==='Flame'){ for(var b=0;b<7;b++){ var br=capMesh(.035,.8,brownMat(),(b%3-1)*.3,.4,((b*29)%3-1)*.3,g); br.rotation.z=.7-b*.18; } }
+      else if(talent==='Water Jet'||talent==='Freeze'){ var pool=new THREE.Mesh(new THREE.CircleGeometry(1.5,24),ART.std(talent==='Freeze'?0xbfe6f5:0x7a6248,{rough:.35})); pool.rotation.x=-Math.PI/2; pool.position.y=.06; g.add(pool); }
+      else if(talent==='Grow'){ var vine=capMesh(.06,1.5,ART.std(0x4d8a44,{rough:.9}),0,.75,0,g); vine.rotation.z=.25; for(var lf=0;lf<6;lf++){ var leaf=new THREE.Mesh(new THREE.ConeGeometry(.16,.42,7),ART.std(0x7fc97f,{rough:.9})); leaf.position.set(Math.sin(lf)*.35,.45+lf*.2,Math.cos(lf)*.3); leaf.rotation.z=.9; g.add(leaf);} }
+      else if(talent==='Electric Bolt'){ var pole=capMesh(.07,1.9,stoneM,0,.95,0,g); var orb=new THREE.Mesh(new THREE.OctahedronGeometry(.3),mat); orb.position.y=2.05; g.add(orb); }
+      else if(talent==='Smash'){ var rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.85),stoneM); rock.position.y=.55; rock.scale.y=.8; g.add(rock); }
+      else if(talent==='Gust'){ for(var lp=0;lp<9;lp++){ var pile=new THREE.Mesh(new THREE.ConeGeometry(.34,.22,7),ART.std(lp%2?0xc98a4d:0x9ab86a,{rough:.95})); pile.position.set((lp%3-1)*.45,.12,((lp*31)%3-1)*.45); g.add(pile);} }
+      else { var wisp=new THREE.Mesh(new THREE.OctahedronGeometry(.34),mat); wisp.position.y=1.0; g.add(wisp); }
+      var ring=new THREE.Mesh(new THREE.TorusGeometry(1.35,.045,8,36),ART.std(0xf2c96b,{rough:.35,metal:.6,emissive:0x7a5516,emissiveIntensity:.35}));
+      ring.rotation.x=Math.PI/2; ring.position.y=.09; g.add(ring);
+      var lab=labelSprite(TALENT_DEFS[talent].icon+' '+talent,'#ffe9a3',5.2); lab.position.y=2.45; g.add(lab);
+      scene.add(g);
+      var spot={id:id,region:r.id,talent:talent,x:x,z:z,mesh:g,label:lab,done:!!(player&&player.talentDone&&player.talentDone[id])};
+      if(spot.done){ g.visible=false; }
+      TALENT_SPOTS.push(spot);
+    }
+  });
+  /* Duskmire veil barriers — Veilwalk (mount) or Veil Sense companion passes */
+  var dusk=regionById('duskmire');
+  [[-38,-18],[24,34],[-12,58]].forEach(function(off,i){
+    var x=dusk.x+off[0], z=dusk.z+off[1], dry=findDry(x,z,dusk.x,dusk.z); x=dry[0]; z=dry[1];
+    var g=new THREE.Group(); g.position.set(x,standY(x,z),z);
+    var veil=new THREE.Mesh(new THREE.PlaneGeometry(7,4.6),new THREE.MeshBasicMaterial({color:0x8a6fc9,transparent:true,opacity:.34,side:THREE.DoubleSide,depthWrite:false}));
+    veil.position.y=2.3; g.add(veil);
+    [-3.5,3.5].forEach(function(px){ var post=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,4.8,10),ART.stoneMat(0x6e6257,.95)); post.position.set(px,2.4,0); g.add(post); });
+    var lab=labelSprite('◈ Veil Barrier','#cdbcf5',6); lab.position.y=5.1; g.add(lab);
+    scene.add(g);
+    var id='veil-'+i, open=!!(player&&player.veilOpen&&player.veilOpen[id]);
+    if(open) g.visible=false;
+    VEIL_BARRIERS.push({id:id,x:x,z:z,mesh:g,open:open});
+    if(!open) colliders.push({x:x,z:z,r:3.4,veilId:id});
+  });
+}
+function brownMat(){ return ART.std(0x6e4d30,{rough:.9}); }
+function capMesh(r,len,m,x,y,z,parent){ var ms=new THREE.Mesh(ART.capsule(r,len),m); ms.position.set(x,y,z); parent.add(ms); return ms; }
+function nearestTalent(maxD){
+  if(!playerMesh) return null; var best=null,bd=maxD;
+  TALENT_SPOTS.forEach(function(s){ if(s.done) return; var d=Math.hypot(playerMesh.position.x-s.x,playerMesh.position.z-s.z); if(d<bd){bd=d;best=s;} });
+  return best;
+}
+function companionTalent(){ var d=getCompanionDef(); return d.talent||AFFINITY_TALENT[d.element]; }
+function useTalent(spot){
+  if(!spot||spot.done) return false;
+  var act=getActiveInstance();
+  if(act&&act.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it before using '+spot.talent+'.'); return false; }
+  if(companionTalent()!==spot.talent){ toast('This needs the '+spot.talent+' talent — your companion knows '+companionTalent()+'. Bond a '+spot.talent+' Kinari in '+regionById(spot.region).name+' and make it your companion.'); return false; }
+  spot.done=true; spot.mesh.visible=false;
+  if(!player.talentDone) player.talentDone={}; player.talentDone[spot.id]=true;
+  player.essence+=4; if(spot.talent==='Smash') player.stone+=2;
+  if(act){ act.exp=(act.exp||0)+25; gainBondXP(act,6); }
+  spawnPortal(spot.x,spot.z,getCompanionDef().color,1.3);
+  bumpStat('talents',1); gainHonour(spot.region,20,'world talent'); checkAchievements();
+  toast(TALENT_DEFS[spot.talent].icon+' '+getCompanionDef().name+' uses '+spot.talent+'! '+TALENT_DEFS[spot.talent].done+' +4 Essence',4600);
+  tone(920,.3); updateHUD(); saveGame(false);
+  return true;
+}
+function nearestVeil(maxD){
+  if(!playerMesh) return null; var best=null,bd=maxD;
+  VEIL_BARRIERS.forEach(function(v){ if(v.open) return; var d=Math.hypot(playerMesh.position.x-v.x,playerMesh.position.z-v.z); if(d<bd){bd=d;best=v;} });
+  return best;
+}
+function passVeil(v){
+  if(!v||v.open) return false;
+  var ability=mountAbility();
+  if(ability!=='Veilwalk'&&companionTalent()!=='Veil Sense'){ toast('A veil barrier — only Veilwalk (Umbral mount) or a Veil Sense companion can pass.'); return false; }
+  v.open=true; v.mesh.visible=false;
+  if(!player.veilOpen) player.veilOpen={}; player.veilOpen[v.id]=true;
+  colliders=colliders.filter(function(c){ return c.veilId!==v.id; });
+  player.essence+=3; bumpStat('veils',1); checkAchievements();
+  toast('◈ The veil parts for you. +3 Essence',3600); tone(760,.3); updateHUD(); saveGame(false);
+  return true;
+}
+
+/* ---------- Mounts ---------- */
+var mountState={mounted:false,alt:0,flightT:0,forageT:0};
+function mountAbility(){ var d=getCompanionDef(); return d.mountAbility||AFFINITY_MOUNT[d.element]; }
+function mountEligible(inst){
+  if(!inst) return {ok:false,reason:'no companion'};
+  var def=KINARI[inst.species];
+  if(!def.mountable) return {ok:false,reason:def.name+' is too small to ride — evolved or larger forms can carry you'};
+  var need=(def.stage>=2)?3:5;
+  if((inst.bondLevel||1)<need) return {ok:false,reason:def.name+' will carry you at Bond Level '+need+' (now '+(inst.bondLevel||1)+')'};
+  if(inst.hp<=0) return {ok:false,reason:def.name+' is exhausted'};
+  if((inst.energy==null?80:inst.energy)<15) return {ok:false,reason:def.name+' is too tired to carry you — Feed or Rest first'};
+  return {ok:true,ability:mountAbility(),def:def};
+}
+function toggleMount(force){
+  var act=getActiveInstance();
+  if(mountState.mounted&&force!==true){ dismount('You slip down from '+getCompanionDef().name+'.'); return true; }
+  var el=mountEligible(act);
+  if(!el.ok){ toast('Cannot mount: '+el.reason+'.',4200); return false; }
+  mountState.mounted=true; mountState.alt=0; mountState.flightT=0;
+  if(player) player.mounted=true;
+  toast('🐾 Riding '+el.def.name+' — '+el.ability+'. Interact near your companion or press Mount again to dismount.',4600);
+  tone(700,.25); updateMountButton(); saveGame(false);
+  return true;
+}
+function dismount(msg){
+  mountState.mounted=false; mountState.alt=0; mountState.flightT=0;
+  if(typeof kinariMesh!=='undefined'&&kinariMesh) kinariMesh.scale.setScalar(1);
+  if(player) player.mounted=false;
+  if(msg) toast(msg,2800);
+  updateMountButton();
+}
+function updateMountButton(){
+  var b=byId('mountBtn'); if(!b) return;
+  var act=getActiveInstance(), el=mountEligible(act);
+  var menuOpen=(typeof isBandMenuOpen==='function'&&isBandMenuOpen())||document.querySelector('.modal.open');
+  b.style.display=(el.ok||mountState.mounted)&&!menuOpen?'':'none';
+  b.textContent=mountState.mounted?'🐾 Dismount':'🐾 Mount';
+  b.setAttribute('aria-pressed',mountState.mounted?'true':'false');
+}
+function ensureMountButton(){
+  if(byId('mountBtn')) return;
+  var b=document.createElement('button'); b.id='mountBtn'; b.type='button'; b.className='mount-btn'; b.textContent='🐾 Mount';
+  b.setAttribute('aria-label','Mount or dismount your companion');
+  b.addEventListener('click',function(e){ e.stopPropagation(); toggleMount(); });
+  document.body.appendChild(b);
+  addEventListener('keydown',function(e){ if(e.key&&e.key.toLowerCase()==='m'&&e.shiftKey) toggleMount(); });
+}
+var mountTickT=0;
+function updateBatch3(dt,t){
+  if(!player||!playerMesh||!scene) return;
+  ensureMountButton(); buildTalentSpots();
+  mountTickT-=0; if(!mountState.mounted && Math.random()<dt*2) updateMountButton();
+  var act=getActiveInstance();
+  if(mountState.mounted){
+    if(!act||act.hp<=0){ dismount('Your companion can carry you no further.'); }
+    else {
+      var ability=mountAbility();
+      /* companion carries player: kinari at player, player raised */
+      kinariMesh.position.x=playerMesh.position.x; kinariMesh.position.z=playerMesh.position.z;
+      kinariMesh.rotation.y=playerMesh.rotation.y-Math.PI/2;
+      var baseY=standY(playerMesh.position.x,playerMesh.position.z);
+      if(ability==='Flight'){
+        mountState.flightT+=dt;
+        var targetAlt=mountState.flightT>24?0:5.2;
+        mountState.alt+=(targetAlt-mountState.alt)*Math.min(1,dt*.8);
+        if(mountState.flightT>26){ dismount('Your companion glides down to land safely.'); }
+      } else if(ability==='Power Leap'){
+        mountState.alt=Math.max(0,mountState.alt-dt*7);
+      } else mountState.alt+=(0-mountState.alt)*Math.min(1,dt*5);
+      kinariMesh.position.y=baseY+.02+mountState.alt;
+      kinariMesh.scale.setScalar(1.45); playerMesh.position.y=baseY+.82+mountState.alt;
+      updateKinariGait(kinariMesh,dt,t);
+      mountTickT-=dt;
+      if(mountTickT<=0){
+        mountTickT=1;
+        act.energy=Math.max(0,(act.energy==null?80:act.energy)-1);
+        if(ability==='Forager'&&Math.random()<.45){ player.essence+=1; toast('🌿 Forager: '+getCompanionDef().name+' picks essence-rich forage as you ride. +1 Essence',2400); updateHUD(); }
+        if(ability==='Stormlight'&&window.__lantern&&(timeHours>=18||timeHours<6)) window.__lantern.intensity=Math.max(window.__lantern.intensity,3.6);
+        updateMountButton();
+      }
+    }
+  }
+  /* veil barriers gently shimmer */
+  VEIL_BARRIERS.forEach(function(v,i){ if(!v.open&&v.mesh.visible) v.mesh.rotation.y=Math.sin(t*.5+i)*.12; });
+}
+/* Mount speed + terrain rules are applied in the loop patches below
+   via these helpers. */
+function mountSpeedMul(){ return mountState.mounted?1.65:1; }
+function mountCanTraverse(x,z){
+  if(!mountState.mounted) return true;
+  var ability=mountAbility();
+  if(ability==='Flight'&&mountState.alt>1.2) return true;
+  if(ability==='Water Rider'||ability==='Ice Walker'||ability==='Lava Walker') return true;
+  return !isWet(x,z,.5);
+}
+
+/* ---------- Test hooks ---------- */
+window.__testSpeciesMigration=function(){
+  var fake={collection:[{id:'k900_magmole',species:'magmole',bondLevel:4,bondXP:20,hp:40,maxHp:71,homeRegion:'embercrag',originRegion:'embercrag'},
+    {id:'k901_gloomweaver',species:'gloomweaver',bondLevel:2,bondXP:5,hp:30,maxHp:56,homeRegion:'duskmire',originRegion:'duskmire'}],
+    sanctuaryResidents:['magmole','zephyray'],codex:{magmole:'bonded',aurorowl:'scanned'},talentDone:{},veilOpen:{}};
+  var before=fake.collection.length;
+  ensureBatch3(fake);
+  return {ok:fake.collection.length===before&&fake.collection[0].species==='warmole'&&fake.collection[1].species==='velvkit'&&fake.collection[0].bondLevel===4&&fake.collection[0].hp===40&&fake.sanctuaryResidents[1]==='driftkit'&&fake.codex.warmole==='bonded'&&fake.codex.chillchick==='scanned',
+    species:fake.collection.map(function(i){return i.species;}),residents:fake.sanctuaryResidents,codex:fake.codex,count:fake.collection.length};
+};
+window.__testEvolution=function(){
+  if(!player) return {ok:false,reason:'no player'};
+  ensureCollection(); ensureBatch3(player);
+  var inst=getCollection().filter(function(i){return i.species==='leafkit';})[0];
+  var created=false;
+  if(!inst){ inst=makeKinariInstance('leafkit',{homeRegion:draft.homeRegion,originRegion:'greenhollow'}); player.collection.push(inst); created=true; }
+  var prevEssence=player.essence;
+  inst.exp=200; inst.bondLevel=Math.max(inst.bondLevel||1,3); player.essence=Math.max(player.essence,20);
+  var st=evolutionState(inst);
+  var res=performEvolution(inst.id,false);
+  var after=inst.species;
+  /* restore test individual to Leafkit so the hook is repeatable and
+     does not permanently alter Phil's companion unless it already was */
+  if(created){ player.collection=player.collection.filter(function(i){return i.id!==inst.id;}); }
+  else { inst.species='leafkit'; inst.maxHp=kinariMaxHp('leafkit')+Math.max(0,((inst.bondLevel||1)-1)*6); inst.hp=Math.min(inst.hp,inst.maxHp); if(inst.id===player.activeKinariId) refreshCompanionMesh(); }
+  player.essence=prevEssence;
+  return {ok:!!res.ok&&after==='bramblefox'&&st.ready,from:res.from,to:after,ready:st.ready,req:st.req,created:created};
+};
+window.__testTalents=function(){
+  if(!player||!playerMesh) return {ok:false,reason:'no player in world'};
+  buildTalentSpots();
+  var act=getActiveInstance(); if(!act) return {ok:false,reason:'no companion'};
+  var talent=companionTalent();
+  var spot=TALENT_SPOTS.filter(function(s){return s.talent===talent&&!s.done;})[0]||TALENT_SPOTS.filter(function(s){return s.talent===talent;})[0];
+  if(!spot) return {ok:false,reason:'no spot for '+talent,spots:TALENT_SPOTS.length};
+  var wasDone=spot.done, prevEssence=player.essence;
+  spot.done=false; spot.mesh.visible=true;
+  playerMesh.position.set(spot.x+1.6,standY(spot.x+1.6,spot.z),spot.z); moveTarget=null;
+  var ctx=contextAction();
+  var used=useTalent(spot);
+  var gained=player.essence-prevEssence;
+  /* restore so Phil can still do it for real */
+  spot.done=wasDone; spot.mesh.visible=!wasDone; if(player.talentDone) delete player.talentDone[spot.id]; player.essence=prevEssence;
+  return {ok:used&&gained>=4,talent:talent,spot:spot.id,ctxKind:ctx.kind,ctxLabel:ctx.label,gained:gained,totalSpots:TALENT_SPOTS.length,veils:VEIL_BARRIERS.length};
+};
+window.__testMount=function(){
+  if(!player||!playerMesh) return {ok:false,reason:'no player in world'};
+  ensureCollection(); ensureBatch3(player);
+  var prevActive=player.activeKinariId;
+  var inst=getCollection().filter(function(i){return KINARI[i.species]&&KINARI[i.species].mountable;})[0];
+  var created=false;
+  if(!inst){ inst=makeKinariInstance('grovecrest',{homeRegion:draft.homeRegion,originRegion:'greenhollow',bondLevel:5}); player.collection.push(inst); created=true; }
+  var prevBond=inst.bondLevel, prevEnergy=inst.energy;
+  inst.bondLevel=Math.max(inst.bondLevel||1,5); inst.energy=90; inst.hp=Math.max(inst.hp,10);
+  player.activeKinariId=inst.id; refreshCompanionMesh();
+  var el=mountEligible(inst);
+  var mounted=toggleMount(true);
+  var speedMul=mountSpeedMul();
+  dismount();
+  player.activeKinariId=prevActive; inst.bondLevel=prevBond; inst.energy=prevEnergy;
+  if(created) player.collection=player.collection.filter(function(i){return i.id!==inst.id;});
+  refreshCompanionMesh(); syncResidents();
+  return {ok:!!(el.ok&&mounted&&speedMul>1),species:inst.species,ability:el.ability,eligible:el.ok,speedMul:speedMul,mountedAfter:mountState.mounted};
+};
+window.__testRoster=function(){
+  var ids=canonicalSpeciesIds(), built=0, distinct={}, failures=[];
+  ids.forEach(function(id){
+    try{ var m=makeKinariMesh(KINARI[id],true); var n=0; m.traverse(function(o){if(o.isMesh)n++;});
+      if(n>5) built++; else failures.push(id+':'+n);
+      distinct[(KINARI[id].arch||KINARI[id].plan||'quad')+':'+(KINARI[id].traits||id)]=1;
+    }catch(e){ failures.push(id+':'+e.message); }
+  });
+  var pools={}; REGIONS.forEach(function(r){ pools[r.id]=(REGION_KINARI_POOL[r.id]||[]).slice(); });
+  return {ok:failures.length===0&&built===ids.length,species:ids.length,built:built,distinctDesigns:Object.keys(distinct).length,failures:failures,pools:pools,
+    legacyInWorld:ids.filter(function(id){return SPECIES_MIGRATION[id];})};
+};
+function batch3BondHTML(inst){
+  if(!inst||typeof companionStatus!=='function') return '';
+  var st=companionStatus(inst), ev=evolutionState(inst), def=KINARI[inst.species];
+  var perks=companionPerks(inst).map(function(p){
+    return '<div class="b3-perk'+(p.unlocked?' on':'')+'"><b>'+(p.unlocked?'✦':'🔒')+' '+p.name+'</b><small>Bond Lv '+p.level+' · '+p.desc+'</small></div>';
+  }).join('');
+  var evo='';
+  if(ev.final) evo='<div class="b3-evo"><b>✦ Final form</b><small>'+def.name+' has completed its Resonance Shift line.</small></div>';
+  else {
+    var r=ev.req,h=ev.have;
+    evo='<div class="b3-evo"><b>✦ Resonance Shift → '+r.nextName+'</b>'
+      +'<small>Experience '+Math.min(h.exp,r.exp)+' / '+r.exp+' · Bond Lv '+h.bond+' / '+r.bond+' · Essence '+h.essence+' / '+r.essence+'</small>'
+      +'<button type="button" class="btn primary" data-evolve="1" '+(ev.ready?'':'disabled')+'>'+(ev.ready?'Resonance Shift — Evolve!':'Resonance not yet aligned')+'</button></div>';
+  }
+  var mel=mountEligible(inst);
+  return '<div class="b3-status"><span>Mood<b>'+st.moodLabel+' '+st.mood+'</b></span><span>Energy<b>'+st.energyLabel+' '+st.energy+'</b></span>'
+    +'<span>Talent<b>'+(def.talent||AFFINITY_TALENT[def.element])+'</b></span><span>Mount<b>'+(def.mountAbility||AFFINITY_MOUNT[def.element])+'</b></span></div>'
+    +'<div class="b3-perks">'+perks+'</div>'+evo
+    +'<div class="b2-actions"><button type="button" class="btn" data-mount-companion="1" '+(mel.ok?'':'disabled')+'>🐾 '+(mel.ok?'Mount '+def.name:'Mount — '+mel.reason)+'</button></div>';
+}

@@ -100,28 +100,28 @@ var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral 
 // the start) and Stormvale north-west. Each region's four sub-locations
 // run Early -> Main -> Mid -> Late, outward from Crosshaven.
 var REGIONS = [
-  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', kinari2:'strideroot', x:-450, z:30, ground:0x3f7a44, townSub:1,
+  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', kinari2:'mossfawn', x:-450, z:30, ground:0x3f7a44, townSub:1,
    subs:[['Fernbridge',108,12],['Meadow Trail',24,84],['Willowmere',-48,-72],["The Ancients' Grove",-114,30]],
    desc:'Dense ancient forest in the west — a river runs east from Willowmere, past Mosslight Falls, to Crosshaven. Your journey begins on the Meadow Trail.'},
-  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', kinari2:'gloomweaver', x:-495, z:495, ground:0x3a3348, townSub:1,
+  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', kinari2:'velvkit', x:-495, z:495, ground:0x3a3348, townSub:1,
    subs:[['Reedhollow',90,-78],['Mirelight Bog',12,12],['The Mirewoods',-72,-48],['The Sunken Temple',-102,78]],
    desc:'Misty swamp and bog on the south-west coast — dark water, boardwalks, dead trees, and glowing purple crystals and mushrooms in the gloom.'},
-  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', kinari2:'tideback', x:30, z:555, ground:0x3d7a8a, townSub:0,
+  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', kinari2:'shoalback', x:30, z:555, ground:0x3d7a8a, townSub:0,
    subs:[['Tidewatch',0,-108],['Sapphire Bay',48,-18],['Coral Spire',90,60],['The Blue Grotto',-72,90]],
    desc:'Mostly open water — a bay and archipelago of green islands, cliffs and sand beaches in the southern sea, joined by a bridge and sea routes between the isles.'},
-  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', kinari2:'shardwyrm', x:600, z:30, ground:0x7a6a4d, townSub:1,
+  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', kinari2:'dustillo', x:600, z:30, ground:0x7a6a4d, townSub:1,
    subs:[['Stonebridge',-102,24],['Terrace Fields',-30,-48],['The Great Quarry',36,54],['Ruined Bastion',90,-42]],
    desc:'Towering cliffs, canyons and the Great Quarry in the east, where a waterfall spills off the cliffs and Cragkid never loses its footing.'},
-  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', kinari2:'volthare', x:-555, z:-555, ground:0x5d6b8a, townSub:1,
+  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', kinari2:'sparkmew', x:-555, z:-555, ground:0x5d6b8a, townSub:1,
    subs:[['Thunder Moor',96,90],['Voltstead',24,30],['Stormwatch Tower',-48,-24],['The Conductor Spire',-96,-90]],
    desc:'Dark storm highlands in the north-west — jagged peaks, rolling thunder, and Voltstead\u2019s conductor tower drinking the lightning.'},
-  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', kinari2:'magmole', x:615, z:615, ground:0x6e4530, townSub:2,
+  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', kinari2:'warmole', x:615, z:615, ground:0x6e4530, townSub:2,
    subs:[['Cinder Fields',-96,-90],['Ashen Plateau',0,18],['Cinderhold',-78,66],['Ashen Crown',90,54],['Emberwatch',-60,110]],
    desc:'A volcanic massif in the far south-east — lava rivers, Cinderhold\u2019s forges, and the smoking cone of Ashen Crown. Elder Kaen keeps the Ashen Plateau.'},
-  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', kinari2:'zephyray', x:0, z:-450, ground:0x6f9a8a, townSub:1,
+  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', kinari2:'driftkit', x:0, z:-450, ground:0x6f9a8a, townSub:1,
    subs:[['Windrest',0,102],['Aerlith',0,12],['Skybridge Flats',72,-42],['Cloudspire Peak',-24,-96]],
    desc:'Floating islands in the sky above the northern approach, joined by bridges — the city of Aerlith rides the winds, with no ground beneath it but cloud.'},
-  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', kinari2:'aurorowl', x:615, z:-615, ground:0xb9cdd6, townSub:1,
+  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', kinari2:'chillchick', x:615, z:-615, ground:0xb9cdd6, townSub:1,
    subs:[['Icetide Ruins',-96,96],['Pinewhite',-24,30],['Aurora Lake',48,-78],['Glacierpoint',90,-96],['Frosthollow',-84,48]],
    desc:'The highest ground on the continent, far north-east — a snowy mountain range, glaciers and frozen lakes under the aurora.'}
 ];
@@ -209,7 +209,8 @@ function ensureCollection(){
   var starterSpecies=getRegion().kinari;
   var coll=[makeKinariInstance(starterSpecies, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   var seen={}; seen[starterSpecies]=1;
-  (player.sanctuaryResidents||[]).forEach(function(sp){
+  (player.sanctuaryResidents||[]).forEach(function(sp0){
+    var sp=(typeof migrateSpeciesId==='function')?migrateSpeciesId(sp0):sp0;
     if(!KINARI[sp]) return;
     var org=null; REGIONS.forEach(function(r){ if(r.kinari===sp || r.kinari2===sp) org=r.id; });
     coll.push(makeKinariInstance(sp, {homeRegion:draft.homeRegion, originRegion:org}));
@@ -254,6 +255,7 @@ function saveSig(p){
   var progSig=''; if(p.honour) progSig=REGIONS.map(function(r){ return p.honour[r.id]||0; }).join(',');
   if(p.sanctuaries) progSig+=';'+Object.keys(p.sanctuaries).sort().map(function(k){ return k+':'+(p.sanctuaries[k].level||1)+':'+(p.sanctuaries[k].harmony||0); }).join(',');
   if(p.achievements && p.achievements.unlocked) progSig+=';ach'+Object.keys(p.achievements.unlocked).length;
+  progSig+=';b3'+JSON.stringify([p.talentDone||{},p.veilOpen||{}]);
   progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
@@ -303,7 +305,7 @@ function saveGame(showIndicator){
                 sanctuaryJobs: player.sanctuaryJobs || [], jobsToday: player.jobsToday || 0, jobsDay: player.jobsDay || 1, gameDay: player.gameDay || 1,
                 items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
-                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0),
+                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted,
                 waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
       position: pos
     };
@@ -350,7 +352,7 @@ function continueJourney(){
              items: sp.items || null, equipmentOwned: sp.equipmentOwned || [], equipment: sp.equipment || {}, favourites: sp.favourites || [], trackedQuest: sp.trackedQuest || null, journalNotes: sp.journalNotes || '', metNpcs: sp.metNpcs || {}, settings: sp.settings || null, bondActivities: sp.bondActivities || {},
              collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
              sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
-             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0,
+             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false,
              waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
   ensureCollection();
   ensureProgress();
@@ -493,11 +495,11 @@ byId('btnPack').addEventListener('click', function(){ byId('invRow').classList.t
 function renderCodexKinari(){
   var el=byId('codexKinari'); if(!el) return;
   el.innerHTML='';
-  Object.keys(KINARI).forEach(function(id){
-    var k=KINARI[id], info=WILD_INFO[id];
+  Object.keys(KINARI).filter(function(id){return !KINARI[id].legacy;}).forEach(function(id){
+    var k=KINARI[id], info=WILD_INFO[id]||{behaviour:k.desc,clue:'Scan it with the Unity Band.'};
     var st = (player && player.codex) ? (player.codex[id]||'') : '';
     var road='';
-    REGIONS.forEach(function(r){ if(r.kinari===id || r.kinari2===id) road=r.name; });
+    REGIONS.forEach(function(r){ if(r.kinari===id || r.kinari2===id || (typeof REGION_KINARI_POOL!=='undefined'&&(REGION_KINARI_POOL[r.id]||[]).indexOf(id)>=0)) road=r.name; });
     var d=document.createElement('div'); d.className='region';
     d.innerHTML='<span class="lock">'+(st==='bonded'?'Bonded':st==='scanned'?'Scanned':'Not yet met')+'</span><h3 style="color:'+k.css+'">'+k.name+' — '+k.species+'</h3><p>'
       + (st ? ('<b>Behaviour:</b> '+info.behaviour+'<br><i>'+info.clue+'</i>') : ('A wild '+k.name+' roams the road to '+road+'. Find it on the road and scan it with the Unity Band to learn its behaviour.'))
@@ -664,6 +666,7 @@ function currentAreaName(){
 }
 function gainXP(n){
   player.xp+=n;
+  var _act=(typeof getActiveInstance==='function')?getActiveInstance():null; if(_act) _act.exp=(_act.exp||0)+n;
   while(player.xp>=xpForLevel(player.level)){
     player.xp-=xpForLevel(player.level); player.level++;
     player.maxHp+=12; player.atk+=2; player.def+=1; player.maxUnity+=5;
@@ -806,7 +809,10 @@ var ACHIEVEMENTS=[
  {id:'gatherer',cat:'Special',icon:'🧺',name:'Gatherer',desc:'Gather 25 wood and stone from the wilds.',goal:25,reward:'Gatherer’s basket',value:function(){ return statVal('gathers'); }},
  {id:'healer',cat:'Special',icon:'✚',name:'Kind Hands',desc:'Heal Kinari 5 times in the Collection.',goal:5,reward:'Healer’s ribbon',value:function(){ return statVal('heals'); }},
  {id:'essence-keeper',cat:'Special',icon:'✦',name:'Essence Keeper',desc:'Hold 50 Essence at once.',goal:50,reward:'Essence phial',value:function(){ return player.essence||0; }},
- {id:'well-provided',cat:'Special',icon:'◉',name:'Well Provided',desc:'Hold 200 coins at once.',goal:200,reward:'Coin purse, embroidered',value:function(){ return player.gold||0; }}
+ {id:'well-provided',cat:'Special',icon:'◉',name:'Well Provided',desc:'Hold 200 coins at once.',goal:200,reward:'Coin purse, embroidered',value:function(){ return player.gold||0; }},
+ {id:'resonance-shift',cat:'Kinari',icon:'✦',name:'Resonance Shift',desc:'Evolve a Kinari when Experience, Bond and Essence align.',goal:1,reward:'Resonance crystal shard',value:function(){ return statVal('evolutions'); }},
+ {id:'world-talent',cat:'Exploration',icon:'🌿',name:'World Talent',desc:'Use a companion world talent — Flame, Grow, Smash and kin.',goal:1,reward:'Talent keeper’s mark',value:function(){ return statVal('talents'); }},
+ {id:'veilwalker',cat:'Exploration',icon:'◈',name:'Veilwalker',desc:'Pass a Duskmire veil barrier with Veilwalk or Veil Sense.',goal:1,reward:'Veil-thread cloak pin',value:function(){ return statVal('veils'); }}
 ];
 function achievementValue(a){ try{ return a.value()||0; }catch(e){ return 0; } }
 function checkAchievements(silent){
@@ -828,6 +834,7 @@ function checkAchievements(silent){
 function ensureProgress(){
   if(!player) return;
   if(typeof ensureBatch2==='function') ensureBatch2(player);
+  if(typeof ensureBatch3==='function') ensureBatch3(player);
   var fresh=!player.honour;
   if(!player.sanctuaries) player.sanctuaries={};
   SANCT_IDS.forEach(function(id){ sanctState(id); });
@@ -861,4 +868,248 @@ function ensureProgress(){
     player.stats.scans=Math.max(player.stats.scans||0, codexCount());
     checkAchievements(true); // already-earned achievements unlock quietly, once
   }
+}
+
+/* ============================================================
+   BATCH 3 — CANONICAL ROSTER SPECIES, RESONANCE SHIFT,
+   COMPANION STATUS/PERKS, WORLD TALENTS + MOUNTS (data/logic)
+   Roster names/designs: prototype-design roster posters.
+   ============================================================ */
+var SPECIES_MIGRATION={magmole:'warmole',tideback:'shoalback',strideroot:'mossfawn',volthare:'sparkmew',shardwyrm:'dustillo',aurorowl:'chillchick',zephyray:'driftkit',gloomweaver:'velvkit'};
+var AFFINITY_TALENT={Ember:'Flame',Tide:'Water Jet',Verdant:'Grow',Storm:'Electric Bolt',Terra:'Smash',Frost:'Freeze',Gale:'Gust',Umbral:'Veil Sense'};
+var AFFINITY_MOUNT={Ember:'Lava Walker',Tide:'Water Rider',Verdant:'Forager',Storm:'Stormlight',Terra:'Power Leap',Frost:'Ice Walker',Gale:'Flight',Umbral:'Veilwalk'};
+/* forms: [id,name,desc,skill,surge,traits] stage is position in line.
+   Starter lines list only evolved forms (base already defined above). */
+var B3_LINES=[
+ {region:'greenhollow',affinity:'Verdant',color:0x7fc97f,css:'#7fc97f',dark:'#4f9e57',arch:'fox',base:'leafkit',forms:[
+  ['bramblefox','Bramblefox','A lankier young fox with a cream muzzle, spotted green back, leafy neck ruff, leaf crest and one very large upright leaf tail.','Bramble Rush','Grove Surge','leafMane,leafTail,spots,socks,crest'],
+  ['grovecrest','Grovecrest','A taller, regal fox with a fuller dark-green leaf mane, a broad multi-leaf tail fan and calm, confident eyes.','Verdant Pounce','Canopy Benediction','bigMane,leafFan,spots,socks,crest']]},
+ {region:'embercrag',affinity:'Ember',color:0xe0654f,css:'#e0654f',dark:'#b8432c',arch:'fox',base:'cinderpup',forms:[
+  ['ashrunner','Ashrunner','A leaner ember fox with an orange neck ruff and a tail that trails sparks as it runs.','Ash Dash','Cinder Cyclone','flameMane,flameTail,spots'],
+  ['hearthfang','Hearthfang','A large wolf-fox with a full flame mane and a great dark-orange tail, warm as a hearth and twice as fierce.','Hearth Fang','Inferno Howl','bigMane,flameTail,crest']]},
+ {region:'azure',affinity:'Tide',color:0x4aa3c7,css:'#4aa3c7',dark:'#2f7ba0',arch:'otter',base:'ripplekin',forms:[
+  ['streamskip','Streamskip','A sleeker river otter whose white wave stripe brightens as it skips across the current.','Stream Skip','Whirlpool Waltz','waveStripe,finTail,crest'],
+  ['tidestrider','Tidestrider','A tall, crest-crowned otter with a huge wave-shaped tail that can turn a tide.','Tide Stride','Oceanic Surge','waveStripe,waveTail,crest,fins']]},
+ {region:'stormvale',affinity:'Storm',color:0x8a7fd6,css:'#a79bf0',dark:'#5d4fa8',arch:'buffalo',base:'rumblecalf',forms:[
+  ['stormbrow','Stormbrow','A stronger buffalo with gold horns and a storm-cloud mane that crackles before rain.','Storm Brow','Thunderhead Charge','cloudMane,horns,brands'],
+  ['thundercrest','Thundercrest','A massive buffalo beneath a huge purple storm mane, gold horns raised to call the thunder down.','Thunder Crest','Tempest Stampede','bigMane,horns,brands,crest']]},
+ {region:'stonefall',affinity:'Terra',color:0xb08d57,css:'#c9a86a',dark:'#8a6a3d',arch:'goat',base:'cragkid',forms:[
+  ['ridgehorn','Ridgehorn','A young mountain goat with swept stone horns and a sure step on every ridge.','Ridge Charge','Stonefall Slam','horns,plates,beard'],
+  ['summitram','Summitram','A great ram with huge curled stone horns and a shaggy cream ruff, sovereign of the high cliffs.','Summit Ram','Avalanche Horns','curledHorns,bigMane,plates']]},
+ {region:'frostmere',affinity:'Frost',color:0xdceef5,css:'#dceef5',dark:'#9fc3d4',arch:'lynx',base:'flurrynx',forms:[
+  ['rimepounce','Rimepounce','A sleeker lynx with a shaggy frost ruff and paws that barely dent the snow.','Rime Pounce','Sleet Ambush','iceShards,plumeTail,tufts,ruff'],
+  ['borealynx','Borealynx','A large lynx with a full white-and-blue mane, silent beneath the aurora.','Boreal Fang','Aurora Blizzard','bigMane,iceShards,plumeTail,tufts']]},
+ {region:'skyridge',affinity:'Gale',color:0x9fd8e8,css:'#9fd8e8',dark:'#5fa8bf',arch:'bird',base:'breezebeak',forms:[
+  ['crestwing','Crestwing','A young griffin-like bird with layered blue wing feathers and a proud crest.','Crest Dive','Zephyr Spiral','wings,crest,tailFeathers,beak'],
+  ['aeralon','Aeralon','A majestic griffin-eagle with huge blue-and-cream wings that span the Skyridge currents.','Aeralon Strike','Celestial Cyclone','bigWings,crest,tailFeathers,beak']]},
+ {region:'duskmire',affinity:'Umbral',color:0x8a6fc9,css:'#a68ae0',dark:'#5f439e',arch:'capybara',base:'mirekip',forms:[
+  ['bogstride','Bogstride','A bigger bog-kin with a leafy green-and-purple mantle across its shaggy back.','Bog Stride','Mire Mantle','mantle,glowSpots,wideMouth'],
+  ['mirehaven','Mirehaven','A large, gentle capybara-kin beneath a heavy purple leaf mantle — a haven in the gloom.','Haven Guard','Veil of the Mire','bigMantle,glowSpots,wideMouth,crest']]},
+ /* Replacement lines for the eight invented species */
+ {region:'embercrag',affinity:'Ember',color:0xa9744f,css:'#d99a68',dark:'#6e4526',arch:'mole',forms:[
+  ['warmole','Warmole','A round brown mole-bear that burrows through Embercrag warm earth and naps in ash.','Warm Dig','Ember Burrow','claws,round,snout'],
+  ['furnapaw','Furnapaw','A bigger burrower with a dark back and great furnace-warm claws.','Furnace Claw','Kiln Collapse','bigClaws,darkBack,snout'],
+  ['emberburrow','Emberburrow','A heavy burrower with glowing orange back stripes and huge pale claws that can shift cooled lava.','Lava Burrow','Eruption Den','bigClaws,glowStripes,darkBack']]},
+ {region:'azure',affinity:'Tide',color:0x5aa7c9,css:'#7fc7e8',dark:'#356f8f',arch:'turtle',forms:[
+  ['shoalback','Shoalback','A small blue sea turtle that paddles the Azure shallows, shell bright as wet slate.','Shoal Snap','Breaker Shell','shell,flippers'],
+  ['reefroam','Reefroam','A bigger turtle with a domed reef-patterned shell, roaming from isle to isle.','Reef Ram','Coral Current','domedShell,flippers,spots'],
+  ['atollback','Atollback','A large turtle with a spiral-patterned shell and spotted flippers — a living atoll.','Atoll Slam','Tidal Bastion','spiralShell,flippers,spots']]},
+ {region:'greenhollow',affinity:'Verdant',color:0xc9a06a,css:'#e0bc85',dark:'#8a6a3d',arch:'deer',forms:[
+  ['mossfawn','Mossfawn','A tan spotted fawn with a leaf sprout between its ears and a leaf tuft tail.','Moss Kick','Fern Frolic','sprout,spots,leafTail'],
+  ['fernhart','Fernhart','A young deer with small leafy antlers and a fern ruff at its chest.','Fern Charge','Thicket Leap','antlers,ruff,spots'],
+  ['canopystag','Canopystag','A noble stag whose branching antlers carry a living leaf canopy.','Canopy Charge','Ancient Grove Call','bigAntlers,canopy,ruff,spots']]},
+ {region:'stormvale',affinity:'Storm',color:0x9a7fd6,css:'#bdb0f0',dark:'#6650a8',arch:'cat',forms:[
+  ['sparkmew','Sparkmew','A purple kitten with a gold tail tip and ear marks that spark when it purrs.','Spark Pounce','Static Purr','goldTip,earMarks,longTail'],
+  ['voltpounce','Voltpounce','A sleek storm cat with a lightning flank mark and a purple ruff.','Volt Pounce','Thunderstalk','lightningMark,ruff,longTail']]},
+ {region:'stonefall',affinity:'Terra',color:0xc4a878,css:'#dcc49a',dark:'#8a744d',arch:'armadillo',forms:[
+  ['dustillo','Dustillo','A tan armadillo-kin in a banded shell, forever dusting itself in Stonefall scree.','Dust Roll','Scree Shield','bandedShell,claws'],
+  ['stratillo','Stratillo','A bigger armadillo whose layered shell reads like strata in a cliff face.','Strata Slam','Quarry Roll','layeredShell,claws'],
+  ['bastillo','Bastillo','A heavy armadillo with big grey digging claws and a fortress shell.','Bastion Roll','Fortress Quake','heavyShell,bigClaws']]},
+ {region:'frostmere',affinity:'Frost',color:0xa8cfe8,css:'#c4e2f5',dark:'#6f9ab8',arch:'penguin',forms:[
+  ['chillchick','Chillchick','A blue penguin chick that waddles Frostmere snow with enormous confidence.','Chill Peck','Snowball Slide','round,beak,flippers'],
+  ['sleetwaddle','Sleetwaddle','A penguin with a purple crest, sliding belly-first down every drift.','Sleet Slide','Iceberg Bellyflop','crest,beak,flippers'],
+  ['crownfloe','Crownfloe','A taller penguin crowned with ice crystals, regal on the frozen lake.','Crown Peck','Glacial Procession','iceCrown,beak,flippers']]},
+ {region:'skyridge',affinity:'Gale',color:0xe8dcc0,css:'#f2e8d0',dark:'#a89468',arch:'glider',forms:[
+  ['driftkit','Driftkit','A cream-and-blue sugar-glider that drifts between Skyridge isles on soft membranes.','Drift Glide','Thermal Twirl','membrane,bigEars,fluffyTail'],
+  ['sailskip','Sailskip','A bigger glider that skips from thermal to thermal above the clouds.','Sail Skip','Cloud Sail','membrane,bigEars,fluffyTail,crest'],
+  ['cloudsail','Cloudsail','A large glider with sail-like membranes and a fluffy tail, at home in open sky.','Cloud Sail Dive','Skyward Regatta','bigMembrane,bigEars,fluffyTail']]},
+ {region:'duskmire',affinity:'Umbral',color:0x7a5fa8,css:'#a68ae0',dark:'#4d3870',arch:'ferret',forms:[
+  ['velvkit','Velvkit','A purple ferret-kit with a cream tail tip, slipping through Duskmire reeds like velvet.','Velvet Dart','Mist Weave','longBody,creamTip'],
+  ['shadeprowl','Shadeprowl','A sleek fox-cat with mint flank marks that glow faintly in the gloom.','Shade Prowl','Umbral Ambush','mintMarks,longTail,ruff'],
+  ['duskveil','Duskveil','A large dark-purple wolf-fox with a feathered mantle and a huge tail, veiled in dusk.','Dusk Fang','Veilfall Howl','featherMantle,hugeTail,mintMarks']]},
+ /* Additional roster families / standalones (item 15) */
+ {region:'greenhollow',affinity:'Verdant',color:0x6fae5a,css:'#93cc7c',dark:'#47753a',arch:'beetle',forms:[
+  ['seedbug','Seedbug','A round green beetle in a leaf shell, leaf antennae waving at every breeze.','Seed Bite','Sprout Scatter','leafShell,antennae,round'],
+  ['barkbeetle','Barkbeetle','A larger beetle under a brown bark-and-leaf domed shell.','Bark Ram','Timber Tumble','barkShell,antennae'],
+  ['groveguard','Groveguard','A bulky tortoise-like beetle in layered green leaf plates with a cream stripe.','Grove Guard','Ancient Canopy Slam','leafPlates,sturdyLegs,stripe']]},
+ {region:'greenhollow',affinity:'Verdant',color:0x7ed37e,css:'#a5e8a5',dark:'#4d9e4d',arch:'frog',forms:[
+  ['pondleap','Pondleap','A bright green frog with a leafy crest, cream belly and an open, cheerful smile.','Pond Leap','Lily Chorus','crest,creamBelly,bigEyes']]},
+ {region:'embercrag',affinity:'Ember',color:0xd97a4f,css:'#f0a068',dark:'#9e4d2c',arch:'rhino',forms:[
+  ['kilncalf','Kilncalf','An orange calf with dark rock back plates seamed with lava.','Kiln Charge','Cinder Stamp','rockPlates,lavaSeams,hornNub'],
+  ['basalhorn','Basalhorn','A young rhino with a single horn and lava-seamed rock armour.','Basalt Horn','Magma Charge','horn,rockArmour,lavaSeams'],
+  ['calderhorn','Calderhorn','A bulky rhino with a great horn and cracked basalt plates glowing orange.','Caldera Horn','Volcanic Bastion','bigHorn,basaltPlates,glowCracks']]},
+ {region:'embercrag',affinity:'Ember',color:0xb8b0a8,css:'#d8d0c8',dark:'#7a7268',arch:'chinchilla',forms:[
+  ['coalnip','Coalnip','A grey chinchilla-kin with orange ears and belly, warm as a banked coal.','Coal Nip','Ash Puff','bigEars,fluffyTail,orangeBelly']]},
+ {region:'azure',affinity:'Tide',color:0xe89a5a,css:'#f5bc85',dark:'#b86a35',arch:'crab',forms:[
+  ['nibbleclaw','Nibbleclaw','A small orange crab that nibbles seaweed and pinches with surprising pride.','Nibble Claw','Foam Snap','claws,shell,eyeStalks'],
+  ['breakerclaw','Breakerclaw','A big crab with one oversized claw and a shell-like carapace.','Breaker Claw','Tidewall Crush','bigClaw,carapace,eyeStalks']]},
+ {region:'azure',affinity:'Tide',color:0xf2d38a,css:'#f7e3a8',dark:'#b89a4d',arch:'puffer',forms:[
+  ['puffpearl','Puffpearl','A spiky pufferfish-kin that inflates into a pearl of indignation when startled.','Puff Spike','Pearl Inflation','spikes,round,fins']]},
+ {region:'stormvale',affinity:'Storm',color:0x7a6fd6,css:'#a79bf0',dark:'#4d439e',arch:'firefly',forms:[
+  ['glimbug','Glimbug','A purple-and-teal firefly grub with a glowing yellow abdomen.','Glim Flash','Lantern Drift','glowAbdomen,round,antennae'],
+  ['lumenwing','Lumenwing','A winged firefly whose light steadies travellers on storm roads.','Lumen Wing','Beacon Bloom','glowAbdomen,wings,antennae'],
+  ['beaconwing','Beaconwing','A large firefly with a great glowing abdomen and striped shell, a living beacon.','Beacon Flash','Stormlight Chorus','bigGlow,wings,stripedShell']]},
+ {region:'stormvale',affinity:'Storm',color:0x6a8fd6,css:'#93b5f0',dark:'#43589e',arch:'frog',forms:[
+  ['drizzlet','Drizzlet','A blue-and-purple spotted frog that sings only when it rains.','Drizzle Croak','Puddle Hop','spots,creamBelly,bigEyes']]},
+ {region:'stonefall',affinity:'Terra',color:0xa87a52,css:'#c49a6a',dark:'#6e4d30',arch:'bear',forms:[
+  ['claycub','Claycub','A brown bear cub with a stone forehead plate, digging clay with delight.','Clay Swipe','Mud Wall','stonePlate,roundEars'],
+  ['shalepaw','Shalepaw','A bigger bear with rock shoulder plates and shale-dusted paws.','Shale Paw','Cliff Shoulder','shoulderPlates,stonePlate'],
+  ['quarryback','Quarryback','A bulky bear carrying large flat rock slabs across its back.','Quarry Slam','Mountain Back','backSlabs,shoulderPlates']]},
+ {region:'stonefall',affinity:'Terra',color:0xcbb490,css:'#e3d0aa',dark:'#8f7a52',arch:'pebble',forms:[
+  ['pebblit','Pebblit','A round tan pebble creature with stone hands and feet, content anywhere.','Pebble Toss','Cairn Nap','round,stoneHands,spots']]},
+ {region:'frostmere',affinity:'Frost',color:0xc9b8d6,css:'#e0d2f0',dark:'#8a76a8',arch:'mammoth',forms:[
+  ['tusklet','Tusklet','A baby mammoth in lavender wool, trumpeting at snowflakes.','Tusklet Trumpet','Snowdrift Stomp','wool,trunk,smallTusks'],
+  ['snowtusk','Snowtusk','A young mammoth with small tusks and a thick snow-dusted coat.','Snow Tusk','Glacier Trample','wool,trunk,tusks'],
+  ['glaciercom','Glaciercom','A great mammoth in layered white-and-blue wool with long curved tusks.','Glacier Tusk','Aurora Stampede','layeredWool,trunk,bigTusks']]},
+ {region:'frostmere',affinity:'Frost',color:0xd6c9e8,css:'#ece2f7',dark:'#9a86b8',arch:'hare',forms:[
+  ['hushhare','Hushhare','A lavender-and-white hare with long ears that hears snowfall coming.','Hush Kick','Silent Snowbound','longEars,fluffyTail']]},
+ {region:'skyridge',affinity:'Gale',color:0x7ab87a,css:'#a5d6a5',dark:'#4d7d4d',arch:'dragon',forms:[
+  ['kitelet','Kitelet','A small green dragon with cream wings, more kite than terror.','Kite Gust','Thermal Loop','wings,horns,longTail'],
+  ['thermaloft','Thermaloft','A bigger green dragon with large cream wings that rides rising air for hours.','Thermal Dive','Skyward Spiral','bigWings,horns,longTail']]},
+ {region:'skyridge',affinity:'Gale',color:0xf2ead6,css:'#faf3e0',dark:'#b8a67d',arch:'alpaca',forms:[
+  ['tuftstep','Tuftstep','A cream alpaca lamb with a blue tuft, stepping delicately along sky paths.','Tuft Kick','Cloud Fleece','fluffy,tuft,longNeck'],
+  ['gustfleece','Gustfleece','A fluffy alpaca with a green leafy saddle grown into its fleece.','Gust Fleece','Meadow Gale','fluffy,leafSaddle,longNeck']]},
+ {region:'duskmire',affinity:'Umbral',color:0x8a6fc9,css:'#b09ae0',dark:'#5a4390',arch:'owl',forms:[
+  ['gloamlet','Gloamlet','A round purple owl that watches Duskmire from hollow trees.','Gloam Swoop','Hollow Hoot','round,bigEyes,smallWings'],
+  ['hushplume','Hushplume','A tall owl with leafy purple-and-green wings and ear tufts.','Hush Plume','Silent Canopy','leafWings,earTufts,bigEyes']]},
+ {region:'duskmire',affinity:'Umbral',color:0xb89ad6,css:'#d6c2f0',dark:'#7a5fa0',arch:'mushroom',forms:[
+  ['sporebud','Sporebud','A mushroom sprite with a purple spotted cap, shy beneath the bog trees.','Spore Puff','Mooncap Glow','mushroomCap,spots,round'],
+  ['canopcap','Canopcap','A bigger mushroom-kin with a wide cap and leafy arms.','Canopy Spore','Sporefall Veil','wideCap,leafArms,spots']]}
+];
+var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
+(function(){
+  var approaches=['care','challenge','help'];
+  B3_LINES.forEach(function(line,li){
+    var ids=[];
+    if(line.base) ids.push(line.base);
+    line.forms.forEach(function(f,fi){
+      var stage=line.base?fi+1:fi;
+      ids.push(f[0]);
+      var atk=Math.min(8,2+stage*2+((li+fi)%3)), def=Math.min(8,1+stage*2+((li*2+fi)%3));
+      var spd=Math.min(6,1+stage+((li+fi*2)%3)), hpB=stage*18+((li+fi)%4)*4;
+      KINARI[f[0]]={id:f[0],name:f[1],species:line.affinity+' Kinari',element:line.affinity,color:line.color,css:line.css,dark:line.dark,
+        desc:f[2],bond:'Bond gift: +'+atk+' Attack, +'+def+' Defence. Talent: '+AFFINITY_TALENT[line.affinity]+'. Mount ability: '+AFFINITY_MOUNT[line.affinity]+'.',
+        skill:f[3],surge:f[4],atk:atk,def:def,spd:spd,hp:hpB,unity:stage*6,plan:'roster',arch:line.arch,stage:stage,traits:f[5],
+        region:line.region,talent:AFFINITY_TALENT[line.affinity],mountAbility:AFFINITY_MOUNT[line.affinity],
+        mountable:stage>=1||['mammoth','rhino','buffalo','turtle','deer','bear','alpaca','dragon','glider'].indexOf(line.arch)>=0};
+      var ap=approaches[(li+fi)%3];
+      WILD_INFO[f[0]]={approach:ap,
+        behaviour:f[1]+' watches you from its home ground — '+f[2],
+        clue:ap==='care'?'A quiet offering of food, given with care, is the way in.':ap==='challenge'?'It respects a fair, friendly challenge.':'It wants its home set right — drive off any shade nearby, then lend a hand.'};
+    });
+    EVOLUTION_LINES[ids[0]]=ids.slice();
+    ids.forEach(function(id){ SPECIES_LINE[id]=ids.slice(); if(KINARI[id]){ KINARI[id].lineBase=ids[0]; KINARI[id].stage=ids.indexOf(id); } });
+    if(!REGION_KINARI_POOL[line.region]) REGION_KINARI_POOL[line.region]=[];
+    REGION_KINARI_POOL[line.region].push(ids[0]);
+  });
+  REGIONS.forEach(function(r){
+    var pool=REGION_KINARI_POOL[r.id]||[r.kinari];
+    if(pool.indexOf(r.kinari)<0) pool.unshift(r.kinari);
+    REGION_KINARI_POOL[r.id]=pool;
+    r.kinari2=pool[1]||r.kinari;
+  });
+  Object.keys(SPECIES_MIGRATION).forEach(function(old){ if(KINARI[old]) KINARI[old].legacy=true; });
+})();
+function migrateSpeciesId(id){ return SPECIES_MIGRATION[id]||id; }
+function canonicalSpeciesIds(){ return Object.keys(KINARI).filter(function(id){ return !KINARI[id].legacy; }); }
+function wildSpeciesForSlot(region,slot){
+  var pool=REGION_KINARI_POOL[region.id]||[region.kinari];
+  var base=pool[Math.abs(slot)%pool.length];
+  /* Rare evolved wild form: one deterministic slot in twelve shows
+     the first evolution, so Resonance Shift forms exist in world. */
+  var line=EVOLUTION_LINES[base];
+  if(line&&line.length>1&&((slot*7+region.id.length)%12===5)) return line[1];
+  return base;
+}
+function ensureBatch3(p){
+  if(!p) return;
+  if(!p.talentDone||typeof p.talentDone!=='object') p.talentDone={};
+  if(!p.veilOpen||typeof p.veilOpen!=='object') p.veilOpen={};
+  if(typeof p.mounted!=='boolean') p.mounted=false;
+  var changed=false;
+  function mig(id){ var n=migrateSpeciesId(id); if(n!==id) changed=true; return n; }
+  if(Array.isArray(p.collection)) p.collection.forEach(function(inst){
+    if(!inst) return;
+    inst.species=mig(inst.species);
+    if(typeof inst.exp!=='number') inst.exp=Math.max(0,((inst.bondLevel||1)-1)*60+(inst.bondXP||0));
+    if(typeof inst.mood!=='number') inst.mood=70;
+    if(typeof inst.energy!=='number') inst.energy=80;
+    if(!inst.perks||typeof inst.perks!=='object') inst.perks={};
+    var def=KINARI[inst.species];
+    if(def){ var mh=kinariMaxHp(inst.species)+Math.max(0,((inst.bondLevel||1)-1)*6); if(!inst.maxHp||inst.maxHp<mh){ inst.maxHp=mh; } inst.hp=Math.min(inst.maxHp,Math.max(0,inst.hp||inst.maxHp)); }
+  });
+  if(Array.isArray(p.sanctuaryResidents)) p.sanctuaryResidents=p.sanctuaryResidents.map(mig);
+  if(p.codex&&typeof p.codex==='object'){ var nc={}; Object.keys(p.codex).forEach(function(id){ var n=mig(id); if(nc[n]!=='bonded') nc[n]=p.codex[id]; }); p.codex=nc; }
+  if(changed&&typeof toast==='function'&&typeof player!=='undefined'&&player===p) setTimeout(function(){ toast('Your Kinari have taken their true roster forms — none were lost in the change. ✦',4600); },1200);
+  return changed;
+}
+function evolutionRequirement(inst){
+  var line=SPECIES_LINE[inst.species]; if(!line) return null;
+  var idx=line.indexOf(inst.species); if(idx<0||idx>=line.length-1) return null;
+  var next=line[idx+1];
+  return {next:next,nextName:KINARI[next].name,exp:idx===0?120:350,bond:idx===0?3:5,essence:idx===0?8:20,stage:idx+1};
+}
+function evolutionState(inst){
+  ensureBatch3(player);
+  var req=evolutionRequirement(inst); if(!req) return {ready:false,final:true,req:null};
+  var have={exp:inst.exp||0,bond:inst.bondLevel||1,essence:player?player.essence||0:0};
+  return {ready:have.exp>=req.exp&&have.bond>=req.bond&&have.essence>=req.essence,final:false,req:req,have:have};
+}
+function performEvolution(instId,force){
+  var inst=findInstance(instId); if(!inst||!player) return {ok:false,reason:'no instance'};
+  var st=evolutionState(inst); if(st.final) return {ok:false,reason:'final form'};
+  if(!st.ready&&!force) return {ok:false,reason:'not ready',state:st};
+  var from=inst.species,to=st.req.next,oldDef=KINARI[from],newDef=KINARI[to];
+  if(!force) player.essence=Math.max(0,(player.essence||0)-st.req.essence);
+  var ratio=inst.maxHp?inst.hp/inst.maxHp:1;
+  inst.species=to; inst.evolvedFrom=from;
+  inst.maxHp=kinariMaxHp(to)+Math.max(0,((inst.bondLevel||1)-1)*6);
+  inst.hp=Math.max(1,Math.round(inst.maxHp*Math.max(.25,ratio)));
+  inst.mood=Math.min(100,(inst.mood||70)+15); inst.energy=Math.min(100,(inst.energy||80)+10);
+  if(!player.codex) player.codex={}; player.codex[to]='bonded';
+  if(inst.id===player.activeKinariId){ player.atk+=2; player.def+=1; player.spd+=1; if(typeof refreshCompanionMesh==='function') refreshCompanionMesh(); }
+  if(typeof spawnPortal==='function'&&typeof playerMesh!=='undefined'&&playerMesh) spawnPortal(playerMesh.position.x,playerMesh.position.z,newDef.color,2.2);
+  if(typeof syncResidents==='function'){ /* rebuild resident mesh in new form */
+    for(var i=residents.length-1;i>=0;i--) if(residents[i].instanceId===inst.id){ scene.remove(residents[i].mesh); residents.splice(i,1); }
+    syncResidents();
+  }
+  bumpStat('evolutions',1); checkAchievements();
+  toast('✦ Resonance Shift! '+oldDef.name+' evolves into '+newDef.name+'! New skill: '+newDef.skill+' · Surge: '+newDef.surge,5600);
+  tone(880,.4); updateHUD(); saveGame(false);
+  return {ok:true,from:from,to:to,state:st};
+}
+var COMPANION_PERKS=[
+ {level:2,id:'warmPresence',name:'Warm Presence',desc:'Mood rises faster from Pet and Play.'},
+ {level:3,id:'scout',name:'Affinity Scout',desc:'+1 Essence chance when gathering with this companion active.'},
+ {level:4,id:'guardian',name:'Guardian Bond',desc:'Skill and Surge deal +15% damage.'},
+ {level:5,id:'mountBond',name:'Mount Bond',desc:'Mounting unlocked for suitable forms (Bond 5, or Bond 3 for final forms).'},
+ {level:6,id:'resonance',name:'Deep Resonance',desc:'Surge costs 5 less Unity and restores companion energy.'}
+];
+function companionPerks(inst){ return COMPANION_PERKS.map(function(p){ return {level:p.level,id:p.id,name:p.name,desc:p.desc,unlocked:(inst.bondLevel||1)>=p.level}; }); }
+function hasPerk(inst,id){ return !!inst&&(inst.bondLevel||1)>=(COMPANION_PERKS.filter(function(p){return p.id===id;})[0]||{level:99}).level; }
+function companionStatus(inst){
+  ensureBatch3(player);
+  var mood=inst.mood==null?70:inst.mood, energy=inst.energy==null?80:inst.energy;
+  return {mood:Math.round(mood),energy:Math.round(energy),
+    moodLabel:mood>=80?'Joyful':mood>=55?'Content':mood>=30?'Quiet':'Low',
+    energyLabel:energy>=75?'Ready for adventure':energy>=45?'Steady':energy>=20?'Tired':'Exhausted',
+    readyForJob:energy>=20&&inst.hp>=inst.maxHp*.3};
+}
+function applyBondActivity(inst,act){
+  ensureBatch3(player);
+  if(act==='pet'){ inst.mood=Math.min(100,(inst.mood||70)+8+(hasPerk(inst,'warmPresence')?4:0)); }
+  if(act==='feed'){ inst.mood=Math.min(100,(inst.mood||70)+6); inst.energy=Math.min(100,(inst.energy||80)+18); }
+  if(act==='play'){ inst.mood=Math.min(100,(inst.mood||70)+10+(hasPerk(inst,'warmPresence')?4:0)); inst.energy=Math.max(0,(inst.energy||80)-12); inst.exp=(inst.exp||0)+8; }
+  if(act==='rest'){ inst.energy=Math.min(100,(inst.energy||80)+35); inst.mood=Math.min(100,(inst.mood||70)+3); }
+  return companionStatus(inst);
 }

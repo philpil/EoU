@@ -344,7 +344,7 @@ function mergeGeoms(parts){
 /* ---------------- materials + paint helpers ---------------- */
 function sculptMat(opts){
   opts=opts||{};
-  return new THREE.MeshStandardMaterial({
+  var m=new THREE.MeshStandardMaterial({
     vertexColors:true,
     roughness:opts.roughness!==undefined?opts.roughness:0.68,
     metalness:opts.metalness||0,
@@ -354,15 +354,17 @@ function sculptMat(opts){
     emissive:opts.emissive||0x000000,
     emissiveIntensity:opts.emissiveIntensity||1
   });
+  m.userData.envBase=m.envMapIntensity; return m;
 }
 function solidMat(hex,opts){
   opts=opts||{};
-  return new THREE.MeshStandardMaterial({
+  var m=new THREE.MeshStandardMaterial({
     color:hex, roughness:opts.roughness!==undefined?opts.roughness:0.6,
     metalness:opts.metalness||0, envMapIntensity:opts.env!==undefined?opts.env:0.5,
     emissive:opts.emissive||0x000000, emissiveIntensity:opts.emissiveIntensity||1,
     side:opts.double?THREE.DoubleSide:THREE.FrontSide
   });
+  m.userData.envBase=m.envMapIntensity; return m;
 }
 /* paint factory: base colour with deterministic mottling */
 function mottlePaint(baseHex, darkHex, scale, strength){
@@ -476,7 +478,7 @@ function buildGLBScene(parsed, baseUrl){
     if(pbr.baseColorTexture && textures[pbr.baseColorTexture.index]) mat.map=textures[pbr.baseColorTexture.index];
     if(m.emissiveFactor) mat.emissive=new THREE.Color(m.emissiveFactor[0],m.emissiveFactor[1],m.emissiveFactor[2]);
     if(m.doubleSided) mat.side=THREE.DoubleSide;
-    mat.name=m.name||'';
+    mat.name=m.name||''; mat.userData.envBase=mat.envMapIntensity;
     return mat;
   });
   // nodes — joints become THREE.Bone so Skeleton can drive them
@@ -835,7 +837,7 @@ function buildCottage(){
   g.add(mesh(S.bevelBox(1.7,0.22,0.9,0.07,stone,'cot-step'),S.sculptMat({roughness:0.9}),0,0.62,3.35));
   // windows with warm panes (registered for the night-glow clock)
   var paneMat=new THREE.MeshStandardMaterial({color:0x2e4a5e,roughness:0.18,metalness:0.1,
-    emissive:0xffb36b,emissiveIntensity:0.06,envMapIntensity:0.9});
+    emissive:0xffb36b,emissiveIntensity:0.06,envMapIntensity:0.9}); paneMat.userData.envBase=0.9;
   if(window.__winMats) window.__winMats.push(paneMat);
   var flowerParts=[];
   function windowUnit(x,y,z,ry){

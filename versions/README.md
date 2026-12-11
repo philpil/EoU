@@ -26,10 +26,12 @@ the latest version**:
 ### V2.0.0 — 3D visual overhaul (latest, 2026-12-11)
 Play: https://philpil.github.io/EoU/V2.0.0/echoes-of-unity.html
 
-The graphics overhaul line, containing all latest features. Currently:
-V1.0.1 contents (overhaul foundations + Band radial menu fix). Overhaul
-stages land here: materials/lighting, vegetation/terrain/water,
-architecture/props, humanoids/NPCs, all 78 Kinari, animation/performance.
+The graphics overhaul line, containing all latest features. Overhaul stages landed: foundations, materials & lighting (procedural PBR
+textures, per-region fog/palettes, quality presets scaling shadows/env),
+plus HUD fixes (quest tracker toggle, cleaned profile HUD, compass hides
+under modals, text selection disabled). Remaining: vegetation/terrain/
+water, architecture/props (Sculta adopted for buildings/props), humanoids/
+NPCs, all 78 Kinari, animation/performance.
 Feature versions continue as V2.1.0, fixes as V2.0.1.
 
 ### V1.0.1 — Unity Band radial menu fix (2026-12-11)
@@ -87,6 +89,7 @@ Plus the Resonance Shift button fix (delegated handler).
 
 ### 2026-12-11
 - V2.0.0 created as the graphics overhaul line containing all latest features; main link copies it.
+- V2.0.0 materials & lighting stage + HUD fixes (quest toggle, profile HUD cleanup, no text selection).
 - V1.0.1: Unity Band press opens radial menu only; midway menu removed.
 - V1.0.0 created for the 3D visual overhaul; foundations stage landed
   (sculpting library, GLB loader, environment lighting, Leafkit/cottage/tree

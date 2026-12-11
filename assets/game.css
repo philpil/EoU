@@ -640,3 +640,91 @@
     .region-pts{font-size:12px}
     .ach-prog{min-width:70px}
   }
+
+/* ---------- BATCH 2: Kinari / Inventory / Quests / Journal / Settings / HUD ---------- */
+.b2-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:6px 0 8px;color:var(--gold2)}
+.b2-head span{color:var(--muted);font-size:12.5px}
+.b2-controls{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px;color:var(--muted);font-size:13px}
+.b2-controls select,.setting-row select{background:#0d201b;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-height:36px}
+.b2-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.b2-tab,.b2-chip{border:1px solid var(--line);background:rgba(20,42,36,.9);color:var(--ink);border-radius:999px;padding:7px 13px;font-weight:700;min-height:38px}
+.b2-tab.sel,.b2-chip.sel{background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806;border-color:var(--gold2)}
+.b2-detail{background:linear-gradient(180deg,rgba(38,58,44,.95),rgba(18,38,32,.95));border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.b2-detail h4{margin:0 0 6px;color:var(--gold2);font-family:Cinzel,serif}
+.b2-detail p{color:#d7e4d7;line-height:1.5;font-size:14px}
+.b2-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.b2-actions .btn{flex:1 1 auto;padding:10px 12px;font-size:14px}
+.b2-pill{display:inline-block;background:#2e6b4f;color:#eaffea;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
+.b2-quote{font-style:italic;color:var(--gold2)!important}
+.b2-bar{height:10px;background:#0d201b;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:6px 0}
+.b2-bar i{display:block;height:100%;background:linear-gradient(90deg,#e0654f,#f2c96b)}
+.b2-stats{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.b2-stats span{background:rgba(13,32,27,.75);border:1px solid rgba(217,164,65,.22);border-radius:10px;padding:7px 9px;color:var(--muted);font-size:12px}
+.b2-stats b{display:block;color:#fff;font-size:13.5px;margin-top:2px}
+.b2-move{display:flex;justify-content:space-between;gap:10px;background:rgba(13,32,27,.75);border:1px solid rgba(217,164,65,.22);border-radius:10px;padding:9px 11px;margin-bottom:7px;font-size:13.5px}
+.b2-move span{color:var(--muted);text-align:right}
+.kin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kin-card{border:1px solid var(--line);background:rgba(20,42,36,.92);color:var(--ink);border-radius:14px;padding:9px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-height:118px}
+.kin-card img{width:64px;height:64px;object-fit:contain}
+.kin-card small{color:var(--muted);font-size:11px;line-height:1.3}
+.kin-card.sel{outline:2px solid var(--gold2)}
+.kin-card.empty,.kin-card.locked{opacity:.65;justify-content:center}
+.kin-fallback,.kin-silhouette{font-size:34px;font-weight:900;width:64px;height:64px;display:grid;place-items:center}
+.kin-silhouette{color:#5a6b5a;background:rgba(0,0,0,.35);border-radius:50%}
+.inv-cats,.journal-secs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.inv-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.inv-card{border:1px solid var(--line);background:rgba(20,42,36,.92);color:var(--ink);border-radius:14px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;min-height:96px}
+.inv-card.sel{outline:2px solid var(--gold2)}
+.inv-icon{font-size:26px}
+.inv-card small{color:var(--muted);font-size:11px;line-height:1.3}
+.outfit-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(217,164,65,.18)}
+.outfit-row small{display:block;color:var(--muted);font-size:12px}
+.outfit-row .btn{padding:8px 12px;font-size:13px;white-space:nowrap}
+.quest-row{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:1px solid var(--line);background:rgba(20,42,36,.92);color:var(--ink);border-radius:12px;padding:10px 12px;margin-bottom:7px}
+.quest-row.sel{outline:2px solid var(--gold2)}
+.quest-row small{display:block;color:var(--muted)}
+.quest-objectives{list-style:none;margin:6px 0;padding:0;color:#d7e4d7;line-height:1.7;font-size:14px}
+.quest-objectives .done{color:var(--good)}
+.journal-entry{background:rgba(20,42,36,.85);border:1px solid rgba(217,164,65,.22);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.journal-entry b{color:var(--gold2)}
+.journal-entry p{margin:4px 0 0;color:#d7e4d7;font-size:14px;line-height:1.5}
+#journalNotes{width:100%;background:#0d201b;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;resize:vertical}
+.setting-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(217,164,65,.18)}
+.setting-row small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px;max-width:34ch}
+.b2-toggle{border:1px solid var(--line);background:#0d201b;color:var(--muted);border-radius:999px;padding:7px 16px;font-weight:800;min-width:70px}
+.b2-toggle.on{background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806}
+.equip-btn{cursor:pointer;text-align:left;font:inherit;color:inherit}
+/* HUD additions — compact, top-centre compass; scan card above interact */
+#compassStrip{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(300px,44vw);height:34px;overflow:hidden;background:rgba(10,24,20,.72);border:1px solid var(--line);border-radius:999px;pointer-events:none;z-index:6}
+#compassInner{position:absolute;left:50%;top:3px;transition:transform .15s linear;will-change:transform}
+.compass-dir{position:absolute;transform:translateX(-50%);color:var(--muted);font-size:11px;font-weight:700}
+.compass-dir.cardinal{color:var(--gold2);font-size:13px;font-weight:900}
+#compassNeedle{position:absolute;left:50%;top:-3px;transform:translateX(-50%);color:var(--gold2);font-size:12px}
+#compassDist{position:absolute;left:50%;bottom:1px;transform:translateX(-50%);white-space:nowrap;color:#ffe9a3;font-size:10.5px;font-weight:700}
+#scanCard{position:absolute;right:12px;bottom:calc(150px + var(--bottom-pad));max-width:210px;background:rgba(10,24,20,.88);border:1px solid var(--line);border-radius:14px;padding:9px 11px;z-index:6;opacity:0;pointer-events:none;transition:opacity .2s}
+#scanCard.show{opacity:1}
+#scanCard small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+#quickSlots{position:absolute;left:12px;bottom:calc(190px + var(--bottom-pad));display:flex;flex-direction:column;gap:7px;z-index:6}
+.quick-slot{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:rgba(10,24,20,.88);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;line-height:1}
+.quick-slot b{font-size:11px;color:var(--gold2)}
+#radialMenu{position:absolute;left:50%;top:50%;width:0;height:0;z-index:30;display:none}
+#radialMenu.open{display:block}
+.radial-btn{position:absolute;left:0;top:0;width:72px;height:72px;border-radius:50%;border:2px solid var(--gold);background:radial-gradient(circle at 35% 30%,#265344,#0d201b);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.radial-btn span{font-size:20px}.radial-btn small{font-size:10.5px;font-weight:800;color:var(--gold2)}
+.radial-centre{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806;font-size:24px;border:2px solid var(--gold2)}
+#damageLayer{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
+.damage-num{position:absolute;transform:translateX(-50%);color:#ffe9a3;font-weight:900;font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.8);animation:dmgFloat .95s ease-out forwards}
+.damage-num.hurt{color:#ff8a76}
+@keyframes dmgFloat{from{opacity:1;margin-top:0}to{opacity:0;margin-top:-56px}}
+body.large-text{font-size:18px}
+body.large-text .bm-panel-hint,body.large-text .b2-detail p,body.large-text .journal-entry p{font-size:16px}
+body.reduce-motion #compassInner{transition:none}
+body.reduce-motion .damage-num{animation-duration:.4s}
+body.joy-right #joystick{left:auto;right:18px}
+body.joy-right #sprintBtn{left:auto;right:26px}
+@media (max-width:520px){
+  .kin-grid,.inv-grid{grid-template-columns:repeat(3,1fr)}
+  #compassStrip{width:38vw;top:calc(6px + env(safe-area-inset-top,0px))}
+  #scanCard{bottom:calc(168px + var(--bottom-pad));max-width:180px}
+  #quickSlots{bottom:calc(210px + var(--bottom-pad))}
+}

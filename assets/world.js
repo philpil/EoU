@@ -22,6 +22,7 @@ var camSteadyT=0;        // how long the travel direction has been steady
 var camSteadyYaw=null;   // smoothed travel direction being tracked
 function camAngleDiff(a, b){ var d=a-b; while(d>Math.PI) d-=Math.PI*2; while(d<-Math.PI) d+=Math.PI*2; return d; }
 function updateCamFollow(dt, moving, travelYaw){
+  if(typeof player!=='undefined' && player && player.settings && player.settings.cameraFollow===false){ camSteadyT=0; camSteadyYaw=null; return; }
   if(camHoldT>0) camHoldT=Math.max(0, camHoldT-dt);
   if(!moving){ camSteadyT=0; camSteadyYaw=null; return; }
   if(camSteadyYaw===null){ camSteadyYaw=travelYaw; camSteadyT=0; return; }
@@ -487,9 +488,10 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   var skinShadeM = ART.std(new THREE.Color(skin).multiplyScalar(.84).getHex(), {rough:.62, map:ART.skinTex});
   var tunicM = ART.std(tunic, {rough:.92, map:ART.fabricTex});
   var tunicDarkM = ART.std(new THREE.Color(tunic).multiplyScalar(.6).getHex(), {rough:.95, map:ART.fabricTex});
-  var clothM = ART.std(0x3f342a, {rough:.95, map:ART.fabricTex});
-  var clothDarkM = ART.std(0x2a211b, {rough:.95, map:ART.fabricTex});
-  var leatherM = ART.std(0x8a5f36, {rough:.66, map:ART.leatherTex});
+  var clothM = ART.std(opts.trouserColor!=null?opts.trouserColor:0x3f342a, {rough:.95, map:ART.fabricTex});
+  var clothDarkM = ART.std(opts.trouserColor!=null?new THREE.Color(opts.trouserColor).multiplyScalar(.68).getHex():0x2a211b, {rough:.95, map:ART.fabricTex});
+  var leatherM = ART.std(opts.bootColor!=null?opts.bootColor:0x8a5f36, {rough:.66, map:ART.leatherTex});
+  var gloveM = opts.gloveColor!=null ? ART.std(opts.gloveColor, {rough:.8, map:ART.fabricTex}) : skinM;
   var leatherDarkM = ART.std(0x5f4126, {rough:.72, map:ART.leatherTex});
   var goldM = ART.std(0xd9a441, {rough:.3, metal:.85, emissive:0x2a1a00});
   var hairM = ART.std(hairColor, {rough:.48});
@@ -697,15 +699,15 @@ function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
     var upper = part(cap(.082, .26, tunicM, 0, -.21, 0), 'tunic'); sh.add(upper);
     var el = new THREE.Group(); el.position.y = -.42; sh.add(el); // longer upper arm — hands now fall to mid-thigh, not the waist
     var elbowBall = ball(.068, tunicDarkM, 0, 0, 0); el.add(elbowBall);
-    var fore = part(cap(.064, .24, skinM, 0, -.185, 0), 'skin'); el.add(fore);
+    var fore = part(cap(.064, .24, gloveM, 0, -.185, 0), 'skin'); el.add(fore);
     var cuff = part(new THREE.Mesh(new THREE.TorusGeometry(.07, .02, 8, 16), tunicDarkM), 'tunicDark');
     cuff.rotation.x = Math.PI/2; cuff.position.y = -.06; el.add(cuff);
-    var palm = part(ball(.082, skinM, 0, -.46, .008, .95, .62, 1.12), 'skin'); el.add(palm); // a bigger, clearly visible hand
+    var palm = part(ball(.082, gloveM, 0, -.46, .008, .95, .62, 1.12), 'skin'); el.add(palm); // a bigger, clearly visible hand
     for(var fgi = 0; fgi < 4; fgi++){
-      var fg2 = cap(.0145, .05, skinM, -.049 + fgi * .033, -.545, .024); fg2.rotation.x = .14; el.add(fg2);
-      var tip = ball(.015, skinM, -.049 + fgi * .033, -.585, .032); el.add(tip);
+      var fg2 = cap(.0145, .05, gloveM, -.049 + fgi * .033, -.545, .024); fg2.rotation.x = .14; el.add(fg2);
+      var tip = ball(.015, gloveM, -.049 + fgi * .033, -.585, .032); el.add(tip);
     }
-    var thb = cap(.015, .046, skinM, .08, -.51, .034); thb.rotation.z = -.55; thb.rotation.x = .2; el.add(thb);
+    var thb = cap(.015, .046, gloveM, .08, -.51, .034); thb.rotation.z = -.55; thb.rotation.x = .2; el.add(thb);
     var wrap = new THREE.Mesh(new THREE.TorusGeometry(.068, .019, 8, 16), leatherM); wrap.rotation.x = Math.PI/2; wrap.position.y = -.395; el.add(wrap);
     if(side < 0){ // Unity Band on the left wrist — polished gold segments + a living gem
       bandMesh = new THREE.Mesh(new THREE.TorusGeometry(.086, .027, 12, 22), goldM); bandMesh.rotation.x = Math.PI/2; bandMesh.position.y = -.35; el.add(bandMesh);
@@ -3366,7 +3368,7 @@ async function initWorld(){
   if(worldBuilt){
     if(playerMesh){ scene.remove(playerMesh); }
     if(kinariMesh){ scene.remove(kinariMesh); }
-    playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+    playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
     playerMesh.position.set(SPAWN.x,0,SPAWN.z); scene.add(playerMesh);
     if(player) ensureCollection();
     kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(SPAWN.x-1.4,0,SPAWN.z+1); scene.add(kinariMesh);
@@ -4766,7 +4768,7 @@ async function initWorld(){
 
   // Player + Kinari spawn on the Meadow Trail, Greenhollow
   if(player) ensureCollection();
-  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   playerMesh.position.set(SPAWN.x,0,SPAWN.z); scene.add(playerMesh);
   kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(SPAWN.x-1.4,0,SPAWN.z+1); scene.add(kinariMesh);
   enableShadows(playerMesh); enableShadows(kinariMesh);
@@ -4902,7 +4904,7 @@ function bindWorldInput(){
     if(!dragging || e.pointerId!==camDragId) return;
     if(typeof joyActive!=='undefined' && joyActive && e.pointerId===joyId) return;
     var dx=e.clientX-lastX, dy=e.clientY-lastY; lastX=e.clientX; lastY=e.clientY;
-    if(Math.abs(dx)+Math.abs(dy)>2){ camYaw-=dx*.005; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004)); moveTarget=null; camHoldT=1.6; }
+    if(Math.abs(dx)+Math.abs(dy)>2){ var _sens=(player&&player.settings&&player.settings.cameraSensitivity)||1; camYaw-=dx*.005*_sens; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004*_sens)); moveTarget=null; camHoldT=1.6; }
   });
   // Exposed for testing the joystick/camera separation.
   window.__getCam=function(){ return {yaw:camYaw, pitch:camPitch, dist:camDist, dragging:dragging, dragId:camDragId}; };
@@ -5151,6 +5153,7 @@ function bondWild(method){
     if(openDest){ destId=openDest.id; toast(sanctLabel(currentBondDest||draft.homeRegion)+' is full — '+k.name+' will live at '+openDest.label+' instead. Upgrade a sanctuary to house more Kinari.', 5200); }
   }
   var inst=makeKinariInstance(w.species, {homeRegion:destId, originRegion:w.region});
+  inst.metAt=currentAreaName();
   player.collection.push(inst);
   w.bondedInstanceId=inst.id;
   syncResidentsListFromCollection();
@@ -5191,6 +5194,7 @@ function isBandMenuOpen(){ var m=byId('bandMenu'); return !!(m && m.classList.co
 function renderBandMenu(){
   if(!player) return;
   ensureCollection();
+  if(typeof renderBatch2Panels==='function') renderBatch2Panels();
   var k=getCompanionDef();
   var set=function(id,v){ var el=byId(id); if(el) el.textContent=v; };
   set('bmWood', player.wood); set('bmStone', player.stone); set('bmEssence', player.essence); set('bmCoins', player.gold);
@@ -6176,6 +6180,7 @@ function gather(res){
     if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled '+(res.label?('a '+res.label):'a tree')+'. +1 Wood · +12 XP'); }
     else { player.stone++; player.gathered.stone++; gainXP(12); if(res.bonus==='essence'){ player.essence+=1; toast('You split the '+(res.label||'rock')+'. +1 Stone · +1 Essence · +12 XP'); } else { toast('You split the '+(res.label||'rock')+'. +1 Stone · +12 XP'); } }
     if(Math.random()<.6 || k.gather){ player.essence+= (k.gather?2:1); }
+    if(typeof equipmentGatherBonus==='function' && equipmentGatherBonus()>0 && Math.random()<equipmentGatherBonus()/10){ if(res.type==='tree') player.wood++; else player.stone++; toast('Your gloves find a little extra — +1 '+(res.type==='tree'?'Wood':'Stone')+'.', 1800); }
     bumpStat('gathers',1); checkAchievements();
     setTimeout(function(){ res.hp=3; res.mesh.visible=true; }, k.gather?9000:16000);
     checkQuestGather();
@@ -6193,6 +6198,7 @@ function checkQuestGather(){
   updateHUD();
 }
 function talkTo(npc){
+  if(player){ if(!player.metNpcs) player.metNpcs={}; player.metNpcs[npc.name]=true; }
   triggerCharAction('talk');
   tone(440,.1);
   var k=getKinari();
@@ -6252,6 +6258,7 @@ function nearestShade(maxD){
 }
 function damageShade(sh, dmg, label){
   sh.userData.hp-=dmg;
+  if(typeof showDamageNumber==='function') showDamageNumber(dmg, false);
   sh.position.x += (sh.position.x-playerMesh.position.x)*.1;
   sh.position.z += (sh.position.z-playerMesh.position.z)*.1;
   if(sh.userData.hp<=0 && !sh.userData.dead){
@@ -6767,8 +6774,10 @@ function loop(){
     sh.userData.atkT-=dt;
     if(d<=1.9 && sh.userData.atkT<=0 && player){
       sh.userData.atkT=1.4;
-      var dmg=Math.max(1, 9 - Math.floor(player.def*.6));
+      var dmg=Math.max(1, Math.round((9 - Math.floor(player.def*.6)) * ((player.settings&&player.settings.difficulty==='easy')?.6:(player.settings&&player.settings.difficulty==='hard')?1.5:1)));
       player.hp-=dmg; tone(140,.15);
+      if(typeof showDamageNumber==='function') showDamageNumber(dmg, true);
+      if(player.settings && player.settings.vibration!==false && navigator.vibrate) navigator.vibrate(40);
       // Your active companion takes knocks alongside you — its health
       // lives in the collection, and healing there restores it.
       var actC=getActiveInstance();
@@ -6817,6 +6826,7 @@ function loop(){
   else if(ctxNow.kind==='gather'){ promptEl.textContent='Interact — '+ctxNow.label+' '+(ctxNow.sub||''); promptEl.classList.add('show'); }
   else if(ctxNow.kind==='strike'||ctxNow.kind==='skill'||ctxNow.kind==='surge'){ promptEl.textContent='Interact — '+ctxNow.label+' the shade'; promptEl.classList.add('show'); }
   else promptEl.classList.remove('show');
+  if(player && player.settings && player.settings.hints===false) promptEl.classList.remove('show');
 
   // Camera auto-follow — ease behind the direction of travel when the
   // player is moving steadily and hasn't dragged the camera recently
@@ -6837,6 +6847,7 @@ function loop(){
   try{ updateWaypoint(dt, t); }catch(e){}
   try{ checkSanctJobs(dt); }catch(e){}
   try{ updateProgressTick(dtRaw); }catch(e){}
+  try{ updateBatch2HUD(dt); }catch(e){}
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -7060,7 +7071,7 @@ var MINI_VIEW_R = 120;
 function drawMinimap(){
   var cv=byId('minimap'); if(!cv||!playerMesh) return;
   var g=cv.getContext('2d'), W=cv.width, C=W/2, scale=C/MINI_VIEW_R;
-  var px=playerMesh.position.x, pz=playerMesh.position.z, yaw=playerMesh.rotation.y;
+  var px=playerMesh.position.x, pz=playerMesh.position.z, realYaw=playerMesh.rotation.y, yaw=(player&&player.settings&&player.settings.minimapRotation===false)?Math.PI:realYaw;
   g.clearRect(0,0,W,W);
   g.fillStyle='#17384a'; g.fillRect(0,0,W,W); // the sea, same as the full map
   g.save();
@@ -7187,8 +7198,9 @@ function drawMinimap(){
     }
   }
   // Player marker — fixed at the centre, pointing up (the facing way)
+  g.save(); g.translate(C,C); g.rotate(realYaw-yaw);
   g.fillStyle='#ffffff'; g.strokeStyle='#d9a441'; g.lineWidth=1.6;
-  g.beginPath(); g.moveTo(C, C-7); g.lineTo(C-5, C+5); g.lineTo(C, C+2.2); g.lineTo(C+5, C+5); g.closePath(); g.fill(); g.stroke();
+  g.beginPath(); g.moveTo(0,-7); g.lineTo(-5,5); g.lineTo(0,2.2); g.lineTo(5,5); g.closePath(); g.fill(); g.stroke(); g.restore();
   g.strokeStyle='#d9a441'; g.lineWidth=1; g.beginPath(); g.arc(C,C,C-2,0,7); g.stroke();
 }
 
@@ -7623,7 +7635,7 @@ function updatePreviewModel(){
 function buildPvModel(){
   if(!pvScene) return;
   if(pvModel) pvScene.remove(pvModel);
-  pvModel=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  pvModel=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   pvModel.rotation.y=pvRotY;
   pvScene.add(pvModel);
 }
@@ -7693,7 +7705,7 @@ function captureCharPortrait(){
   var rim=new THREE.DirectionalLight(0x8ad9c2, .55); rim.position.set(-4,3,-3); sc.add(rim);
   var disc=new THREE.Mesh(new THREE.CircleGeometry(1.45, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
   disc.rotation.x=-Math.PI/2; disc.position.y=.02; sc.add(disc);
-  var model=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  var model=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   model.rotation.y=.42; sc.add(model);
   if(typeof animateHumanoid==='function') animateHumanoid(model, .016, {time:1.35, move:0, phase:0, speed:0, action:null, seed:2.3});
   var cam=new THREE.PerspectiveCamera(38, 1, .1, 50);
@@ -7739,7 +7751,7 @@ function kinariPortraitURLFor(speciesId){
   return url||null;
 }
 function charPortraitSig(){
-  return [draft.skin, draft.tunic, draft.hairColor, draft.hairStyle, draft.face, draft.accessory, draft.body, draft.height, draft.build].join('|');
+  return [draft.skin, draft.tunic, draft.hairColor, draft.hairStyle, draft.face, draft.accessory, draft.body, draft.height, draft.build, (player&&player.equipment)?JSON.stringify(player.equipment):''].join('|');
 }
 function setPortraitImg(id, url, fallbackId){
   var img=byId(id); if(!img) return;
@@ -7776,7 +7788,7 @@ function refreshPlayerMeshInWorld(){
   if(typeof scene==='undefined' || !scene || !playerMesh || typeof humanoid!=='function') return;
   var px=playerMesh.position.x, py=playerMesh.position.y, pz=playerMesh.position.z, ry=playerMesh.rotation.y;
   scene.remove(playerMesh);
-  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), new THREE.Color(draft.tunic).getHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, {face:draft.face, height:draft.height, build:draft.build});
+  playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   playerMesh.position.set(px, py, pz); playerMesh.rotation.y=ry;
   scene.add(playerMesh);
   if(typeof enableShadows==='function') enableShadows(playerMesh);
@@ -8039,13 +8051,13 @@ function buildProfileMeta(){
     + '<div class="prof-meta wide"><span>Current Objective</span><b>'+q[0]+'</b><small>'+q[1]+'</small></div>'
     + '</div>'
     + '<div class="sanct-sec-title">Equipped</div><div class="equip-grid">'
+    + ((typeof equipmentTilesHTML==='function') ? equipmentTilesHTML() : '')
     + '<div class="equip-tile"><span>🧢</span><b>Cap</b><small>Explorer cap</small></div>'
     + '<div class="equip-tile"><span>🎒</span><b>Explorer Pack</b><small>'+(gear[1]||'Ration Pack')+' · '+(gear[2]||'Field Guide')+'</small></div>'
     + '<div class="equip-tile"><span>✦</span><b>Unity Band</b><small>'+bandCount()+' / 8 segments lit</small></div>'
-    + '<div class="equip-tile"><span>🥾</span><b>Traveller Boots</b><small>Road-worn and ready</small></div>'
     + '<div class="equip-tile"><span>◆</span><b>'+(acc?acc.name:'No accessory')+'</b><small>Accessory</small></div>'
     + (player.flameCharm ? '<div class="equip-tile"><span>♨</span><b>Flame Charm</b><small>Gift of Elder Kaen</small></div>' : '')
-    + '</div>';
+    + '</div><p class="bm-panel-hint">Tap an equipped piece to change it in your Bag (Outfitter).</p>';
 }
 function buildProfileRegions(){
   var wrap=byId('profRegions'); if(!wrap || !player) return;
@@ -8117,3 +8129,809 @@ function buildProfileAchievements(){
     b.addEventListener('click', function(){ profAchSel=b.getAttribute('data-ach-row'); buildProfileAchievements(); });
   });
 }
+
+/* ============================================================
+   BATCH 2 (items 7-12 + equipment) — Kinari menu, Inventory,
+   Quests, Journal, Settings, HUD additions, equipment.
+   Phone-adapted from the parchment/navy/gold mockups in
+   image-analysis/GAMEPLAY-INTERFACE-FINDINGS.md. Real-time
+   combat throughout (mockup "Turn-Based"/PP ignored).
+   No new point lights; saves stay backward compatible.
+   ============================================================ */
+function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
+var B2_DEFAULT_SETTINGS={hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left'};
+function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
+function ensureBatch2(p){
+  if(!p) return p;
+  var _itemsFresh=!p.items || typeof p.items!=='object';
+  if(_itemsFresh) p.items={};
+  ['sweetbloom','trailTreat','healingSalve','unityTonic','emberShardItem'].forEach(function(id){ if(typeof p.items[id]!=='number') p.items[id]=0; });
+  if(!Array.isArray(p.equipmentOwned)) p.equipmentOwned=[];
+  if(!p.equipment || typeof p.equipment!=='object') p.equipment={};
+  ['top','trousers','boots','gloves'].forEach(function(slot){
+    var starter='starter-'+slot;
+    if(p.equipmentOwned.indexOf(starter)<0) p.equipmentOwned.push(starter);
+    if(!p.equipment[slot] || p.equipmentOwned.indexOf(p.equipment[slot])<0) p.equipment[slot]=starter;
+  });
+  if(!Array.isArray(p.favourites)) p.favourites=[];
+  if(p.trackedQuest===undefined) p.trackedQuest=null;
+  if(typeof p.journalNotes!=='string') p.journalNotes='';
+  if(!p.metNpcs || typeof p.metNpcs!=='object') p.metNpcs={};
+  if(!p.bondActivities || typeof p.bondActivities!=='object') p.bondActivities={};
+  var stored=null; try{ stored=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); }catch(e){}
+  p.settings=Object.assign({},B2_DEFAULT_SETTINGS,stored||{},p.settings||{});
+  // Backfill: a returning explorer already carries trail treats.
+  if(_itemsFresh){ p.items.trailTreat=3; p.items.sweetbloom=2; p.items.healingSalve=1; } // starter pack, once — saved counts (even zero) never re-grant
+  return p;
+}
+function saveSettings(){ if(!player) return; try{ localStorage.setItem(B2_SETTINGS_KEY,JSON.stringify(player.settings)); }catch(e){} if(typeof saveGame==='function') saveGame(false); }
+
+/* ---------- Equipment catalogue ---------- */
+var EQUIPMENT=[
+ {id:'starter-top',slot:'top',name:'Explorer Tunic',icon:'👕',price:0,color:null,desc:'Your starting tunic, in the colour you chose.',effects:{}},
+ {id:'starter-trousers',slot:'trousers',name:'Trail Trousers',icon:'👖',price:0,color:0x3f342a,desc:'Hard-wearing trail trousers.',effects:{}},
+ {id:'starter-boots',slot:'boots',name:'Traveller Boots',icon:'🥾',price:0,color:0x8a5f36,desc:'Road-worn and ready.',effects:{}},
+ {id:'starter-gloves',slot:'gloves',name:'Bare Hands',icon:'🧤',price:0,color:null,desc:'No gloves yet — the Outfitter can help.',effects:{}},
+ {id:'verdant-top',slot:'top',name:'Verdant Ranger Top',icon:'🌿',price:60,color:0x2e6b4f,desc:'Greenhollow weave, light and tough.',effects:{def:1,maxHp:5}},
+ {id:'ember-top',slot:'top',name:'Emberguard Coat',icon:'🔥',price:140,color:0x7a2e2e,desc:'Ash-proof Embercrag coat.',effects:{def:2,maxHp:10}},
+ {id:'azure-top',slot:'top',name:'Tidewoven Jacket',icon:'🌊',price:110,color:0x2e5f8a,desc:'Salt-air jacket from Azure Reach.',effects:{maxUnity:10,def:1}},
+ {id:'stone-trousers',slot:'trousers',name:'Stonefall Work Trousers',icon:'🪨',price:70,color:0x5c5348,desc:'Quarry-tough, knee-padded.',effects:{def:1,maxHp:5}},
+ {id:'swift-trousers',slot:'trousers',name:'Gale Runner Leggings',icon:'💨',price:120,color:0x4a6b8a,desc:'Skyridge-light, made for long roads.',effects:{spd:2}},
+ {id:'swift-boots',slot:'boots',name:'Swiftwind Boots',icon:'👢',price:90,color:0x6b4a8a,desc:'Light boots that eat up the road.',effects:{spd:2}},
+ {id:'sturdy-boots',slot:'boots',name:'Summit Boots',icon:'🥾',price:130,color:0x4a3220,desc:'Frostmere summit boots, deeply treaded.',effects:{def:1,spd:1,maxHp:5}},
+ {id:'gather-gloves',slot:'gloves',name:'Forager Gloves',icon:'🧤',price:55,color:0x7a5c2e,desc:'Gathering sometimes finds a little extra (+gather yield).',effects:{gather:3}},
+ {id:'bond-gloves',slot:'gloves',name:'Bondkeeper Gloves',icon:'🤲',price:100,color:0x8a6a2a,desc:'Soft gloves Kinari trust; Unity runs deeper.',effects:{maxUnity:10,atk:1}}
+];
+function equipmentDef(id){ return EQUIPMENT.filter(function(e){ return e.id===id; })[0]||null; }
+function equipmentEffectsText(def){ var parts=[]; var fx=def.effects||{}; if(fx.atk)parts.push('+'+fx.atk+' Attack'); if(fx.def)parts.push('+'+fx.def+' Defence'); if(fx.spd)parts.push('+'+fx.spd+' Speed'); if(fx.maxHp)parts.push('+'+fx.maxHp+' Health'); if(fx.maxUnity)parts.push('+'+fx.maxUnity+' Unity'); if(fx.gather)parts.push('Gather yield chance'); return parts.length?parts.join(' · '):'No stat change'; }
+function applyEquipmentDelta(oldDef,newDef){
+  if(!player) return;
+  ['atk','def','spd','maxHp','maxUnity'].forEach(function(k){
+    var d=((newDef&&newDef.effects[k])||0)-((oldDef&&oldDef.effects[k])||0);
+    if(d){ player[k]+=d; }
+  });
+  player.hp=Math.max(1,Math.min(player.hp,player.maxHp));
+  player.unity=Math.max(0,Math.min(player.unity,player.maxUnity));
+}
+function equipmentGatherBonus(){ if(!player) return 0; ensureBatch2(player); var g=equipmentDef(player.equipment.gloves); return (g&&g.effects.gather)||0; }
+function equipItem(id){
+  if(!player) return false; ensureBatch2(player);
+  var def=equipmentDef(id); if(!def) return false;
+  if(player.equipmentOwned.indexOf(id)<0){ toast('You do not own '+def.name+' yet — buy it from the Outfitter in your Bag.'); return false; }
+  var old=equipmentDef(player.equipment[def.slot]);
+  if(old && old.id===id) return true;
+  player.equipment[def.slot]=id;
+  applyEquipmentDelta(old,def);
+  _charPortraitSig='__changed__';
+  if(typeof refreshPlayerMeshInWorld==='function') refreshPlayerMeshInWorld();
+  if(typeof refreshPortraits==='function') refreshPortraits(true);
+  toast('Equipped '+def.name+' ('+equipmentEffectsText(def)+').',2600); tone(660,.15);
+  saveGame(false); updateHUD(); renderBatch2Panels(true);
+  if(typeof renderProfile==='function' && byId('profileModal') && byId('profileModal').classList.contains('open')) renderProfile(true);
+  return true;
+}
+function buyEquipment(id){
+  if(!player) return false; ensureBatch2(player);
+  var def=equipmentDef(id); if(!def) return false;
+  if(player.equipmentOwned.indexOf(id)>=0){ return equipItem(id); }
+  if(player.gold<def.price){ toast(def.name+' costs '+def.price+' coins — you have '+player.gold+'. Quests, bonding and sanctuary jobs earn coins.'); return false; }
+  player.gold-=def.price; player.equipmentOwned.push(id);
+  toast('Bought '+def.name+' for '+def.price+' coins.',2800); tone(760,.2);
+  equipItem(id); updateHUD();
+  return true;
+}
+function playerHumanoidOpts(){
+  var o={face:draft.face,height:draft.height,build:draft.build};
+  if(player){ ensureBatch2(player);
+    var tr=equipmentDef(player.equipment.trousers), bo=equipmentDef(player.equipment.boots), gl=equipmentDef(player.equipment.gloves);
+    if(tr&&tr.color!=null)o.trouserColor=tr.color;
+    if(bo&&bo.color!=null)o.bootColor=bo.color;
+    if(gl&&gl.color!=null)o.gloveColor=gl.color;
+  }
+  return o;
+}
+function playerTunicHex(){ var c=equippedTopColor(); return c!=null?c:new THREE.Color(draft.tunic).getHex(); }
+function equippedTopColor(){ if(!player) return null; ensureBatch2(player); var t=equipmentDef(player.equipment.top); return (t&&t.color!=null)?t.color:null; }
+function equipmentTilesHTML(){
+  if(!player) return ''; ensureBatch2(player);
+  return ['top','trousers','boots','gloves'].map(function(slot){
+    var def=equipmentDef(player.equipment[slot]);
+    return '<button type="button" class="equip-tile equip-btn" data-equip-slot="'+slot+'"><span>'+(def?def.icon:'◆')+'</span><b>'+b2esc(def?def.name:'None')+'</b><small>'+slot.charAt(0).toUpperCase()+slot.slice(1)+' · '+b2esc(def?equipmentEffectsText(def):'')+'</small></button>';
+  }).join('');
+}
+
+/* ---------- Inventory data ---------- */
+var ITEM_CATS=['All','Key Items','Consumables','Kinari Items','Materials','Crafting','Tools','Quest Items','Valuables','Equipment'];
+function inventoryEntries(){
+  if(!player) return []; ensureBatch2(player);
+  var list=[
+   {id:'coins',icon:'◉',name:'Coins',cat:'Valuables',count:player.gold,desc:'Coin of the realm, earned from quests, bonding and sanctuary work. Spend at the Outfitter and on healing.',key:true},
+   {id:'essence',icon:'✦',name:'Essence',cat:'Crafting',count:player.essence,desc:'Affinity essence gathered from the land and shades. Fuels sanctuary upgrades and care-bonding.',key:false},
+   {id:'wood',icon:'🪵',name:'Wood',cat:'Materials',count:player.wood,desc:'Timber from gold-ringed oaks.',key:false},
+   {id:'stone',icon:'🪨',name:'Stone',cat:'Materials',count:player.stone,desc:'Stone from gold-ringed field rocks.',key:false},
+   {id:'sweetbloom',icon:'🍓',name:'Sweetbloom Berry',cat:'Consumables',count:player.items.sweetbloom,desc:'Restores 50 Health. Loved by many Kinari; grows in warmer regions, particularly Embercrag.',use:'heal50'},
+   {id:'healingSalve',icon:'🧴',name:'Healing Salve',cat:'Consumables',count:player.items.healingSalve,desc:'Restores 30 Health without spending Unity.',use:'heal30'},
+   {id:'unityTonic',icon:'🧪',name:'Unity Tonic',cat:'Consumables',count:player.items.unityTonic,desc:'Restores 25 Unity.',use:'unity25'},
+   {id:'trailTreat',icon:'🍪',name:'Trail Treats',cat:'Kinari Items',count:player.items.trailTreat,desc:'Feed your active companion: restores 20 Kinari Health and grows your bond.',use:'feed'},
+   {id:'rationPack',icon:'🎒',name:'Ration Pack',cat:'Tools',count:1,desc:'Explorer starter gear: trail food and basics for the long roads.',key:true},
+   {id:'fieldGuide',icon:'📖',name:'Field Guide',cat:'Tools',count:1,desc:'Notes on regions and Kinari — the heart of your Journal.',key:true},
+   {id:'unityBand',icon:'✦',name:'Unity Band',cat:'Key Items',count:1,desc:'Eight segments, one per region. Attune sanctuaries to light them: '+bandCount()+'/8 lit.',key:true}
+  ];
+  if(player.quest>=3&&player.quest<=5||player.shards>0) list.push({id:'emberShards',icon:'◆',name:'Ember Shards',cat:'Quest Items',count:player.shards,desc:'Warm shards of the Ashen Plateau heart-fire, for Elder Kaen.',key:true});
+  if(player.flameCharm) list.push({id:'flameCharm',icon:'♨',name:'Flame Charm',cat:'Key Items',count:1,desc:'Forged in the first fire Elder Kaen ever lit. Embercrag stands with you.',key:true});
+  EQUIPMENT.forEach(function(def){
+    if(player.equipmentOwned.indexOf(def.id)>=0) list.push({id:'equip:'+def.id,icon:def.icon,name:def.name,cat:'Equipment',count:1,desc:def.desc+' '+equipmentEffectsText(def)+'.',equipId:def.id,equipped:player.equipment[def.slot]===def.id,key:false});
+  });
+  return list.filter(function(e){ return e.count>0||e.cat==='Equipment'; });
+}
+function useItem(id){
+  if(!player) return false; ensureBatch2(player);
+  var entry=inventoryEntries().filter(function(e){ return e.id===id; })[0];
+  if(!entry||!entry.use){ toast('That cannot be used from the Bag.'); return false; }
+  if(entry.count<=0){ toast('You have no '+entry.name+' left.'); return false; }
+  if(entry.use==='heal50'||entry.use==='heal30'){
+    if(player.hp>=player.maxHp){ toast('You are already at full health.'); return false; }
+    player.hp=Math.min(player.maxHp,player.hp+(entry.use==='heal50'?50:30));
+  } else if(entry.use==='unity25'){
+    if(player.unity>=player.maxUnity){ toast('Your Unity is already full.'); return false; }
+    player.unity=Math.min(player.maxUnity,player.unity+25);
+  } else if(entry.use==='feed'){
+    var act=getActiveInstance(); if(!act){ toast('No active companion to feed.'); return false; }
+    act.hp=Math.min(act.maxHp,act.hp+20); gainBondXP(act,8);
+    toast(getCompanionDef().name+' munches happily. +20 Kinari Health, bond grows.',3000);
+  }
+  player.items[id]--; tone(620,.18);
+  if(entry.use!=='feed') toast('Used '+entry.name+'.',2200);
+  updateHUD(); renderBatch2Panels(true); renderQuickSlots();
+  return true;
+}
+function discardItem(id){
+  if(!player) return false; ensureBatch2(player);
+  var entry=inventoryEntries().filter(function(e){ return e.id===id; })[0];
+  if(!entry) return false;
+  if(entry.key){ toast(entry.name+' is a key item and cannot be discarded.'); return false; }
+  if(entry.equipId){ toast('Equipment is kept — equip a different piece instead.'); return false; }
+  if(player.settings.confirmLeaving!==false && !confirm('Discard one '+entry.name+'?')) return false;
+  if(id==='wood')player.wood=Math.max(0,player.wood-1);
+  else if(id==='stone')player.stone=Math.max(0,player.stone-1);
+  else if(id==='essence')player.essence=Math.max(0,player.essence-1);
+  else if(player.items[id]>0)player.items[id]--;
+  toast('Discarded one '+entry.name+'.',1800);
+  updateHUD(); renderBatch2Panels(true); renderQuickSlots();
+  return true;
+}
+
+/* ---------- Quests (data-driven for Batch 5) ---------- */
+function questDefs(){
+  if(!player) return [];
+  var q=player.quest, home=regionById(draft.homeRegion);
+  var main=[
+   {id:'provisions',kind:'Main',title:'Homeland — Provisions',loc:home.name,status:q===0?'active':(q>0?'completed':'locked'),
+    desc:'Shore up your homeland before walking the long roads.',objectives:[{t:'Gather Wood',n:Math.min(3,player.gathered.wood),of:3},{t:'Gather Stone',n:Math.min(2,player.gathered.stone),of:2}],
+    rewards:'Honour in '+home.name,target:null,related:[draft.homeRegion]},
+   {id:'shades',kind:'Main',title:'Homeland — Shades on the Trail',loc:home.name,status:q===1?'active':(q>1?'completed':'locked'),
+    desc:'Hollow shades trouble the trail. Three moves, three cooldowns — real-time, always.',
+    objectives:[{t:'Defeat Hollow shades',n:Math.min(2,player.kills),of:2}],rewards:'Honour in '+home.name,target:null,related:[draft.homeRegion]},
+   {id:'crosshaven',kind:'Main',title:'The Road to Crosshaven',loc:'Crosshaven',status:q===2?'active':(q>2?'completed':'locked'),
+    desc:'Follow the east road to Crosshaven, heart of the continent, and speak with the Keeper.',
+    objectives:[{t:'Speak with the Crosshaven Keeper',n:q>2?1:0,of:1}],rewards:'30 Coins · 30 XP',target:{x:15,z:18,label:'Crosshaven Keeper'},related:[]},
+   {id:'rekindle',kind:'Main',title:'Rekindle the Ember',loc:'Embercrag',status:(q>=3&&q<=5)?'active':(q>5?'completed':'locked'),
+    desc:'Elder Kaen guards a sanctuary gone dark at the Ashen Plateau. Find 3 Ember Shards and restore the heart-fire.',
+    objectives:[{t:'Speak to Elder Kaen at Ashen Plateau',n:q>=4?1:0,of:1},{t:'Find Ember Shards',n:Math.min(3,player.shards),of:3},{t:'Report back to Elder Kaen',n:q>5?1:0,of:1}],
+    rewards:'120 Coins · 80 XP · Flame Charm · Ember segment lit',target:{x:regionById('embercrag').x+9,z:regionById('embercrag').z+30,label:'Elder Kaen'},related:['embercrag'],quote:'“The heart-fire died when Severance broke our sanctuary.” — Elder Kaen'},
+   {id:'reconnecting',kind:'Main',title:'The Reconnecting',loc:'Continent 1',status:q>=6?(bandCount()>=8?'completed':'active'):'locked',
+    desc:'Attune all eight sanctuaries and light every Unity Band segment. Connection does not mean becoming the same.',
+    objectives:[{t:'Sanctuaries attuned',n:bandCount(),of:8}],rewards:'Unity restored, region by region',target:null,related:REGIONS.map(function(r){return r.id;})}
+  ];
+  var bonds=getCollection().length, scans=codexCount();
+  var side=[
+   {id:'side-bond',kind:'Side',title:'A New Friend',loc:'The roads',status:bonds>1?'completed':'active',
+    desc:'Scan a wild Kinari, learn its behaviour, and bond by care, challenge or help — never by combat alone.',
+    objectives:[{t:'Bond a wild Kinari',n:bonds>1?1:0,of:1}],rewards:'10 Coins per bond · Honour',target:null,related:[]},
+   {id:'side-scan',kind:'Side',title:'A Spark of Curiosity',loc:'The roads',status:scans>=4?'completed':'active',
+    desc:'Scan wild Kinari with your Unity Band to fill the Codex and Journal.',
+    objectives:[{t:'Species scanned or bonded',n:Math.min(4,scans),of:4}],rewards:'10 XP per scan · Honour',target:null,related:[]},
+   {id:'side-jobs',kind:'Side',title:'A Helping Hand',loc:'Sanctuaries',status:((player.stats&&player.stats.jobs)||0)>=3?'completed':'active',
+    desc:'Put sanctuary residents to work — Garden, Forge, Gathering and Rest. Three jobs a day.',
+    objectives:[{t:'Sanctuary jobs completed',n:Math.min(3,(player.stats&&player.stats.jobs)||0),of:3}],rewards:'Coins · Essence · produce',target:null,related:[]}
+  ];
+  return main.concat(side);
+}
+function trackedQuestDef(){ var defs=questDefs(); var t=player&&player.trackedQuest; var d=defs.filter(function(x){ return x.id===t&&x.status==='active'; })[0]; return d||defs.filter(function(x){ return x.kind==='Main'&&x.status==='active'; })[0]||defs.filter(function(x){ return x.status==='active'; })[0]||null; }
+function trackedQuestCard(){
+  if(!player) return null;
+  var d=trackedQuestDef(); if(!d) return null;
+  if(d.kind==='Main' && (!player.trackedQuest || player.trackedQuest===d.id)) return null; // questInfo() wording for main chain
+  var obj=d.objectives.map(function(o){ return o.t+' '+o.n+'/'+o.of; }).join(' · ');
+  return [d.title,d.desc+' '+obj];
+}
+function questTargetDist(d){
+  if(!d||!d.target||!playerMesh) return null;
+  return Math.round(Math.hypot(d.target.x-playerMesh.position.x,d.target.z-playerMesh.position.z));
+}
+
+/* ---------- Kinari species data (starter lines; Batch 3 extends) ---------- */
+var STARTER_LINES={leafkit:['Leafkit','Bramblefox','Grovecrest'],cinderpup:['Cinderpup','Ashrunner','Hearthfang'],ripplekin:['Ripplekin','Streamskip','Tidestrider'],rumblecalf:['Rumblecalf','Stormbrow','Thundercrest'],cragkid:['Cragkid','Ridgehorn','Summitram'],flurrynx:['Flurrynx','Rimepounce','Borealynx'],breezebeak:['Breezebeak','Crestwing','Aeralon'],mirekip:['Mirekip','Bogstride','Mirehaven']};
+function kinariTemperament(speciesId){
+  var info=WILD_INFO[speciesId]; var approach=info?info.approach:'care';
+  return approach==='challenge'?'Bold':(approach==='help'?'Calm':'Gentle');
+}
+function kinariSize(speciesId){ var k=KINARI[speciesId]; return k&&k.hp>=14?'Large':(k&&k.spd>=3?'Small':'Medium'); }
+function bondPotential(speciesId){ var k=KINARI[speciesId]; var n=3+((k&&k.unity)?1:0)+((k&&k.gather)?1:0); return '●'.repeat(Math.min(5,n))+'○'.repeat(Math.max(0,5-n)); }
+function kinariStats(inst){
+  var k=KINARI[inst.species], bl=inst.bondLevel||1;
+  return {hp:Math.ceil(inst.hp)+'/'+inst.maxHp,atk:player.atk+(k.atk||0)+bl,def:player.def+(k.def||0),spd:player.spd+(k.spd||0),unity:player.maxUnity+(k.unity||0)};
+}
+
+/* ---------- Panel renderers ---------- */
+var b2UI={kinSort:'bond',kinFilter:'all',kinSel:null,kinTab:'summary',invCat:'All',invSort:'type',invSel:null,questTab:'All',questSel:null,journalSec:'Story',settingsCat:'Gameplay'};
+var b2Sigs={};
+function activeBandPanel(){ var el=document.querySelector('#bandMenuSheet .bm-panel.active'); return el?el.getAttribute('data-bmpanel'):null; }
+function renderBatch2Panels(force){
+  if(!player) return; ensureBatch2(player);
+  var panel=activeBandPanel();
+  var jobs={kinari:renderKinariMenu,bag:renderInventory,quest:renderQuests,journal:renderJournal,help:renderSettings};
+  if(jobs[panel]) jobs[panel](!!force);
+}
+function b2Sig(key,obj){ var s=JSON.stringify(obj); if(b2Sigs[key]===s) return false; b2Sigs[key]=s; return true; }
+
+function renderKinariMenu(force){
+  var wrap=byId('bmKinariMenu'); if(!wrap||!player) return;
+  ensureCollection();
+  var coll=getCollection().slice();
+  var sig=[coll.map(function(i){return i.id+i.bondLevel+Math.ceil(i.hp)+(i.heldItem||'');}).join(','),player.activeKinariId,b2UI.kinSort,b2UI.kinFilter,b2UI.kinSel,b2UI.kinTab,player.gold,JSON.stringify(player.bondActivities),player.items.trailTreat];
+  if(!force&&!b2Sig('kin',sig)) return; b2Sigs.kin=JSON.stringify(sig);
+  var capacity=24;
+  var filtered=coll.filter(function(inst){
+    if(b2UI.kinFilter==='all') return true;
+    var k=KINARI[inst.species];
+    return k.element===b2UI.kinFilter||inst.originRegion===b2UI.kinFilter||inst.homeRegion===b2UI.kinFilter;
+  });
+  filtered.sort(function(a,b){
+    if(b2UI.kinSort==='name') return KINARI[a.species].name<KINARI[b.species].name?-1:1;
+    if(b2UI.kinSort==='level') return (b.bondLevel||1)-(a.bondLevel||1);
+    return ((b.bondLevel||1)*50+(b.bondXP||0))-((a.bondLevel||1)*50+(a.bondXP||0));
+  });
+  var affinities=['all'].concat(REGIONS.map(function(r){return r.affinity;}));
+  var html='<div class="b2-head"><b>Your Kinari '+coll.length+' / '+capacity+'</b><span>Collection capacity</span></div>'
+    +'<div class="b2-controls"><label>Sort <select id="kinSort"><option value="bond">Bond</option><option value="level">Level</option><option value="name">Name</option></select></label>'
+    +'<label>Filter <select id="kinFilter">'+affinities.map(function(a){return '<option value="'+a+'">'+(a==='all'?'All affinities':a)+'</option>';}).join('')+'</select></label></div>'
+    +'<div class="kin-grid">';
+  filtered.forEach(function(inst){
+    var k=KINARI[inst.species], purl=kinariPortraitURLFor(inst.species);
+    var status=inst.id===player.activeKinariId?'✦ Active':(isKinariWorking(inst.id)?'🔨 Working':(kinariRecovering(inst)?'🌙 Recovering':'At sanctuary'));
+    html+='<button type="button" class="kin-card'+(b2UI.kinSel===inst.id?' sel':'')+'" data-kin-sel="'+inst.id+'">'
+      +(purl?'<img src="'+purl+'" alt="">':'<span class="kin-fallback" style="color:'+k.css+'">'+k.name.charAt(0)+'</span>')
+      +'<b style="color:'+k.css+'">'+k.name+'</b><small>Bond Lv '+(inst.bondLevel||1)+' · '+k.element+'</small><small>'+status+' · HP '+Math.ceil(inst.hp)+'/'+inst.maxHp+'</small></button>';
+  });
+  if(coll.length<capacity) html+='<div class="kin-card empty"><span>＋</span><b>Empty Slot</b><small>Bond wild Kinari on the roads</small></div>';
+  // Locked silhouettes: undiscovered starter-line evolutions (Batch 3 roster)
+  var locked=[];
+  Object.keys(STARTER_LINES).forEach(function(base){
+    var known=player.codex&&player.codex[base];
+    STARTER_LINES[base].slice(1).forEach(function(name){ locked.push({name:known?name:'???',known:!!known,base:base}); });
+  });
+  locked.slice(0,8).forEach(function(l){
+    html+='<div class="kin-card locked"><span class="kin-silhouette">?</span><b>'+l.name+'</b><small>'+(l.known?'Evolution — Resonance Shift (coming with Batch 3)':'Undiscovered')+'</small></div>';
+  });
+  html+='</div>';
+  var sel=filtered.filter(function(i){return i.id===b2UI.kinSel;})[0]||filtered[0]||coll[0];
+  if(sel) html+=kinariDetailHTML(sel);
+  wrap.innerHTML=html;
+  var ss=byId('kinSort'); if(ss){ ss.value=b2UI.kinSort; ss.addEventListener('change',function(){ b2UI.kinSort=ss.value; renderKinariMenu(true); }); }
+  var sf=byId('kinFilter'); if(sf){ sf.value=b2UI.kinFilter; sf.addEventListener('change',function(){ b2UI.kinFilter=sf.value; renderKinariMenu(true); }); }
+  wrap.querySelectorAll('[data-kin-sel]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.kinSel=b.getAttribute('data-kin-sel'); renderKinariMenu(true); }); });
+  wireKinariDetail(wrap,sel);
+}
+function kinariDetailHTML(inst){
+  var k=KINARI[inst.species], st=kinariStats(inst);
+  var home=(inst.homeRegion==='crosshaven')?'Crosshaven Great':regionById(inst.homeRegion||draft.homeRegion).name;
+  var origin=inst.originRegion?regionById(inst.originRegion).name:home;
+  var hearts='♥'.repeat(Math.min(5,inst.bondLevel||1))+'♡'.repeat(Math.max(0,5-(inst.bondLevel||1)));
+  var tabs=['summary','moves','bond'].map(function(t){ return '<button type="button" class="b2-tab'+(b2UI.kinTab===t?' sel':'')+'" data-kin-tab="'+t+'">'+t.charAt(0).toUpperCase()+t.slice(1)+'</button>'; }).join('');
+  var body='';
+  if(b2UI.kinTab==='moves'){
+    body='<div class="b2-move"><b>⚔ Strike</b><span>Cooldown 0.5s · Damage ~'+player.atk+'–'+(player.atk+4)+'</span></div>'
+      +'<div class="b2-move"><b>◈ '+k.skill+'</b><span>Cooldown 5s · Damage ~'+Math.round(player.atk*1.8)+' · Kinari Skill (Q)</span></div>'
+      +'<div class="b2-move"><b>✦ '+k.surge+'</b><span>Cooldown 11s · Costs 25 Unity · Damage ~'+Math.round(player.atk*2.6)+' to nearby shades (F)</span></div>'
+      +'<p class="bm-panel-hint">Real-time moves with independent cooldowns — no PP, no turns.</p>';
+  } else if(b2UI.kinTab==='bond'){
+    var acts=player.bondActivities[inst.id]||{};
+    body='<p><b>Bond Level '+(inst.bondLevel||1)+'</b> '+hearts+'</p>'
+      +'<div class="b2-bar"><i style="width:'+Math.min(100,(inst.bondXP||0)/50*100)+'%"></i></div><small>'+(inst.bondXP||0)+' / 50 bond XP to next level</small>'
+      +'<p class="bm-panel-hint">Bond needs: food, attention and travelling together. Activities grow bond XP now; companion perks arrive with Batch 3.</p>'
+      +'<div class="b2-actions"><button type="button" class="btn" data-bond-act="pet">🤲 Pet</button>'
+      +'<button type="button" class="btn" data-bond-act="feed">🍪 Feed ('+player.items.trailTreat+' treats)</button>'
+      +'<button type="button" class="btn" data-bond-act="play">🎾 Play</button>'
+      +'<button type="button" class="btn" data-bond-act="rest">🌙 Rest</button></div>'
+      +'<small>Today: pet '+(acts.pet||0)+' · feed '+(acts.feed||0)+' · play '+(acts.play||0)+' · rest '+(acts.rest||0)+'</small>';
+  } else {
+    body='<p>'+b2esc(k.desc)+'</p><div class="b2-stats">'
+      +'<span>Affinity<b style="color:'+k.css+'">'+k.element+'</b></span><span>Home region<b>'+home+'</b></span>'
+      +'<span>Met at<b>'+b2esc(inst.metAt||origin)+'</b></span><span>Bond<b>'+hearts+' Lv '+(inst.bondLevel||1)+'</b></span>'
+      +'<span>Health<b>'+st.hp+'</b></span><span>Attack<b>'+st.atk+'</b></span><span>Defence<b>'+st.def+'</b></span><span>Speed<b>'+st.spd+'</b></span>'
+      +'<span>Temperament<b>'+kinariTemperament(inst.species)+'</b></span><span>Size<b>'+kinariSize(inst.species)+'</b></span>'
+      +'<span>Ability<b>'+b2esc(k.bond||k.skill)+'</b></span><span>Held item<b>'+b2esc(inst.heldItem||'None')+'</b></span></div>'
+      +'<div class="b2-actions"><button type="button" class="btn" data-held="trailTreat">Hold Trail Treat</button><button type="button" class="btn" data-held="">Clear held item</button></div>';
+  }
+  var working=isKinariWorking(inst.id), recovering=kinariRecovering(inst), active=inst.id===player.activeKinariId;
+  return '<div class="b2-detail"><h4 style="color:'+k.css+'">'+k.name+' <small>· '+k.species+'</small></h4>'
+    +'<div class="b2-tabs">'+tabs+'</div>'+body
+    +'<div class="b2-actions">'
+    +(active?'<button type="button" class="btn primary" disabled>✦ Active companion</button>':'<button type="button" class="btn primary" data-kin-act="active">'+(working?'🔨 Working':recovering?'🌙 Recovering':'Make Active')+'</button>')
+    +'<button type="button" class="btn" data-kin-act="heal">✚ Heal — '+HEAL_COST+' coins</button>'
+    +'<button type="button" class="btn" data-kin-act="transfer">'+(inst.starter?'First Bond — Kept':'Transfer')+'</button>'
+    +'</div></div>';
+}
+function wireKinariDetail(wrap,sel){
+  if(!sel) return;
+  wrap.querySelectorAll('[data-kin-tab]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.kinTab=b.getAttribute('data-kin-tab'); renderKinariMenu(true); }); });
+  wrap.querySelectorAll('[data-kin-act]').forEach(function(b){ b.addEventListener('click',function(){
+    var act=b.getAttribute('data-kin-act');
+    if(act==='active') setActiveCompanion(sel.id);
+    else if(act==='heal') healInstance(sel.id);
+    else if(act==='transfer') askTransfer(sel.id);
+    renderKinariMenu(true);
+  }); });
+  wrap.querySelectorAll('[data-held]').forEach(function(b){ b.addEventListener('click',function(){
+    var v=b.getAttribute('data-held');
+    sel.heldItem=v? 'Trail Treat' : null;
+    toast(v?KINARI[sel.species].name+' now holds a Trail Treat.':'Held item cleared.',2000);
+    saveGame(false); renderKinariMenu(true);
+  }); });
+  wrap.querySelectorAll('[data-bond-act]').forEach(function(b){ b.addEventListener('click',function(){
+    var act=b.getAttribute('data-bond-act');
+    if(!player.bondActivities[sel.id]) player.bondActivities[sel.id]={};
+    var rec=player.bondActivities[sel.id];
+    if(act==='feed'){
+      if(player.items.trailTreat<=0){ toast('No Trail Treats left — sanctuary Garden jobs and bonding restock your pack.'); return; }
+      player.items.trailTreat--; sel.hp=Math.min(sel.maxHp,sel.hp+20); gainBondXP(sel,8);
+    } else if(act==='rest'){ sel.hp=Math.min(sel.maxHp,sel.hp+10); gainBondXP(sel,3); }
+    else gainBondXP(sel,act==='play'?6:4);
+    rec[act]=(rec[act]||0)+1;
+    triggerCharAction('bond'); tone(840,.18);
+    toast(KINARI[sel.species].name+' — '+act+' done. Bond grows.',2200);
+    updateHUD(); renderKinariMenu(true);
+  }); });
+}
+
+function renderInventory(force){
+  var wrap=byId('bmInventory'); if(!wrap||!player) return;
+  var entries=inventoryEntries();
+  var sig=[entries.map(function(e){return e.id+e.count+(e.equipped?'E':'');}).join(','),b2UI.invCat,b2UI.invSort,b2UI.invSel,player.gold,player.favourites.join(',')];
+  if(!force&&!b2Sig('inv',sig)) return; b2Sigs.inv=JSON.stringify(sig);
+  var favs=player.favourites;
+  var shown=entries.filter(function(e){ return b2UI.invCat==='All'||e.cat===b2UI.invCat; });
+  shown.sort(function(a,b){
+    var fa=favs.indexOf(a.id)>=0?0:1, fb=favs.indexOf(b.id)>=0?0:1;
+    if(fa!==fb) return fa-fb;
+    if(b2UI.invSort==='name') return a.name<b.name?-1:1;
+    if(b2UI.invSort==='count') return b.count-a.count;
+    return a.cat===b.cat?(a.name<b.name?-1:1):(a.cat<b.cat?-1:1);
+  });
+  var html='<div class="b2-head"><b>Bag</b><span>◉ '+player.gold+' coins · ★ favourites pinned first</span></div>'
+    +'<div class="inv-cats">'+ITEM_CATS.map(function(c){ return '<button type="button" class="b2-chip'+(b2UI.invCat===c?' sel':'')+'" data-inv-cat="'+c+'">'+c+'</button>'; }).join('')+'</div>'
+    +'<div class="b2-controls"><label>Sort <select id="invSort"><option value="type">Type</option><option value="name">Name</option><option value="count">Count</option></select></label></div>'
+    +'<div class="inv-grid">';
+  if(!shown.length) html+='<p class="bm-panel-hint">Nothing in this category yet.</p>';
+  shown.forEach(function(e){
+    html+='<button type="button" class="inv-card'+(b2UI.invSel===e.id?' sel':'')+'" data-inv-sel="'+e.id+'"><span class="inv-icon">'+e.icon+'</span><b>'+b2esc(e.name)+'</b><small>'+e.cat+' · ×'+e.count+(favs.indexOf(e.id)>=0?' · ★':'')+(e.equipped?' · Equipped':'')+'</small></button>';
+  });
+  html+='</div>';
+  var sel=entries.filter(function(e){return e.id===b2UI.invSel;})[0]||shown[0];
+  if(sel){
+    var isFav=favs.indexOf(sel.id)>=0;
+    html+='<div class="b2-detail"><h4>'+sel.icon+' '+b2esc(sel.name)+' <small>· '+sel.cat+' · Owned: '+sel.count+'</small></h4><p>'+b2esc(sel.desc)+'</p><div class="b2-actions">'
+      +(sel.use?'<button type="button" class="btn primary" data-inv-use="'+sel.id+'">Use</button>':'')
+      +(sel.equipId?'<button type="button" class="btn primary" data-inv-equip="'+sel.equipId+'">'+(sel.equipped?'Equipped':'Equip')+'</button>':'')
+      +'<button type="button" class="btn" data-inv-fav="'+sel.id+'">'+(isFav?'★ Favourited':'☆ Add to Favourites')+'</button>'
+      +(!sel.key&&!sel.equipId?'<button type="button" class="btn" data-inv-discard="'+sel.id+'">Discard one</button>':'')
+      +'</div></div>';
+  }
+  // Outfitter — simple shop now, dressed up in Batch 6
+  html+='<div class="b2-detail outfitter"><h4>🧵 Outfitter</h4><p class="bm-panel-hint">Boots, trousers, tops and gloves to earn your coins toward. Buying equips the piece at once; your explorer wears it in the world.</p>';
+  EQUIPMENT.filter(function(d){ return d.price>0; }).forEach(function(d){
+    var owned=player.equipmentOwned.indexOf(d.id)>=0, equipped=player.equipment[d.slot]===d.id;
+    html+='<div class="outfit-row"><span>'+d.icon+' <b>'+d.name+'</b><small>'+d.slot+' · '+equipmentEffectsText(d)+'</small></span>'
+      +'<button type="button" class="btn'+(equipped?'':' primary')+'" data-buy="'+d.id+'" '+(equipped?'disabled':'')+'>'+(equipped?'Equipped':owned?'Equip':'Buy · '+d.price+' ◉')+'</button></div>';
+  });
+  html+='</div>';
+  wrap.innerHTML=html;
+  var ss=byId('invSort'); if(ss){ ss.value=b2UI.invSort; ss.addEventListener('change',function(){ b2UI.invSort=ss.value; renderInventory(true); }); }
+  wrap.querySelectorAll('[data-inv-cat]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.invCat=b.getAttribute('data-inv-cat'); renderInventory(true); }); });
+  wrap.querySelectorAll('[data-inv-sel]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.invSel=b.getAttribute('data-inv-sel'); renderInventory(true); }); });
+  wrap.querySelectorAll('[data-inv-use]').forEach(function(b){ b.addEventListener('click',function(){ useItem(b.getAttribute('data-inv-use')); }); });
+  wrap.querySelectorAll('[data-inv-equip]').forEach(function(b){ b.addEventListener('click',function(){ equipItem(b.getAttribute('data-inv-equip')); }); });
+  wrap.querySelectorAll('[data-buy]').forEach(function(b){ b.addEventListener('click',function(){ buyEquipment(b.getAttribute('data-buy')); }); });
+  wrap.querySelectorAll('[data-inv-fav]').forEach(function(b){ b.addEventListener('click',function(){
+    var id=b.getAttribute('data-inv-fav'), i=player.favourites.indexOf(id);
+    if(i>=0)player.favourites.splice(i,1); else player.favourites.push(id);
+    saveGame(false); renderInventory(true); renderQuickSlots();
+  }); });
+  wrap.querySelectorAll('[data-inv-discard]').forEach(function(b){ b.addEventListener('click',function(){ discardItem(b.getAttribute('data-inv-discard')); }); });
+}
+
+function renderQuests(force){
+  var wrap=byId('bmQuests'); if(!wrap||!player) return;
+  var defs=questDefs();
+  var sig=[player.quest,player.shards,player.kills,player.gathered.wood,player.gathered.stone,bandCount(),getCollection().length,codexCount(),b2UI.questTab,b2UI.questSel,player.trackedQuest];
+  if(!force&&!b2Sig('quest',sig)) return; b2Sigs.quest=JSON.stringify(sig);
+  var tabs=['All','Main','Side','Completed'];
+  var shown=defs.filter(function(d){
+    if(b2UI.questTab==='All') return d.status!=='locked';
+    if(b2UI.questTab==='Completed') return d.status==='completed';
+    return d.kind===b2UI.questTab&&d.status!=='locked';
+  });
+  var tracked=trackedQuestDef();
+  var html='<div class="b2-tabs">'+tabs.map(function(t){ return '<button type="button" class="b2-tab'+(b2UI.questTab===t?' sel':'')+'" data-quest-tab="'+t+'">'+t+'</button>'; }).join('')+'</div>';
+  ['Main','Side'].forEach(function(kind){
+    var group=shown.filter(function(d){return d.kind===kind;});
+    if(!group.length) return;
+    html+='<div class="sanct-sec-title">'+(kind==='Main'?'Main Story':'Side Quests')+'</div>';
+    group.forEach(function(d){
+      html+='<button type="button" class="quest-row'+(b2UI.questSel===d.id?' sel':'')+'" data-quest-sel="'+d.id+'"><span>'+(d.status==='completed'?'✓':(tracked&&tracked.id===d.id?'◆':'○'))+'</span><span><b>'+b2esc(d.title)+'</b><small>'+b2esc(d.loc)+' · '+d.status+(tracked&&tracked.id===d.id?' · Tracking':'')+'</small></span></button>';
+    });
+  });
+  if(!shown.length) html+='<p class="bm-panel-hint">No quests here yet.</p>';
+  var sel=defs.filter(function(d){return d.id===b2UI.questSel;})[0]||tracked||shown[0];
+  if(sel){
+    var dist=questTargetDist(sel);
+    html+='<div class="b2-detail"><h4>'+b2esc(sel.title)+' <small>· '+sel.kind+' · '+b2esc(sel.loc)+'</small></h4>'
+      +(tracked&&tracked.id===sel.id?'<span class="b2-pill">◆ Tracking</span>':'')
+      +'<p>'+b2esc(sel.desc)+'</p>'
+      +(sel.quote?'<p class="b2-quote">'+b2esc(sel.quote)+'</p>':'')
+      +'<div class="sanct-sec-title">Objectives</div><ul class="quest-objectives">'
+      +sel.objectives.map(function(o){ return '<li class="'+(o.n>=o.of?'done':'')+'">'+(o.n>=o.of?'✓':'○')+' '+b2esc(o.t)+' <b>'+o.n+'/'+o.of+'</b></li>'; }).join('')
+      +'</ul><p><b>Rewards:</b> '+b2esc(sel.rewards)+'</p>'
+      +(sel.related&&sel.related.length?'<p><b>Related Kinari:</b> '+sel.related.map(function(rid){ var r=regionById(rid); return r?KINARI[r.kinari].name+' ('+r.name+')':rid; }).join(' · ')+'</p>':'')
+      +(dist!==null?'<p><b>Objective distance:</b> '+dist+'m — '+b2esc(sel.target.label)+'</p>':'')
+      +'<div class="b2-actions">'
+      +(sel.status==='active'?(tracked&&tracked.id===sel.id?'<button type="button" class="btn" data-quest-untrack>Untrack</button>':'<button type="button" class="btn primary" data-quest-track="'+sel.id+'">Track</button>'):'')
+      +(sel.target?'<button type="button" class="btn" data-quest-map="'+sel.id+'">Show on Map</button>':'')
+      +'</div></div>';
+  }
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-quest-tab]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.questTab=b.getAttribute('data-quest-tab'); renderQuests(true); }); });
+  wrap.querySelectorAll('[data-quest-sel]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.questSel=b.getAttribute('data-quest-sel'); renderQuests(true); }); });
+  wrap.querySelectorAll('[data-quest-track]').forEach(function(b){ b.addEventListener('click',function(){ player.trackedQuest=b.getAttribute('data-quest-track'); saveGame(false); updateHUD(); renderQuests(true); toast('Tracking quest — it now drives your HUD quest card.',2200); }); });
+  wrap.querySelectorAll('[data-quest-untrack]').forEach(function(b){ b.addEventListener('click',function(){ player.trackedQuest=null; saveGame(false); updateHUD(); renderQuests(true); }); });
+  wrap.querySelectorAll('[data-quest-map]').forEach(function(b){ b.addEventListener('click',function(){
+    var d=defs.filter(function(x){return x.id===b.getAttribute('data-quest-map');})[0];
+    if(d&&d.target){ setWaypoint(d.target.x,d.target.z,false); closeBandMenu(); if(typeof openFullMap==='function') openFullMap(); }
+  }); });
+}
+
+function journalEntries(sec){
+  if(!player) return [];
+  ensureProgress();
+  if(sec==='Story'){
+    var out=[{t:'A Fractured Land',d:'Eight regions around Crosshaven, each with its own culture and Kinari, their links broken by Severance. Your Unity Band — eight segments, one per region — is how they reconnect, without becoming the same.'}];
+    if(player.quest>=1)out.push({t:'Homeland Secured',d:'Provisions gathered in '+regionById(draft.homeRegion).name+'; the trail made safe.'});
+    if(player.quest>=3)out.push({t:'Arrived in Crosshaven',d:'The Keeper charged you with Rekindle the Ember.'});
+    if(player.quest>=6)out.push({t:'The Ember Rekindled',d:'Elder Kaen\u2019s heart-fire burns again; the Ember segment of your Band is lit.'});
+    out.push({t:'Regions Reconnected',d:bandCount()+' / 8 sanctuaries attuned.'});
+    return out;
+  }
+  if(sec==='People'){
+    var names=Object.keys(player.metNpcs||{});
+    if(!names.length) return [{t:'No one yet',d:'Talk to people on the roads and in settlements; they will be recorded here.'}];
+    return names.map(function(n){ return {t:n,d:'Met on your travels.'}; });
+  }
+  if(sec==='Locations'){
+    var out2=[];
+    if(regionVisited('crosshaven')||player.quest>=2)out2.push({t:'Crosshaven',d:'Castle city at the continent\u2019s heart, under the compass-star emblem.'});
+    REGIONS.forEach(function(r){ if(regionVisited(r.id)) out2.push({t:r.name+' — '+r.affinity,d:r.desc+' Honour Level '+honourLevel(r.id)+'.'}); });
+    if(!out2.length)out2.push({t:regionById(draft.homeRegion).name,d:'Your homeland.'});
+    return out2;
+  }
+  if(sec==='Kinari'){
+    var out3=[];
+    Object.keys(KINARI).forEach(function(id){
+      var st=player.codex&&player.codex[id]; if(!st)return;
+      var k=KINARI[id], info=WILD_INFO[id];
+      out3.push({t:k.name+' — '+k.element,d:(st==='bonded'?'Bonded. ':'Scanned. ')+k.desc+(info?' Behaviour: '+info.behaviour:'')});
+    });
+    if(!out3.length)out3.push({t:'No Kinari recorded',d:'Scan a wild Kinari with your Unity Band to begin.'});
+    return out3;
+  }
+  if(sec==='Items'){
+    return inventoryEntries().map(function(e){ return {t:e.icon+' '+e.name+' ×'+e.count,d:e.desc}; });
+  }
+  if(sec==='World Lore'){
+    return [
+     {t:'The Unity Band',d:'A wrist device of eight enclosed segments. A region\u2019s essence crystal lights its segment and opens sanctuary transport.'},
+     {t:'Sanctuaries',d:'Homes for bonded Kinari — care, rest and regional work. Garden, Forge, Gathering and Rest jobs, three a day.'},
+     {t:'Bonding',d:'Scan to learn behaviour, then bond by care and food, by friendly challenge, or by helping. Never by combat alone.'},
+     {t:'Severance',d:'Those who would keep the regions apart. Their Hollow shades stalk the wilds between sanctuaries.'},
+     {t:'Resonance Shift',d:'Evolution when Experience, Bond and Essence align — not level alone. Starter lines are recorded in your Kinari menu.'}
+    ];
+  }
+  return [
+   {t:'Moving & Camera',d:'Joystick or WASD to move; drag to look; the camera eases behind you as you travel (Settings can turn that off).'},
+   {t:'Combat',d:'Real-time, three moves: Strike (Space), Kinari Skill (Q), Bond Surge (F, 25 Unity). Mend (R) heals.'},
+   {t:'Gathering',d:'Gold-ringed oaks and field stones, three hits each. Plain forest is habitat, not firewood.'},
+   {t:'Sanctuary Transport',d:'Attune a sanctuary in person, then travel between linked sanctuaries from the Band menu or map.'},
+   {t:'Quick Menu',d:'Long-press the gold Band button for the radial quick menu. Favourite consumables appear as quick slots.'}
+  ];
+}
+function renderJournal(force){
+  var wrap=byId('bmJournal'); if(!wrap||!player) return;
+  var secs=['Story','People','Locations','Kinari','Items','World Lore','Tutorials'];
+  var subs={Story:'Main story and world events',People:'Characters you\u2019ve met',Locations:'Places you\u2019ve discovered',Kinari:'Notes on Kinari species',Items:'Items and crafting notes','World Lore':'History, legends and secrets',Tutorials:'Gameplay tips and guides'};
+  var sig=[b2UI.journalSec,player.quest,bandCount(),codexCount(),Object.keys(player.metNpcs||{}).length,visitedCount()];
+  if(!force&&!b2Sig('journal',sig)) return; b2Sigs.journal=JSON.stringify(sig);
+  var html='<div class="journal-secs">'+secs.map(function(s){ return '<button type="button" class="b2-chip'+(b2UI.journalSec===s?' sel':'')+'" data-journal-sec="'+s+'">'+s+'</button>'; }).join('')+'</div>'
+    +'<p class="bm-panel-hint">'+subs[b2UI.journalSec]+'</p>';
+  journalEntries(b2UI.journalSec).forEach(function(e){ html+='<div class="journal-entry"><b>'+b2esc(e.t)+'</b><p>'+b2esc(e.d)+'</p></div>'; });
+  // Key events from achievements + quest beats
+  var unlocked=(player.achievements&&player.achievements.unlocked)||{};
+  var events=ACHIEVEMENTS.filter(function(a){return unlocked[a.id];}).map(function(a){ return {t:a.icon+' '+a.name,d:unlocked[a.id]}; });
+  html+='<div class="sanct-sec-title">Key Events</div>';
+  if(events.length) html+='<ul class="quest-objectives">'+events.map(function(e){return '<li class="done">✓ '+b2esc(e.t)+' <small>'+b2esc(e.d)+'</small></li>';}).join('')+'</ul>';
+  else html+='<p class="bm-panel-hint">Your first key event is waiting on the road.</p>';
+  html+='<div class="sanct-sec-title">Personal Notes</div><textarea id="journalNotes" rows="4" placeholder="Write your own notes — saved with your journey.">'+b2esc(player.journalNotes)+'</textarea>';
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-journal-sec]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.journalSec=b.getAttribute('data-journal-sec'); renderJournal(true); }); });
+  var ta=byId('journalNotes');
+  if(ta) ta.addEventListener('input',function(){ player.journalNotes=ta.value; saveGame(false); });
+}
+
+var SETTING_DEFS=[
+ {cat:'Gameplay',key:'difficulty',label:'Difficulty',desc:'Shade damage: Easy gentler, Hard fiercer.',type:'select',opts:[['easy','Easy'],['normal','Normal'],['hard','Hard']]},
+ {cat:'Gameplay',key:'hints',label:'Hints & Tutorials',desc:'Interaction prompts in the world.',type:'toggle'},
+ {cat:'Gameplay',key:'autosaveIndicator',label:'Autosave Indicator',desc:'Show the “Saved” pill when progress saves.',type:'toggle'},
+ {cat:'Gameplay',key:'questGuidance',label:'Show Quest Guidance',desc:'Quest card, compass objective and distance.',type:'toggle'},
+ {cat:'Gameplay',key:'confirmLeaving',label:'Confirm Before Discarding',desc:'Ask before discarding items.',type:'toggle'},
+ {cat:'Graphics',key:'quality',label:'Quality Preset',desc:'Performance / Balanced / Quality — pixel ratio and shadows. Phones target 30fps.',type:'select',opts:[['performance','Performance'],['balanced','Balanced'],['quality','Quality']]},
+ {cat:'Graphics',key:'compass',label:'Compass Strip',desc:'Cardinal markers and objective distance at the top.',type:'toggle'},
+ {cat:'Graphics',key:'quickSlots',label:'Item Quick Slots',desc:'Favourite consumables on the HUD, tap to use.',type:'toggle'},
+ {cat:'Graphics',key:'scanCard',label:'Kinari Scan Card',desc:'Temperament, size and bond potential near wild Kinari.',type:'toggle'},
+ {cat:'Audio',key:'vibration',label:'Vibration',desc:'Haptic buzz when a shade strikes (where supported). Music and sound effects are planned — not in the game yet.',type:'toggle'},
+ {cat:'Controls',key:'joystickSide',label:'Joystick Side',desc:'Which side the movement stick sits on.',type:'select',opts:[['left','Left'],['right','Right']]},
+ {cat:'Camera',key:'cameraFollow',label:'Camera Auto-Follow',desc:'Camera eases behind your direction of travel.',type:'toggle'},
+ {cat:'Camera',key:'cameraSensitivity',label:'Camera Sensitivity',desc:'Drag-to-look speed.',type:'range',min:.4,max:2,step:.1},
+ {cat:'Camera',key:'minimapRotation',label:'Mini-Map Rotation',desc:'Rotate mini-map with facing; off keeps north up.',type:'toggle'},
+ {cat:'Accessibility',key:'damageNumbers',label:'Show Damage Numbers',desc:'Floating numbers when hits land.',type:'toggle'},
+ {cat:'Accessibility',key:'largeText',label:'Large Text',desc:'Bigger menu and HUD text.',type:'toggle'},
+ {cat:'Accessibility',key:'reduceMotion',label:'Reduce Motion',desc:'Calms radial-menu and compass animation.',type:'toggle'}
+];
+function applySettings(){
+  if(!player) return; ensureBatch2(player);
+  var s=player.settings;
+  document.body.classList.toggle('large-text',!!s.largeText);
+  document.body.classList.toggle('reduce-motion',!!s.reduceMotion);
+  document.body.classList.toggle('joy-right',s.joystickSide==='right');
+  var cs=byId('compassStrip'); if(cs)cs.style.display=s.compass?'':'none';
+  var qs=byId('quickSlots'); if(qs)qs.style.display=s.quickSlots?'':'none';
+  var sc=byId('scanCard'); if(sc&&!s.scanCard)sc.classList.remove('show');
+  var qm=byId('questMini'); if(qm)qm.style.display=s.questGuidance?'':'none';
+  if(typeof renderer!=='undefined'&&renderer){
+    var narrow=innerWidth<700;
+    var pr=s.quality==='performance'?1:(s.quality==='quality'?Math.min(devicePixelRatio||1,2):Math.min(devicePixelRatio||1,narrow?1.6:2));
+    try{ renderer.setPixelRatio(pr); renderer.shadowMap.enabled=s.quality!=='performance'; if(scene)scene.traverse(function(o){ if(o.material)o.material.needsUpdate=true; }); }catch(e){}
+  }
+  renderQuickSlots();
+}
+function renderSettings(force){
+  var wrap=byId('bmSettings'); if(!wrap||!player) return; ensureBatch2(player);
+  var cats=['Gameplay','Graphics','Audio','Controls','Camera','Accessibility'];
+  var sig=[b2UI.settingsCat,JSON.stringify(player.settings)];
+  if(!force&&!b2Sig('settings',sig)) return; b2Sigs.settings=JSON.stringify(sig);
+  var html='<div class="sanct-sec-title">Settings</div><div class="journal-secs">'
+    +cats.map(function(c){ return '<button type="button" class="b2-chip'+(b2UI.settingsCat===c?' sel':'')+'" data-settings-cat="'+c+'">'+c+'</button>'; }).join('')+'</div>';
+  SETTING_DEFS.filter(function(d){return d.cat===b2UI.settingsCat;}).forEach(function(d){
+    var v=player.settings[d.key];
+    html+='<div class="setting-row"><span><b>'+d.label+'</b><small>'+d.desc+'</small></span>';
+    if(d.type==='toggle') html+='<button type="button" class="b2-toggle'+(v?' on':'')+'" data-setting="'+d.key+'" aria-pressed="'+!!v+'">'+(v?'On':'Off')+'</button>';
+    else if(d.type==='select') html+='<select data-setting-select="'+d.key+'">'+d.opts.map(function(o){return '<option value="'+o[0]+'"'+(v===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>';
+    else if(d.type==='range') html+='<input type="range" min="'+d.min+'" max="'+d.max+'" step="'+d.step+'" value="'+v+'" data-setting-range="'+d.key+'"><b>'+Number(v).toFixed(1)+'×</b>';
+    html+='</div>';
+  });
+  html+='<div class="b2-actions"><button type="button" class="btn" data-settings-reset>Reset to Default</button></div>'
+    +'<p class="bm-panel-hint">Combat is real-time with three cooldown moves — there is no turn-based mode. Settings save with your journey and on this device.</p>';
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-settings-cat]').forEach(function(b){ b.addEventListener('click',function(){ b2UI.settingsCat=b.getAttribute('data-settings-cat'); renderSettings(true); }); });
+  wrap.querySelectorAll('[data-setting]').forEach(function(b){ b.addEventListener('click',function(){
+    var k=b.getAttribute('data-setting'); player.settings[k]=!player.settings[k];
+    saveSettings(); applySettings(); renderSettings(true); updateHUD();
+  }); });
+  wrap.querySelectorAll('[data-setting-select]').forEach(function(sel){ sel.addEventListener('change',function(){
+    player.settings[sel.getAttribute('data-setting-select')]=sel.value;
+    saveSettings(); applySettings(); renderSettings(true);
+  }); });
+  wrap.querySelectorAll('[data-setting-range]').forEach(function(r){ r.addEventListener('input',function(){
+    player.settings[r.getAttribute('data-setting-range')]=parseFloat(r.value); saveSettings();
+  }); });
+  var reset=wrap.querySelector('[data-settings-reset]');
+  if(reset)reset.addEventListener('click',function(){ player.settings=Object.assign({},B2_DEFAULT_SETTINGS); saveSettings(); applySettings(); renderSettings(true); toast('Settings reset to default.',2000); });
+}
+
+/* ---------- HUD additions ---------- */
+function showDamageNumber(n,hurt){
+  if(!player||!player.settings||player.settings.damageNumbers===false) return;
+  var layer=byId('damageLayer'); if(!layer) return;
+  var d=document.createElement('div');
+  d.className='damage-num'+(hurt?' hurt':'');
+  d.textContent=(hurt?'-':'')+Math.round(n);
+  d.style.left=(46+Math.random()*8)+'%'; d.style.top=(hurt?52:42)+'%';
+  layer.appendChild(d);
+  setTimeout(function(){ if(d.parentNode)d.parentNode.removeChild(d); },950);
+}
+function renderQuickSlots(){
+  var wrap=byId('quickSlots'); if(!wrap||!player) return; ensureBatch2(player);
+  if(player.settings.quickSlots===false){ wrap.innerHTML=''; return; }
+  var entries=inventoryEntries().filter(function(e){ return e.use&&player.favourites.indexOf(e.id)>=0&&e.count>0; }).slice(0,3);
+  wrap.innerHTML=entries.map(function(e){ return '<button type="button" class="quick-slot" data-quick-use="'+e.id+'" aria-label="Use '+b2esc(e.name)+'"><span>'+e.icon+'</span><b>'+e.count+'</b></button>'; }).join('');
+  wrap.querySelectorAll('[data-quick-use]').forEach(function(b){ b.addEventListener('click',function(){ useItem(b.getAttribute('data-quick-use')); }); });
+}
+var radialOpen=false;
+function toggleRadial(force){
+  var menu=byId('radialMenu'); if(!menu) return;
+  radialOpen=(force!==undefined)?!!force:!radialOpen;
+  menu.classList.toggle('open',radialOpen);
+  if(radialOpen&&!menu.children.length){
+    var items=[['⛩','Sanctuaries','sanct'],['◈','Kinari','kinari'],['▣','Bag','bag'],['✦','Quests','quest'],['✎','Journal','journal'],['◎','Map','map'],['👤','Profile','profile']];
+    items.forEach(function(it,i){
+      var ang=(i/items.length)*Math.PI*2-Math.PI/2;
+      var b=document.createElement('button'); b.type='button'; b.className='radial-btn';
+      b.style.transform='translate(-50%,-50%) translate('+Math.round(Math.cos(ang)*86)+'px,'+Math.round(Math.sin(ang)*86)+'px)';
+      b.innerHTML='<span>'+it[0]+'</span><small>'+it[1]+'</small>';
+      b.addEventListener('click',function(){
+        toggleRadial(false);
+        if(it[2]==='profile'){ if(typeof openProfile==='function')openProfile(); return; }
+        openBandMenu(); setBandPanel(it[2]); renderBatch2Panels(true);
+      });
+      menu.appendChild(b);
+    });
+    var centre=document.createElement('div'); centre.className='radial-centre'; centre.textContent='✦'; menu.appendChild(centre);
+  }
+}
+var b2HudT=0, b2AppliedFor=null;
+function updateBatch2HUD(dt){
+  if(!player||!playerMesh) return;
+  ensureBatch2(player);
+  if(b2AppliedFor!==player){ b2AppliedFor=player; applySettings(); }
+  b2HudT-=dt; if(b2HudT>0) return; b2HudT=.15;
+  var s=player.settings;
+  // Compass strip
+  var strip=byId('compassStrip');
+  if(strip&&s.compass){
+    var ry=playerMesh.rotation.y;
+    var bearing=Math.atan2(Math.sin(ry),-Math.cos(ry))*180/Math.PI;
+    var inner=byId('compassInner');
+    if(inner&&!inner.children.length){
+      var dirs=['N','NE','E','SE','S','SW','W','NW'];
+      for(var rep=-1;rep<=1;rep++) dirs.forEach(function(d,i){
+        var el=document.createElement('span'); el.className='compass-dir'+(d.length===1?' cardinal':'');
+        el.textContent=d; el.style.left=((rep*360+i*45)*2)+'px'; inner.appendChild(el);
+      });
+    }
+    if(inner) inner.style.transform='translateX('+(-bearing*2)+'px)';
+    var distEl=byId('compassDist');
+    if(distEl){
+      var wp=getWaypoint(), tracked=trackedQuestDef();
+      var target=null,label='';
+      if(wp){ target=wp; label='◆ Waypoint'; }
+      else if(s.questGuidance&&tracked&&tracked.target){ target=tracked.target; label='✦ '+tracked.target.label; }
+      if(target){
+        var d=Math.round(Math.hypot(target.x-playerMesh.position.x,target.z-playerMesh.position.z));
+        var tb=Math.atan2(target.x-playerMesh.position.x,-(target.z-playerMesh.position.z))*180/Math.PI;
+        var rel=((tb-bearing+540)%360)-180;
+        distEl.textContent=label+' · '+d+'m '+(Math.abs(rel)<25?'ahead':rel>0?'→ right':'← left');
+        distEl.style.display='';
+      } else distEl.style.display='none';
+    }
+  }
+  // Scan card: nearest wild Kinari
+  var card=byId('scanCard');
+  if(card){
+    if(!s.scanCard){ card.classList.remove('show'); }
+    else{
+      var best=null,bd=14;
+      wildKinari.forEach(function(w){ if(w.goneHome||w.departing)return; var d=Math.hypot(w.mesh.position.x-playerMesh.position.x,w.mesh.position.z-playerMesh.position.z); if(d<bd){bd=d;best=w;} });
+      if(best){
+        var k=KINARI[best.species], st=wildState(best);
+        card.innerHTML='<b style="color:'+k.css+'">◈ '+k.name+'</b> <span>'+k.element+'</span>'
+          +'<small>Temperament '+kinariTemperament(best.species)+' · Size '+kinariSize(best.species)+' · Bond Potential '+bondPotential(best.species)+'</small>'
+          +'<small>'+(st==='scanned'?'Scanned — Interact to bond':'Interact to scan')+' · '+Math.round(bd)+'m</small>';
+        card.classList.add('show');
+      } else card.classList.remove('show');
+    }
+  }
+  if(s.quickSlots) renderQuickSlots();
+}
+(function initBatch2(){
+  var btn=byId('bandMenuBtn');
+  if(btn){
+    var timer=null,longPressed=false;
+    btn.addEventListener('pointerdown',function(){ longPressed=false; timer=setTimeout(function(){ longPressed=true; toggleRadial(true); if(player&&player.settings&&player.settings.vibration!==false&&navigator.vibrate)navigator.vibrate(25); },450); });
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){ btn.addEventListener(ev,function(){ if(timer)clearTimeout(timer); }); });
+    btn.addEventListener('click',function(e){ if(longPressed){ e.stopImmediatePropagation(); e.preventDefault(); longPressed=false; } },true);
+  }
+  document.addEventListener('click',function(e){
+    var menu=byId('radialMenu');
+    if(radialOpen&&menu&&!menu.contains(e.target)&&e.target!==btn) toggleRadial(false);
+    var tile=e.target.closest?e.target.closest('[data-equip-slot]'):null;
+    if(tile&&player){ closeModals(); openBandMenu(); setBandPanel('bag'); b2UI.invCat='Equipment'; renderInventory(true); }
+  });
+  addEventListener('keydown',function(e){
+    if(e.target&&(e.target.tagName==='TEXTAREA'||e.target.tagName==='INPUT'||e.target.tagName==='SELECT'))return;
+    if(!byId('gameScreen')||!byId('gameScreen').classList.contains('active'))return;
+    var lk=e.key.toLowerCase();
+    if(lk==='j'){ openBandMenu(); setBandPanel('journal'); renderJournal(true); }
+    if(lk==='i'){ openBandMenu(); setBandPanel('bag'); renderInventory(true); }
+    if(lk==='o'){ openBandMenu(); setBandPanel('quest'); renderQuests(true); }
+  });
+})();
+
+/* ---------- Test hooks ---------- */
+window.__testKinariMenu=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  openBandMenu(); setBandPanel('kinari'); renderKinariMenu(true);
+  var cards=document.querySelectorAll('#bmKinariMenu .kin-card');
+  var locked=document.querySelectorAll('#bmKinariMenu .kin-card.locked');
+  var detail=!!document.querySelector('#bmKinariMenu .b2-detail');
+  var tabs=document.querySelectorAll('#bmKinariMenu [data-kin-tab]').length;
+  return {ok:cards.length>0&&detail&&tabs===3,cards:cards.length,locked:locked.length,collection:getCollection().length,capacity:24,tabs:tabs};
+};
+window.__testInventory=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  openBandMenu(); setBandPanel('bag'); renderInventory(true);
+  var cats=document.querySelectorAll('#bmInventory [data-inv-cat]').length;
+  var cards=document.querySelectorAll('#bmInventory .inv-card').length;
+  var outfitter=document.querySelectorAll('#bmInventory [data-buy]').length;
+  return {ok:cats===ITEM_CATS.length&&cards>0&&outfitter>0,categories:cats,cards:cards,outfitter:outfitter,entries:inventoryEntries().length};
+};
+window.__testEquipment=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  ensureBatch2(player);
+  var before={gold:player.gold,spd:player.spd,boots:player.equipment.boots,owned:player.equipmentOwned.slice()};
+  player.gold+=200;
+  var bought=buyEquipment('swift-boots');
+  var equipped=player.equipment.boots==='swift-boots';
+  var spdUp=player.spd===before.spd+2;
+  var saved=null; try{saved=JSON.parse(localStorage.getItem(SAVE_KEY));}catch(e){}
+  var saveOk=!!(saved&&saved.player&&saved.player.equipment&&saved.player.equipment.boots==='swift-boots');
+  equipItem(before.boots);
+  if(before.owned.indexOf('swift-boots')<0)player.equipmentOwned=player.equipmentOwned.filter(function(id){return id!=='swift-boots';});
+  player.gold=before.gold; saveGame(false); updateHUD();
+  return {ok:bought&&equipped&&spdUp&&saveOk,bought:bought,equipped:equipped,spdUp:spdUp,saveOk:saveOk,restored:player.equipment.boots===before.boots&&player.gold===before.gold};
+};
+window.__testQuests=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  openBandMenu(); setBandPanel('quest'); renderQuests(true);
+  var rows=document.querySelectorAll('#bmQuests .quest-row').length;
+  var defs=questDefs();
+  var prev=player.trackedQuest;
+  player.trackedQuest='side-bond'; var card=trackedQuestCard();
+  player.trackedQuest=prev; renderQuests(true);
+  return {ok:rows>0&&defs.length>=8&&!!card,rows:rows,defs:defs.length,trackedCard:card?card[0]:null,mainActive:(trackedQuestDef()||{}).id||null};
+};
+window.__testJournal=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  openBandMenu(); setBandPanel('journal'); renderJournal(true);
+  var secs=document.querySelectorAll('#bmJournal [data-journal-sec]').length;
+  var entries=document.querySelectorAll('#bmJournal .journal-entry').length;
+  var notes=!!byId('journalNotes');
+  return {ok:secs===7&&entries>0&&notes,sections:secs,entries:entries,notes:notes,people:Object.keys(player.metNpcs||{}).length};
+};
+window.__testSettings=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  openBandMenu(); setBandPanel('help'); renderSettings(true);
+  var cats=document.querySelectorAll('#bmSettings [data-settings-cat]').length;
+  var prev=player.settings.compass;
+  player.settings.compass=!prev; saveSettings(); applySettings();
+  var toggled=byId('compassStrip').style.display===(player.settings.compass?'':'none');
+  player.settings.compass=prev; saveSettings(); applySettings(); renderSettings(true);
+  var stored=null; try{stored=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY));}catch(e){}
+  return {ok:cats===6&&toggled&&!!stored,categories:cats,toggled:toggled,persisted:!!stored,quality:player.settings.quality};
+};
+window.__testBatch2HUD=function(){
+  if(!player)return{ok:false,reason:'no player'};
+  updateBatch2HUD(1);
+  toggleRadial(true);
+  var radial=document.querySelectorAll('#radialMenu .radial-btn').length;
+  toggleRadial(false);
+  return {ok:!!byId('compassStrip')&&radial===7,compass:!!byId('compassStrip'),scanCard:!!byId('scanCard'),quickSlots:!!byId('quickSlots'),radial:radial};
+};

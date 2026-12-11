@@ -254,6 +254,7 @@ function saveSig(p){
   var progSig=''; if(p.honour) progSig=REGIONS.map(function(r){ return p.honour[r.id]||0; }).join(',');
   if(p.sanctuaries) progSig+=';'+Object.keys(p.sanctuaries).sort().map(function(k){ return k+':'+(p.sanctuaries[k].level||1)+':'+(p.sanctuaries[k].harmony||0); }).join(',');
   if(p.achievements && p.achievements.unlocked) progSig+=';ach'+Object.keys(p.achievements.unlocked).length;
+  progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
 function showSavedIndicator(){
@@ -263,6 +264,7 @@ function showSavedIndicator(){
   if(now - lastIndicatorAt < 15000) return;
   lastIndicatorAt = now;
   var el = byId('savedIndicator'); if(!el) return;
+  if(player && player.settings && player.settings.autosaveIndicator===false) return;
   el.classList.add('show');
   clearTimeout(savedIndicatorTimer);
   savedIndicatorTimer = setTimeout(function(){ el.classList.remove('show'); }, 1600);
@@ -299,6 +301,7 @@ function saveGame(showIndicator){
                 shards: player.shards, flameCharm: player.flameCharm, band: player.band, discovered: player.discovered, codex: player.codex || {},
                 sanctuaryResidents: player.sanctuaryResidents || [], collection: player.collection || [], activeKinariId: player.activeKinariId || null,
                 sanctuaryJobs: player.sanctuaryJobs || [], jobsToday: player.jobsToday || 0, jobsDay: player.jobsDay || 1, gameDay: player.gameDay || 1,
+                items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
                 achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0),
                 waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
@@ -344,6 +347,7 @@ function continueJourney(){
              sanctuaryResidents: sp.sanctuaryResidents || Object.keys(sp.codex || {}).filter(function(kk){ return sp.codex[kk]==='bonded'; }),
              sanctuaryJobs: (sp.sanctuaryJobs || []).filter(function(j){ return j && j.instanceId && j.jobId && typeof j.endsAt === 'number'; }),
              jobsToday: sp.jobsToday || 0, jobsDay: sp.jobsDay || 1, gameDay: sp.gameDay || 1,
+             items: sp.items || null, equipmentOwned: sp.equipmentOwned || [], equipment: sp.equipment || {}, favourites: sp.favourites || [], trackedQuest: sp.trackedQuest || null, journalNotes: sp.journalNotes || '', metNpcs: sp.metNpcs || {}, settings: sp.settings || null, bondActivities: sp.bondActivities || {},
              collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
              sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
              achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0,
@@ -528,6 +532,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
              gathered:{wood:0,stone:0}, kills:0, shards:0, flameCharm:false,
              band:defaultBand(), discovered:{}, codex:{}, sanctuaryResidents:[], collection:null, activeKinariId:null, waypoint:null,
              sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1,
+             items:null, equipmentOwned:[], equipment:{}, favourites:[], trackedQuest:null, journalNotes:'', metNpcs:{}, settings:null, bondActivities:{},
              sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0 };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; lastDayHour = 8; // every new journey begins at 08:00, on day 1
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
@@ -625,7 +630,7 @@ function updateHUD(){
   byId('hudBand').innerHTML = bandPipsHTML(player.band) + '<span>Unity Band '+bandCount()+'/8</span>';
   byId('abSkillName').textContent = k.skill;
   byId('abSurgeName').textContent = k.surge;
-  var q = questInfo();
+  var q = (typeof trackedQuestCard==='function' && trackedQuestCard()) || questInfo();
   byId('questTitle').textContent=q[0]; byId('questText').textContent=q[1];
   var qm=byId('questMini'); if(qm){ var qo=q[1]; if(qo.length>110) qo=qo.slice(0,107)+'…'; qm.innerHTML=''; var qb=document.createElement('b'); qb.textContent='Quest — '+q[0]; var qs=document.createElement('span'); qs.textContent=qo; qm.appendChild(qb); qm.appendChild(qs); }
   // Keep the profile screen's live values in sync while it is open
@@ -822,6 +827,7 @@ function checkAchievements(silent){
 }
 function ensureProgress(){
   if(!player) return;
+  if(typeof ensureBatch2==='function') ensureBatch2(player);
   var fresh=!player.honour;
   if(!player.sanctuaries) player.sanctuaries={};
   SANCT_IDS.forEach(function(id){ sanctState(id); });

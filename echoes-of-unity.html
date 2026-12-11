@@ -203,6 +203,12 @@
     <button id="btnPack">▣ Pack</button>
   </div>
 
+  <!-- Batch 2 HUD: compass strip, scan card, quick slots, radial menu -->
+  <div id="compassStrip" aria-label="Compass"><div id="compassInner"></div><div id="compassNeedle" aria-hidden="true">▾</div><div id="compassDist"></div></div>
+  <div id="scanCard" role="status" aria-label="Kinari scan"></div>
+  <div id="quickSlots" aria-label="Favourite item quick slots"></div>
+  <div id="radialMenu" role="menu" aria-label="Quick menu"></div>
+  <div id="damageLayer" aria-hidden="true"></div>
   <div class="toast" id="toast"></div>
   <div class="saved-indicator" id="savedIndicator" role="status" aria-live="polite">✓ Saved</div>
   <div class="prompt" id="prompt"></div>
@@ -286,7 +292,8 @@
           <button class="bm-home-btn" type="button" data-bmpanel="sanct"><span class="bm-home-icon">⛩</span><span class="bm-home-text"><span class="bm-home-name">Sanctuaries</span><span class="bm-home-desc">Teleport to linked sanctuaries, see who lives there, put residents to work</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="kinari"><span class="bm-home-icon">◈</span><span class="bm-home-text"><span class="bm-home-name">Kinari</span><span class="bm-home-desc">Your bonded Kinari and the Collection</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="bag"><span class="bm-home-icon">▣</span><span class="bm-home-text"><span class="bm-home-name">Bag</span><span class="bm-home-desc">Items you've gathered — and Mend to heal</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
-          <button class="bm-home-btn" type="button" data-bmpanel="quest"><span class="bm-home-icon">✦</span><span class="bm-home-text"><span class="bm-home-name">Quest</span><span class="bm-home-desc">Your current quest and what to do next</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="quest"><span class="bm-home-icon">✦</span><span class="bm-home-text"><span class="bm-home-name">Quests</span><span class="bm-home-desc">Main and side quests, objectives, rewards and tracking</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="journal"><span class="bm-home-icon">✎</span><span class="bm-home-text"><span class="bm-home-name">Journal</span><span class="bm-home-desc">Story, people, places, Kinari and your own notes</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="map"><span class="bm-home-icon">◎</span><span class="bm-home-text"><span class="bm-home-name">Map</span><span class="bm-home-desc">The full map of Continent 1</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="help"><span class="bm-home-icon">?</span><span class="bm-home-text"><span class="bm-home-name">Help &amp; Settings</span><span class="bm-home-desc">How to Play, the Codex, and pause &amp; settings</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
         </div>
@@ -307,7 +314,8 @@
         <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
         <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
         <p class="bm-panel-hint">Every Kinari you have bonded — each picture is a render of that Kinari's own 3D model. Tap a picture to see it up close, or open the Collection to heal them, transfer them, or choose your one active companion.</p>
-        <div class="bm-kin-strip" id="bmKinariStrip" aria-label="Your bonded Kinari"></div>
+        <div id="bmKinariMenu"></div>
+        <div class="bm-kin-strip" id="bmKinariStrip" aria-label="Your bonded Kinari" style="display:none"></div>
         <button class="btn primary" id="bmCollection" type="button" style="width:100%;margin-bottom:8px">🎒 View Kinari Collection</button>
         <div class="band-menu-actions">
           <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
@@ -327,6 +335,7 @@
           <div class="bag-item"><span>🎒 Ration Pack</span><b>Trail treats</b></div>
           <div class="bag-item"><span>🧴 Healing Salve</span><b>Use Mend</b></div>
         </div>
+        <div id="bmInventory"></div>
         <h3 style="margin-top:14px">✚ Mend</h3>
         <div class="mend-row">
           <button class="btn primary" id="bmMend" type="button">✚ Mend — Restore 30 Health</button>
@@ -335,11 +344,17 @@
       </section>
 
       <section class="bm-panel" data-bmpanel="quest" aria-label="Current quest">
-        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>✦ Quest</h3></div>
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>✦ Quests</h3></div>
         <div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
           <div id="bmQuestTitle" style="font-weight:800;color:var(--gold2)">Homeland</div>
           <div id="bmQuestText" style="color:#d7e4d7;font-size:14px;line-height:1.5;margin-top:4px">Gather provisions in Greenhollow.</div>
         </div>
+        <div id="bmQuests"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="journal" aria-label="Journal">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>✎ Journal</h3></div>
+        <div id="bmJournal"></div>
       </section>
 
       <section class="bm-panel" data-bmpanel="map" aria-label="Map">
@@ -354,8 +369,9 @@
         <div class="bm-help-list">
           <button class="btn" id="bmHow" type="button">? How to Play — controls &amp; guide</button>
           <button class="btn" id="bmWorld" type="button">🌍 Codex — regions, lore &amp; Kinari</button>
-          <button class="btn" id="bmPause" type="button">⚙ Settings &amp; Pause — resume, re-create, save &amp; quit</button>
+          <button class="btn" id="bmPause" type="button">⚙ Pause — resume, re-create, save &amp; quit</button>
         </div>
+        <div id="bmSettings"></div>
       </section>
     </div>
   </div>

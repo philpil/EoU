@@ -709,8 +709,8 @@
 .quick-slot b{font-size:11px;color:var(--gold2)}
 #radialMenu{position:absolute;left:50%;top:50%;width:0;height:0;z-index:30;display:none}
 #radialMenu.open{display:block}
-.radial-btn{position:absolute;left:0;top:0;width:72px;height:72px;border-radius:50%;border:2px solid var(--gold);background:radial-gradient(circle at 35% 30%,#265344,#0d201b);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.55)}
-.radial-btn span{font-size:20px}.radial-btn small{font-size:10.5px;font-weight:800;color:var(--gold2)}
+.radial-btn{position:absolute;left:0;top:0;width:62px;height:62px;border-radius:50%;border:2px solid var(--gold);background:radial-gradient(circle at 35% 30%,#265344,#0d201b);color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+.radial-btn span{font-size:18px}.radial-btn small{font-size:9.5px;font-weight:800;color:var(--gold2)}
 .radial-centre{position:absolute;left:0;top:0;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806;font-size:24px;border:2px solid var(--gold2)}
 #damageLayer{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
 .damage-num{position:absolute;transform:translateX(-50%);color:#ffe9a3;font-weight:900;font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.8);animation:dmgFloat .95s ease-out forwards}

@@ -23,7 +23,24 @@ the latest version**:
 
 ## Versions
 
-### V1.0.0 — 3D visual overhaul foundations (latest, 2026-12-11)
+### V2.0.0 — 3D visual overhaul (latest, 2026-12-11)
+Play: https://philpil.github.io/EoU/V2.0.0/echoes-of-unity.html
+
+The graphics overhaul line, containing all latest features. Currently:
+V1.0.1 contents (overhaul foundations + Band radial menu fix). Overhaul
+stages land here: materials/lighting, vegetation/terrain/water,
+architecture/props, humanoids/NPCs, all 78 Kinari, animation/performance.
+Feature versions continue as V2.1.0, fixes as V2.0.1.
+
+### V1.0.1 — Unity Band radial menu fix (2026-12-11)
+Play: https://philpil.github.io/EoU/V1.0.1/echoes-of-unity.html
+
+Normal press of the Unity Band button opens the radial menu (previously
+long-press only); tap midway menu removed. Radial expanded to 10 entries
+(Sanctuaries, Kinari, Dex, Trials, Bag, Quests, Journal, Map, Help,
+Profile) so nothing was lost.
+
+### V1.0.0 — 3D visual overhaul foundations (2026-12-11)
 Play: https://philpil.github.io/EoU/V1.0.0/echoes-of-unity.html
 
 Everything in V0, plus the first stage of the complete 3D visual overhaul:
@@ -69,6 +86,8 @@ Plus the Resonance Shift button fix (delegated handler).
 ## Changelog
 
 ### 2026-12-11
+- V2.0.0 created as the graphics overhaul line containing all latest features; main link copies it.
+- V1.0.1: Unity Band press opens radial menu only; midway menu removed.
 - V1.0.0 created for the 3D visual overhaul; foundations stage landed
   (sculpting library, GLB loader, environment lighting, Leafkit/cottage/tree
   showcase, Boy/Girl character creation).

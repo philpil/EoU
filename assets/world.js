@@ -3376,6 +3376,7 @@ async function initWorld(){
     shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
     refreshSanctuaryVisuals(); syncResidents();
     if(typeof buildBatch4World==='function') buildBatch4World();
+    if(typeof buildBatch5World==='function') buildBatch5World();
     if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
     startGameLoop(); return;
   }
@@ -4654,6 +4655,7 @@ async function initWorld(){
 
   await buildStep(93, 'Raising resonance waypoints, roosts and harbours…');
   if(typeof buildBatch4World==='function') buildBatch4World();
+  if(typeof buildBatch5World==='function') buildBatch5World();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
@@ -5163,7 +5165,7 @@ function bondWild(method){
   player.collection.push(inst);
   w.bondedInstanceId=inst.id;
   syncResidentsListFromCollection();
-  bumpStat('bonds',1);
+  bumpStat('bonds',1); if(typeof dexNoteBonded==='function') dexNoteBonded(w.species);
   gainHonour(w.region, 40, 'Kinari bonded');
   checkAchievements();
   var homeR=(destId==='crosshaven') ? {name:'Crosshaven Great'} : regionById(destId);
@@ -5251,6 +5253,7 @@ function setBandPanel(name){
   document.querySelectorAll('#bandMenuSheet .bm-panel').forEach(function(p){ p.classList.toggle('active', p.getAttribute('data-bmpanel')===name); });
   if(name!=='sanct') stopSanctDetailTimer();
   if(name==='sanct'){ showSanctListView(); renderSanctuariesList(); }
+  if(typeof renderBatch2Panels==='function') renderBatch2Panels(true);
 }
 function kinariAtSanctuary(regionId){
   // Kinari live at the sanctuary chosen when they were bonded (home
@@ -6004,7 +6007,7 @@ function doTransfer(){
     refreshCompanionMesh();
   }
   player.collection=player.collection.filter(function(i){ return i.id!==inst.id; });
-  player.gold+=8; player.essence+=2; bumpStat('transfers',1); checkAchievements();
+  player.gold+=8; player.essence+=2; bumpStat('transfers',1); if(typeof dexNoteTransferred==='function') dexNoteTransferred(inst.species); checkAchievements();
   syncResidents();
   tone(420,.25);
   toast(KINARI[inst.species].name+' transferred — it returns to the wild roads a friend. +8 Coins · +2 Essence · '+player.collection.length+' Kinari remain.', 4600);
@@ -6078,6 +6081,7 @@ function contextAction(){
   var wk=nearestWild(3.8);
   if(wk){ var st=wildState(wk); return {icon:'◈', label: st==='bonded'?'Greet':st==='scanned'?'Bond':'Scan', sub:KINARI[wk.species].name, kind:'wild', target:wk}; }
   if(typeof nearestBatch4==='function'){ var b4=nearestBatch4(6.2); if(b4) return b4; }
+  if(typeof nearestBatch5==='function'){ var b5=nearestBatch5(6.2); if(b5) return b5; }
   var shard=nearestShard(3.2);
   if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
   if(typeof nearestVeil==='function'){ var veil=nearestVeil(5.2); if(veil) return {icon:'◈', label:'Pass Veil', sub:'Veilwalk / Veil Sense', kind:'veil', target:veil}; }
@@ -6113,6 +6117,7 @@ function doContextInteract(){
   if(ctx.kind==='resident'){ openResidentPanel(ctx.target); return; }
   if(ctx.kind==='wild'){ openKinariPanel(ctx.target); return; }
   if(ctx.kind==='b4'){ doBatch4Interact(ctx.target); return; }
+  if(ctx.kind==='b5'){ doBatch5Interact(ctx.target); return; }
   if(ctx.kind==='shard'){ collectShard(ctx.target); return; }
   if(ctx.kind==='veil'){ passVeil(ctx.target); return; }
   if(ctx.kind==='talent'){ useTalent(ctx.target); return; }
@@ -6221,6 +6226,7 @@ function talkTo(npc){
   triggerCharAction('talk');
   tone(440,.1);
   var k=getKinari();
+  if(npc.b5 && typeof talkBatch5==='function'){ talkBatch5(npc); updateHUD(); return; }
   if(npc.role==='wanderer'){
     npc.pauseT=9; // they stop and chat rather than wandering off mid-sentence
     var wlines=npc.lines && npc.lines.length ? npc.lines : ['Fine roads, these — every one of them leads somewhere worth going.'];
@@ -6284,13 +6290,14 @@ function damageShade(sh, dmg, label){
   sh.position.z += (sh.position.z-playerMesh.position.z)*.1;
   if(sh.userData.hp<=0 && !sh.userData.dead){
     sh.userData.dead=true; sh.visible=false;
+    if(sh.userData.b5kind){ player.kills++; if(typeof onBatch5ShadeDefeated==='function') onBatch5ShadeDefeated(sh); updateHUD(); return; }
     player.kills++; player.essence+=2; gainXP(25);
     toast('Shade dispersed! +2 Essence · +25 XP', 2600); tone(760,.2);
     gainBondXP(getActiveInstance(), 10);
     setTimeout(function(){ respawnShade(sh); }, 12000);
     checkAchievements();
     if(player.quest===1 && player.kills>=2){ player.quest=2; gainHonour(draft.homeRegion, 50, 'trail cleared'); toast('Greenhollow is safe. Walk the east road to Crosshaven and speak with the Keeper.', 4800); tone(560,.2); }
-  } else { toast(label+' — shade at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
+  } else { if(sh.userData.b5kind && typeof onBatch5ShadeHit==='function') onBatch5ShadeHit(sh); toast(label+' — '+(sh.userData.b5name||'shade')+' at '+Math.max(0,Math.ceil(sh.userData.hp))+' HP', 1100); }
   updateHUD();
 }
 function swingArms(){ triggerCharAction('strike'); }
@@ -6792,16 +6799,17 @@ function loop(){
     if(sh.userData.dead) return;
     sh.position.y=standY(sh.position.x, sh.position.z)+.18+Math.sin(t*2+sh.position.x)*.12;
     var dx=playerMesh.position.x-sh.position.x, dz=playerMesh.position.z-sh.position.z, d=Math.hypot(dx,dz);
-    if(d<14 && d>1.7){ sh.position.x+=dx/d*dt*2.2; sh.position.z+=dz/d*dt*2.2; }
+    var shSpd=2.2*(sh.userData.speedMul||1), shRange=sh.userData.aggro||14;
+    if(d<shRange && d>1.7*(sh.userData.scaleMul||1)){ sh.position.x+=dx/d*dt*shSpd; sh.position.z+=dz/d*dt*shSpd; }
     else if(d>=14){ sh.position.x+=Math.sin(t*.6+sh.position.z)*dt*.5; sh.position.z+=Math.cos(t*.5+sh.position.x)*dt*.5; }
     if(isWet(sh.position.x, sh.position.z, .5)){ // shades never drift into water
       var anchorW=sh.userData.anchor || (sh.userData.home ? {x:sh.userData.home.x, z:sh.userData.home.z} : {x:-450, z:30});
       sh.position.x+=(anchorW.x-sh.position.x)*.25; sh.position.z+=(anchorW.z-sh.position.z)*.25;
     }
     sh.userData.atkT-=dt;
-    if(d<=1.9 && sh.userData.atkT<=0 && player){
+    if(d<=1.9*(sh.userData.scaleMul||1)+.4 && sh.userData.atkT<=0 && player){
       sh.userData.atkT=1.4;
-      var dmg=Math.max(1, Math.round((9 - Math.floor(player.def*.6)) * ((player.settings&&player.settings.difficulty==='easy')?.6:(player.settings&&player.settings.difficulty==='hard')?1.5:1)));
+      var dmg=Math.max(1, Math.round((9 - Math.floor(player.def*.6)) * (sh.userData.dmgMul||1) * ((player.settings&&player.settings.difficulty==='easy')?.6:(player.settings&&player.settings.difficulty==='hard')?1.5:1)));
       player.hp-=dmg; tone(140,.15);
       if(typeof showDamageNumber==='function') showDamageNumber(dmg, true);
       if(player.settings && player.settings.vibration!==false && navigator.vibrate) navigator.vibrate(40);
@@ -6878,6 +6886,7 @@ function loop(){
   try{ updateBatch2HUD(dt); }catch(e){}
   try{ updateBatch3(dt,t); }catch(e){}
   try{ updateBatch4(dt,t); }catch(e){}
+  try{ updateBatch5(dt,t); }catch(e){}
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen
@@ -8141,6 +8150,7 @@ function buildProfileRegions(){
         ? '<p class="sr-status" style="color:#d7e4d7">Honour Level <b>'+honourLevel(sel.id)+'</b> · '+honourPoints(sel.id).toLocaleString()+' / 1,000 honour · Sanctuary '+(player.band && player.band[sel.id] ? 'attuned, Level '+sanctState(sel.id).level : 'not yet attuned')+'</p>'
         : '<p class="sr-status" style="color:var(--muted)">Not yet unlocked — travel to '+sel.name+' to open its regional progress. Its sanctuary, Kinari and people are waiting.</p>')
     + ((typeof restorationHTML==='function')?restorationHTML(sel.id):'')
+    + ((typeof sigilsHTML==='function')?sigilsHTML():'')
     + '<div class="sanct-sec-title">Region Rewards</div><ul class="region-rewards">'
     + '<li>Access to '+sel.name+' Mounts</li><li>Unique Kinari Discoveries</li>'
     + '<li>Special Items &amp; Crafting Recipes</li><li>New Quests</li></ul>'
@@ -8321,6 +8331,7 @@ function inventoryEntries(){
   EQUIPMENT.forEach(function(def){
     if(player.equipmentOwned.indexOf(def.id)>=0) list.push({id:'equip:'+def.id,icon:def.icon,name:def.name,cat:'Equipment',count:1,desc:def.desc+' '+equipmentEffectsText(def)+'.',equipId:def.id,equipped:player.equipment[def.slot]===def.id,key:false});
   });
+  if(typeof batch5InventoryEntries==='function') list=list.concat(batch5InventoryEntries());
   return list.filter(function(e){ return e.count>0||e.cat==='Equipment'; });
 }
 function useItem(id){
@@ -8334,6 +8345,10 @@ function useItem(id){
   } else if(entry.use==='unity25'){
     if(player.unity>=player.maxUnity){ toast('Your Unity is already full.'); return false; }
     player.unity=Math.min(player.maxUnity,player.unity+25);
+  } else if(entry.use==='crop'){
+    var act2=getActiveInstance(); if(!act2){ toast('No active companion to share it with.'); return false; }
+    act2.hp=Math.min(act2.maxHp,act2.hp+15); player.hp=Math.min(player.maxHp,player.hp+10); gainBondXP(act2,6);
+    toast('You share the '+entry.name+' with '+getCompanionDef().name+'. +10 Health, +15 Kinari Health, bond grows.',3000);
   } else if(entry.use==='feed'){
     var act=getActiveInstance(); if(!act){ toast('No active companion to feed.'); return false; }
     act.hp=Math.min(act.maxHp,act.hp+20); gainBondXP(act,8);
@@ -8387,14 +8402,12 @@ function questDefs(){
    {id:'side-bond',kind:'Side',title:'A New Friend',loc:'The roads',status:bonds>1?'completed':'active',
     desc:'Scan a wild Kinari, learn its behaviour, and bond by care, challenge or help — never by combat alone.',
     objectives:[{t:'Bond a wild Kinari',n:bonds>1?1:0,of:1}],rewards:'10 Coins per bond · Honour',target:null,related:[]},
-   {id:'side-scan',kind:'Side',title:'A Spark of Curiosity',loc:'The roads',status:scans>=4?'completed':'active',
-    desc:'Scan wild Kinari with your Unity Band to fill the Codex and Journal.',
-    objectives:[{t:'Species scanned or bonded',n:Math.min(4,scans),of:4}],rewards:'10 XP per scan · Honour',target:null,related:[]},
    {id:'side-jobs',kind:'Side',title:'A Helping Hand',loc:'Sanctuaries',status:((player.stats&&player.stats.jobs)||0)>=3?'completed':'active',
     desc:'Put sanctuary residents to work — Garden, Forge, Gathering and Rest. Three jobs a day.',
     objectives:[{t:'Sanctuary jobs completed',n:Math.min(3,(player.stats&&player.stats.jobs)||0),of:3}],rewards:'Coins · Essence · produce',target:null,related:[]}
   ];
-  return main.concat(side);
+  var b5q=(typeof batch5QuestDefs==='function')?batch5QuestDefs():[];
+  return main.concat(b5q).concat(side);
 }
 function trackedQuestDef(){ var defs=questDefs(); var t=player&&player.trackedQuest; var d=defs.filter(function(x){ return x.id===t&&x.status==='active'; })[0]; return d||defs.filter(function(x){ return x.kind==='Main'&&x.status==='active'; })[0]||defs.filter(function(x){ return x.status==='active'; })[0]||null; }
 function trackedQuestCard(){
@@ -8429,7 +8442,7 @@ function activeBandPanel(){ var el=document.querySelector('#bandMenuSheet .bm-pa
 function renderBatch2Panels(force){
   if(!player) return; ensureBatch2(player);
   var panel=activeBandPanel();
-  var jobs={kinari:renderKinariMenu,bag:renderInventory,quest:renderQuests,journal:renderJournal,help:renderSettings};
+  var jobs={kinari:renderKinariMenu,bag:renderInventory,quest:renderQuests,journal:renderJournal,help:renderSettings,dex:renderDex,trials:renderTrialsPanel};
   if(jobs[panel]) jobs[panel](!!force);
 }
 function b2Sig(key,obj){ var s=JSON.stringify(obj); if(b2Sigs[key]===s) return false; b2Sigs[key]=s; return true; }
@@ -8731,7 +8744,7 @@ function renderJournal(force){
   var wrap=byId('bmJournal'); if(!wrap||!player) return;
   var secs=['Story','People','Locations','Kinari','Items','World Lore','Tutorials'];
   var subs={Story:'Main story and world events',People:'Characters you\u2019ve met',Locations:'Places you\u2019ve discovered',Kinari:'Notes on Kinari species',Items:'Items and crafting notes','World Lore':'History, legends and secrets',Tutorials:'Gameplay tips and guides'};
-  var sig=[b2UI.journalSec,player.quest,bandCount(),codexCount(),Object.keys(player.metNpcs||{}).length,visitedCount()];
+  var sig=[b2UI.journalSec,player.quest,bandCount(),codexCount(),Object.keys(player.metNpcs||{}).length,visitedCount(),JSON.stringify(player.batch5||{})];
   if(!force&&!b2Sig('journal',sig)) return; b2Sigs.journal=JSON.stringify(sig);
   var html='<div class="journal-secs">'+secs.map(function(s){ return '<button type="button" class="b2-chip'+(b2UI.journalSec===s?' sel':'')+'" data-journal-sec="'+s+'">'+s+'</button>'; }).join('')+'</div>'
     +'<p class="bm-panel-hint">'+subs[b2UI.journalSec]+'</p>';
@@ -8739,6 +8752,7 @@ function renderJournal(force){
   // Key events from achievements + quest beats
   var unlocked=(player.achievements&&player.achievements.unlocked)||{};
   var events=ACHIEVEMENTS.filter(function(a){return unlocked[a.id];}).map(function(a){ return {t:a.icon+' '+a.name,d:unlocked[a.id]}; });
+  if(typeof sigilsHTML==='function') html+=sigilsHTML();
   html+='<div class="sanct-sec-title">Key Events</div>';
   if(events.length) html+='<ul class="quest-objectives">'+events.map(function(e){return '<li class="done">✓ '+b2esc(e.t)+' <small>'+b2esc(e.d)+'</small></li>';}).join('')+'</ul>';
   else html+='<p class="bm-panel-hint">Your first key event is waiting on the road.</p>';
@@ -9713,8 +9727,8 @@ function startScenicTravel(dest,label,fare,express,onArrive){
   if(!player||!playerMesh) return false;
   if(fare>0){
     var cost=express?fare*2:fare;
-    if(player.coins<cost){ toast('You need '+cost+' silver coins for that journey — you have '+player.coins+'. Quests, jobs and selling surplus earn more.',4200); return false; }
-    player.coins-=cost;
+    if(player.gold<cost){ toast('You need '+cost+' silver coins for that journey — you have '+player.gold+'. Quests, jobs and selling surplus earn more.',4200); return false; }
+    player.gold-=cost;
   }
   var dry=findDry(dest[0],dest[1],dest[0],dest[1]);
   var to=[dry[0],dry[1]];
@@ -9864,7 +9878,7 @@ function doRestoration(site){
   b4().restoration[site.id]=step+1;
   var r=regionById(site.region);
   if(step+1>=3){
-    player.essence=(player.essence||0)+10; player.coins+=60;
+    player.essence=(player.essence||0)+10; player.gold+=60;
     gainHonour(site.region,80,'restoration'); bumpStat('restorations',1); checkAchievements();
     syncBatch4Visuals(true);
     toast('🌱 '+site.name+' complete! '+site.done+' +10 Essence, +60 silver coins, '+r.name+' harmony '+regionHarmony(site.region)+'%. '+restorationDoneCount()+' / 8 restorations · '+regionsConnected()+' / 8 regions connected.',7000);
@@ -10207,7 +10221,7 @@ window.__testFlight=function(opts){
   }
   if(opts.flyTo){
     var dest=defs.filter(function(f){ return f.region===opts.flyTo; })[0];
-    player.coins=Math.max(player.coins,100);
+    player.gold=Math.max(player.gold,100);
     b4().flightKeepers[dest.id]=true;
     var px=playerMesh.position.x, pz=playerMesh.position.z;
     startScenicTravel([dest.x+3,dest.z+3],'Flight to '+dest.name,12,true,function(){ bumpStat('flights',1); });
@@ -10256,4 +10270,1006 @@ window.__testGrowth=function(){
     tiers:b4GrowthGroups.length,visibleTiers:visible,connected:bandCount(),townDressing:towns,
     airshipPorts:AIRSHIP_PORTS.length,seaPorts:SEA_PORTS.length,portsWet:portsWet,
     interactables:(window.__b4Interact||[]).length};
+};
+
+/* =====================================================================
+   BATCH 5 — Unity Trials, quest spine + named quests, Severance +
+   abomination bosses, NPC roles + forage crops, Kinari Dex.
+   Items 24-27 + 32 of Phil's approved programme. Builds on Batches
+   1-4; state lives in player.batch5 (saved, old saves backfilled).
+   Gating choices: a region's trial needs registration (Crosshaven
+   desk) + that region's sanctuary attuned. Winning the trial earns
+   the sigil and draws out the region's abomination at the same arena
+   (trial finale, fought when ready). Project Unity needs all eight
+   sigils AND all eight abominations, in Crosshaven. No new point
+   lights; bosses/trial shades reuse the shade rig + AI.
+   ===================================================================== */
+var TRIAL_DEFS={
+ greenhollow:{name:'Trial of Patience',motto:'Rooted places. Brighter tomorrows.',keeper:'Keeper Rowan',arena:[-40,62]},
+ azure:{name:'Trial of Adaptation',motto:'Oceans connect people.',keeper:'Keeper Maren',arena:[-64,-38]},
+ stonefall:{name:'Trial of Strength',motto:'Stronger grounds. Brighter futures.',keeper:'Keeper Bramwell',arena:[58,58]},
+ stormvale:{name:'Trial of Momentum',motto:'Power moves us forward.',keeper:'Keeper Sable',arena:[-58,58]},
+ embercrag:{name:'Trial of Resolve',motto:'Fiery paths. Stronger souls.',keeper:'Keeper Asha',arena:[52,-52]},
+ skyridge:{name:'Trial of Agility',motto:'Higher together.',keeper:'Keeper Wrenna',arena:[-52,-34]},
+ frostmere:{name:'Trial of Control',motto:'Still places. Stronger people.',keeper:'Keeper Ilya',arena:[54,40]},
+ duskmire:{name:'Trial of Perception',motto:'Deeper roots. Brighter tomorrows.',keeper:'Keeper Odette',arena:[58,-52]}
+};
+var CROP_DEFS={
+ greenhollow:{id:'heartberry',name:'Heartberry',icon:'🍓',color:0xe2547a,price:9},
+ azure:{id:'tidepear',name:'Tidepear',icon:'🍐',color:0x4aa3c7,price:9},
+ stonefall:{id:'pebblenut',name:'Pebblenut',icon:'🌰',color:0xb08d57,price:8},
+ skyridge:{id:'cloudplum',name:'Cloudplum',icon:'🫐',color:0x9fd8e8,price:11},
+ frostmere:{id:'frostbell',name:'Frostbell',icon:'🔔',color:0xdceef5,price:11},
+ stormvale:{id:'sparkpod',name:'Sparkpod',icon:'⚡',color:0xf2d13c,price:10},
+ embercrag:{id:'emberpod',name:'Emberpod',icon:'🌶',color:0xe0654f,price:10},
+ duskmire:{id:'mooncap',name:'Mooncap',icon:'🍄',color:0xa68ae0,price:11}
+};
+var ROLE_NPCS=[
+ {region:'greenhollow',name:'Fern the Sanctuary Gardener',role:'Sanctuary Gardener',off:[16,-16],tunic:0x2e6b4f,
+  line:'The sanctuary garden feeds half of Fernbridge now. Heartberries grow wild on the Meadow Trail side — gather them kindly, they regrow. I buy forage, and I keep Sweetbloom Berries for travellers.',hint:'Bond a Verdant Kinari here, then try the Garden job at the sanctuary — Good matches earn half as much again.'},
+ {region:'azure',name:'Tomas the Harbour Keeper',role:'Harbour Keeper',off:[14,10],tunic:0x2e5f8a,
+  line:'Sapphire Bay harbour, at your service. Tidepears ripen along the shore paths, and Azure Bloom Shells wash up after calm tides — the Rangers pay well for those, mind.',hint:'Boats sail the dashed sea routes from here. Meet a flight keeper to open the sky routes too.'},
+ {region:'stonefall',name:'Greta the Stonemason',role:'Stonemason',off:[12,-18],tunic:0x7a6a4d,
+  line:'Stonefall stone built half of Crosshaven. Pebblenuts grow in the terrace cracks — hard little things, good eating. I buy forage and sell salves to quarry folk.',hint:'A Terra companion can Smash cracked rock at talent spots. The Great Quarry is east of here.'},
+ {region:'stormvale',name:'Vessa the Storm Warden',role:'Storm Warden',off:[-16,14],tunic:0x5d6b8a,
+  line:'I keep Voltstead\'s conductor tower drinking the lightning so the town doesn\'t have to. Sparkpods grow where the moor crackles — gather them between storms.',hint:'Storm Kinari glow with Stormlight at night when ridden. The Trial of Momentum arena is south-west of Voltstead.'},
+ {region:'embercrag',name:'Hollis the Forge Tender',role:'Forge Tender',off:[-14,16],tunic:0x7a2e2e,
+  line:'Cinderhold\'s forges never cool on my watch. Emberpods grow in the warm ash — mind your fingers. I buy forage; the forge sells salves and treats.',hint:'Elder Kaen keeps the Ashen Plateau. An Ember companion can walk lava when ridden.'},
+ {region:'frostmere',name:'Sanna the Trail Guide',role:'Trail Guide',off:[16,14],tunic:0x9fc3d4,
+  line:'I guide walkers over the Ice Bridge and up Aurora Ridge. Frostbells ring faintly in the cold — that\'s how you find them under snow.',hint:'Frost Kinari can walk ice when ridden. Dress warm, and rest at sanctuaries — the Rest job heals Kinari.'},
+ {region:'duskmire',name:'Moth the Marsh Herbalist',role:'Marsh Herbalist',off:[16,-12],tunic:0x5a4a72,
+  line:'Mooncaps glow in the Mirewoods, dearie. Pick them gentle and they\'ll glow again in a few minutes. I buy forage and sell tonics to the brave.',hint:'Veil barriers hide in Duskmire. An Umbral companion\'s Veil Sense — or Veilwalk while riding — gets you through.'}
+];
+var SEVERANCE_NPCS=[
+ {id:'researcher',name:'Essence Researcher',x:66,z:72,tunic:0x2a2536,
+  line:'Fascinating. Your Band\'s segments light in sequence, yet the essence readings spike before each attunement — as if something is listening. I study essence for the Trials, Explorer. Purely academic. Purely.'},
+ {id:'engineer',name:'Construct Engineer',region:'stonefall',off:[44,44],tunic:0x2a2536,
+  line:'Quarry stone, essence cores, resonance frames — hypothetically, a Kinari shape could be built rather than bonded. Hypothetically. You didn\'t hear it from me, and I was never here.'},
+ {id:'observer',name:'Trial Observer',x:-34,z:8,tunic:0x2a2536,
+  line:'I observe the Trials for the Chairman. Every bond you show us is recorded — your Kinari\'s strengths, habits, limits. For fairness, of course. Only for fairness.'},
+ {id:'handler',name:'Containment Handler',region:'duskmire',off:[-58,42],tunic:0x2a2536,
+  line:'Easy now. The Mire holds things that were made, not born, and my job is keeping them held. If you win the Trial of Perception… well. You\'ll see what gets loose.'}
+];
+var b5Built=false, b5Runtime={trial:null,boss:null,prevX:null,prevZ:null,tick:0};
+var b5ArenaPts={}, b5ForageNodes=[], b5ShellNodes=[], b5QuestMarkers=[];
+
+function ensureBatch5(p){
+  if(!p) return;
+  if(!p.batch5||typeof p.batch5!=='object') p.batch5={};
+  var b=p.batch5;
+  if(typeof b.registered!=='boolean') b.registered=false;
+  ['sigils','trialWins','trialBest','abominations','quests','forage','shellsTaken','severanceMet'].forEach(function(k){
+    if(!b[k]||typeof b[k]!=='object') b[k]={};
+  });
+  if(typeof b.projectUnity!=='boolean') b.projectUnity=false;
+  if(typeof b.chairmanRevealed!=='boolean') b.chairmanRevealed=false;
+  if(!b.dex||typeof b.dex!=='object') b.dex={};
+  if(!b.dex.everBonded||typeof b.dex.everBonded!=='object') b.dex.everBonded={};
+  if(!b.dex.transferred||typeof b.dex.transferred!=='object') b.dex.transferred={};
+  // Dex backfill: owned-now counts are a floor for ever-bonded, and a
+  // bonded Codex entry means at least one was bonded at some point.
+  var owned={};
+  if(Array.isArray(p.collection)) p.collection.forEach(function(inst){ if(inst&&inst.species) owned[inst.species]=(owned[inst.species]||0)+1; });
+  Object.keys(owned).forEach(function(sp){ b.dex.everBonded[sp]=Math.max(b.dex.everBonded[sp]||0,owned[sp]); });
+  if(p.codex) Object.keys(p.codex).forEach(function(sp){ if(p.codex[sp]==='bonded') b.dex.everBonded[sp]=Math.max(b.dex.everBonded[sp]||0,1); });
+  if(!p.items||typeof p.items!=='object') p.items={};
+  Object.keys(CROP_DEFS).forEach(function(r){ var id=CROP_DEFS[r].id; if(typeof p.items[id]!=='number') p.items[id]=0; });
+  if(typeof p.items.azureBloomShell!=='number') p.items.azureBloomShell=0;
+}
+function b5(){ ensureBatch5(player); return player.batch5; }
+function sigilCount(){ return Object.keys(b5().sigils).length; }
+function abominationCount(){ return Object.keys(b5().abominations).length; }
+function dexNoteBonded(species){ if(!player||!species) return; ensureBatch5(player); player.batch5.dex.everBonded[species]=(player.batch5.dex.everBonded[species]||0)+1; }
+function dexNoteTransferred(species){ if(!player||!species) return; ensureBatch5(player); player.batch5.dex.transferred[species]=(player.batch5.dex.transferred[species]||0)+1; }
+
+/* ---------- generic modal with buttons (registration, quests, shops) ---------- */
+function openB5Modal(title, bodyHTML, buttons){
+  byId('b5Title').textContent=title;
+  byId('b5Body').innerHTML=bodyHTML;
+  var wrap=byId('b5Btns'); wrap.innerHTML='';
+  (buttons||[]).forEach(function(btn){
+    var el=document.createElement('button'); el.type='button';
+    el.className='btn'+(btn.primary?' primary':''); el.textContent=btn.label;
+    if(btn.disabled) el.disabled=true;
+    el.addEventListener('click',function(){ if(btn.fn) btn.fn(); });
+    wrap.appendChild(el);
+  });
+  openModal('b5Modal');
+}
+function grantReward(r,label){
+  if(!r) return '';
+  var parts=[];
+  if(r.coins){ player.gold+=r.coins; parts.push(r.coins+' Coins'); }
+  if(r.essence){ player.essence+=r.essence; parts.push(r.essence+' Essence'); }
+  if(r.xp){ gainXP(r.xp); parts.push(r.xp+' XP'); }
+  if(r.item){ ensureBatch5(player); player.items[r.item.id]=(player.items[r.item.id]||0)+r.item.n; parts.push(r.item.n+'× '+r.item.name); }
+  if(r.equipment){
+    ensureBatch2(player);
+    if(player.equipmentOwned.indexOf(r.equipment.id)<0){ player.equipmentOwned.push(r.equipment.id); parts.push(r.equipment.name+' (Bag → Equipment)'); }
+    else { player.gold+=60; parts.push('60 Coins (you already own the '+r.equipment.name+')'); }
+  }
+  if(r.honour) gainHonour(r.honour.region,r.honour.pts,label||'quest');
+  return parts.join(' · ');
+}
+
+/* ---------- world building ---------- */
+function b5Mat(color,opts){ return b4Mat(color,opts); }
+function crackedDiamond(parent,x,y,z,scale){
+  var g=new THREE.Group(); g.position.set(x,y,z);
+  var mat=b5Mat(0x8a6fc9,{rough:.3,emissive:0x5a439e,ei:.55,flat:true});
+  var top=new THREE.Mesh(new THREE.OctahedronGeometry(.5*scale),mat); top.scale.y=1.5; top.position.y=.28*scale; g.add(top);
+  var bot=new THREE.Mesh(new THREE.OctahedronGeometry(.42*scale),mat); bot.scale.y=1.4; bot.position.y=-.42*scale; bot.position.x=.14*scale; bot.rotation.z=.35; g.add(bot);
+  parent.add(g); return g;
+}
+function severanceBanner(parent,x,z,ry){
+  var g=new THREE.Group(); var d=findDry(x,z,x,z); g.position.set(d[0],groundY(d[0],d[1]),d[1]); g.rotation.y=ry||0;
+  b4Cyl(g,b5Mat(0x3a3348,{rough:.9}),.09,.12,4.6,7,0,2.3,0);
+  b4Box(g,b5Mat(0x241b3a,{rough:.95}),1.7,2.3,.07,0,3.1,0);
+  crackedDiamond(g,0,3.25,.12,1);
+  parent.add(g); return g;
+}
+function b5NPC(def,x,z){
+  var d=findDry(x,z,x,z); x=d[0]; z=d[1];
+  var hpList=window.__housePts||[];
+  for(var i=0;i<hpList.length;i++){ var dx=x-hpList[i][0],dz=z-hpList[i][1];
+    if(dx*dx+dz*dz<64){ x+=(dx>=0?9.5:-9.5); z+=(dz>=0?5:-5); var d2=findDry(x,z,x,z); x=d2[0]; z=d2[1]; } }
+  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none');
+  m.position.set(x,standY(x,z),z); m.rotation.y=def.ry!=null?def.ry:Math.atan2(-x,-z);
+  var lb=labelSprite(def.name,def.labelColor||'#ffe9a3',6.5); lb.position.y=2.7; m.add(lb);
+  scene.add(m); if(typeof enableShadows==='function') enableShadows(m);
+  var npc={mesh:m,name:def.name,role:def.role||'b5',region:def.region||null,x:x,z:z,b5:true,b5kind:def.b5kind,b5ref:def};
+  npcs.push(npc); colliders.push({x:x,z:z,r:.8});
+  if(def.questId){
+    var mk=new THREE.Mesh(new THREE.OctahedronGeometry(.34),b5Mat(0xf2c96b,{rough:.3,emissive:0xd9a441,ei:.7,flat:true}));
+    mk.scale.y=1.5; mk.position.set(x,standY(x,z)+3.6,z); scene.add(mk);
+    b5QuestMarkers.push({mesh:mk,questId:def.questId,x:x,z:z});
+  }
+  return npc;
+}
+function buildBatch5World(){
+  if(b5Built||typeof scene==='undefined'||!scene) return;
+  b5Built=true;
+  window.__b5Interact=[];
+
+  /* Trials registration desk, Crosshaven (near the Herald) */
+  var desk=new THREE.Group(); desk.position.set(-24,groundY(-24,-20),-20);
+  b4Box(desk,b5Mat(0x6b4a2a,{rough:.85}),4.6,1.1,1.6,0,.55,0);
+  b4Box(desk,b5Mat(0x8a6a3d,{rough:.8}),5.0,.18,2.0,0,1.18,0);
+  [-2.1,2.1].forEach(function(off){ b4Cyl(desk,b5Mat(0x5c422a,{rough:.9}),.12,.15,3.6,7,off,1.8,-.6); });
+  b4Box(desk,b5Mat(0x6b4a8a,{rough:.9}),5.2,.14,2.2,0,3.65,-.3);
+  var dlb=labelSprite('🏅 Unity Trials Registration','#ffe9a3',8); dlb.position.y=4.6; desk.add(dlb);
+  scene.add(desk); colliders.push({x:-24,z:-20,r:2.4});
+  severanceBanner(scene,-29.5,-16,.5);
+  window.__b5Interact.push({x:-24,z:-13.5,kind:'desk',icon:'🏅',
+    label:function(){ return b5().registered?'Trials desk':'Register for the Unity Trials'; },
+    sub:function(){ return 'Sigils '+sigilCount()+' / 8 · Abominations '+abominationCount()+' / 8'; }});
+  b5NPC({name:'The Chairman',b5kind:'chairman',tunic:0x3a2d5e,skin:0xe0ac7e,hair:0xb8b0a4,ry:.6},-27.5,-23.5);
+  b5NPC({name:'Trials Coordinator',b5kind:'coordinator',tunic:0x8a6a2a,ry:-.4},-20.5,-23.5);
+
+  /* Crosshaven quest + Severance folk */
+  b5NPC({name:'Sanctuary Warden',b5kind:'quest',questId:'q-network',tunic:0x2e6b4f,ry:2.6},8,26);
+  b5NPC({name:'Keeper Lira',b5kind:'quest',questId:'q-drier',tunic:0x2e5f8a,hairStyle:'long',ry:3.1},-8,30);
+  b5NPC({name:'Ranger Bram',b5kind:'quest',questId:'q-scout',tunic:0x4a5a34,ry:-2.8},24,32);
+  SEVERANCE_NPCS.forEach(function(def){
+    var x,z;
+    if(def.region){ var r=regionById(def.region); x=r.x+def.off[0]; z=r.z+def.off[1]; }
+    else { x=def.x; z=def.z; }
+    b5NPC({name:def.name,b5kind:'severance',region:def.region||null,tunic:def.tunic,labelColor:'#cbbcf2',line:def.line,sevId:def.id},x,z);
+    severanceBanner(scene,x+2.4,z+1.2,.4);
+  });
+
+  /* Regional: trial arena + keeper, role NPC, forage, quest givers */
+  REGIONS.forEach(function(r,ri){
+    var td=TRIAL_DEFS[r.id], accent=B4_ACCENT[r.id];
+    var ad=findDry(r.x+td.arena[0],r.z+td.arena[1],r.x,r.z);
+    var ax=ad[0], az=ad[1]; b5ArenaPts[r.id]={x:ax,z:az};
+    var g=new THREE.Group(); g.position.set(ax,groundY(ax,az),az);
+    b4Cyl(g,B4_STONE_D,7.6,8.2,.4,24,0,.2,0);
+    b4Cyl(g,B4_STONE,6.6,7.0,.3,24,0,.5,0);
+    for(var i=0;i<8;i++){
+      var a=i/8*Math.PI*2;
+      b4Box(g,B4_STONE,.6,3.1,.6,Math.cos(a)*7.1,1.9,Math.sin(a)*7.1,a);
+      b4Box(g,b5Mat(accent,{rough:.55,emissive:accent,ei:.3}),.72,.4,.72,Math.cos(a)*7.1,3.6,Math.sin(a)*7.1,a);
+    }
+    var alb=labelSprite('🏅 '+td.name+' — '+r.name,'#ffe9a3',8.5); alb.position.y=6.2; g.add(alb);
+    scene.add(g);
+    severanceBanner(scene,ax+9.5,az-4,.8);
+    window.__b5Interact.push({x:ax,z:az,kind:'arena',region:r.id,icon:'🏅',
+      label:function(){ return td.name; },
+      sub:function(){
+        var b=b5();
+        if(!b.registered) return 'Register at the Crosshaven Trials desk first';
+        if(!player.band[r.id]) return 'Attune the '+r.name+' sanctuary to open this trial';
+        if(b.sigils[r.id]&&!b.abominations[r.id]) return 'Sigil won — the '+r.affinity+' abomination waits here';
+        if(b.sigils[r.id]) return 'Sigil won — practice trial / abomination rematch';
+        return td.motto+' · Speak to '+td.keeper+' or begin here';
+      }});
+    /* trial beacons (non-combat phase) */
+    for(var bi=0;bi<3;bi++){
+      (function(bi){
+        var ba=bi/3*Math.PI*2+.5, bx=ax+Math.cos(ba)*5.6, bz=az+Math.sin(ba)*5.6;
+        var bd=findDry(bx,bz,ax,az); bx=bd[0]; bz=bd[1];
+        var bg=new THREE.Group(); bg.position.set(bx,groundY(bx,bz),bz);
+        b4Cyl(bg,B4_STONE_D,.4,.55,1.5,8,0,.75,0);
+        var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.42),b5Mat(0x8fa39a,{rough:.25,emissive:accent,ei:.15,flat:true}));
+        cry.position.y=1.95; cry.scale.y=1.5; bg.add(cry);
+        scene.add(bg);
+        window.__b5Interact.push({x:bx,z:bz,kind:'beacon',region:r.id,beacon:bi,icon:'✦',
+          label:function(){ return 'Light trial beacon'; },
+          sub:function(){ var t=b5Runtime.trial; return t&&t.region===r.id?('Beacons lit '+Object.keys(t.beacons).length+' / 3 — companion at your side'):'A trial beacon of '+r.name; }});
+      })(bi);
+    }
+    b5NPC({name:td.keeper,b5kind:'trialkeeper',region:r.id,tunic:accent,ry:Math.atan2(ax-(ax+9),az-(az+6))},ax+9,az+6);
+
+    /* forage crops: 3 nodes per region, dry land, respawn timers */
+    var crop=CROP_DEFS[r.id];
+    for(var fi=0;fi<3;fi++){
+      (function(fi){
+        var fa=(ri*1.7+fi*2.1), fr=52+fi*16;
+        var fx=r.x+Math.cos(fa)*fr, fz=r.z+Math.sin(fa)*fr;
+        var fd=findDry(fx,fz,r.x,r.z); fx=fd[0]; fz=fd[1];
+        var fg=new THREE.Group(); fg.position.set(fx,groundY(fx,fz),fz);
+        b4Cyl(fg,b5Mat(0x3f6b34,{rough:.95}),.5,.8,.5,9,0,.25,0);
+        for(var s=0;s<5;s++){
+          var sa=s/5*Math.PI*2;
+          var orb=new THREE.Mesh(new THREE.SphereGeometry(.24,9,8),b5Mat(crop.color,{rough:.45,emissive:crop.color,ei:.25}));
+          orb.position.set(Math.cos(sa)*.45,.75+((s*37)%3)*.16,Math.sin(sa)*.45); fg.add(orb);
+          b4Cyl(fg,b5Mat(0x3f6b34,{rough:.95}),.04,.06,.7,5,Math.cos(sa)*.3,.45,Math.sin(sa)*.3);
+        }
+        var flb=labelSprite(crop.icon+' '+crop.name,'#d8f0d0',5.5); flb.position.y=2.1; fg.add(flb);
+        scene.add(fg);
+        var node={id:r.id+'-forage-'+fi,region:r.id,crop:crop,x:fx,z:fz,mesh:fg};
+        b5ForageNodes.push(node);
+        window.__b5Interact.push({x:fx,z:fz,kind:'forage',ref:node,icon:crop.icon,
+          label:function(){ return forageReady(node)?('Gather '+crop.name):(crop.name+' regrowing'); },
+          sub:function(){ return forageReady(node)?(r.name+' forage — share with your companion or sell it'):('Ready again in '+forageWaitText(node)); }});
+      })(fi);
+    }
+  });
+
+  ROLE_NPCS.forEach(function(def){
+    var r=regionById(def.region);
+    b5NPC({name:def.name,b5kind:'role',region:def.region,tunic:def.tunic,line:def.line,hint:def.hint,roleName:def.role},r.x+def.off[0],r.z+def.off[1]);
+  });
+  /* Quest givers in regions + the lost scout */
+  var gh=regionById('greenhollow'), az2=regionById('azure'), st=regionById('stormvale'), sf=regionById('stonefall');
+  b5NPC({name:'Warden Tila\'s Gardener, Poppy',b5kind:'quest',questId:'q-greener',region:'greenhollow',tunic:0x4f9e57,hairStyle:'long'},gh.x-14,gh.z+44);
+  b5NPC({name:'Harbour Cook, Bibi',b5kind:'quest',questId:'q-tide',region:'azure',tunic:0x2196c9,hairStyle:'knot'},az2.x+34,az2.z-24);
+  b5NPC({name:'Stormglass Maker, Ivo',b5kind:'quest',questId:'q-spark',region:'stormvale',tunic:0xb89a1e},st.x-12,st.z+34);
+  b5NPC({name:'Scout Fen',b5kind:'scout',region:'stonefall',tunic:0x4a5a34},sf.x+72,sf.z-24);
+
+  /* Azure Bloom Shell shore pickups (dry land only) */
+  [[-20,-72],[25,-58],[62,-32],[-48,-28],[88,8],[-62,32]].forEach(function(off,i){
+    var d=findDry(az2.x+off[0],az2.z+off[1],az2.x,az2.z);
+    var g=new THREE.Group(); g.position.set(d[0],groundY(d[0],d[1]),d[1]);
+    var shell=new THREE.Mesh(new THREE.SphereGeometry(.42,10,8,0,Math.PI*2,0,Math.PI/2),b5Mat(0xffc7dd,{rough:.35,emissive:0xe2547a,ei:.3}));
+    shell.scale.set(1,.55,1); shell.position.y=.18; g.add(shell);
+    var lb=labelSprite('🐚 Azure Bloom Shell','#ffd7e8',5.5); lb.position.y=1.7; g.add(lb);
+    scene.add(g);
+    var node={id:'shell-'+i,x:d[0],z:d[1],mesh:g};
+    b5ShellNodes.push(node);
+    window.__b5Interact.push({x:d[0],z:d[1],kind:'shell',ref:node,icon:'🐚',
+      label:function(){ return 'Collect Azure Bloom Shell'; },
+      sub:function(){ return 'For Bibi\'s Tide to Table — you carry '+(player.items.azureBloomShell||0)+' / 3'; }});
+  });
+
+  /* Project Unity arena marker, Crosshaven Upper Terrace */
+  var pu=new THREE.Group(); pu.position.set(0,groundY(0,-58),-58);
+  b4Cyl(pu,B4_STONE_D,6.4,7.0,.4,24,0,.2,0);
+  crackedDiamond(pu,0,3.4,0,2.2);
+  var pulb=labelSprite('◆ Unity Monument','#cbbcf2',8); pulb.position.y=6.4; pu.add(pulb);
+  scene.add(pu); colliders.push({x:0,z:-58,r:2.2});
+  window.__b5Interact.push({x:0,z:-50,kind:'projectunity',icon:'◆',
+    label:function(){ return 'Unity Monument'; },
+    sub:function(){
+      var b=b5();
+      if(b.projectUnity) return 'Project Unity defeated — unity cannot be forced';
+      return 'Sigils '+sigilCount()+' / 8 · Abominations '+abominationCount()+' / 8';
+    }});
+  syncBatch5Visuals();
+}
+function forageReady(node){ var t=b5().forage[node.id]; return !t||Date.now()>=t; }
+function forageWaitText(node){ var ms=Math.max(0,(b5().forage[node.id]||0)-Date.now()); var s=Math.ceil(ms/1000); return s>=60?Math.ceil(s/60)+' min':s+'s'; }
+function syncBatch5Visuals(){
+  if(!player) return; ensureBatch5(player);
+  b5ForageNodes.forEach(function(n){ n.mesh.visible=forageReady(n); });
+  b5ShellNodes.forEach(function(n){ n.mesh.visible=!player.batch5.shellsTaken[n.id]; });
+  b5QuestMarkers.forEach(function(m){
+    var st=questState(m.questId);
+    m.mesh.visible=(st==='available'||st==='ready');
+    m.mesh.rotation.y+=.02;
+  });
+}
+function nearestBatch5(range){
+  if(!playerMesh||!window.__b5Interact) return null;
+  var px=playerMesh.position.x,pz=playerMesh.position.z,best=null,bd=range;
+  window.__b5Interact.forEach(function(it){
+    if(it.kind==='beacon'){
+      var t=b5Runtime.trial;
+      if(!t||t.region!==it.region||t.phase!=='beacons'||t.beacons[it.beacon]) return;
+    }
+    if(it.kind==='forage'&&!forageReady(it.ref)) return;
+    if(it.kind==='shell'&&b5().shellsTaken[it.ref.id]) return;
+    var d=Math.hypot(it.x-px,it.z-pz);
+    if(d<bd){ bd=d; best=it; }
+  });
+  if(!best) return null;
+  return {kind:'b5',target:best,icon:best.icon,label:best.label(),sub:best.sub()};
+}
+function doBatch5Interact(it){
+  if(!it) return;
+  if(it.kind==='desk') openTrialsDesk();
+  else if(it.kind==='arena') openArenaMenu(it.region);
+  else if(it.kind==='beacon') lightBeacon(it);
+  else if(it.kind==='projectunity') openProjectUnity();
+  else if(it.kind==='forage'){
+    var node=it.ref; if(!forageReady(node)){ toast(node.crop.name+' is regrowing — ready in '+forageWaitText(node)+'.'); return; }
+    ensureBatch5(player);
+    player.items[node.crop.id]=(player.items[node.crop.id]||0)+1;
+    player.batch5.forage[node.id]=Date.now()+180000;
+    bumpStat('forage',1); gainHonour(node.region,2,'forage gathered'); checkAchievements();
+    tone(700,.18); syncBatch5Visuals(); updateHUD(); saveGame(false);
+    toast(node.crop.icon+' Gathered '+node.crop.name+' ('+player.items[node.crop.id]+' in your Bag). Share it with your companion, or sell it to regional folk.',3400);
+  }
+  else if(it.kind==='shell'){
+    ensureBatch5(player);
+    player.batch5.shellsTaken[it.ref.id]=true;
+    player.items.azureBloomShell=(player.items.azureBloomShell||0)+1;
+    tone(820,.2); syncBatch5Visuals(); updateHUD(); saveGame(false);
+    toast('🐚 Azure Bloom Shell collected ('+player.items.azureBloomShell+' / 3 for Tide to Table).',3400);
+  }
+}
+function batch5InventoryEntries(){
+  if(!player) return []; ensureBatch5(player);
+  var list=[];
+  Object.keys(CROP_DEFS).forEach(function(r){
+    var c=CROP_DEFS[r];
+    list.push({id:c.id,icon:c.icon,name:c.name,cat:'Kinari Items',count:player.items[c.id]||0,
+      desc:regionById(r).name+' forage crop. Share with your companion (+10 Health, +15 Kinari Health, bond grows) or sell to regional folk for '+c.price+' coins.',use:'crop'});
+  });
+  list.push({id:'azureBloomShell',icon:'🐚',name:'Azure Bloom Shell',cat:'Quest Items',count:player.items.azureBloomShell||0,
+    desc:'A blushing shell from the Azure shore. Bibi the Harbour Cook wants 3 for Tide to Table.',key:true});
+  return list;
+}
+
+/* ---------- Trials ---------- */
+function trialRecordText(){
+  var b=b5();
+  return REGIONS.map(function(r){
+    var td=TRIAL_DEFS[r.id];
+    var best=b.trialBest[r.id]?(' · best '+Math.round(b.trialBest[r.id])+'s'):'';
+    return '<p>'+(b.sigils[r.id]?'✦':'○')+' <b>'+td.name+'</b> ('+r.name+') — wins '+(b.trialWins[r.id]||0)+best
+      +(b.abominations[r.id]?' · abomination defeated ◆':'')+'</p>';
+  }).join('');
+}
+function sigilsHTML(){
+  if(!player) return ''; ensureBatch5(player);
+  var b=player.batch5;
+  var html='<div class="sanct-sec-title">Unity Trial Sigils — '+sigilCount()+' / 8 · Abominations '+abominationCount()+' / 8</div>';
+  REGIONS.forEach(function(r){
+    var td=TRIAL_DEFS[r.id], won=!!b.sigils[r.id];
+    html+='<div class="trial-row"><span class="sigil-disc'+(won?'':' locked')+'" style="background:'+KINARI[r.kinari].css+'">'+(won?'✦':'?')+'</span>'
+      +'<span class="trial-main"><b>'+td.name+'</b> — '+r.name+'<small>'+td.motto+' · '+(won?'Sigil won':'No sigil yet')
+      +(b.abominations[r.id]?' · ◆ abomination defeated':'')+'</small></span></div>';
+  });
+  if(b.projectUnity) html+='<p style="color:var(--gold2)">◆ Project Unity defeated. Unity cannot be forced.</p>';
+  return html;
+}
+function openTrialsDesk(){
+  ensureBatch5(player);
+  var b=b5();
+  openB5Modal('🏅 Unity Trials Registration',
+    '<p>The Trials desk stands under a violet canopy. The Chairman smiles like a man who has already read the results. The Coordinator keeps the rolls: eight trials, eight sigils, one champion.</p>'
+    +'<p>'+(b.registered?'You are <b>registered</b>. Sigils <b>'+sigilCount()+' / 8</b> · Abominations <b>'+abominationCount()+' / 8</b>.':'You are <b>not registered</b> yet. Registration is free — the Chairman insists. He insists on a lot of things.')+'</p>',
+    [
+     {label:b.registered?'✓ Registered':'Register for the Unity Trials',primary:!b.registered,disabled:b.registered,fn:function(){
+        b5().registered=true; bumpStat('trialRegistrations',1); checkAchievements(); saveGame(false); tone(760,.25);
+        toast('🏅 Registered for the Unity Trials. Attune a sanctuary, then visit its Trial Keeper.',4600);
+        openTrialsDesk();
+      }},
+     {label:'View Sigils',fn:function(){ openB5Modal('✦ Your Sigils',sigilsHTML(),[{label:'Back to the desk',fn:openTrialsDesk},{label:'Close',fn:closeModals}]); }},
+     {label:'Battle Records',fn:function(){ openB5Modal('🏅 Battle Records',trialRecordText()+'<p>Shades dispersed: <b>'+(player.kills||0)+'</b> · Level <b>'+player.level+'</b></p>',[{label:'Back to the desk',fn:openTrialsDesk},{label:'Close',fn:closeModals}]); }},
+     {label:'Trial Information',fn:function(){
+        openB5Modal('🏅 Trial Information',
+         '<p>Each region holds one trial, opened once its sanctuary is attuned. A trial has two phases: light <b>three trial beacons</b> with your companion beside you (the non-combat test of bond), then face the trial shades in real-time combat.</p>'
+         +'<p>Winning earns the region\'s <b>sigil</b>, coins, essence and honour. Trials stay open as practice. Winning also draws out something Severance made — the region\'s <b>abomination</b> — which waits at the arena until you choose to face it.</p>'
+         +REGIONS.map(function(r){ return '<p>🏅 <b>'+TRIAL_DEFS[r.id].name+'</b> — '+r.name+' · Keeper: '+TRIAL_DEFS[r.id].keeper+'<br><small>'+TRIAL_DEFS[r.id].motto+'</small></p>'; }).join(''),
+         [{label:'Back to the desk',fn:openTrialsDesk},{label:'Close',fn:closeModals}]);
+      }},
+     {label:'Talk to the Chairman',fn:function(){ talkChairman(); }},
+     {label:'Close',fn:closeModals}
+    ]);
+}
+function talkChairman(){
+  var b=b5();
+  var line;
+  if(b.projectUnity) line='You have unmade my life\'s work, Explorer, and the continent sings for it. Perhaps… perhaps that is what unity was supposed to sound like. I shall need time. A great deal of time.';
+  else if(sigilCount()>=8&&abominationCount()>=8) line='Eight sigils. Eight of my… of Severance\'s constructs, broken. You have been very thorough, Explorer. Come to the Unity Monument on the Upper Terrace. It is time you saw what all this was for.';
+  else if(b.registered) line='Ah, our registered Explorer. Sigils: '+sigilCount()+' of eight. The Trials Observer speaks highly of your Kinari — their strengths, their habits. We record everything, you know. For fairness.';
+  else line='Welcome, Explorer. I chair the Unity Trials — a celebration of bond, region by region. Register at my desk, attune the sanctuaries, and show the continent what your Kinari can do. I shall be watching with great interest.';
+  openB5Modal('The Chairman','<p>'+line+'</p>',[{label:'Back to the desk',fn:openTrialsDesk},{label:'Close',fn:closeModals}]);
+}
+function openArenaMenu(regionId){
+  var r=regionById(regionId), td=TRIAL_DEFS[regionId], b=b5();
+  var canTrial=b.registered&&player.band[regionId];
+  var body='<p><b>'+td.name+'</b> — '+r.name+'. <i>'+td.motto+'</i></p>'
+    +'<p>'+(!b.registered?'You must register at the Crosshaven Trials desk first.'
+      :!player.band[regionId]?'This trial opens once the '+r.name+' sanctuary is attuned — visit it and press Interact.'
+      :'Phase one: light the three trial beacons with your companion beside you. Phase two: trial shades, real-time. '+(b.sigils[regionId]?'You hold this sigil — practice pays smaller rewards.':'Win to earn the '+r.name+' sigil.'))+'</p>'
+    +(b.sigils[regionId]?'<p>◆ The <b>'+r.affinity+' Abomination</b> '+(b.abominations[regionId]?'was defeated here. It can be faced again as a rematch.':'waits at this arena, drawn out by your victory. Face it when ready — losing costs nothing but pride.')+'</p>':'');
+  var btns=[];
+  btns.push({label:(b.sigils[regionId]?'Practice: ':'Begin ')+td.name,primary:canTrial,disabled:!canTrial,fn:function(){ closeModals(); startTrial(regionId); }});
+  if(b.sigils[regionId]) btns.push({label:(b.abominations[regionId]?'Rematch: ':'Face the ')+r.affinity+' Abomination',fn:function(){ closeModals(); startAbomination(regionId); }});
+  btns.push({label:'Close',fn:closeModals});
+  openB5Modal('🏅 '+td.name,body,btns);
+}
+function startTrial(regionId){
+  var b=b5(), r=regionById(regionId);
+  if(!b.registered){ toast('Register at the Crosshaven Trials desk first.'); return {ok:false}; }
+  if(!player.band[regionId]){ toast('Attune the '+r.name+' sanctuary to open this trial.'); return {ok:false}; }
+  if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
+  b5Runtime.trial={region:regionId,phase:'beacons',beacons:{},shadesLeft:0,started:Date.now()};
+  b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
+  tone(660,.3);
+  toast('🏅 '+TRIAL_DEFS[regionId].name+' begins — light the 3 trial beacons around the arena, companion at your side.',5200);
+  showDialogue(TRIAL_DEFS[regionId].keeper,'Phase one is bond, not battle: walk the ring and light all three beacons with your Kinari beside you. Then the shades come — three moves, three cooldowns, real-time. The Trial Observer is… taking notes.');
+  return {ok:true,region:regionId};
+}
+function lightBeacon(it){
+  var t=b5Runtime.trial;
+  if(!t||t.region!==it.region||t.phase!=='beacons') return;
+  t.beacons[it.beacon]=true;
+  var n=Object.keys(t.beacons).length;
+  tone(880,.2); spawnPortal(it.x,it.z,B4_ACCENT[it.region],1.1);
+  if(n<3){ toast('✦ Beacon lit ('+n+' / 3).',2600); return; }
+  t.phase='combat'; t.shadesLeft=3;
+  var pt=b5ArenaPts[it.region];
+  for(var i=0;i<3;i++) spawnBatch5Shade(pt.x+Math.cos(i*2.1)*5,pt.z+Math.sin(i*2.1)*5,
+    {kind:'trial',region:it.region,name:'Trial Shade',hp:42+player.level*5,scale:1.15,dmgMul:1.05,speedMul:1.1});
+  toast('⚔ Phase two — trial shades! Defeat all 3.',4200); tone(440,.3);
+}
+function completeTrial(regionId){
+  var b=b5(), r=regionById(regionId), first=!b.sigils[regionId];
+  var secs=(Date.now()-b5Runtime.trial.started)/1000;
+  b5Runtime.trial=null;
+  b.trialWins[regionId]=(b.trialWins[regionId]||0)+1;
+  if(!b.trialBest[regionId]||secs<b.trialBest[regionId]) b.trialBest[regionId]=secs;
+  bumpStat('trialWins',1);
+  var reward=first?{coins:150,essence:20,xp:60,honour:{region:regionId,pts:100}}
+                  :{coins:40,essence:6,xp:25,honour:{region:regionId,pts:20}};
+  if(first) b.sigils[regionId]=true;
+  var got=grantReward(reward,TRIAL_DEFS[regionId].name);
+  checkAchievements(); saveGame(false); updateHUD(); tone(920,.4);
+  var pt=b5ArenaPts[regionId]; spawnPortal(pt.x,pt.z,B4_ACCENT[regionId],2.4);
+  if(first){
+    showDialogue(TRIAL_DEFS[regionId].keeper,'The '+r.name+' sigil is yours — '+sigilCount()+' of eight. And… do you feel that? Something Severance made has woken under the arena stones, drawn by your victory. The '+r.affinity+' Abomination waits here now. Face it when you are ready; it will not wander.');
+    toast('✦ Sigil won — '+TRIAL_DEFS[regionId].name+'! '+got+' · ◆ Abomination unlocked at this arena.',6400);
+  } else {
+    toast('🏅 Practice trial complete in '+Math.round(secs)+'s. '+got,4600);
+  }
+}
+function spawnBatch5Shade(x,z,opts){
+  var d=findDry(x,z,x,z);
+  var sh=makeShade(opts.region?regionById(opts.region):null);
+  sh.position.set(d[0],standY(d[0],d[1])+.2,d[1]);
+  sh.scale.setScalar(opts.scale||1);
+  sh.userData.hp=opts.hp; sh.userData.maxHp=opts.hp; sh.userData.dead=false; sh.userData.atkT=0;
+  sh.userData.b5kind=opts.kind; sh.userData.b5region=opts.region||null; sh.userData.b5name=opts.name;
+  sh.userData.dmgMul=opts.dmgMul||1; sh.userData.speedMul=opts.speedMul||1;
+  sh.userData.scaleMul=opts.scale||1; sh.userData.aggro=opts.aggro||26;
+  sh.userData.anchor={x:d[0],z:d[1]}; sh.userData.phase=1;
+  if(opts.tint) sh.traverse(function(o){ if(o.material&&o.material.emissive){ o.material=o.material.clone(); o.material.emissive=new THREE.Color(opts.tint); o.material.emissiveIntensity=.35; } });
+  if(opts.kind!=='trial'){
+    var lb=labelSprite('◆ '+opts.name,'#e6dcff',8); lb.position.y=3.1; sh.add(lb);
+    crackedDiamond(sh,0,2.5,0,1.1);
+  }
+  scene.add(sh); shades.push(sh);
+  return sh;
+}
+function removeBatch5Shade(sh){
+  var i=shades.indexOf(sh); if(i>=0) shades.splice(i,1);
+  if(sh.parent) sh.parent.remove(sh);
+}
+function onBatch5ShadeHit(sh){
+  if(b5Runtime.boss&&b5Runtime.boss.shade===sh) updateBossBar();
+  if(sh.userData.b5kind==='trial') return;
+  var frac=sh.userData.hp/sh.userData.maxHp;
+  var want=frac<=.33?3:(frac<=.66?2:1);
+  if(want>sh.userData.phase){
+    sh.userData.phase=want;
+    sh.userData.speedMul*=1.18; sh.userData.dmgMul*=1.15;
+    var pt=sh.userData.anchor, n=want===3?2:1;
+    for(var i=0;i<n;i++) spawnBatch5Shade(pt.x+Math.cos(i*2.4+want)*4,pt.z+Math.sin(i*2.4+want)*4,
+      {kind:'bossadd',region:sh.userData.b5region,name:'Severance Shade',hp:34+player.level*4,scale:1.05,dmgMul:1,speedMul:1.1,tint:0x5a439e});
+    toast('◆ '+sh.userData.b5name+' cracks and surges — phase '+want+'! It calls shades to its side.',4200);
+    tone(300,.35); updateBossBar();
+  }
+}
+function onBatch5ShadeDefeated(sh){
+  var kind=sh.userData.b5kind, region=sh.userData.b5region;
+  setTimeout(function(){ removeBatch5Shade(sh); },60);
+  if(kind==='trial'){
+    player.essence+=2; gainXP(25); gainBondXP(getActiveInstance(),10);
+    var t=b5Runtime.trial;
+    if(t&&t.region===region){ t.shadesLeft--; if(t.shadesLeft<=0) completeTrial(region); else toast('Trial shade dispersed — '+t.shadesLeft+' left.',2600); }
+    return;
+  }
+  if(kind==='bossadd'){ player.essence+=2; gainXP(20); toast('Severance shade dispersed. +2 Essence',2400); return; }
+  if(kind==='abomination'){
+    var b=b5(), first=!b.abominations[region];
+    if(first) b.abominations[region]=true;
+    bumpStat('abominations',1);
+    var got=grantReward(first?{coins:220,essence:30,xp:90,honour:{region:region,pts:120}}:{coins:60,essence:10,xp:35,honour:{region:region,pts:25}},'abomination defeated');
+    b5Runtime.boss=null; hideBossBar(); checkAchievements(); saveGame(false); updateHUD(); tone(980,.45);
+    showDialogue('◆ '+sh.userData.b5name+' — defeated','The construct comes apart along its cracked-diamond seams, and for a moment the Kinari shape inside it looks almost relieved. Essence drifts up like released breath. '+(first?('Abominations defeated: '+abominationCount()+' of 8. '+(abominationCount()>=8&&sigilCount()>=8?'The Chairman is waiting at the Unity Monument in Crosshaven.':'Severance will feel that.')):'A clean rematch.'));
+    toast('◆ Abomination defeated! '+got,6000);
+    return;
+  }
+  if(kind==='projectunity'){
+    var b2=b5(), first2=!b2.projectUnity;
+    b2.projectUnity=true; b2.chairmanRevealed=true;
+    bumpStat('abominations',1);
+    var got2=grantReward(first2?{coins:600,essence:60,xp:200}: {coins:120,essence:20,xp:60},'Project Unity');
+    b5Runtime.boss=null; hideBossBar(); checkAchievements(); saveGame(false); updateHUD(); tone(1040,.6);
+    showDialogue('◆ Project Unity — unmade','All essences. No soul. As the construct folds in on its cracked diamond, the Chairman stands very still in the sudden quiet. “Unity cannot be forced,” he says at last, to no one. “You… you bonded your way here. Region by region. Kinari by Kinari.” Crosshaven\'s bells begin, one by one, to ring.');
+    toast('✦ PROJECT UNITY DEFEATED — unity cannot be forced. '+got2,8000);
+  }
+}
+function startAbomination(regionId){
+  var b=b5(), r=regionById(regionId);
+  if(!b.sigils[regionId]){ toast('Win the '+TRIAL_DEFS[regionId].name+' first — the abomination is drawn out by victory.'); return {ok:false}; }
+  if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
+  var pt=b5ArenaPts[regionId];
+  var name=r.affinity+' Abomination';
+  var sh=spawnBatch5Shade(pt.x,pt.z-4,{kind:'abomination',region:regionId,name:name,
+    hp:250+player.level*20,scale:2.4,dmgMul:1.7,speedMul:1.12,aggro:44,tint:B4_ACCENT[regionId]});
+  b5Runtime.boss={shade:sh,name:name,region:regionId,x:pt.x,z:pt.z};
+  b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
+  showBossBar(name); tone(220,.5);
+  showDialogue('◆ '+name,'A Kinari shape, built rather than born — '+r.affinity+' essence forced into seams that crack like a broken diamond. It turns toward your companion with something that is not hunger. It is instruction.');
+  return {ok:true,region:regionId,hp:sh.userData.maxHp};
+}
+function openProjectUnity(){
+  var b=b5();
+  var ready=sigilCount()>=8&&abominationCount()>=8;
+  openB5Modal('◆ Unity Monument',
+    '<p>The monument\'s cracked diamond turns slowly above the Upper Terrace. '+(b.projectUnity?'Project Unity was unmade here. The diamond is quiet now — a warning kept in stone.'
+      :ready?'Eight sigils. Eight abominations broken. The Chairman waits beside the monument, and for once he is not smiling. “You bonded your way here,” he says. “Let me show you the shortcut I built instead.”'
+      :'Sigils <b>'+sigilCount()+' / 8</b> · Abominations <b>'+abominationCount()+' / 8</b>. Win every Unity Trial and break every regional abomination, and whatever Severance built at the heart of Crosshaven will have nowhere left to hide.')+'</p>',
+    [
+     {label:b.projectUnity?'Rematch: Project Unity':'Face Project Unity',primary:ready,disabled:!ready,fn:function(){ closeModals(); startProjectUnity(); }},
+     {label:'Close',fn:closeModals}
+    ]);
+}
+function startProjectUnity(){
+  var b=b5();
+  if(sigilCount()<8||abominationCount()<8){ toast('Project Unity needs all 8 sigils and all 8 abominations defeated first.'); return {ok:false}; }
+  if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
+  b.chairmanRevealed=true; saveGame(false);
+  var sh=spawnBatch5Shade(0,-58,{kind:'projectunity',region:null,name:'Project Unity',
+    hp:520+player.level*26,scale:3.1,dmgMul:2.2,speedMul:1.18,aggro:52,tint:0x8a6fc9});
+  b5Runtime.boss={shade:sh,name:'Project Unity',region:null,x:0,z:-58};
+  b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
+  showBossBar('◆ Project Unity'); tone(180,.6);
+  showDialogue('The Chairman','“All essences. No soul. I called it Project Unity — every affinity, combined by force, obedient forever.” The cracked diamond splits open. “Show me your way is stronger, Explorer.”');
+  return {ok:true,hp:sh.userData.maxHp};
+}
+function showBossBar(name){ var el=byId('bossBar'); if(el){ el.classList.add('show'); byId('bossName').textContent=name; updateBossBar(); } }
+function hideBossBar(){ var el=byId('bossBar'); if(el) el.classList.remove('show'); }
+function updateBossBar(){
+  var boss=b5Runtime.boss; if(!boss) return;
+  var sh=boss.shade, frac=Math.max(0,sh.userData.hp/sh.userData.maxHp);
+  var fill=byId('bossFill'); if(fill) fill.style.width=(frac*100)+'%';
+  var ph=byId('bossPhase'); if(ph) ph.textContent='Phase '+sh.userData.phase+' / 3 · '+Math.max(0,Math.ceil(sh.userData.hp))+' / '+sh.userData.maxHp+' HP';
+}
+function cancelBatch5Encounter(why){
+  shades.slice().forEach(function(sh){ if(sh.userData.b5kind) removeBatch5Shade(sh); });
+  if(b5Runtime.trial||b5Runtime.boss) toast(why||'The trial is abandoned — no penalty. Return when you are ready.',4200);
+  b5Runtime.trial=null; b5Runtime.boss=null; hideBossBar();
+}
+function updateBatch5(dt,t){
+  if(!player||!playerMesh) return;
+  b5Runtime.tick-=dt;
+  if(b5Runtime.tick<=0){ b5Runtime.tick=1.4; syncBatch5Visuals(); checkNetworkMilestones(); }
+  if(b5Runtime.boss) updateBossBar();
+  /* Abandon encounters on teleport/death-respawn (big position jump)
+     or wandering far from the arena. Retry is always free. */
+  var px=playerMesh.position.x,pz=playerMesh.position.z;
+  if(b5Runtime.prevX!=null&&(b5Runtime.trial||b5Runtime.boss)){
+    if(Math.hypot(px-b5Runtime.prevX,pz-b5Runtime.prevZ)>60) cancelBatch5Encounter('The ward pulls you clear — the encounter resets. Heal, regroup, retry.');
+  }
+  b5Runtime.prevX=px; b5Runtime.prevZ=pz;
+  var anchor=b5Runtime.boss?b5Runtime.boss:(b5Runtime.trial?b5ArenaPts[b5Runtime.trial.region]:null);
+  if(anchor&&Math.hypot(px-anchor.x,pz-anchor.z)>170) cancelBatch5Encounter();
+}
+
+/* ---------- Quests (Batch 5 named quests) ---------- */
+function questState(id){ var q=b5().quests[id]; return q?q.state:'available'; }
+function questRec(id){ var b=b5(); if(!b.quests[id]) b.quests[id]={state:'available'}; return b.quests[id]; }
+var B5_QUESTS=[
+ {id:'q-network',kind:'Main',title:'Rebuild the Sanctuary Network',loc:'Crosshaven',giver:'Sanctuary Warden',
+  desc:'The Sanctuary Warden asks you to reconnect all eight regional sanctuaries. Each attunement pays a milestone reward; the network complete pays in full.',
+  rewards:'40 Coins per sanctuary attuned · 300 Coins · 40 Essence · 120 XP on completion',
+  offer:'Eight sanctuaries, eight dark crystals, one continent holding its breath. Attune them all, Explorer — each one you light, the network pays you 40 coins, and when all eight burn, there is a Warden\'s reward waiting. Will you rebuild the Sanctuary Network?',
+  progress:function(){ return {n:bandCount(),of:8,label:'Sanctuaries attuned'}; },
+  target:function(){ return {x:8,z:26,label:'Sanctuary Warden'}; }},
+ {id:'q-greener',kind:'Side',title:'A Greener Tomorrow',loc:'Greenhollow',giver:'Poppy',
+  desc:'Poppy wants 3 Heartberries for the sanctuary garden\'s new beds.',
+  rewards:'80 Coins · Verdant Ranger Top (or 60 Coins) · 40 XP · Greenhollow honour',
+  offer:'The sanctuary garden is getting new beds, and Heartberries make the best starter stock. Gather 3 from the labelled plants around Greenhollow — they regrow in minutes — and I\'ll pay in coin and a ranger top I\'ve been saving.',
+  progress:function(){ return {n:Math.min(3,player.items.heartberry||0),of:3,label:'Heartberries gathered'}; },
+  target:function(){ var r=regionById('greenhollow'); return {x:r.x-14,z:r.z+44,label:'Poppy'}; }},
+ {id:'q-tide',kind:'Side',title:'Tide to Table',loc:'Azure Reach',giver:'Bibi',
+  desc:'Bibi the Harbour Cook wants 3 Azure Bloom Shells from the Azure shore.',
+  rewards:'110 Coins · 2× Unity Tonic · 50 XP · Azure Reach honour',
+  offer:'Azure Bloom Shells, three of them, blushing pink from the shore paths. They make the harbour\'s signature dish — and the Rangers\' favourite. Collect 3 and dinner, and payment, are on me.',
+  progress:function(){ return {n:Math.min(3,player.items.azureBloomShell||0),of:3,label:'Azure Bloom Shells'}; },
+  target:function(){ var r=regionById('azure'); return {x:r.x+34,z:r.z-24,label:'Bibi'}; }},
+ {id:'q-spark',kind:'Side',title:'A Spark of Curiosity',loc:'Stormvale',giver:'Ivo',
+  desc:'Ivo the Stormglass Maker wants your Band\'s scan records: scan or bond 4 Kinari species.',
+  rewards:'90 Coins · 12 Essence · 50 XP · Stormvale honour',
+  offer:'Stormglass remembers lightning; your Unity Band remembers Kinari. Scan or bond 4 species — any roads, any regions — and let me study the patterns. Curiosity pays, Explorer.',
+  progress:function(){ return {n:Math.min(4,codexCount()),of:4,label:'Species scanned or bonded'}; },
+  target:function(){ var r=regionById('stormvale'); return {x:r.x-12,z:r.z+34,label:'Ivo'}; }},
+ {id:'q-scout',kind:'Side',title:'The Lost Scout',loc:'Stonefall',giver:'Ranger Bram',
+  desc:'Scout Fen went missing in Stonefall, east toward the Great Quarry. Find Fen, then report back to Ranger Bram in Crosshaven.',
+  rewards:'130 Coins · Swiftwind Boots (or 60 Coins) · 60 XP',
+  offer:'Scout Fen missed two check-ins from Stonefall — last seen heading east past Stonebridge toward the Great Quarry. Find Fen, make sure that scout is breathing, then report back to me here in Crosshaven.',
+  progress:function(){ var q=questRec('q-scout'); return {n:q.found?1:0,of:1,label:'Find Scout Fen in Stonefall'}; },
+  target:function(){ var q=questRec('q-scout'); var r=regionById('stonefall');
+    return q.found?{x:24,z:32,label:'Ranger Bram'}:{x:r.x+72,z:r.z-24,label:'Scout Fen (Stonefall)'}; }},
+ {id:'q-drier',kind:'Side',title:'A Drier Tomorrow',loc:'Crosshaven',giver:'Keeper Lira',
+  desc:'Keeper Lira of the Crosshaven Rangers: the canal gardens are drying out. Choose how to help — divert water with a Tide Kinari, or ration and rebuild with timber.',
+  rewards:'Your choice: essence + honour, or coins + supplies',
+  offer:'Crosshaven Rangers, Explorer — I\'m Keeper Lira. The canal gardens are drying out and the city must choose: divert water back with a Tide Kinari\'s help, or ration what we have and rebuild the beds with timber. Both work. They just pay differently — and say different things about us.',
+  progress:function(){ var q=questRec('q-drier');
+    if(q.choice==='divert') return {n:(getCompanionDef().element==='Tide'||q.done)?1:0,of:1,label:'Bring a Tide companion to Keeper Lira'};
+    if(q.choice==='ration') return {n:Math.min(5,player.wood||0),of:5,label:'Wood for the garden beds'};
+    return {n:0,of:1,label:'Choose how to help'}; },
+  target:function(){ return {x:-8,z:30,label:'Keeper Lira'}; }}
+];
+function b5QuestDef(id){ return B5_QUESTS.filter(function(q){ return q.id===id; })[0]; }
+function questReady(id){
+  var def=b5QuestDef(id); if(!def) return false;
+  if(questState(id)!=='active') return false;
+  if(id==='q-network') return bandCount()>=8;
+  var p=def.progress(); return p.n>=p.of;
+}
+function batch5QuestDefs(){
+  if(!player) return []; ensureBatch5(player);
+  return B5_QUESTS.map(function(def){
+    var st=questState(def.id), p=def.progress();
+    return {id:def.id,kind:def.kind,title:def.title,loc:def.loc,
+      status:st==='done'?'completed':(st==='active'?'active':'locked'),
+      desc:def.desc+(st==='available'?' Speak to '+def.giver+' to begin.':''),
+      objectives:[{t:p.label,n:p.n,of:p.of}],
+      rewards:def.rewards,target:def.target(),related:[]};
+  });
+}
+function acceptQuest(id){
+  var rec=questRec(id); rec.state='active'; rec.acceptedAt=Date.now();
+  if(id==='q-network'){ rec.milestones=bandCount(); }
+  player.trackedQuest=id;
+  tone(720,.25); saveGame(false); syncBatch5Visuals(); updateHUD();
+  toast('✦ Quest accepted — '+b5QuestDef(id).title+' (tracked in Band → Quests)',4200);
+}
+function completeQuest(id){
+  var rec=questRec(id); if(rec.state==='done') return '';
+  rec.state='done'; rec.doneAt=Date.now();
+  var got='';
+  if(id==='q-network'){
+    var owed=Math.max(0,8-(rec.milestones||0))*40;
+    got=grantReward({coins:300+owed,essence:40,xp:120},'Sanctuary Network');
+  } else if(id==='q-greener'){
+    player.items.heartberry=Math.max(0,(player.items.heartberry||0)-3);
+    got=grantReward({coins:80,xp:40,equipment:{id:'verdant-top',name:'Verdant Ranger Top'},honour:{region:'greenhollow',pts:60}},'A Greener Tomorrow');
+  } else if(id==='q-tide'){
+    player.items.azureBloomShell=Math.max(0,(player.items.azureBloomShell||0)-3);
+    got=grantReward({coins:110,xp:50,item:{id:'unityTonic',n:2,name:'Unity Tonic'},honour:{region:'azure',pts:60}},'Tide to Table');
+  } else if(id==='q-spark'){
+    got=grantReward({coins:90,essence:12,xp:50,honour:{region:'stormvale',pts:60}},'A Spark of Curiosity');
+  } else if(id==='q-scout'){
+    got=grantReward({coins:130,xp:60,equipment:{id:'swift-boots',name:'Swiftwind Boots'}},'The Lost Scout');
+  } else if(id==='q-drier'){
+    if(rec.choice==='divert') got=grantReward({coins:60,essence:25,xp:60,honour:{region:'azure',pts:80}},'A Drier Tomorrow');
+    else { player.wood=Math.max(0,(player.wood||0)-5);
+      got=grantReward({coins:160,xp:60,item:{id:'healingSalve',n:2,name:'Healing Salve'},honour:{region:'greenhollow',pts:40}},'A Drier Tomorrow'); }
+  }
+  bumpStat('namedQuests',1); checkAchievements(); saveGame(false); syncBatch5Visuals(); updateHUD(); tone(880,.35);
+  toast('✦ Quest complete — '+b5QuestDef(id).title+'! '+got,6400);
+  return got;
+}
+/* Sanctuary Network milestone payments, checked on attune/HUD tick. */
+function checkNetworkMilestones(){
+  if(!player||questState('q-network')!=='active') return;
+  var rec=questRec('q-network'), now=bandCount();
+  if(rec.milestones==null) rec.milestones=now;
+  if(now>rec.milestones){
+    var pay=(now-rec.milestones)*40; rec.milestones=now;
+    player.gold+=pay; toast('⛩ Sanctuary Network: '+now+' / 8 attuned — milestone payment '+pay+' Coins.',4600);
+    saveGame(false);
+  }
+}
+
+/* ---------- NPC dialogue / services ---------- */
+function talkBatch5(npc){
+  ensureBatch5(player);
+  var kind=npc.b5kind;
+  if(kind==='chairman'){ openTrialsDesk(); return; }
+  if(kind==='coordinator'){ openTrialsDesk(); return; }
+  if(kind==='severance'){
+    b5().severanceMet[npc.b5ref.sevId]=true; saveGame(false);
+    openB5Modal('◆ '+npc.name,'<p>'+npc.b5ref.line+'</p><p><small>The cracked-diamond banner beside them does not flutter. There is no wind. It does not flutter anyway.</small></p>',
+      [{label:'Walk away',fn:closeModals}]);
+    return;
+  }
+  if(kind==='trialkeeper'){
+    var r=regionById(npc.region), td=TRIAL_DEFS[npc.region], b=b5();
+    openB5Modal(td.keeper+' — '+td.name,
+      '<p>“'+td.motto+'” I keep the '+td.name+' for '+r.name+'. '
+      +(!b.registered?'Register at the Crosshaven Trials desk, attune our sanctuary, and the arena is yours.'
+        :!player.band[npc.region]?'Attune the '+r.name+' sanctuary first — the trial answers only to a lit crystal.'
+        :b.sigils[npc.region]?'You hold our sigil. Practice here whenever you like'+(b.abominations[npc.region]?'.':' — and mind the thing your victory woke under the stones.')
+        :'Light the three beacons with your companion, then face the trial shades. Win, and the sigil is yours.')+'</p>',
+      [{label:'Trial & abomination menu',primary:true,fn:function(){ openArenaMenu(npc.region); }},{label:'Close',fn:closeModals}]);
+    return;
+  }
+  if(kind==='scout'){
+    var rec=questRec('q-scout');
+    if(questState('q-scout')==='active'&&!rec.found){
+      rec.found=true; saveGame(false); syncBatch5Visuals();
+      openB5Modal('Scout Fen','<p>“Explorer? Oh, thank the roads. Twisted my ankle watching Severance banners go up near the quarry — someone is marking Stonefall, and it isn\'t the Rangers. Tell Bram I\'m alive, and that the cracked diamonds are spreading.”</p>',
+        [{label:'Report back to Ranger Bram',primary:true,fn:closeModals}]);
+    } else {
+      showDialogue('Scout Fen','Ankle\'s mending. Stonefall\'s quiet again — mostly. Mind the banners, Explorer.');
+    }
+    return;
+  }
+  if(kind==='role'){
+    var def=npc.b5ref, crop=CROP_DEFS[npc.region];
+    var held=player.items[crop.id]||0;
+    openB5Modal(npc.name,
+      '<p>'+def.line+'</p><p><b>Hint:</b> '+def.hint+'</p>'
+      +'<p>You carry <b>'+held+' '+crop.name+'</b> (sells for '+crop.price+' coins each) and <b>'+player.gold+' coins</b>.</p>',
+      [
+       {label:'Sell all '+crop.name+' ('+(held*crop.price)+' coins)',disabled:held<=0,fn:function(){
+          var n=player.items[crop.id]||0; player.items[crop.id]=0; player.gold+=n*crop.price;
+          tone(760,.2); saveGame(false); updateHUD(); toast('Sold '+n+' '+crop.name+' for '+(n*crop.price)+' Coins.',3200); talkBatch5(npc);
+        }},
+       {label:'Buy Sweetbloom Berry — 18 coins',disabled:player.gold<18,fn:function(){
+          player.gold-=18; player.items.sweetbloom=(player.items.sweetbloom||0)+1; tone(700,.15); saveGame(false); updateHUD(); talkBatch5(npc);
+        }},
+       {label:'Buy Trail Treats — 10 coins',disabled:player.gold<10,fn:function(){
+          player.gold-=10; player.items.trailTreat=(player.items.trailTreat||0)+1; tone(700,.15); saveGame(false); updateHUD(); talkBatch5(npc);
+        }},
+       {label:'Buy Healing Salve — 22 coins',disabled:player.gold<22,fn:function(){
+          player.gold-=22; player.items.healingSalve=(player.items.healingSalve||0)+1; tone(700,.15); saveGame(false); updateHUD(); talkBatch5(npc);
+        }},
+       {label:'Farewell',fn:closeModals}
+      ]);
+    return;
+  }
+  if(kind==='quest'){
+    var qid=npc.b5ref.questId, qdef=b5QuestDef(qid), st=questState(qid);
+    if(st==='available'){
+      var btns=[{label:'Accept — '+qdef.title,primary:true,fn:function(){ closeModals(); acceptQuest(qid); }}];
+      if(qid==='q-drier'){
+        btns=[
+         {label:'Divert the water (bring a Tide companion)',primary:true,fn:function(){ questRec(qid).choice='divert'; closeModals(); acceptQuest(qid); }},
+         {label:'Ration & rebuild (bring 5 Wood)',fn:function(){ questRec(qid).choice='ration'; closeModals(); acceptQuest(qid); }},
+         {label:'Not yet',fn:closeModals}];
+      } else btns.push({label:'Not yet',fn:closeModals});
+      openB5Modal(npc.name+' — '+qdef.title,'<p>'+qdef.offer+'</p><p><b>Rewards:</b> '+qdef.rewards+'</p>',btns);
+    } else if(st==='active'){
+      checkNetworkMilestones();
+      if(questReady(qid)){
+        openB5Modal(npc.name+' — '+qdef.title,'<p>You\'ve done it, Explorer. Crosshaven — the continent — thanks you.</p><p><b>Rewards:</b> '+qdef.rewards+'</p>',
+          [{label:'Complete quest',primary:true,fn:function(){ closeModals(); completeQuest(qid); }},{label:'Not yet',fn:closeModals}]);
+      } else {
+        var p=qdef.progress();
+        openB5Modal(npc.name+' — '+qdef.title,'<p>'+p.label+': <b>'+p.n+' / '+p.of+'</b>. '+(qid==='q-network'?'Each attunement pays 40 coins as it lights.':'')+'</p><p><b>Rewards:</b> '+qdef.rewards+'</p>',
+          [{label:'Track this quest',fn:function(){ player.trackedQuest=qid; saveGame(false); closeModals(); updateHUD(); toast('Tracking '+qdef.title+'.',2600); }},{label:'Close',fn:closeModals}]);
+      }
+    } else {
+      showDialogue(npc.name,'The continent is greener for your work, Explorer. Walk well.');
+    }
+    return;
+  }
+  showDialogue(npc.name,'Fine roads, these.');
+}
+
+/* ---------- Kinari Dex ---------- */
+var dexUI={region:null,sel:null};
+function speciesRegionMap(){
+  var map={};
+  REGIONS.forEach(function(r){ map[r.kinari]=r.id; });
+  if(typeof B3_LINES!=='undefined') B3_LINES.forEach(function(line){
+    if(line.base) map[line.base]=line.region;
+    line.forms.forEach(function(f){ map[f[0]]=line.region; });
+  });
+  return map;
+}
+function dexCounts(){
+  ensureBatch5(player);
+  var owned={};
+  getCollection().forEach(function(inst){ owned[inst.species]=(owned[inst.species]||0)+1; });
+  return owned;
+}
+function dexStateOf(sp,owned){
+  var ever=b5().dex.everBonded[sp]||0;
+  if((owned[sp]||0)>0||ever>0||(player.codex&&player.codex[sp]==='bonded')) return 'bonded';
+  if(player.codex&&player.codex[sp]==='scanned') return 'scanned';
+  return 'unseen';
+}
+function renderDex(force){
+  var wrap=byId('bmDex'); if(!wrap||!player) return;
+  ensureBatch5(player); ensureCollection();
+  if(!dexUI.region) dexUI.region=draft.homeRegion;
+  var map=speciesRegionMap(), owned=dexCounts();
+  var all=canonicalSpeciesIds();
+  var bondedTotal=all.filter(function(sp){ return dexStateOf(sp,owned)==='bonded'; }).length;
+  var scannedTotal=all.filter(function(sp){ return dexStateOf(sp,owned)!=='unseen'; }).length;
+  var regionSpecies=all.filter(function(sp){ return map[sp]===dexUI.region; });
+  var regionBonded=regionSpecies.filter(function(sp){ return dexStateOf(sp,owned)==='bonded'; }).length;
+  var html='<div class="dex-head"><span><b>'+bondedTotal+' / '+all.length+' bonded</b> · '+scannedTotal+' seen · '
+    +Math.round(bondedTotal/all.length*100)+'% complete</span>'
+    +'<button type="button" class="btn primary" data-dex-mykinari>🎒 My Kinari (Collection)</button></div>'
+    +'<div class="journal-secs">'+REGIONS.map(function(r){
+        var rs=all.filter(function(sp){ return map[sp]===r.id; });
+        var rb=rs.filter(function(sp){ return dexStateOf(sp,owned)==='bonded'; }).length;
+        return '<button type="button" class="b2-chip'+(dexUI.region===r.id?' sel':'')+'" data-dex-region="'+r.id+'">'+r.name+' '+rb+'/'+rs.length+'</button>';
+      }).join('')+'</div>'
+    +'<p class="bm-panel-hint">'+regionById(dexUI.region).name+' — '+regionBonded+' / '+regionSpecies.length+' bonded ('
+    +Math.round(regionBonded/Math.max(1,regionSpecies.length)*100)+'%). ??? = unseen · greyed = scanned · colour = bonded. Counts show held now / ever bonded / transferred.</p>'
+    +'<div class="dex-grid">';
+  regionSpecies.forEach(function(sp){
+    var k=KINARI[sp], st=dexStateOf(sp,owned);
+    var ever=b5().dex.everBonded[sp]||0, trans=b5().dex.transferred[sp]||0;
+    var img='';
+    if(st!=='unseen'){
+      var url=(typeof kinariPortraitURLFor==='function')?kinariPortraitURLFor(sp):null;
+      img=url?'<img src="'+url+'" alt="">':'<div class="dex-silhouette">'+k.name.charAt(0)+'</div>';
+    } else img='<div class="dex-silhouette">???</div>';
+    html+='<button type="button" class="dex-card '+st+(dexUI.sel===sp?' sel':'')+'" data-dex-species="'+sp+'">'+img
+      +'<b>'+(st==='unseen'?'???':b2esc(k.name))+'</b>'
+      +'<small>'+(st==='unseen'?'Unseen':st==='scanned'?'Scanned':'Bonded')+'<br>Held '+(owned[sp]||0)+' · Ever '+ever+' · Sent '+trans+'</small></button>';
+  });
+  html+='</div>';
+  if(dexUI.sel&&KINARI[dexUI.sel]){
+    var sp2=dexUI.sel,k2=KINARI[sp2],st2=dexStateOf(sp2,owned),info=WILD_INFO[sp2];
+    var line=(typeof SPECIES_LINE!=='undefined'&&SPECIES_LINE[sp2])?SPECIES_LINE[sp2]:[sp2];
+    var url2=st2!=='unseen'&&typeof kinariPortraitURLFor==='function'?kinariPortraitURLFor(sp2):null;
+    html+='<div class="dex-detail">'+(url2?'<img src="'+url2+'" alt="">':'')
+      +'<b>'+(st2==='unseen'?'???':b2esc(k2.name))+'</b> — '+b2esc(k2.species)+'<br>'
+      +'Affinity: <b>'+k2.element+'</b> · Home region: <b>'+regionById(map[sp2]||dexUI.region).name+'</b><br>'
+      +'Evolution line: '+line.map(function(id){ return id===sp2?'<b>'+KINARI[id].name+'</b>':KINARI[id].name; }).join(' → ')+'<br>'
+      +(st2==='unseen'?'<i>Scan this Kinari in the wild to reveal its behaviour and bond approach.</i>'
+        :'<b>Behaviour:</b> '+b2esc(info?info.behaviour:k2.desc)+'<br><b>Bond approach:</b> '+(info?info.approach:'care')+' — '+b2esc(info?info.clue:'')+'<br>')
+      +'Held now: <b>'+(owned[sp2]||0)+'</b> · Ever bonded: <b>'+(b5().dex.everBonded[sp2]||0)+'</b> · Transferred: <b>'+(b5().dex.transferred[sp2]||0)+'</b>'
+      +'<div style="clear:both"></div></div>';
+  }
+  wrap.innerHTML=html;
+  wrap.querySelectorAll('[data-dex-region]').forEach(function(btn){
+    btn.addEventListener('click',function(){ dexUI.region=btn.getAttribute('data-dex-region'); dexUI.sel=null; renderDex(true); });
+  });
+  wrap.querySelectorAll('[data-dex-species]').forEach(function(btn){
+    btn.addEventListener('click',function(){ dexUI.sel=btn.getAttribute('data-dex-species'); renderDex(true); });
+  });
+  var my=wrap.querySelector('[data-dex-mykinari]');
+  if(my) my.addEventListener('click',function(){ openCollection(); });
+}
+function renderTrialsPanel(force){
+  var wrap=byId('bmTrials'); if(!wrap||!player) return;
+  ensureBatch5(player);
+  var b=b5();
+  wrap.innerHTML='<p class="bm-panel-hint">'+(b.registered?'Registered at the Crosshaven Trials desk.':'Not registered yet — visit the Trials desk in Crosshaven, beside the Herald.')
+    +' A trial opens once its sanctuary is attuned: light 3 beacons with your companion, then face the trial shades. Winning earns the sigil and draws out the regional abomination.</p>'
+    +sigilsHTML()
+    +'<div class="sanct-sec-title">Battle Records</div>'+trialRecordText()
+    +'<p class="bm-panel-hint">Project Unity waits at the Unity Monument in Crosshaven once all eight sigils are won and all eight abominations broken. In the design docs the combined abomination comes first; here the regional abominations are trial finales and Project Unity is the finale.</p>';
+}
+
+/* ---------- Batch 5 test hooks ---------- */
+window.__testTrials=function(opts){
+  opts=opts||{};
+  var arenas=REGIONS.map(function(r){ var pt=b5ArenaPts[r.id]; return {region:r.id,x:pt?Math.round(pt.x):null,z:pt?Math.round(pt.z):null,wet:pt?isWet(pt.x,pt.z,1):null}; });
+  var res={ok:arenas.every(function(a){ return a.wet===false; }),registered:b5().registered,sigils:sigilCount(),arenas:arenas,
+    keepers:npcs.filter(function(n){ return n.b5kind==='trialkeeper'; }).length};
+  if(opts.register){ b5().registered=true; res.registered=true; }
+  if(opts.openDesk){ openTrialsDesk(); res.deskOpen=byId('b5Modal').classList.contains('open');
+    res.deskButtons=byId('b5Btns').querySelectorAll('button').length; if(!opts.keepOpen) closeModals(); }
+  if(opts.win){
+    var region=opts.win===true?draft.homeRegion:opts.win;
+    b5().registered=true; player.band[region]=true;
+    var pt=b5ArenaPts[region];
+    playerMesh.position.set(pt.x,standY(pt.x,pt.z),pt.z); moveTarget=null;
+    var started=startTrial(region);
+    res.started=started.ok;
+    if(started.ok){
+      for(var i=0;i<3;i++) lightBeacon({region:region,beacon:i,x:pt.x,z:pt.z});
+      res.phaseAfterBeacons=b5Runtime.trial?b5Runtime.trial.phase:null;
+      shades.slice().forEach(function(sh){ if(sh.userData.b5kind==='trial') damageShade(sh,9999,'test'); });
+      res.sigilsAfter=sigilCount(); res.sigilWon=!!b5().sigils[region];
+      res.ok=res.ok&&res.sigilWon&&!b5Runtime.trial;
+    }
+  }
+  return res;
+};
+window.__testQuests5=function(opts){
+  opts=opts||{};
+  var defs=batch5QuestDefs();
+  var res={ok:defs.length===6,quests:defs.map(function(d){ return {id:d.id,title:d.title,status:d.status,objective:d.objectives[0]}; }),
+    givers:npcs.filter(function(n){ return n.b5kind==='quest'; }).length,
+    forageNodes:b5ForageNodes.length,shellNodes:b5ShellNodes.length,
+    forageWet:b5ForageNodes.filter(function(n){ return isWet(n.x,n.z,1); }).length,
+    shellsWet:b5ShellNodes.filter(function(n){ return isWet(n.x,n.z,1); }).length};
+  res.ok=res.ok&&res.forageNodes===24&&res.shellNodes===6&&res.forageWet===0&&res.shellsWet===0;
+  if(opts.complete){
+    var id=opts.complete;
+    if(questState(id)==='available') acceptQuest(id);
+    if(id==='q-greener') player.items.heartberry=Math.max(player.items.heartberry||0,3);
+    if(id==='q-tide') player.items.azureBloomShell=Math.max(player.items.azureBloomShell||0,3);
+    if(id==='q-scout') questRec(id).found=true;
+    if(id==='q-drier'&&!questRec(id).choice) questRec(id).choice='ration';
+    if(id==='q-drier'&&questRec(id).choice==='ration') player.wood=Math.max(player.wood||0,5);
+    var goldBefore=player.gold;
+    res.ready=questReady(id);
+    if(res.ready) completeQuest(id);
+    res.stateAfter=questState(id); res.goldDelta=player.gold-goldBefore;
+    res.ok=res.ok&&res.stateAfter==='done';
+  }
+  return res;
+};
+window.__testAbomination=function(opts){
+  opts=opts||{};
+  var region=opts.region||draft.homeRegion;
+  b5().registered=true; player.band[region]=true; b5().sigils[region]=true;
+  var pt=b5ArenaPts[region];
+  playerMesh.position.set(pt.x,standY(pt.x,pt.z),pt.z+8); moveTarget=null;
+  var started=opts.projectUnity?{ok:true,hp:null}:startAbomination(region);
+  var res={ok:started.ok,region:region,bossHp:started.hp,bossBarShown:byId('bossBar').classList.contains('show')};
+  if(started.ok&&opts.defeat){
+    var sh=b5Runtime.boss.shade;
+    damageShade(sh,Math.ceil(sh.userData.maxHp*.4),'test'); /* phase 2 */
+    res.phaseAfterHit=sh.userData.phase;
+    damageShade(sh,99999,'test');
+    res.defeated=!!b5().abominations[region];
+    res.bossBarHidden=!byId('bossBar').classList.contains('show');
+    shades.slice().forEach(function(s){ if(s.userData.b5kind) removeBatch5Shade(s); });
+    res.ok=res.ok&&res.defeated&&res.bossBarHidden;
+  }
+  if(opts.projectUnity){
+    REGIONS.forEach(function(r){ b5().sigils[r.id]=true; b5().abominations[r.id]=true; });
+    playerMesh.position.set(0,standY(0,-44),-44); moveTarget=null;
+    var pu=startProjectUnity();
+    res.projectStarted=pu.ok; res.projectHp=pu.hp;
+    if(pu.ok&&opts.defeatProject){
+      damageShade(b5Runtime.boss.shade,999999,'test');
+      res.projectDefeated=!!b5().projectUnity;
+      shades.slice().forEach(function(s){ if(s.userData.b5kind) removeBatch5Shade(s); });
+      res.ok=res.ok&&res.projectDefeated;
+    }
+  }
+  return res;
+};
+window.__testDex=function(opts){
+  opts=opts||{};
+  var map=speciesRegionMap(), owned=dexCounts(), all=canonicalSpeciesIds();
+  var perRegion={};
+  REGIONS.forEach(function(r){ perRegion[r.id]=all.filter(function(sp){ return map[sp]===r.id; }).length; });
+  var res={ok:all.length===78&&Object.keys(perRegion).every(function(k){ return perRegion[k]>0; }),
+    total:all.length,perRegion:perRegion,
+    bonded:all.filter(function(sp){ return dexStateOf(sp,owned)==='bonded'; }).length,
+    everBondedSpecies:Object.keys(b5().dex.everBonded).filter(function(k){ return b5().dex.everBonded[k]>0; }).length};
+  if(opts.open){
+    if(typeof openBandMenu==='function') openBandMenu();
+    setBandPanel('dex'); renderDex(true);
+    var wrap=byId('bmDex');
+    res.cards=wrap.querySelectorAll('.dex-card').length;
+    res.hasMyKinari=!!wrap.querySelector('[data-dex-mykinari]');
+    res.text=wrap.textContent.slice(0,200);
+    res.ok=res.ok&&res.cards>0&&res.hasMyKinari;
+    if(!opts.keepOpen&&typeof closeBandMenu==='function') closeBandMenu();
+  }
+  return res;
 };

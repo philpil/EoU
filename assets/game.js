@@ -257,6 +257,7 @@ function saveSig(p){
   if(p.achievements && p.achievements.unlocked) progSig+=';ach'+Object.keys(p.achievements.unlocked).length;
   progSig+=';b3'+JSON.stringify([p.talentDone||{},p.veilOpen||{}]);
   progSig+=';b4'+JSON.stringify(p.batch4||{});
+  progSig+=';b5'+JSON.stringify(p.batch5||{});
   progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
@@ -306,7 +307,7 @@ function saveGame(showIndicator){
                 sanctuaryJobs: player.sanctuaryJobs || [], jobsToday: player.jobsToday || 0, jobsDay: player.jobsDay || 1, gameDay: player.gameDay || 1,
                 items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
-                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {},
+                achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {}, batch5: player.batch5 || {},
                 waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null },
       position: pos
     };
@@ -353,7 +354,7 @@ function continueJourney(){
              items: sp.items || null, equipmentOwned: sp.equipmentOwned || [], equipment: sp.equipment || {}, favourites: sp.favourites || [], trackedQuest: sp.trackedQuest || null, journalNotes: sp.journalNotes || '', metNpcs: sp.metNpcs || {}, settings: sp.settings || null, bondActivities: sp.bondActivities || {},
              collection: sp.collection || null, activeKinariId: sp.activeKinariId || null,
              sanctuaries: sp.sanctuaries || null, honour: sp.honour || null, visitedRegions: sp.visitedRegions || null,
-             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false, batch4: sp.batch4 || null,
+             achievements: sp.achievements || null, stats: sp.stats || null, playSeconds: sp.playSeconds || 0, talentDone: sp.talentDone || {}, veilOpen: sp.veilOpen || {}, mounted: false, batch4: sp.batch4 || null, batch5: sp.batch5 || null,
              waypoint: (sp.waypoint && typeof sp.waypoint.x === 'number' && typeof sp.waypoint.z === 'number' && isFinite(sp.waypoint.x) && isFinite(sp.waypoint.z) && Math.hypot(sp.waypoint.x, sp.waypoint.z) < WORLD_R) ? {x: sp.waypoint.x, z: sp.waypoint.z} : null };
   ensureCollection();
   ensureProgress();
@@ -820,7 +821,15 @@ var ACHIEVEMENTS=[
  {id:'flight-friend',cat:'Exploration',icon:'🕊',name:'Flight Friend',desc:'Take a flight with a flight keeper.',goal:1,reward:'Flight feather token',value:function(){ return statVal('flights'); }},
  {id:'sky-and-sea',cat:'Exploration',icon:'⛵',name:'Sky and Sea',desc:'Travel by airship and by boat.',goal:2,reward:'Harbour-and-sky chart',value:function(){ return (statVal('airshipTrips')>0?1:0)+(statVal('seaTrips')>0?1:0); }},
  {id:'restorer',cat:'Community',icon:'🌱',name:'Restorer',desc:'Complete a regional restoration site.',goal:1,reward:'Restorer’s seed pouch',value:function(){ return statVal('restorations'); }},
- {id:'harmony-keeper',cat:'Community',icon:'☀',name:'Harmony Keeper',desc:'Complete 4 regional restoration sites.',goal:4,reward:'Harmony bell',value:function(){ return statVal('restorations'); }}
+ {id:'harmony-keeper',cat:'Community',icon:'☀',name:'Harmony Keeper',desc:'Complete 4 regional restoration sites.',goal:4,reward:'Harmony bell',value:function(){ return statVal('restorations'); }},
+ {id:'trial-entrant',cat:'Story',icon:'🏅',name:'Trial Entrant',desc:'Register for the Unity Trials in Crosshaven.',goal:1,reward:'Trials registration card',value:function(){ return (player.batch5&&player.batch5.registered)?1:0; }},
+ {id:'first-sigil',cat:'Story',icon:'✦',name:'First Sigil',desc:'Win a Unity Trial and earn a regional sigil.',goal:1,reward:'Sigil case',value:function(){ return statVal('trialWins'); }},
+ {id:'eight-sigils',cat:'Story',icon:'🌟',name:'Eight Sigils',desc:'Win all eight Unity Trials.',goal:8,reward:'Unity Trials champion sash',value:function(){ return player.batch5?Object.keys(player.batch5.sigils||{}).length:0; }},
+ {id:'abomination-breaker',cat:'Combat',icon:'◆',name:'Abomination Breaker',desc:'Defeat a Severance abomination.',goal:1,reward:'Cracked-diamond shard, kept as warning',value:function(){ return statVal('abominations'); }},
+ {id:'unity-cannot-be-forced',cat:'Story',icon:'✦',name:'Unity Cannot Be Forced',desc:'Defeat Project Unity.',goal:1,reward:'The continent, breathing again',value:function(){ return (player.batch5&&player.batch5.projectUnity)?1:0; }},
+ {id:'dex-keeper',cat:'Kinari',icon:'📕',name:'Dex Keeper',desc:'Bond 25 Kinari forms for the Kinari Dex.',goal:25,reward:'Dex keeper’s ribbon',value:function(){ return player.batch5&&player.batch5.dex?Object.keys(player.batch5.dex.everBonded||{}).filter(function(k){return player.batch5.dex.everBonded[k]>0;}).length:0; }},
+ {id:'forager',cat:'Special',icon:'🧺',name:'Regional Forager',desc:'Gather 12 regional forage crops.',goal:12,reward:'Forager’s satchel',value:function(){ return statVal('forage'); }},
+ {id:'sanctuary-network',cat:'Community',icon:'⛩',name:'Sanctuary Network',desc:'Complete Rebuild the Sanctuary Network — all eight attuned.',goal:8,reward:'Sanctuary Warden’s seal',value:function(){ return bandCount(); }}
 ];
 function achievementValue(a){ try{ return a.value()||0; }catch(e){ return 0; } }
 function checkAchievements(silent){
@@ -844,6 +853,7 @@ function ensureProgress(){
   if(typeof ensureBatch2==='function') ensureBatch2(player);
   if(typeof ensureBatch3==='function') ensureBatch3(player);
   if(typeof ensureBatch4==='function') ensureBatch4(player);
+  if(typeof ensureBatch5==='function') ensureBatch5(player);
   var fresh=!player.honour;
   if(!player.sanctuaries) player.sanctuaries={};
   SANCT_IDS.forEach(function(id){ sanctState(id); });
@@ -1085,7 +1095,7 @@ function performEvolution(instId,force){
   inst.maxHp=kinariMaxHp(to)+Math.max(0,((inst.bondLevel||1)-1)*6);
   inst.hp=Math.max(1,Math.round(inst.maxHp*Math.max(.25,ratio)));
   inst.mood=Math.min(100,(inst.mood||70)+15); inst.energy=Math.min(100,(inst.energy||80)+10);
-  if(!player.codex) player.codex={}; player.codex[to]='bonded';
+  if(!player.codex) player.codex={}; player.codex[to]='bonded'; if(typeof dexNoteBonded==='function') dexNoteBonded(to);
   if(inst.id===player.activeKinariId){ player.atk+=2; player.def+=1; player.spd+=1; if(typeof refreshCompanionMesh==='function') refreshCompanionMesh(); }
   if(typeof spawnPortal==='function'&&typeof playerMesh!=='undefined'&&playerMesh) spawnPortal(playerMesh.position.x,playerMesh.position.z,newDef.color,2.2);
   if(typeof syncResidents==='function'){ /* rebuild resident mesh in new form */

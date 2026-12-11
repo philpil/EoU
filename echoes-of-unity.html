@@ -190,6 +190,7 @@
     <div class="hud-clock" id="hudClock" role="status" aria-label="Time of day">☀ 08:00</div>
     <div class="waypoint-hint" id="waypointHint" role="status" aria-label="Waypoint guidance"><span aria-hidden="true" style="color:#f2c96b">◆</span><span class="wp-arrow" id="wpArrow" aria-hidden="true">↑</span><span id="wpText">Waypoint</span><button type="button" class="wp-clear" id="wpClearBtn" aria-label="Clear waypoint" title="Clear waypoint">✕</button></div>
     <div class="quest-mini" id="questMini">Quest</div>
+    <div class="boss-bar" id="bossBar" aria-label="Boss health"><div class="boss-name" id="bossName">Abomination</div><div class="boss-track"><i id="bossFill"></i></div><div class="boss-phase" id="bossPhase"></div></div>
     <div class="quest-box">
       <h4 id="questTitle">Homeland</h4>
       <p id="questText">Gather provisions in Greenhollow.</p>
@@ -291,6 +292,8 @@
         <div class="bm-home-list">
           <button class="bm-home-btn" type="button" data-bmpanel="sanct"><span class="bm-home-icon">⛩</span><span class="bm-home-text"><span class="bm-home-name">Sanctuaries</span><span class="bm-home-desc">Teleport to linked sanctuaries, see who lives there, put residents to work</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="kinari"><span class="bm-home-icon">◈</span><span class="bm-home-text"><span class="bm-home-name">Kinari</span><span class="bm-home-desc">Your bonded Kinari and the Collection</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="dex"><span class="bm-home-icon">📕</span><span class="bm-home-text"><span class="bm-home-name">Kinari Dex</span><span class="bm-home-desc">Every Kinari form by region — seen, bonded, and how many you hold</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="trials"><span class="bm-home-icon">🏅</span><span class="bm-home-text"><span class="bm-home-name">Unity Trials</span><span class="bm-home-desc">Eight trials, eight sigils — registration, records and Severance abominations</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="bag"><span class="bm-home-icon">▣</span><span class="bm-home-text"><span class="bm-home-name">Bag</span><span class="bm-home-desc">Items you've gathered — and Mend to heal</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="quest"><span class="bm-home-icon">✦</span><span class="bm-home-text"><span class="bm-home-name">Quests</span><span class="bm-home-desc">Main and side quests, objectives, rewards and tracking</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
           <button class="bm-home-btn" type="button" data-bmpanel="journal"><span class="bm-home-icon">✎</span><span class="bm-home-text"><span class="bm-home-name">Journal</span><span class="bm-home-desc">Story, people, places, Kinari and your own notes</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
@@ -321,6 +324,16 @@
           <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
           <button class="btn" id="bmSurge" type="button">Bond Surge</button>
         </div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="dex" aria-label="Kinari Dex">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>📕 Kinari Dex</h3></div>
+        <div id="bmDex"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="trials" aria-label="Unity Trials">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>🏅 Unity Trials</h3></div>
+        <div id="bmTrials"></div>
       </section>
 
       <section class="bm-panel" data-bmpanel="bag" aria-label="Bag and items">
@@ -443,6 +456,14 @@
   </div>
 </div>
 
+<div class="modal" id="b5Modal" role="dialog" aria-label="Trials, quests and people">
+  <div class="modal-card">
+    <h2 id="b5Title">—</h2>
+    <div id="b5Body" class="b5-body"></div>
+    <div id="b5Btns" class="b5-btns"></div>
+  </div>
+</div>
+
 <!-- ================= HOW TO PLAY ================= -->
 <div class="modal" id="howModal" role="dialog" aria-label="How to play">
   <div class="modal-card">
@@ -471,6 +492,11 @@
       <dt>Map fog &amp; resonance waypoints</dt><dd>Regions you have not visited are clouded on the full map and marked ???. Ancient resonance waypoint structures stand in Crosshaven and every region — find one and press Interact to activate it (free): it reveals that region on your map and joins the fast-travel network, so you can travel between any activated structures from the structure itself or the map list.</dd>
       <dt>Flight, airship &amp; sea travel</dt><dd>Flight keepers keep roosts at Crosshaven's Airship Port, Aerlith and every region town — meet a keeper to open their route, then fly for 12 silver coins (Express costs more and is instant; standard flights are a short scenic ride). The Airship Port also runs airships between unlocked ports, and boats sail the dashed sea routes between Crosshaven Harbour, Sapphire Bay, Tidewatch, Coral Spire and the Blue Grotto. Locked cards tell you which keeper to meet.</dd>
       <dt>Restoration</dt><dd>Every region has a wounded place to restore — Embercrag's dry terraces need water brought back, and each region has its own equivalent. Steps unlock in order and the middle step needs a companion of a stated affinity (cross-affinity help is the point). Restoring visibly changes the land, raises regional harmony and honour, and pays essence and coins. Progress shows in Player → Regions and on the map.</dd>
+      <dt>Unity Trials &amp; sigils</dt><dd>Register at the Trials desk in Crosshaven (the Chairman himself keeps the rolls), then visit each region's Trial Keeper. A region's trial opens once its sanctuary is attuned. Every trial mixes a non-combat phase — lighting trial beacons with your companion beside you — with real-time combat. Winning earns that region's sigil (shown in Player → Regions and your Journal); trials stay open as repeatable practice for smaller rewards.</dd>
+      <dt>Severance abominations &amp; Project Unity</dt><dd>Winning a trial draws out that region's Severance abomination — a corrupted-Kinari construct under a cracked-diamond banner. Face it at the trial arena when you are ready; it fights in phases and calls shades as it weakens. Defeat all eight abominations and hold all eight sigils, and the Chairman's secret comes due in Crosshaven: Project Unity. (In the design docs the combined abomination comes first and the eight regional ones after its essence explosion; in this playable version the regional abominations come first as trial finales, with Project Unity as the finale — same cast, playable order.) Losing costs nothing but pride: heal, regroup, retry.</dd>
+      <dt>Named quests</dt><dd>People with a gold diamond have work for you: the Sanctuary Warden's <i>Rebuild the Sanctuary Network</i>, Keeper Lira of the Crosshaven Rangers and her <i>A Drier Tomorrow</i> (your choice changes the reward), <i>A Greener Tomorrow</i>, <i>Tide to Table</i> (3 Azure Bloom Shells from the Azure shore), <i>A Spark of Curiosity</i> and <i>The Lost Scout</i>. Quests pay coins, and some pay items or equipment. Track them in Band → Quests.</dd>
+      <dt>Forage crops &amp; regional folk</dt><dd>Each region grows its own forage crop — Heartberry, Tidepear, Pebblenut, Cloudplum, Frostbell, Sparkpod, Emberpod and Mooncap. Gather them from the labelled plants (they regrow in a few minutes), share them with your companion from the Bag, or sell them to regional folk like the Sanctuary Gardener, Harbour Keeper, Stonemason, Trail Guide, Storm Warden, Forge Tender and Marsh Herbalist, who also buy and sell basics.</dd>
+      <dt>Kinari Dex</dt><dd>Band → Kinari Dex lists every Kinari form by region: ??? until scanned, greyed once scanned, in colour once bonded — with how many you hold now, how many you have ever bonded, and how many you have transferred. Tap a form for its affinity, home, evolution line and bond approach. <b>My Kinari</b> opens your Collection of caught Kinari not yet transferred.</dd>
       <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), SPRINT toggle above the thumbstick to run without holding anything, tap-to-move, one big Interact button on the right, and the ✦ button in the centre for the midway menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
     </dl>
     <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>

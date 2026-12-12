@@ -2672,8 +2672,12 @@ function vegTrunk(b, rnd, lean, h, r0, color, segs){
   var x=0, y=0, dx=lean;
   for(var i=0;i<segs;i++){
     var t=i/segs, segH=h/segs, rA=r0*(1-t*.55), rB=r0*(1-(t+1/segs)*.55);
-    b.add(new THREE.CylinderGeometry(rB, rA, segH*1.15, 7), color,
-      x+dx*segH*.5, y+segH*.5, 0, 0, rnd()*3, -Math.atan2(dx,1)*.9, 1,1,1, .22, rnd);
+    // NOTE: no random Y rotation here — Euler XYZ applies it after the
+    // lean tilt, swinging each segment's lean to a random azimuth and
+    // disconnecting the trunk (Phil playtest 2026-12-12, Wind Pine).
+    // Facet variation comes from thetaStart instead.
+    b.add(new THREE.CylinderGeometry(rB, rA, segH*1.3, 7, 1, false, rnd()*3), color,
+      x+dx*segH*.5, y+segH*.5, 0, 0, 0, -Math.atan2(dx,1)*.9, 1,1,1, .22, rnd);
     x+=dx*segH; y+=segH; dx*=0.82;
   }
   // root flare
@@ -2721,8 +2725,10 @@ function vegTreeGeometry(typeId, variant){
       b.add(new THREE.ConeGeometry(.34, 2.3, 5), T.canopy[i%3],
         top.topX+Math.cos(a)*1.0, top.topY+0.42, Math.sin(a)*1.0,
         Math.sin(a)*1.15, 0, -Math.cos(a)*1.15, 1,1,.32, .3, rnd);
+      // second frond segment starts inside the first segment's tip
+      // (tip ≈ radial 2.05, y +0.89) so the frond reads continuous
       b.add(new THREE.ConeGeometry(.2, 1.5, 5), T.canopy[(i+1)%3],
-        top.topX+Math.cos(a)*2.0, top.topY+0.05, Math.sin(a)*2.0,
+        top.topX+Math.cos(a)*2.45, top.topY+0.62, Math.sin(a)*2.45,
         Math.sin(a)*1.75, 0, -Math.cos(a)*1.75, 1,1,.3, .3, rnd);
     }
     for(i=0;i<3;i++){ a=rnd()*6.28;
@@ -2731,7 +2737,7 @@ function vegTreeGeometry(typeId, variant){
     var nb=T.kind==='charred'?5:4, tips=[];
     for(i=0;i<nb;i++){
       a=i/nb*Math.PI*2+rnd()*.8;
-      end=vegBranch(b, rnd, top.topX*.7, T.h*(0.62+rnd()*.2), a, 1.5+rnd()*.8, T.r*.5, T.trunk);
+      end=vegBranch(b, rnd, top.topX*.78, T.h*(0.62+rnd()*.2), a, 1.5+rnd()*.8, T.r*.5, T.trunk);
       tips.push(end);
       if(T.kind==='charred') // bare twig forks + ember tips
         vegBranch(b, rnd, end[0], end[1], a+.6, .8, T.r*.22, T.trunk);
@@ -2740,7 +2746,7 @@ function vegTreeGeometry(typeId, variant){
     for(i=0;i<blobs;i++){
       var tip=tips[i%tips.length];
       var bx=i===0?top.topX:tip[0]+(rnd()-.5)*.7, by=i===0?top.topY+1.15:tip[1]+.45+rnd()*.4, bz=i===0?0:tip[2]+(rnd()-.5)*.7;
-      if(T.kind==='windbent'){ bx+=0.55; }
+      if(T.kind==='windbent'){ bx+=0.35; }
       if(T.kind==='scrub'){ by=Math.min(by, T.h+1.0); }
       b.add(vegBlob(T.blobR*(0.75+rnd()*.45), 500+variant*97+i*13, T.kind==='scrub'?.62:.82),
         T.canopy[i%3], bx, by, bz, rnd()*.4, rnd()*3, rnd()*.4, 1,1,1, .34, rnd);
@@ -8610,7 +8616,10 @@ function _portraitStage(){
 }
 function _disposeGroup(root){
   if(!root) return;
-  root.traverse(function(o){ if(o.isMesh){ if(o.geometry) o.geometry.dispose(); if(o.material && o.material.dispose) o.material.dispose(); } });
+  root.traverse(function(o){ if(o.isMesh){
+    if(o.geometry && !(o.geometry.userData && o.geometry.userData.shared)) o.geometry.dispose();
+    if(o.material && o.material.dispose && !(o.material.userData && o.material.userData.shared)) o.material.dispose();
+  } });
 }
 function captureCharPortrait(){
   var r=_portraitStage(); if(!r || typeof humanoid!=='function') return null;

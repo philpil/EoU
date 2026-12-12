@@ -2251,7 +2251,8 @@ function groundY(x, z){
       var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
       var dd=Math.hypot(wx-vx*tt, wz-vz*tt); if(dd<sd) sd=dd;
     }
-    h-=.8*bf*Math.exp(-(sd*sd)/(9*9)); // narrower, deeper channel — real banks either side
+    // (V2.4.0: the channel profile is applied after the land lift
+    // below, so bed depth is consistent along the whole course.)
   }
   // Crosshaven is an island city: a ring of lake water (the moat) around
   // the plaza, held back only where a road bridge crosses it.
@@ -2295,8 +2296,23 @@ function groundY(x, z){
   }
   lift*=1-maxInf*.97;
   lift*=1-Math.exp(-Math.pow((r-177)/22, 2))*.97; // the moat ring
-  if(typeof sd==='number' && isFinite(sd) && sd<1e8) lift*=.3+.7*smoothstep(4.5, 13, sd); // the stream
+  if(typeof sd==='number' && isFinite(sd) && sd<1e8) lift*=.55+.45*smoothstep(6, 14, sd); // stream banks keep most of their lift
   h+=lift;
+  // V2.4.0 river channel: one consistent profile along the whole
+  // Greenhollow river — flat bed at y=-0.85 (water surface y=0.06,
+  // so ~0.9 deep everywhere), banks rising through the waterline
+  // at sd=4.8 (the 9.6-wide water ribbon and the 9.6-wide map
+  // stroke now agree), up to the natural bank by sd=8.2. The old
+  // carve left the eastern reach with its bed at y=+0.45, above
+  // the water: a shallow sheet that the minimap drew as a river.
+  // Where the Greenhollow road crosses (near -236,16) the bed
+  // rises to a shallow ford at y=+0.15 with stepping stones.
+  if(typeof sd==='number' && isFinite(sd) && sd<14){
+    var fordD=Math.hypot(x+236,z-16);
+    var bed=-0.85+1.0*Math.exp(-(fordD*fordD)/(11*11));
+    var prof=bed+(2.05-bed)*Math.pow(smoothstep(3.6,8.2,sd),0.7);
+    if(prof<h) h=prof;
+  }
   return h;
 }
 window.__groundY=groundY;
@@ -2504,6 +2520,357 @@ function findDry(x, z, towardX, towardZ){
   return [tx,tz];
 }
 window.__isWet=isWet;
+
+/* ============================================================
+   V2.4.0 — TOWN PLANS, SOLID PLACEMENT GRID, COLLISION RESOLVE
+   Every town (Crosshaven + the eight region towns) gets one
+   deterministic street plan: a paved market square with stalls
+   around a fountain, a main street running from the square
+   toward the arrival point (road junction / sanctuary / plaza),
+   key buildings in adjacent rows facing the square or street,
+   cottages continuing those rows, a cross street to the inn
+   and Kinari Centre, district-tinted aprons, paths to the
+   sanctuary and flight roost, signposts and street lamps.
+   Building ids/kinds/interiors are unchanged — only positions
+   move, and doors/quest targets/interact points all derive
+   from the building record, so they follow automatically.
+   The solid grid records every solid footprint as it is placed
+   so later scatter (trees, rocks, fences, lamps, gather nodes)
+   cannot land inside something already standing.
+   ============================================================ */
+var TOWN_PLANS={}, TOWN_PLANS_READY=false;
+var TOWN_KIT_SLOTS={
+  townhall:[-19,0,'U'], tavern:[-4,17,'-V'], kinari:[-4,-17,'V'],
+  med:[17,10.5,'-V'], workshop:[17,-10.5,'V'],
+  signature:[26.5,10.5,'-V'], watchtower:[26.5,-10.5,'V'], home:[36,10.5,'-V']
+};
+var TOWN_COTTAGE_SLOTS=[
+  [-19,8.2,'U'],[-19,-8.2,'U'],[5,17,'-V'],[5,-17,'V'],
+  [-13,17,'-V'],[-13,-17,'V'],[45.5,10.5,'-V'],[14,17,'-V']
+];
+var TOWN_STALL_LOCAL=[[-8.5,8.5],[8.5,8.5],[-8.5,-8.5],[8.5,-8.5]];
+var TOWN_LAMP_LOCAL=[[-11.5,11.5],[11.5,11.5],[-11.5,-11.5],[11.5,-11.5],
+  [21.8,6.3],[21.8,-6.3],[31.3,6.3],[31.3,-6.3],[40.8,6.3],[-8.5,13.8],[-8.5,-13.8]];
+function townPoint(plan,u,v){
+  var vv=v*(plan.mirror||1);
+  return [plan.cx+u*plan.ux+vv*plan.vx, plan.cz+u*plan.uz+vv*plan.vz];
+}
+function townFaceVec(plan,face){
+  var m=plan.mirror||1;
+  if(face==='U') return [plan.ux,plan.uz];
+  if(face==='-U') return [-plan.ux,-plan.uz];
+  if(face==='V') return [plan.vx*m,plan.vz*m];
+  return [-plan.vx*m,-plan.vz*m];
+}
+function townSlotWorld(plan,def,doorDist){
+  var p=townPoint(plan,def[0],def[1]), f=townFaceVec(plan,def[2]);
+  return {x:p[0],z:p[1],u:def[0],v:def[1],face:def[2],
+    ry:Math.atan2(f[0],f[1]),doorX:p[0]+f[0]*(doorDist||4.6),doorZ:p[1]+f[1]*(doorDist||4.6)};
+}
+function townFixedObstacles(sid){
+  var obs=[];
+  if(sid==='crosshaven'){
+    obs=[[0,0,9],[27,-27,15],[52,-14,7],[72,78,6],[-81,-87,4.5],[-70,-66,3.5],[-70,-74,3.5],
+         [-24,-20,4.5],[0,-58,4.5],[15,18,2.5],[-18,-15,2.5],[58,-38,3.5]];
+    return obs;
+  }
+  var r=regionById(sid);
+  obs.push([r.x,r.z,10]); // sanctuary
+  var fo=(typeof B4_FLIGHT_OFFSET!=='undefined')?B4_FLIGHT_OFFSET[sid]:null;
+  if(fo) obs.push([r.x+fo[0],r.z+fo[1],4]);
+  var wo=(typeof B4_WAYPOINT_OFFSET!=='undefined')?B4_WAYPOINT_OFFSET[sid]:null;
+  if(wo) obs.push([r.x+wo[0],r.z+wo[1],4]);
+  r.subs.forEach(function(s,i){ if(i!==r.townSub) obs.push([r.x+s[1],r.z+s[2],8]); });
+  // home-town start point (tutorial.js formula) + fixed quest NPC posts
+  var ts=r.subs[r.townSub], tx=r.x+ts[1], tz=r.z+ts[2];
+  var dx=tx-r.x, dz=tz-r.z, len=Math.hypot(dx,dz);
+  if(len<20) obs.push([tx+26,tz+10,4.5]); else obs.push([tx+dx/len*26,tz+dz/len*26,4.5]);
+  if(sid==='greenhollow'){ obs.push([-426,114,5]); obs.push([r.x+21,r.z+66,3]); obs.push([r.x-27,r.z+90,3]); }
+  else if(sid==='embercrag'){ obs.push([r.x+9,r.z+30,3]); }
+  else obs.push([r.x+27,r.z+27,3]);
+  return obs;
+}
+function townPlanScore(sid,cx,cz,ang,mirror,obs){
+  var plan={cx:cx,cz:cz,ux:Math.cos(ang),uz:Math.sin(ang),mirror:mirror};
+  plan.vx=-plan.uz; plan.vz=plan.ux;
+  var score=0, viol=0;
+  var pts=[];
+  Object.keys(TOWN_KIT_SLOTS).forEach(function(k){ if(k!=='home'||sid==='crosshaven') pts.push({def:TOWN_KIT_SLOTS[k],r:4.9,road:8.2}); });
+  TOWN_COTTAGE_SLOTS.slice(0,5).forEach(function(d){ pts.push({def:d,r:3.2,road:7.2}); });
+  if(sid!=='crosshaven'){ pts.push({def:[36,10.5,'-V'],r:3.2,road:7.2});
+    pts.push({def:[-22,17,'-V'],r:3.4,road:7.2}); pts.push({def:[-22,-17,'V'],r:3.4,road:7.2}); }
+  TOWN_STALL_LOCAL.forEach(function(d){ pts.push({def:[d[0],d[1],'U'],r:2.4,road:5.5}); });
+  pts.push({def:[0,0,'U'],r:2.5,road:6});
+  pts.push({def:[11,-11,'U'],r:1.3,road:4});
+  pts.push({def:[-11,11,'U'],r:1.7,road:4});
+  pts.forEach(function(pt){
+    var p=townPoint(plan,pt.def[0],pt.def[1]), x=p[0], z=p[1];
+    var rd=distToRoad(x,z);
+    if(rd<pt.road){ score+=(pt.road-rd)*90+120; viol++; }
+    if(sid==='crosshaven'){ var rl=distToRoadLine(x,z); if(rl<pt.road){ score+=(pt.road-rl)*90+120; viol++; } }
+    var cd=distToCanal(x,z);
+    if(cd<pt.r+3){ score+=(pt.r+3-cd)*70+90; viol++; }
+    for(var i=0;i<obs.length;i++){
+      var d=Math.hypot(x-obs[i][0],z-obs[i][1]);
+      if(d<obs[i][2]+pt.r){ score+=(obs[i][2]+pt.r-d)*80+110; viol++; }
+    }
+    if(isWet(x,z,1.5)){ score+=600; viol++; }
+    if(Math.hypot(x,z)>112 && sid==='crosshaven'){ score+=90; viol++; }
+  });
+  // square corners + street end: paving may cross a road at a
+  // junction, but must not sit in water or on a fixed structure
+  [[13,13],[13,-13],[-13,13],[-13,-13],[40,0]].forEach(function(d){
+    var p=townPoint(plan,d[0],d[1]);
+    if(isWet(p[0],p[1],0.5)){ score+=70; viol++; }
+    for(var i=0;i<obs.length;i++){
+      if(Math.hypot(p[0]-obs[i][0],p[1]-obs[i][1])<obs[i][2]+1){ score+=60; viol++; }
+    }
+  });
+  return {score:score,viol:viol};
+}
+function townPlan(sid){
+  if(TOWN_PLANS[sid]) return TOWN_PLANS[sid];
+  var plan=null;
+  if(sid==='crosshaven'){
+    // Market square in the north-west wedge between the Duskmire
+    // and Greenhollow gate roads; main street runs south-east to
+    // the Great Sanctuary and plaza. Searched offline against the
+    // castle, canals, fountain, road lines and fixed facilities.
+    var ang=325*Math.PI/180;
+    plan={sid:sid,cx:-78,cz:38,ux:Math.cos(ang),uz:Math.sin(ang),mirror:1,
+      angle:ang,arrival:[0,0],sanctuary:[0,0],flight:[-70,-66],streetLen:80,score:0,viol:0};
+  } else {
+    var r=regionById(sid), centre=settlementCentre(sid);
+    var cx0=centre[0], cz0=centre[1];
+    // nearest point on this region's road
+    var rl=Math.hypot(r.x,r.z), ax=r.x/rl*ROAD_START, az=r.z/rl*ROAD_START;
+    var vx=r.x-ax, vz=r.z-az;
+    var t=Math.max(0,Math.min(1,((cx0-ax)*vx+(cz0-az)*vz)/(vx*vx+vz*vz)));
+    var jx=ax+vx*t, jz=az+vz*t, roadDist=Math.hypot(cx0-jx,cz0-jz);
+    var arrival, baseAng;
+    if(roadDist>=9 && roadDist<=46){ arrival=[jx,jz]; baseAng=Math.atan2(jz-cz0,jx-cx0); }
+    else { arrival=[r.x,r.z]; baseAng=Math.atan2(r.z-cz0,r.x-cx0); }
+    var obs=townFixedObstacles(sid);
+    var offsets=[[0,0]];
+    for(var oi=0;oi<8;oi++){ var oa=oi/8*Math.PI*2;
+      offsets.push([Math.cos(oa)*12,Math.sin(oa)*12]);
+      offsets.push([Math.cos(oa)*20,Math.sin(oa)*20]);
+      offsets.push([Math.cos(oa)*28,Math.sin(oa)*28]);
+      offsets.push([Math.cos(oa)*36,Math.sin(oa)*36]); }
+    var angOffs=[0,7.5,-7.5,15,-15,22.5,-22.5,30,-30,45,-45,60,-60,75,-75,90,-90,120,-120,150,-150,180];
+    var best=null;
+    offsets.forEach(function(off){
+      angOffs.forEach(function(ao){
+        [1,-1].forEach(function(mirror){
+          var ang=baseAng+ao*Math.PI/180;
+          var res=townPlanScore(sid,cx0+off[0],cz0+off[1],ang,mirror,obs);
+          var total=res.score+Math.hypot(off[0],off[1])*0.55+Math.abs(ao)*0.32;
+          if(!best||total<best.total) best={total:total,score:res.score,viol:res.viol,
+            cx:cx0+off[0],cz:cz0+off[1],ang:ang,mirror:mirror,angOff:ao,off:off};
+        });
+      });
+    });
+    var fo=(typeof B4_FLIGHT_OFFSET!=='undefined')?B4_FLIGHT_OFFSET[sid]:[0,0];
+    plan={sid:sid,cx:best.cx,cz:best.cz,ux:Math.cos(best.ang),uz:Math.sin(best.ang),
+      mirror:best.mirror,angle:best.ang,arrival:arrival,sanctuary:[r.x,r.z],
+      flight:[r.x+fo[0],r.z+fo[1]],streetLen:42,score:best.score,viol:best.viol,
+      roadJunction:[jx,jz],roadDist:roadDist,angOff:best.angOff,centreOffset:best.off};
+  }
+  plan.vx=-plan.uz; plan.vz=plan.ux;
+  plan.square=[plan.cx,plan.cz];
+  plan.slots={};
+  Object.keys(TOWN_KIT_SLOTS).forEach(function(k){ plan.slots[k]=townSlotWorld(plan,TOWN_KIT_SLOTS[k]); });
+  var cotDefs=(sid==='crosshaven')?TOWN_COTTAGE_SLOTS:
+    [TOWN_COTTAGE_SLOTS[0],TOWN_COTTAGE_SLOTS[1],TOWN_COTTAGE_SLOTS[2],TOWN_COTTAGE_SLOTS[3],
+     [36,10.5,'-V']];
+  plan.cottages=cotDefs.map(function(d){ return townSlotWorld(plan,d,3.2); });
+  plan.regionHouses=(sid==='crosshaven')?[]:
+    [[-22,17,'-V'],[-22,-17,'V']].map(function(d){ return townSlotWorld(plan,d,3.2); });
+  plan.stalls=TOWN_STALL_LOCAL.map(function(d){
+    var p=townPoint(plan,d[0],d[1]);
+    return {x:p[0],z:p[1],u:d[0],v:d[1],ry:Math.atan2(plan.cx-p[0],plan.cz-p[1])};
+  });
+  var bp=townPoint(plan,11,-11); plan.board={x:bp[0],z:bp[1],ry:Math.atan2(-plan.vx*(plan.mirror||1),-plan.vz*(plan.mirror||1))};
+  var wp=townPoint(plan,-11,11); plan.well={x:wp[0],z:wp[1]};
+  plan.fountain={x:plan.cx,z:plan.cz};
+  plan.lamps=TOWN_LAMP_LOCAL.map(function(d){ var p=townPoint(plan,d[0],d[1]); return {x:p[0],z:p[1]}; });
+  plan.signs=[[13.5,7],[40,6.5]].map(function(d){ var p=townPoint(plan,d[0],d[1]); return {x:p[0],z:p[1],u:d[0],v:d[1]}; });
+  plan.streetEnd=townPoint(plan,plan.streetLen,0);
+  TOWN_PLANS[sid]=plan;
+  return plan;
+}
+function allTownPlans(){
+  var out=[townPlan('crosshaven')];
+  REGIONS.forEach(function(r){ out.push(townPlan(r.id)); });
+  return out;
+}
+/* ---- solid placement grid ---- */
+var SOLID_GRID={}, SOLID_CELL=10, SOLIDS_READY=false;
+function addSolid(x,z,r,kind){
+  var key=Math.floor(x/SOLID_CELL)+':'+Math.floor(z/SOLID_CELL);
+  (SOLID_GRID[key]=SOLID_GRID[key]||[]).push({x:x,z:z,r:r,kind:kind||''});
+}
+function solidClear(x,z,r){
+  var cx=Math.floor(x/SOLID_CELL), cz=Math.floor(z/SOLID_CELL);
+  for(var i=cx-2;i<=cx+2;i++)for(var j=cz-2;j<=cz+2;j++){
+    var cell=SOLID_GRID[i+':'+j]; if(!cell) continue;
+    for(var k=0;k<cell.length;k++){
+      var s=cell[k], dx=x-s.x, dz=z-s.z, rr=r+s.r;
+      if(dx*dx+dz*dz<rr*rr) return false;
+    }
+  }
+  return true;
+}
+function ensureSolids(){
+  if(SOLIDS_READY) return;
+  SOLIDS_READY=true;
+  allTownPlans().forEach(function(plan){
+    Object.keys(plan.slots).forEach(function(k){
+      if(k==='home'&&plan.sid!=='crosshaven') return;
+      addSolid(plan.slots[k].x,plan.slots[k].z,k==='watchtower'?3.6:4.9,'building');
+    });
+    plan.cottages.forEach(function(c){ addSolid(c.x,c.z,3.2,'cottage'); });
+    plan.regionHouses.forEach(function(c){ addSolid(c.x,c.z,3.4,'cottage'); });
+    plan.stalls.forEach(function(s){ addSolid(s.x,s.z,2.4,'stall'); });
+    addSolid(plan.fountain.x,plan.fountain.z,2.5,'fountain');
+    addSolid(plan.board.x,plan.board.z,1.3,'board');
+    addSolid(plan.well.x,plan.well.z,1.7,'well');
+    plan.signs.forEach(function(s){ addSolid(s.x,s.z,0.6,'sign'); });
+    addSolid(plan.sanctuary[0],plan.sanctuary[1],7,'sanctuary');
+  });
+  addSolid(27,-27,12.5,'castle'); addSolid(52,-14,5.3,'fountain');
+  addSolid(72,78,4,'research'); addSolid(-81,-87,2.6,'airship');
+  addSolid(0,-58,2.5,'monument'); addSolid(-24,-20,2.8,'desk');
+}
+/* Is a point inside any town's street plan (square, streets,
+   building rows)? Scatter vegetation/props must keep out. */
+function inTownBuilding(x,z,pad){
+  // inside a planned building/stall footprint (front-wall aware radii)
+  var plans=allTownPlans();
+  for(var i=0;i<plans.length;i++){
+    var pl=plans[i];
+    if(Math.hypot(x-pl.cx,z-pl.cz)>70) continue;
+    var kit=Object.keys(pl.slots).filter(function(k){return k!=='home'||pl.sid==='crosshaven';}).map(function(k){return pl.slots[k];});
+    var sets=[[kit,3.6],[pl.cottages,2.6],[pl.regionHouses,2.6],[pl.stalls,2.2]];
+    for(var j=0;j<sets.length;j++){
+      var arr=sets[j][0], rr=sets[j][1]+(pad||0);
+      for(var k=0;k<arr.length;k++) if(Math.hypot(x-arr[k].x,z-arr[k].z)<rr) return true;
+    }
+    if(Math.hypot(x-pl.fountain.x,z-pl.fountain.z)<2.6+(pad||0)) return true;
+  }
+  return false;
+}
+function inTownPlan(x,z,pad){
+  pad=pad||0;
+  var plans=allTownPlans();
+  for(var i=0;i<plans.length;i++){
+    var p=plans[i], dx=x-p.cx, dz=z-p.cz;
+    var du=dx*p.ux+dz*p.uz, dv=(dx*p.vx+dz*p.vz)*(p.mirror||1);
+    var uMax=(p.sid==='crosshaven'?84:52);
+    if(du>-30-pad&&du<uMax+pad&&Math.abs(dv)<30+pad) return true;
+  }
+  return false;
+}
+/* ---- collision resolution (circles, segments, oriented boxes) ---- */
+var COLL_HASH=null, COLL_HASH_LEN=-1, COLL_CELL=16;
+function collHash(){
+  if(COLL_HASH&&COLL_HASH_LEN===colliders.length) return COLL_HASH;
+  COLL_HASH={}; COLL_HASH_LEN=colliders.length;
+  colliders.forEach(function(c){
+    var minx,miny,maxx,maxy;
+    if(c.seg){ minx=Math.min(c.x,c.x2)-c.r; maxx=Math.max(c.x,c.x2)+c.r;
+               miny=Math.min(c.z,c.z2)-c.r; maxy=Math.max(c.z,c.z2)+c.r; }
+    else if(c.obb){ var d=Math.hypot(c.hw,c.hd); minx=c.x-d;maxx=c.x+d;miny=c.z-d;maxy=c.z+d; }
+    else { minx=c.x-c.r;maxx=c.x+c.r;miny=c.z-c.r;maxy=c.z+c.r; }
+    for(var i=Math.floor(minx/COLL_CELL);i<=Math.floor(maxx/COLL_CELL);i++)
+      for(var j=Math.floor(miny/COLL_CELL);j<=Math.floor(maxy/COLL_CELL);j++){
+        var key=i+':'+j; (COLL_HASH[key]=COLL_HASH[key]||[]).push(c);
+      }
+  });
+  return COLL_HASH;
+}
+function collidersNear(x,z){
+  var h=collHash(), cx=Math.floor(x/COLL_CELL), cz=Math.floor(z/COLL_CELL), out=[], seen=[];
+  for(var i=cx-1;i<=cx+1;i++)for(var j=cz-1;j<=cz+1;j++){
+    var cell=h[i+':'+j]; if(!cell) continue;
+    for(var k=0;k<cell.length;k++) if(seen.indexOf(cell[k])<0){ seen.push(cell[k]); out.push(cell[k]); }
+  }
+  return out;
+}
+function resolveOneCollider(pos,radius,c){
+  var dx=pos.x-c.x, dz=pos.z-c.z;
+  if(c.seg){
+    var vx=c.x2-c.x, vz=c.z2-c.z, L2=vx*vx+vz*vz||1;
+    var t=Math.max(0,Math.min(1,(dx*vx+dz*vz)/L2));
+    var qx=c.x+vx*t, qz=c.z+vz*t;
+    dx=pos.x-qx; dz=pos.z-qz;
+    var d=Math.hypot(dx,dz), rr=c.r+radius;
+    if(d<rr){ if(d<0.001){ pos.x=qx+rr; } else { pos.x=qx+dx/d*rr; pos.z=qz+dz/d*rr; } return true; }
+    return false;
+  }
+  if(c.obb){
+    var cos=Math.cos(c.ry), sin=Math.sin(c.ry);
+    var lx=dx*cos-dz*sin, lz=dx*sin+dz*cos;
+    var qx2=Math.max(-c.hw,Math.min(c.hw,lx)), qz2=Math.max(-c.hd,Math.min(c.hd,lz));
+    if(qx2===lx&&qz2===lz){
+      // centre inside the box: leave by the shallowest face
+      var px=c.hw+radius-Math.abs(lx), pz=c.hd+radius-Math.abs(lz);
+      if(px<pz) lx=(lx>=0?1:-1)*(c.hw+radius); else lz=(lz>=0?1:-1)*(c.hd+radius);
+    } else {
+      var ex=lx-qx2, ez=lz-qz2, ed=Math.hypot(ex,ez);
+      if(ed>=radius) return false;
+      if(ed<0.001){ lz=c.hd+radius; }
+      else { lx=qx2+ex/ed*radius; lz=qz2+ez/ed*radius; }
+    }
+    pos.x=c.x+lx*cos+lz*sin;
+    pos.z=c.z-lx*sin+lz*cos;
+    return true;
+  }
+  var d2=Math.hypot(dx,dz), rr2=c.r+radius;
+  if(d2<rr2){
+    if(d2<0.001){ pos.x=c.x+rr2; pos.z=c.z; }
+    else { pos.x=c.x+dx/d2*rr2; pos.z=c.z+dz/d2*rr2; }
+    return true;
+  }
+  return false;
+}
+function resolveColliders(pos,radius){
+  for(var pass=0;pass<2;pass++){
+    var near=collidersNear(pos.x,pos.z), moved=false;
+    for(var i=0;i<near.length;i++) if(resolveOneCollider(pos,radius,near[i])) moved=true;
+    if(!moved) break;
+  }
+  return pos;
+}
+function colliderClear(x,z,radius){
+  var probe={x:x,z:z};
+  var near=collidersNear(x,z);
+  for(var i=0;i<near.length;i++){
+    var c=near[i], copy={x:x,z:z};
+    if(resolveOneCollider(copy,radius,c)) return false;
+  }
+  return true;
+}
+/* A guaranteed-clear standing spot near (x,z): spawn, teleport,
+   travel-arrival and interior-exit points all pass through here
+   so nobody materialises inside a building/tree/fence or in
+   water, and nobody is trapped by push-out between two solids. */
+function clearSpot(x,z,radius){
+  radius=radius||0.4;
+  if(colliderClear(x,z,radius)&&!isWet(x,z,0.5)) return [x,z];
+  for(var rr=1;rr<=24;rr+=1){
+    for(var ai=0;ai<16;ai++){
+      var a=ai/16*Math.PI*2+rr*0.37;
+      var nx=x+Math.cos(a)*rr, nz=z+Math.sin(a)*rr;
+      if(colliderClear(nx,nz,radius)&&!isWet(nx,nz,0.5)) return [nx,nz];
+    }
+  }
+  var dry=findDry(x,z,x,z);
+  return dry;
+}
+window.__townPlan=townPlan;
+window.__clearSpot=clearSpot;
+window.__resolveColliders=resolveColliders;
 window.__dryAudit=function(){
   var bad=[], tot=0;
   function chk(kind,x,z){ tot++; if(isWet(x,z,1)) bad.push(kind+'@'+Math.round(x)+','+Math.round(z)); }
@@ -2521,6 +2888,7 @@ window.__dryAudit=function(){
 };
 function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh && !o.userData.noCast){ o.castShadow=true; } }); }
 function scatterPos(minR, maxR){
+  ensureSolids();
   for(var tries=0; tries<26; tries++){
     var a=Math.random()*Math.PI*2, r=minR+Math.random()*(maxR-minR);
     var x=Math.cos(a)*r, z=Math.sin(a)*r;
@@ -2530,6 +2898,8 @@ function scatterPos(minR, maxR){
     REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<45) nearCentre=true; });
     if(nearCentre) continue;
     if(distToRoad(x,z)<6) continue;
+    if(inTownPlan(x,z,2)) continue; // V2.4.0: no scatter in town streets/squares/building rows
+    if(!solidClear(x,z,0.8)) continue; // …or inside a solid footprint already placed
     if(isWet(x,z,6)) continue;      // shoreline band: vegetation stops well back from the water's edge
     if(groundY(x,z)<0.3) continue;  // …and never on a beach or in a carved basin
     return [x,z];
@@ -2773,6 +3143,8 @@ function vegTreeMaterial(){
 // Plant a list of {x,z,sc} trees, typed by region, 3 variants each.
 function plantTrees(list){
   if(!list.length) return 0;
+  // V2.4.0: every trunk is solid (Phil could run through trees)
+  list.forEach(function(t){ colliders.push({x:t.x,z:t.z,r:0.4*t.sc+0.15,kind:'tree'}); });
   var groups={}, dummy=new THREE.Object3D(), tmpC=new THREE.Color();
   list.forEach(function(t, idx){
     var reg=regionAt(t.x, t.z), typeId=VEG_TREE_TYPES[reg.id]?reg.id:'greenhollow';
@@ -3185,7 +3557,7 @@ function buildStreetLamps(){
   var pts = [];
   function clearOf(x, z){
     for(var i = 0; i < colliders.length; i++){
-      var c = colliders[i], dx = x - c.x, dz = z - c.z, rr = c.r + 1.1;
+      var c = colliders[i], dx = x - c.x, dz = z - c.z, rr = c.r + ((c.kind==='tree'||c.kind==='rock')?1.7:1.1);
       if(dx*dx + dz*dz < rr*rr) return false;
     }
     var hp = window.__housePts || [];
@@ -3205,6 +3577,7 @@ function buildStreetLamps(){
     if(distToCanal(x, z) < 4) return false;
     if(distToRoad(x, z) < 4.4) return false; // beside the road, never on it
     if(!roadLamp && Math.hypot(x, z) < 130 && distToRoadLine(x, z) < 6) return false; // Crosshaven gate approaches stay clear
+    if(inTownBuilding(x, z, 0.4)) return false; // never inside a town building/stall
     return clearOf(x, z);
   }
   function tryAdd(x, z, st, ax, az, roadLamp){
@@ -3261,6 +3634,7 @@ function buildStreetLamps(){
     tryAdd(cs[1] + 6.5, cs[2] + 2, chSt, cs[1], cs[2], false);
     tryAdd(cs[1] - 6.5, cs[2] - 2, chSt, cs[1], cs[2], false);
   });
+  townPlan('crosshaven').lamps.forEach(function(lp){ tryAdd(lp.x, lp.z, chSt, 0, 0, false); });
   tryAdd(-18, 121, chSt, -18, 108, false); // the harbour shore
   tryAdd(21, 120, chSt, 21, 108, false);
   CANAL_SEGS.forEach(function(seg){
@@ -3283,7 +3657,10 @@ function buildStreetLamps(){
     var townIdx = (typeof r.townSub === 'number' ? r.townSub : 1);
     r.subs.forEach(function(s, si){
       var cx = r.x + s[1], cz = r.z + s[2];
-      if(si === townIdx) ring(cx, cz, st, 5, 11, si*1.3 + .5, r.x, r.z);
+      if(si === townIdx){
+        // V2.4.0: lamps line the market square and main/cross streets
+        townPlan(r.id).lamps.forEach(function(lp){ tryAdd(lp.x, lp.z, st, r.x, r.z, false); });
+      }
       else { tryAdd(cx + 8, cz + 3, st, r.x, r.z, false); tryAdd(cx - 7, cz - 5, st, r.x, r.z, false); }
     });
   });
@@ -3300,6 +3677,7 @@ function buildStreetLamps(){
     });
   })();
   if(!pts.length) return;
+  pts.forEach(function(lp){ colliders.push({x:lp.x,z:lp.z,r:0.34,kind:'lamp'}); addSolid(lp.x,lp.z,0.6,'lamp'); });
   window.__lampPts = pts;
   window.__lampCount = pts.length;
   // ---- Instanced lamp furniture: flared base, tapered post,
@@ -3384,10 +3762,20 @@ function buildWorldDetail(){
   // platform build standing in water on purpose ('water' / 'float').
   function put(name, x, z, tx, tz, mode){
     var px = x, pz = z, py = null;
-    if(mode === 'water'){ py = 0; }
+    if(mode === 'town'){ py = null; } // deliberate town-square placement (V2.4.0)
+    else if(mode === 'water'){ py = 0; }
     else if(mode === 'float'){ py = .1; }
     else if(mode === 'crag'){ py = groundY(x, z); } // rim places where the horizon droop dips the shore: the landmark stands on its own rock crag at its exact named spot
-    else { var d = findDry(x, z, tx, tz); px = d[0]; pz = d[1]; }
+    else { var d = findDry(x, z, tx, tz); px = d[0]; pz = d[1];
+      // V2.4.0: landmarks never stand inside a town plan or another
+      // solid — spiral outward to the first clear dry spot.
+      if(inTownPlan(px,pz,0)||!solidClear(px,pz,3)){
+        outer: for(var rr=4;rr<=44;rr+=4) for(var ai=0;ai<16;ai++){
+          var aa=ai/16*Math.PI*2+rr*.31, nx=x+Math.cos(aa)*rr, nz=z+Math.sin(aa)*rr;
+          if(!inTownPlan(nx,nz,0)&&solidClear(nx,nz,3)&&!isWet(nx,nz,1.5)){ px=nx; pz=nz; break outer; }
+        }
+      }
+    }
     var g = new THREE.Group();
     g.position.set(px, py !== null ? py : groundY(px, pz), pz);
     archTag(g); /* V3: landmark architecture merges by material */
@@ -3395,7 +3783,7 @@ function buildWorldDetail(){
     detailPlaces.push({name:name, x:px, z:pz, mode:mode || 'dry'});
     return g;
   }
-  function collide(x, z, r){ colliders.push({x:x, z:z, r:r}); }
+  function collide(x, z, r){ colliders.push({x:x, z:z, r:r, kind:'landmark'}); addSolid(x,z,r,'landmark'); }
   function subPos(r, name){ for(var i = 0; i < r.subs.length; i++) if(r.subs[i][0] === name) return [r.x + r.subs[i][1], r.z + r.subs[i][2]]; return [r.x, r.z]; }
 
   /* ---------- animated waterfall material ---------- */
@@ -3821,8 +4209,11 @@ function buildWorldDetail(){
     [0, Math.PI/2].forEach(function(ra){ var arm = bx(g, goldM, 3.4, .16, .16, 0, 4.35, 0); arm.rotation.y = ra; });
     collide(g.position.x, g.position.z, 3.1);
   })();
-  [[-52, 30, .9],[-15, -4, -.5]].forEach(function(sp2){
-    var st = put('Market stall', sp2[0], sp2[1], 0, 0);
+  [[0, 11.5, .9],[0, -11.5, -.5]].forEach(function(sp2){
+    var spt = townPoint(townPlan('crosshaven'), sp2[0], sp2[1]);
+    var st = put('Market stall', spt[0], spt[1], 0, 0, 'town');
+    st.rotation.y = Math.atan2(townPlan('crosshaven').cx-spt[0], townPlan('crosshaven').cz-spt[1]);
+    sp2 = [spt[0], spt[1], sp2[2]];
     bx(st, woodM, 3.4, 1, 1.6, 0, .5, 0);
     var awn = bx(st, S(sp2[2] > 0 ? 0x2e6b4f : 0xb8432c, {rough:.9}), 3.8, .14, 2.2, 0, 2.15, 0); awn.rotation.z = .06;
     [-1.6, 1.6].forEach(function(px){ cy(st, woodDk, .06, .06, 2.2, 5, px, 1.1, .8); });
@@ -3841,14 +4232,12 @@ function buildWorldDetail(){
      2) PER-REGION ARCHITECTURE — two region-styled buildings per
         region near its town, so no two regions build alike.
      ================================================================ */
-  function regionHouse(r, dx, dz){
-    var tx = r.x + dx, tz = r.z + dz, d = findDry(tx, tz, r.x, r.z);
-    var hx = d[0], hz = d[1], tries = 0;
-    while((distToRoad(hx, hz) < 8.5 || Math.hypot(hx-r.x, hz-r.z) < 13) && tries < 10){
-      var a = Math.random()*Math.PI*2, rr = 20+Math.random()*22;
-      var nd = findDry(r.x+Math.cos(a)*rr, r.z+Math.sin(a)*rr, r.x, r.z); hx = nd[0]; hz = nd[1]; tries++;
-    }
-    var g = new THREE.Group(); g.position.set(hx, groundY(hx, hz)-.1, hz); g.rotation.y = Math.random()*Math.PI*2;
+  function regionHouse(r, dx, dz, slot){
+    // V2.4.0: region-styled houses join the town's cottage rows
+    // (plan slots) instead of landing at random near the square.
+    var hx = slot ? slot.x : r.x+dx, hz = slot ? slot.z : r.z+dz;
+    var g = new THREE.Group(); g.position.set(hx, groundY(hx, hz)-.1, hz);
+    g.rotation.y = slot ? slot.ry : Math.random()*Math.PI*2;
     scene.add(g);
     (window.__housePts = window.__housePts || []).push([hx, hz]);
     colliders.push({x:hx, z:hz, r:3.4});
@@ -3858,7 +4247,7 @@ function buildWorldDetail(){
     var ts = r.subs[(typeof r.townSub === 'number' ? r.townSub : 1)];
     var bx2 = ts[1], bz2 = ts[2];
     for(var hi = 0; hi < 2; hi++){
-      var g = regionHouse(r, bx2 + (hi ? 17 : -15), bz2 + (hi ? -13 : 16));
+      var g = regionHouse(r, bx2 + (hi ? 17 : -15), bz2 + (hi ? -13 : 16), townPlan(r.id).regionHouses[hi]);
       if(r.id === 'greenhollow'){ // timber log cottage, mossy shingle roof
         [[-1.9, 0], [-.95, 0], [0, 0], [.95, 0], [1.9, 0]].forEach(function(lg3){ var log = cy(g, ART.woodMat(0x9a7a56, .85), .34, .34, 3.6, 7, lg3[0], 1.15, -1.55); log.rotation.x = Math.PI/2; var log2 = cy(g, ART.woodMat(0x8a6c48, .85), .34, .34, 3.6, 7, lg3[0], 1.85, -1.55); log2.rotation.x = Math.PI/2; });
         bx(g, ART.woodMat(0xa8835e, .82), 4.4, 2.4, 3.4, 0, 1.5, .2);
@@ -3932,6 +4321,8 @@ function buildWorldDetail(){
         var x = c[0] + Math.cos(a)*rr, z = c[1] + Math.sin(a)*rr;
         if(Math.hypot(x, z) > WORLD_R-26 || Math.hypot(x, z) < 112) continue;
         if(isWet(x, z, 4) || groundY(x, z) < .3 || distToRoad(x, z) < 6) continue;
+        if(inTownPlan(x, z, 2) || !solidClear(x, z, 1.5)) continue;
+        addSolid(x, z, 1.5, 'tree');
         (window.__treePts = window.__treePts || []).push([x, z]);
         clusterList.push({x:x, z:z, sc:.85 + Math.random()*.95});
         placed++;
@@ -3952,6 +4343,7 @@ function buildWorldDetail(){
         var x = r.x + Math.cos(a)*rr, z = r.z + Math.sin(a)*rr;
         if(regionAt(x, z) !== r) continue;
         if(isWet(x, z, 2) || distToRoad(x, z) < 5 || groundY(x, z) < .2) continue;
+        if(inTownPlan(x, z, 1) || !solidClear(x, z, 0.8)) continue; // never on paving/building plots
         if(accept && !accept(x, z)) continue;
         out.push([x, z]);
       }
@@ -3973,6 +4365,7 @@ function buildWorldDetail(){
         // plane (.03) even where two bay discs overlap on the chart.
         var gy = groundY(x, z);
         if(gy < .3 || gy > 2.4 || distToRoad(x, z) < 4) continue;
+        if(inTownPlan(x, z, 1) || !solidClear(x, z, 0.8)) continue;
         coralPts.push([x, z]);
       }
     });
@@ -3987,6 +4380,7 @@ function buildWorldDetail(){
         var a = Math.random()*Math.PI*2, rr = wp.r + 3 + Math.random()*9;
         var x = wp.x + Math.cos(a)*rr, z = wp.z + Math.sin(a)*rr;
         if(isWet(x, z, 1)) continue;
+        if(inTownPlan(x, z, 1) || distToRoad(x, z) < 4 || !solidClear(x, z, 0.8)) continue;
         mushPts.push([x, z]);
       }
     });
@@ -3998,6 +4392,7 @@ function buildWorldDetail(){
     lavaPts.forEach(function(p, i){ var s = .6+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.3*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(Math.random(), Math.random()*3, Math.random()); dummy.updateMatrix(); lavaIM.setMatrixAt(i, dummy.matrix); });
     lavaIM.count = lavaPts.length; scene.add(lavaIM);
     window.__detailCounts = {crystals:cryPts.length, coral:coralPts.length, shrooms:mushPts.length, lavaRocks:lavaPts.length};
+    window.__detailPts = cryPts.concat(coralPts, mushPts, lavaPts);
   })();
   // Duskmire bog pools get a faint umbral glow at their heart
   WATER_SPOTS.forEach(function(wp){
@@ -4336,15 +4731,26 @@ async function initWorld(){
     pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
   });
   (function(){
-    var pts=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]];
-    var verts=[], idx=[], uvs=[];
-    for(var i=0; i<pts.length; i++){
-      var p=pts[i], q=pts[Math.min(i+1, pts.length-1)], o=pts[Math.max(i-1, 0)];
-      var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx, dz)||1, nx=-dz/dl*3.9, nz=dx/dl*3.9;
-      var lx=p[0]+nx, lz=p[1]+nz, rx2=p[0]-nx, rz2=p[1]-nz;
-      verts.push(lx, groundY(lx, lz)+.07, lz, rx2, groundY(rx2, rz2)+.07, rz2);
-      uvs.push(i*1.4, 0, i*1.4, 1); // u runs along the course, so the scrolling wave texture reads as flow
-      if(i>0){ var a=(i-1)*2; idx.push(a, a+1, a+2, a+1, a+3, a+2); }
+    // V2.4.0: subdivided ribbon at the true channel width (9.6,
+    // half-width 4.8 — the same width the minimap/full map stroke)
+    // on one flat water level (y=0.06) over the carved bed, instead
+    // of a 7.8-wide sheet draped over the terrain at five points.
+    var pts=STREAM_PTS, verts=[], idx=[], uvs=[], vi=0, dist=0;
+    for(var si2=0; si2<pts.length-1; si2++){
+      var a2=pts[si2], b2=pts[si2+1];
+      var segLen=Math.hypot(b2[0]-a2[0],b2[1]-a2[1]);
+      var steps=Math.max(2,Math.round(segLen/6));
+      for(var st2=(si2===0?0:1); st2<=steps; st2++){
+        var f=st2/steps;
+        var px=a2[0]+(b2[0]-a2[0])*f, pz=a2[1]+(b2[1]-a2[1])*f;
+        var dx=b2[0]-a2[0], dz=b2[1]-a2[1], dl=Math.hypot(dx,dz)||1;
+        var nx=-dz/dl*4.8, nz=dx/dl*4.8;
+        verts.push(px+nx,0.06,pz+nz, px-nx,0.06,pz-nz);
+        uvs.push((dist+segLen*f)/9,0,(dist+segLen*f)/9,1);
+        if(vi>0){ var a3=(vi-1)*2; idx.push(a3,a3+1,a3+2,a3+1,a3+3,a3+2); }
+        vi++;
+      }
+      dist+=segLen;
     }
     var sg=new THREE.BufferGeometry();
     sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
@@ -4354,6 +4760,19 @@ async function initWorld(){
     streamMat.side=THREE.DoubleSide;
     var stream=new THREE.Mesh(sg, streamMat);
     stream.name='ground'; scene.add(stream);
+    // Ford stepping stones where the Greenhollow road crosses, and
+    // a small pool disc where the river ends east of the ford.
+    var stoneM=ART.stoneMat(0xb8ab90,.95);
+    [[-240,13.5],[-237.5,15],[-235,16.5],[-232.5,18]].forEach(function(sp){
+      var stn=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.25,.5,9),stoneM);
+      stn.position.set(sp[0],0.18,sp[1]); stn.castShadow=true; stn.receiveShadow=true;
+      scene.add(stn);
+    });
+    var endPool=new THREE.Mesh(new THREE.CircleGeometry(5.2,20),streamMat);
+    endPool.rotation.x=-Math.PI/2; endPool.position.set(-222,0.06,18); endPool.name='ground';
+    scene.add(endPool);
+    var fordLab=labelSprite('River Ford','#dff5e9',6);
+    fordLab.position.set(-236,3.4,16); scene.add(fordLab);
   })();
 
 
@@ -4689,13 +5108,14 @@ async function initWorld(){
     // Crosshaven facilities — the places the key art names: market
     // stalls on Market Street, the Research Hub tower, and the
     // Airship Port's moored skyship over the Upper Terrace shore.
-    [[-40,16],[-26,8]].forEach(function(sp2, si2){
+    [[15.5,8.6],[15.5,-8.6]].map(function(off){ return townPoint(townPlan('crosshaven'),off[0],off[1]); })
+    .forEach(function(sp2, si2){
       var stall=new THREE.Group();
       var counter=new THREE.Mesh(new THREE.BoxGeometry(3.4,1,1.6), woodM); counter.position.y=.5; stall.add(counter);
       var awn=new THREE.Mesh(new THREE.BoxGeometry(3.8,.14,2.2), new THREE.MeshLambertMaterial({color:si2? 0x2e6b4f : 0xb8432c})); awn.position.y=2.15; awn.rotation.z=.06; stall.add(awn);
       [-1.6,1.6].forEach(function(px9){ var pole2=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.2,6), woodD); pole2.position.set(px9,1.1,.8); stall.add(pole2); });
-      archTag(stall); stall.position.set(sp2[0], groundY(sp2[0],sp2[1]), sp2[1]); stall.rotation.y=.5; scene.add(stall);
-      colliders.push({x:sp2[0], z:sp2[1], r:2.2});
+      archTag(stall); stall.position.set(sp2[0], groundY(sp2[0],sp2[1]), sp2[1]); stall.rotation.y=townPlan('crosshaven').angle+(si2?0:Math.PI); scene.add(stall);
+      colliders.push({x:sp2[0], z:sp2[1], r:2.2, kind:'stall'}); addSolid(sp2[0],sp2[1],2.2,'stall');
     });
     var hub=new THREE.Group();
     var hubBase=new THREE.Mesh(new THREE.BoxGeometry(5,6.5,5), stoneM2); hubBase.position.y=3.25; hub.add(hubBase);
@@ -4973,7 +5393,8 @@ async function initWorld(){
     hlant.position.set(.15,2.45,2.42); h.add(hlant);
     archTag(h);
     h.position.set(x, groundY(x, z) - .12, z); h.rotation.y = rot; scene.add(h);
-    colliders.push({x:x, z:z, r:3.4});
+    colliders.push({x:x, z:z, r:3.4, obb:true, hw:2.45, hd:2.3, ry:rot, kind:'cottage'});
+    addSolid(x, z, 3.2, 'cottage');
     (window.__housePts = window.__housePts || []).push([x, z]);
   }
 
@@ -4982,62 +5403,26 @@ async function initWorld(){
   // a gate approach, never in a canal, and clear of the citadel, the
   // Great Sanctuary and the named facilities. The old ring placement
   // dropped houses straight onto the diagonal roads.
+  // V2.4.0: cottages stand in adjacent rows facing the market
+  // square, cross street and main street (town plan slots), not
+  // scattered in wedges/rings. Wild cottages keep their spots but
+  // must clear town plans and every solid already placed.
+  ensureSolids();
   (function crosshavenHouses(){
-    var angs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
-    var placedPts=[];
-    var done=0;
-    for(var bi=0; bi<angs.length && done<8; bi++){
-      var a1=angs[bi], a2=angs[(bi+1)%angs.length]+(bi===angs.length-1? Math.PI*2 : 0);
-      var mid=(a1+a2)/2;
-      var ok=false;
-      var radii=[81,88,74,95], offs=[0,.09,-.09,.17,-.17];
-      for(var oi=0; oi<offs.length && !ok; oi++) for(var rj=0; rj<radii.length && !ok; rj++){
-        var ang=mid+offs[oi], hx=Math.cos(ang)*radii[rj], hz=Math.sin(ang)*radii[rj];
-        if(distToRoadLine(hx, hz) < 10) continue;         // clear of every gate road
-        if(distToCanal(hx, hz) < 6) continue;             // clear of the canals
-        if(Math.hypot(hx-27, hz+27) < 17) continue;       // the castle keep
-        if(Math.hypot(hx, hz) < 15) continue;             // the Great Sanctuary
-        if(Math.hypot(hx-72, hz-78) < 9) continue;        // the Research Hub
-        if(Math.hypot(hx+81, hz+87) < 9) continue;        // the Airship Port
-        if(isWet(hx, hz, 2.5)) continue;
-        var clash=false;
-        for(var pi2=0; pi2<placedPts.length; pi2++) if(Math.hypot(hx-placedPts[pi2][0], hz-placedPts[pi2][1])<11) clash=true;
-        if(clash) continue;
-        house(hx, hz, -ang+Math.PI/2, done);
-        placedPts.push([hx, hz]); done++; ok=true;
-      }
-    }
+    townPlan('crosshaven').cottages.forEach(function(c,i){ house(c.x, c.z, c.ry, i); });
   })();
   REGIONS.forEach(function(r, ri){
     for(var hj=0; hj<3; hj++){
       var a=(hj/3)*Math.PI*2 + ri*.8 + .9, rr=72+hj*15, hx=0, hz=0, placedH=false;
-      for(var attempt=0; attempt<12 && !placedH; attempt++){
+      for(var attempt=0; attempt<24 && !placedH; attempt++){
         hx=r.x+Math.cos(a)*rr; hz=r.z+Math.sin(a)*rr;
-        if(!isWet(hx, hz, 2.5) && distToRoad(hx, hz)>=8.5){ placedH=true; }
+        if(!isWet(hx, hz, 2.5) && distToRoad(hx, hz)>=8.5 && !inTownPlan(hx,hz,4) && solidClear(hx,hz,3.2)){ placedH=true; }
         else a+=.55;
       }
       if(!placedH){ var hd=findDry(hx, hz, r.x, r.z); hx=hd[0]; hz=hd[1]; }
       house(hx, hz, -a, ri+hj);
     }
-    // The region's main town — a small cluster of houses at its named
-    // main settlement, so every region has a lived-in town, not just
-    // a sanctuary in the wilds.
-    var ts=r.subs[(typeof r.townSub==='number' ? r.townSub : 1)], tx=r.x+ts[1], tz=r.z+ts[2];
-    for(var tj=0; tj<3; tj++){
-      var ta=tj*2.2 + ri*1.1, tr2=13+(tj%2)*6;
-      var thx=tx+Math.cos(ta)*tr2, thz=tz+Math.sin(ta)*tr2, tok=false;
-      for(var tat=0; tat<10 && !tok; tat++){
-        thx=tx+Math.cos(ta)*tr2; thz=tz+Math.sin(ta)*tr2;
-        // dry, off the road, clear of the sanctuary building and of
-        // the townsfolk who stand in these towns (Warden Tila and
-        // Sella in the Meadow Trail village, the region guides)
-        if(!isWet(thx, thz, 2.5) && distToRoad(thx, thz)>=8
-           && Math.hypot(thx-r.x, thz-r.z)>=13
-           && Math.hypot(thx-(r.x+27), thz-(r.z+27))>=7) tok=true; else ta+=.6;
-      }
-      if(!tok){ var td=findDry(thx, thz, tx, tz); thx=td[0]; thz=td[1]; }
-      house(thx, thz, -ta, ri*3+tj+1);
-    }
+    townPlan(r.id).cottages.forEach(function(c,tj){ house(c.x, c.z, c.ry, ri*3+tj+1); });
   });
 
   await buildStep(52, 'Planting the forests…');
@@ -5054,6 +5439,8 @@ async function initWorld(){
   while(placed<NT && guard<NT*30){
     guard++;
     var p=scatterPos(120, WORLD_R-24); if(!p) continue;
+    if(!solidClear(p[0],p[1],1.5)) continue; // trunks never intersect each other/houses/rocks
+    addSolid(p[0],p[1],1.5,'tree');
     (window.__treePts=window.__treePts||[]).push(p);
     forestList.push({x:p[0], z:p[1], sc:.85+Math.random()*.95});
     placed++;
@@ -5067,8 +5454,11 @@ async function initWorld(){
   while(rp<NR && guard<NR*30){
     guard++;
     var p2=scatterPos(120, WORLD_R-24); if(!p2) continue;
+    if(!solidClear(p2[0],p2[1],1.2)) continue;
+    addSolid(p2[0],p2[1],1.2,'rock');
     (window.__rockPts=window.__rockPts||[]).push(p2);
     var s2=.6+Math.random()*1.1;
+    colliders.push({x:p2[0],z:p2[1],r:0.8*s2+0.15,kind:'rock'});
     dummy.position.set(p2[0],groundY(p2[0],p2[1])+.35*s2,p2[1]); dummy.scale.set(s2,s2,s2); dummy.rotation.set(Math.random(),Math.random()*3,Math.random()); dummy.updateMatrix();
     rockIMs[rp%3].setMatrixAt(rockCounts[rp%3]++, dummy.matrix);
     tmpC.setHex([0x8f867a,0x9a8a74,0x7d7468,0xa89a84][rp%4]).offsetHSL(0,0,(Math.random()-.5)*.05); rockIMs[rp%3].setColorAt(rockCounts[rp%3]-1, tmpC);
@@ -5086,6 +5476,7 @@ async function initWorld(){
   while(gp2<NG && guard<NG*24){
     guard++;
     var gp3=scatterPos(110, WORLD_R-30); if(!gp3) continue;
+    (window.__grassPts=window.__grassPts||[]).push(gp3);
     var gy3=groundY(gp3[0], gp3[1]); if(gy3<.25) continue;
     var gs=.8+Math.random()*1.1;
     dummy.position.set(gp3[0], gy3-.03, gp3[1]); dummy.scale.set(gs,gs,gs); dummy.rotation.set((Math.random()-.5)*.25, Math.random()*3, (Math.random()-.5)*.25); dummy.updateMatrix();
@@ -5103,7 +5494,11 @@ async function initWorld(){
   for(var fi=0; fi<NF; fi++){
     var fa=Math.random()*Math.PI*2, fr2=Math.sqrt(Math.random())*234;
     var fx=-450+Math.cos(fa)*fr2, fz=30+Math.sin(fa)*fr2;
+    for(var ftry=0;ftry<8&&(distToRoad(fx,fz)<4||isWet(fx,fz,2.5)||inTownPlan(fx,fz,1));ftry++){
+      fa+=.7; fx=-450+Math.cos(fa)*fr2; fz=30+Math.sin(fa)*fr2;
+    }
     if(distToRoad(fx,fz)<4 || isWet(fx,fz,2.5)){ var fd=findDry(fx,fz,-450,30); fx=fd[0]; fz=fd[1]; }
+    (window.__flowerPts=window.__flowerPts||[]).push([fx,fz]);
     var fs=.7+Math.random()*.9;
     dummy.position.set(fx, groundY(fx,fz)-.02, fz); dummy.scale.set(fs,fs,fs); dummy.rotation.set(0,0,0); dummy.updateMatrix();
     flowerIM.setMatrixAt(fi, dummy.matrix);
@@ -5147,13 +5542,13 @@ async function initWorld(){
     t.position.set(x, groundY(x, z), z); scene.add(t);
     addGatherMarker(t, 'tree', label);
     gatherNodes.push({mesh:t, x:x, z:z, hp:3, type:'tree', road:!!road, label:label});
-    colliders.push({x:x, z:z, r:.7});
+    colliders.push({x:x, z:z, r:.7, kind:'gather'}); addSolid(x,z,1.5,'gather');
   }
   function makeRockNode(x, z, label, road, bonus){
     var rk=new THREE.Mesh(rockGeo, rockMat); rk.position.set(x, groundY(x, z)+.45, z); scene.add(rk);
     addGatherMarker(rk, 'rock', label);
     gatherNodes.push({mesh:rk, x:x, z:z, hp:3, type:'rock', road:!!road, label:label, bonus:bonus||null});
-    colliders.push({x:x, z:z, r:1});
+    colliders.push({x:x, z:z, r:1, kind:'gather'}); addSolid(x,z,1.3,'gather');
   }
   // A generous spread in every region — 6 trees + 4 rocks each
   REGIONS.forEach(function(r){
@@ -5164,6 +5559,7 @@ async function initWorld(){
       var x=r.x+Math.cos(a)*rr, z=r.z+Math.sin(a)*rr;
       if(distToRoad(x,z)<5) continue;
       if(isWet(x,z,3.5)) continue;
+      if(inTownPlan(x,z,2)||!solidClear(x,z,1.5)) continue;
       if(placedN<6) makeTreeNode(x, z, TREE_NAMES[r.id], false);
       else makeRockNode(x, z, ROCK_NAMES[r.id], false, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
       placedN++;
@@ -5171,13 +5567,20 @@ async function initWorld(){
   });
   // Starter grove — guaranteed wood & stone within a few steps of the
   // Meadow Trail spawn, so the very first quest can always be done.
-  makeTreeNode(-408, 96, 'Meadow Oak', false);
-  makeTreeNode(-447, 102, 'Meadow Oak', false);
-  makeTreeNode(-387, 123, 'Meadow Oak', false);
-  makeTreeNode(-468, 135, 'Meadow Oak', false);
-  makeRockNode(-444, 132, 'Field Stone', false, null);
-  makeRockNode(-390, 93, 'Field Stone', false, null);
-  makeRockNode(-459, 90, 'Field Stone', false, null);
+  function gatherSpot(x,z){
+    if(!inTownPlan(x,z,1)&&solidClear(x,z,1.5)&&!isWet(x,z,2)) return [x,z];
+    for(var rr=3;rr<=30;rr+=3) for(var ai=0;ai<12;ai++){
+      var a=ai/12*Math.PI*2, nx=x+Math.cos(a)*rr, nz=z+Math.sin(a)*rr;
+      if(!inTownPlan(nx,nz,1)&&solidClear(nx,nz,1.5)&&!isWet(nx,nz,2)&&distToRoad(nx,nz)>=5) return [nx,nz];
+    }
+    return [x,z];
+  }
+  [[-408,96,'tree'],[-447,102,'tree'],[-387,123,'tree'],[-468,135,'tree'],
+   [-444,132,'rock'],[-390,93,'rock'],[-459,90,'rock']].forEach(function(gd){
+    var gp=gatherSpot(gd[0],gd[1]);
+    if(gd[2]==='tree') makeTreeNode(gp[0],gp[1],'Meadow Oak',false);
+    else makeRockNode(gp[0],gp[1],'Field Stone',false,null);
+  });
 
   await buildStep(74, 'Stocking the roads…');
   // ---- Road content: a named landmark, roadside gathering, wild Kinari and roaming shades on every road ----
@@ -5206,13 +5609,18 @@ async function initWorld(){
     var llab=labelSprite(LANDMARKS[r.id], '#ffe9a3', 10); llab.position.y=6.6; lg.add(llab);
     lg.position.set(lp[0],groundY(lp[0],lp[1]),lp[1]); lg.rotation.y=Math.atan2(ux,uz);
     scene.add(lg); landmarks.push({x:lp[0], z:lp[1], name:LANDMARKS[r.id], region:r.id});
-    colliders.push({x:lp[0], z:lp[1], r:2.6});
+    colliders.push({x:lp[0], z:lp[1], r:2.6, kind:'landmark'}); addSolid(lp[0],lp[1],2.8,'landmark');
     // Roadside gather nodes, flavoured for the region (kept out of water)
     [[.28,-6.5,'tree'],[.46,6.5,'rock'],[.63,-7,'rock'],[.82,6.5,'tree']].forEach(function(spec){
       var gp=rp(spec[0], spec[1]);
       if(isWet(gp[0], gp[1], 2)){ var alt=rp(spec[0], -spec[1]); gp = isWet(alt[0], alt[1], 2) ? findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]) : alt; }
       gp=offMoat(gp[0], gp[1]);
       if(isWet(gp[0], gp[1], 2)) gp=findDry(gp[0], gp[1], ux*len*spec[0], uz*len*spec[0]);
+      // V2.4.0: never inside a town plan or another solid — slide along the road
+      for(var sh=0;sh<8&&(inTownPlan(gp[0],gp[1],1)||!solidClear(gp[0],gp[1],1.5));sh++){
+        gp=rp(spec[0]+(sh+1)*0.025*(sh%2? -1:1), spec[1]);
+        gp=offMoat(gp[0],gp[1]);
+      }
       if(spec[2]==='tree') makeTreeNode(gp[0], gp[1], TREE_NAMES[r.id], true);
       else makeRockNode(gp[0], gp[1], ROCK_NAMES[r.id], true, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
     });
@@ -5295,18 +5703,28 @@ async function initWorld(){
     var railIM=new THREE.InstancedMesh(new THREE.BoxGeometry(2.3,.14,.1), ART.woodMat(0xc49a68, .85), Math.max(1,dryRuns.length*16));
     window.__fenceRuns=dryRuns.length;
     var pi2=0, rai=0;
+    window.__fencePts=[];
     dryRuns.forEach(function(rn){
       var dx2=Math.cos(rn.ang), dz2=-Math.sin(rn.ang), n=Math.floor(rn.len/2.2);
+      var prevPost=null;
       for(var s3=0; s3<=n; s3++){
         var px3=rn.x+dx2*s3*2.2, pz3=rn.z+dz2*s3*2.2;
-        if(isWet(px3,pz3,1)) continue;
+        // V2.4.0: no fence post inside a tree/rock/house/town plan
+        if(isWet(px3,pz3,1)||inTownPlan(px3,pz3,1)||!solidClear(px3,pz3,0.6)){ prevPost=null; continue; }
         dummy2.position.set(px3, groundY(px3,pz3)+.55, pz3); dummy2.rotation.set(0, rn.ang, 0); dummy2.scale.set(1,1,1); dummy2.updateMatrix();
         if(pi2<postIM.count) postIM.setMatrixAt(pi2++, dummy2.matrix);
-        if(s3<n){ for(var lvl=0; lvl<2; lvl++){
-          var rx3=px3+dx2*1.1, rz3=pz3+dz2*1.1;
-          dummy2.position.set(rx3, groundY(rx3,rz3)+(.42+lvl*.42), rz3); dummy2.updateMatrix();
-          if(rai<railIM.count) railIM.setMatrixAt(rai++, dummy2.matrix);
-        } }
+        window.__fencePts.push([px3,pz3]);
+        addSolid(px3,pz3,0.6,'fence');
+        if(prevPost){
+          // segment collider: the rails block movement, not just posts
+          colliders.push({x:prevPost[0],z:prevPost[1],x2:px3,z2:pz3,r:0.32,seg:true,kind:'fence'});
+          for(var lvl=0; lvl<2; lvl++){
+            var rx3=(prevPost[0]+px3)/2, rz3=(prevPost[1]+pz3)/2;
+            dummy2.position.set(rx3, groundY(rx3,rz3)+(.42+lvl*.42), rz3); dummy2.updateMatrix();
+            if(rai<railIM.count) railIM.setMatrixAt(rai++, dummy2.matrix);
+          }
+        }
+        prevPost=[px3,pz3];
       }
     });
     postIM.count=pi2; railIM.count=rai; postIM.castShadow=true; railIM.castShadow=true;
@@ -5324,6 +5742,8 @@ async function initWorld(){
         var lx=ux2*len2*tt+px4*side, lz=uz2*len2*tt+pz4*side;
         if(isWet(lx,lz,1.5)){ lx=ux2*len2*tt-px4*side; lz=uz2*len2*tt-pz4*side; }
         if(isWet(lx,lz,1.5) || li2>=40) return;
+        if(inTownPlan(lx,lz,1)||!solidClear(lx,lz,0.6)) return;
+        addSolid(lx,lz,0.6,'lamp'); colliders.push({x:lx,z:lz,r:0.32,kind:'lamp'});
         dummy2.rotation.set(0,0,0); dummy2.scale.set(1,1,1);
         dummy2.position.set(lx, groundY(lx,lz)+1.3, lz); dummy2.updateMatrix(); lampIM.setMatrixAt(li2, dummy2.matrix);
         dummy2.position.set(lx, groundY(lx,lz)+2.75, lz); dummy2.updateMatrix(); orbIM.setMatrixAt(li2, dummy2.matrix);
@@ -5337,6 +5757,7 @@ async function initWorld(){
     while(bi2<620 && bg2<620*24){
       bg2++;
       var bp=scatterPos(114, WORLD_R-36); if(!bp) continue;
+      (window.__bushPts=window.__bushPts||[]).push(bp);
       var bs2=.7+Math.random()*1.2;
       dummy2.position.set(bp[0], groundY(bp[0],bp[1])-.05, bp[1]); dummy2.scale.set(bs2, bs2, bs2); dummy2.rotation.set(0, Math.random()*3, 0); dummy2.updateMatrix();
       bushIMs[bi2%2].setMatrixAt(bushCounts[bi2%2]++, dummy2.matrix);
@@ -5351,6 +5772,7 @@ async function initWorld(){
     while(wi2<1250 && wg2<1250*24){
       wg2++;
       var wp2=scatterPos(114, WORLD_R-36); if(!wp2) continue;
+      (window.__flowerPts=window.__flowerPts||[]).push(wp2);
       var ws2=.7+Math.random()*1.1;
       dummy2.position.set(wp2[0], groundY(wp2[0],wp2[1])-.02, wp2[1]); dummy2.scale.set(ws2,ws2,ws2); dummy2.rotation.set(0,0,0); dummy2.updateMatrix();
       wfIM.setMatrixAt(wi2, dummy2.matrix);
@@ -5371,6 +5793,7 @@ async function initWorld(){
       while(fi3<900 && fg3<900*26){
         fg3++;
         var fp=scatterPos(114, WORLD_R-36); if(!fp) continue;
+        (window.__fernPts=window.__fernPts||[]).push(fp);
         var frg=regionAt(fp[0],fp[1]);
         if(frg.id!=='greenhollow' && frg.id!=='duskmire' && frg.id!=='azure' && Math.random()<.82) continue;
         var fs3=.8+Math.random()*1.1;
@@ -5387,7 +5810,11 @@ async function initWorld(){
     // Per-region props, each on dry ground near the region heart
     function prop(mesh, r, ang, dist){
       var px5=r.x+Math.cos(ang)*dist, pz5=r.z+Math.sin(ang)*dist;
+      for(var ptry=0;ptry<10&&(inTownPlan(px5,pz5,1)||distToRoad(px5,pz5)<5||!solidClear(px5,pz5,1));ptry++){
+        ang+=.45; px5=r.x+Math.cos(ang)*dist; pz5=r.z+Math.sin(ang)*dist;
+      }
       if(isWet(px5,pz5,2)){ var dd=findDry(px5,pz5,r.x,r.z); px5=dd[0]; pz5=dd[1]; }
+      (window.__propPts=window.__propPts||[]).push([px5,pz5]);
       mesh.position.set(px5, groundY(px5,pz5), pz5); mesh.castShadow=true; scene.add(mesh);
     }
     REGIONS.forEach(function(r, ri3){
@@ -5548,8 +5975,9 @@ async function initWorld(){
   // end of the streamed build — the caller set pendingSpawn before
   // calling initWorld(), when the player mesh did not exist yet.
   if(pendingSpawn && playerMesh){
-    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
-    if(kinariMesh) kinariMesh.position.set(pendingSpawn.x-1.4, 0, pendingSpawn.z+1);
+    var cs3=clearSpot(pendingSpawn.x,pendingSpawn.z,0.4);
+    playerMesh.position.set(cs3[0], 0, cs3[1]);
+    if(kinariMesh) kinariMesh.position.set(cs3[0]-1.4, 0, cs3[1]+1);
     pendingSpawn=null;
     syncShardVisibility();
   }
@@ -6033,6 +6461,7 @@ function teleportToSanctuary(regionId){
     if(!player.band || !player.band[r.id]){ toast(r.name+' Sanctuary is not linked yet — visit it in person and attune it (Interact) first.'); return; }
     label=r.name+' Sanctuary'; x=r.x; z=r.z+14;
   }
+  var cs=clearSpot(x,z,0.4); x=cs[0]; z=cs[1];
   if(typeof spawnPortal==='function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
   playerMesh.position.set(x, 0, z); moveTarget=null;
   if(kinariMesh) kinariMesh.position.set(x-1.4, 0, z+1);
@@ -7384,7 +7813,8 @@ function updateWanderer(n, dt){
     if(n.wait<=0){
       var aa=Math.random()*Math.PI*2, rr=4+Math.random()*n.roam;
       var cand=findDry(n.hx+Math.cos(aa)*rr, n.hz+Math.sin(aa)*rr, n.hx, n.hz);
-      n.tx=cand[0]; n.tz=cand[1]; n.state='walk';
+      if(!colliderClear(cand[0],cand[1],0.4)){ n.wait=0.5; }
+      else { n.tx=cand[0]; n.tz=cand[1]; n.state='walk'; }
     }
   } else {
     var dx=n.tx-m.position.x, dz=n.tz-m.position.z, d=Math.hypot(dx,dz);
@@ -7408,6 +7838,7 @@ function updateWanderer(n, dt){
       }
     }
   }
+  resolveColliders(m.position,0.35);
   m.position.y=standY(m.position.x, m.position.z);
   n.x=m.position.x; n.z=m.position.z;
 }
@@ -7462,10 +7893,12 @@ function loop(){
   var maxR=WORLD_R-6;
   if(rad>maxR && !(typeof b6Inside!=='undefined'&&b6Inside)){ playerMesh.position.x*=maxR/rad; playerMesh.position.z*=maxR/rad; }
   if(typeof b6ClampInside==='function') b6ClampInside();
-  colliders.forEach(function(c){
-    var dx=playerMesh.position.x-c.x, dz=playerMesh.position.z-c.z, d=Math.hypot(dx,dz);
-    if(d<c.r && d>0.001){ playerMesh.position.x=c.x+dx/d*c.r; playerMesh.position.z=c.z+dz/d*c.r; }
-  });
+  // V2.4.0: full collision resolve — circles, fence segments and
+  // oriented building boxes, with a player radius. Flying mounts
+  // (altitude > 2.2) pass over obstacles; ground mounts are wider.
+  var flying=(typeof mountState!=='undefined'&&mountState.mounted&&(mountState.alt||0)>2.2);
+  if(!flying) resolveColliders(playerMesh.position,
+    (typeof mountState!=='undefined'&&mountState.mounted)?0.55:0.38);
   // Character animation — damped locomotion blend + timed action overlay.
   // The gait phase advances by the distance the character ACTUALLY
   // covered this frame (after collisions and click-to-move), so the
@@ -7502,6 +7935,8 @@ function loop(){
     knx=kDry[0]; knz=kDry[1];
   }
   kinariMesh.position.x=knx; kinariMesh.position.z=knz;
+  if(!(typeof mountState!=='undefined'&&mountState.mounted))
+    resolveColliders(kinariMesh.position,0.34);
   kinariMesh.position.y=((typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(kinariMesh.position.x, kinariMesh.position.z))+.02;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2;
   updateKinariGait(kinariMesh, dt, t);
@@ -7778,6 +8213,15 @@ function biomeLayer(size, cell, alpha, pad){
 // frozen lake pale ice, Duskmire's bog pools swamp-dark, and
 // Embercrag's crater lava orange — so both maps' water matches the
 // world's water, spot for spot.
+function mapWaterRadius(wp){
+  // WATER_SPOTS radii are placement-exclusion radii, wider than the
+  // visible water (pond disc r39 vs spot r45, bog pools ~r24 vs
+  // r30, frozen lake r78 vs r84, lava r66 vs r76) — except Azure,
+  // whose bay discs (r84) are wider than their spots (r76). Draw
+  // the water that is actually there (V2.4.0 map audit).
+  var reg=regionAt(wp.x,wp.z);
+  return wp.r*(reg.id==='azure'?1.08:0.88);
+}
 function mapWaterColor(x, z, r){
   if(x>600 && z>600) return '#d96a2c';  // Embercrag lava
   if(x>600 && z<-600) return '#d8ecf5'; // Frostmere's frozen Aurora Lake
@@ -7974,7 +8418,7 @@ function drawMinimap(){
   var pad=24, ext=WORLD_R+pad;
   g.drawImage(biomeLayer(512, 1, 1, pad), -ext, -ext, ext*2, ext*2);
   // All the world's water near the player, spot for spot, plus the river
-  WATER_SPOTS.forEach(function(wp){ if(near(wp.x, wp.z, wp.r)) dot(wp.x, wp.z, mapWaterColor(wp.x, wp.z, wp.r), wp.r); });
+  WATER_SPOTS.forEach(function(wp){ if(near(wp.x, wp.z, wp.r)) dot(wp.x, wp.z, mapWaterColor(wp.x, wp.z, wp.r), mapWaterRadius(wp)); });
   g.strokeStyle='#3f8fc4'; g.globalAlpha=.85; g.lineWidth=9.6; g.lineCap='round';
   g.beginPath();
   STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); });
@@ -8190,7 +8634,7 @@ function drawFullMap(){
   // and island are already painted into the biome layer beneath, and
   // Greenhollow's river is stroked along its real course.
   function waterDisc(x, z, r, color, alpha){ g.fillStyle=color; g.globalAlpha=alpha; g.beginPath(); g.arc(X(x), Y(z), r*scale, 0, 7); g.fill(); g.globalAlpha=1; }
-  WATER_SPOTS.forEach(function(wp){ waterDisc(wp.x, wp.z, wp.r, mapWaterColor(wp.x, wp.z, wp.r), .88); });
+  WATER_SPOTS.forEach(function(wp){ waterDisc(wp.x, wp.z, mapWaterRadius(wp), mapWaterColor(wp.x, wp.z, wp.r), .88); });
   g.strokeStyle='#3f8fc4'; g.globalAlpha=.88; g.lineWidth=Math.max(3, 9.6*scale); g.lineCap='round';
   g.beginPath();
   STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(X(p[0]), Y(p[1])); else g.lineTo(X(p[0]), Y(p[1])); });
@@ -10717,8 +11161,7 @@ function startScenicTravel(dest,label,fare,express,onArrive){
     if(player.gold<cost){ toast('You need '+cost+' silver coins for that journey — you have '+player.gold+'. Quests, jobs and selling surplus earn more.',4200); return false; }
     player.gold-=cost;
   }
-  var dry=findDry(dest[0],dest[1],dest[0],dest[1]);
-  var to=[dry[0],dry[1]];
+  var to=clearSpot(dest[0],dest[1],0.4);
   if(express||fare===0){
     playerMesh.position.set(to[0],standY(to[0],to[1]),to[1]); moveTarget=null;
     if(kinariMesh) kinariMesh.position.set(to[0]-1.4,standY(to[0]-1.4,to[1]+1),to[1]+1);
@@ -11041,7 +11484,9 @@ function buildGrowthAndSignposts(){
     // two banner poles flanking a plaza approach
     [-0.16,0.16].forEach(function(da){
       var a=a0+da, px=Math.cos(a)*46, pz=Math.sin(a)*46;
+      for(var sh=0;sh<10&&inTownBuilding(px,pz,1);sh++){ a+=.12; px=Math.cos(a)*46; pz=Math.sin(a)*46; }
       var d=b4Dry(px,pz);
+      colliders.push({x:d[0],z:d[1],r:.35,kind:'pole'}); addSolid(d[0],d[1],.6,'pole');
       var pole=new THREE.Group(); pole.position.set(d[0],groundY(d[0],d[1]),d[1]);
       b4Cyl(pole,B4_WOOD_D,.11,.15,5.6,7,0,2.8,0);
       b4Box(pole,b4Mat(bannerCols[tier],{rough:.85}),1.15,2.3,.06,.62,4.15,0);
@@ -11050,12 +11495,14 @@ function buildGrowthAndSignposts(){
     });
     // a market stall appears from tier 2, a harbour boat from tier 4
     if(tier>=2){
-      var sa=a0+.9, sx=Math.cos(sa)*58, sz=Math.sin(sa)*58, sd=b4Dry(sx,sz);
+      var sa=a0+.9, sx=Math.cos(sa)*58, sz=Math.sin(sa)*58;
+      for(var sh2=0;sh2<16&&(inTownPlan(sx,sz,0)||!solidClear(sx,sz,2.2));sh2++){ sa+=.14; sx=Math.cos(sa)*58; sz=Math.sin(sa)*58; }
+      var sd=b4Dry(sx,sz); addSolid(sd[0],sd[1],2.2,'stall');
       var stall=new THREE.Group(); stall.position.set(sd[0],groundY(sd[0],sd[1]),sd[1]); stall.rotation.y=-sa;
       b4Box(stall,B4_WOOD,3.2,.95,1.5,0,.55,0);
       var awn=b4Box(stall,b4Mat(bannerCols[tier],{rough:.85}),3.7,.13,2.1,0,2.25,0); awn.rotation.z=.07;
       [-1.55,1.55].forEach(function(off){ b4Cyl(stall,B4_WOOD_D,.07,.07,2.3,6,off,1.15,.8); });
-      g.add(stall); colliders.push({x:sd[0],z:sd[1],r:1.9});
+      g.add(stall); colliders.push({x:sd[0],z:sd[1],r:1.9,kind:'stall'});
     }
     if(tier>=4){
       var ba=.5+tier*.55, bx2=Math.cos(ba)*168, bz2=Math.sin(ba)*168;
@@ -11071,6 +11518,7 @@ function buildGrowthAndSignposts(){
     var dummy=new THREE.Object3D();
     for(var pi=0;pi<6;pi++){
       var pa=a0-.3+pi*.12, pr=36+((pi*31)%14);
+      for(var sh3=0;sh3<10&&inTownBuilding(Math.cos(pa)*pr,Math.sin(pa)*pr,.8);sh3++) pa+=.1;
       var pd=b4Dry(Math.cos(pa)*pr,Math.sin(pa)*pr);
       dummy.position.set(pd[0],groundY(pd[0],pd[1])+.35,pd[1]);
       dummy.scale.setScalar(1); dummy.rotation.set(0,0,0); dummy.updateMatrix();
@@ -11082,15 +11530,16 @@ function buildGrowthAndSignposts(){
   // Region town dressing: bunting + planters once attuned / honoured
   REGIONS.forEach(function(r){
     var g=new THREE.Group(); var accent=B4_ACCENT[r.id];
-    var town=r.subs[r.townSub||0], tx=r.x+town[1], tz=r.z+town[2];
-    for(var i=0;i<4;i++){
-      var a=i/4*Math.PI*2+.5, d=b4Dry(tx+Math.cos(a)*13,tz+Math.sin(a)*13);
+    var plan=townPlan(r.id);
+    [[0,13.5],[0,-13.5],[13.5,0],[-13.5,0]].forEach(function(off,i){
+      var tp=townPoint(plan,off[0],off[1]), d=b4Dry(tp[0],tp[1]);
+      colliders.push({x:d[0],z:d[1],r:.35,kind:'pole'}); addSolid(d[0],d[1],.6,'pole');
       var pole=new THREE.Group(); pole.position.set(d[0],groundY(d[0],d[1]),d[1]);
       b4Cyl(pole,B4_WOOD_D,.1,.14,4.6,7,0,2.3,0);
       b4Box(pole,b4Mat(accent,{rough:.85}),1.9,.55,.06,.95,4.15,0);
       b4Cyl(pole,b4Mat(0xa85f3c,{rough:.9}),.55,.42,.7,9,.8,.35,.5);
       g.add(pole);
-    }
+    });
     g.visible=false; archTag(g); scene.add(g); b4TownGroups[r.id]=g;
   });
   // Signposts: Crosshaven gates + road midpoints, with distances
@@ -11107,7 +11556,7 @@ function buildGrowthAndSignposts(){
       var board2=b4Box(g,B4_WOOD,2.1,.55,.1,-.2,1.95,0); board2.rotation.z=-.04;
       b4Box(g,b4Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.05,2.95,.18);
       var lb=labelSprite(sp[2],'#ffe9a3',6.5); lb.position.y=3.9; g.add(lb);
-      archTag(g); scene.add(g); colliders.push({x:d[0],z:d[1],r:.7});
+      archTag(g); scene.add(g); colliders.push({x:d[0],z:d[1],r:.7,kind:'signpost'}); addSolid(d[0],d[1],.8,'signpost');
     });
   });
 }
@@ -13004,6 +13453,7 @@ function exitInterior(){
   var ret=b6Return||{x:0,z:30,yaw:0};
   b6Inside=null; b6Return=null;
   moveTarget=null;
+  var cs2=clearSpot(ret.x,ret.z,0.4); ret={x:cs2[0],z:cs2[1],yaw:ret.yaw};
   playerMesh.position.set(ret.x,standY(ret.x,ret.z),ret.z);
   playerMesh.rotation.y=ret.yaw||0;
   if(kinariMesh) kinariMesh.position.set(ret.x-1.4,standY(ret.x-1.4,ret.z+1)+.02,ret.z+1);
@@ -13018,6 +13468,146 @@ function b6ClampInside(){
   p.z=Math.max(b6Inside.oz-B6_ROOM_D/2+.8,Math.min(b6Inside.oz+B6_ROOM_D/2-.55,p.z));
 }
 
+
+/* ---------- V2.4.0 town flooring, fountain, signposts, paths ---------- */
+function paveRect(g,plan,u1,v1,u2,v2,color,yOff){
+  var nu=Math.max(1,Math.round(Math.abs(u2-u1)/4)), nv=Math.max(1,Math.round(Math.abs(v2-v1)/4));
+  var verts=[],uvs=[],idx=[];
+  for(var i=0;i<=nu;i++)for(var j=0;j<=nv;j++){
+    var u=u1+(u2-u1)*i/nu, v=v1+(v2-v1)*j/nv, wp=townPoint(plan,u,v);
+    verts.push(wp[0],groundY(wp[0],wp[1])+(yOff||0.07),wp[1]);
+    uvs.push(u/4,v/4);
+  }
+  for(var a=0;a<nu;a++)for(var b=0;b<nv;b++){
+    var q=a*(nv+1)+b; idx.push(q,q+nv+1,q+1,q+1,q+nv+1,q+nv+2);
+  }
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  var m=new THREE.Mesh(geo,b6Mat(color,{rough:.96,map:ART.stoneTex}));
+  m.receiveShadow=true; m.name='ground'; g.add(m); return m;
+}
+function pavePath(g,pts,width,color){
+  // ground-following ribbon; wet stretches are skipped, never paved over water
+  var verts=[],uvs=[],idx=[],vi=0,dist=0,prev=null;
+  function addPt(x,z,dx,dz){
+    var dl=Math.hypot(dx,dz)||1, nx=-dz/dl*width/2, nz=dx/dl*width/2;
+    verts.push(x+nx,groundY(x+nx,z+nz)+0.06,z+nz,x-nx,groundY(x-nx,z-nz)+0.06,z-nz);
+    uvs.push(dist/4,0,dist/4,1); vi++;
+  }
+  for(var i=0;i<pts.length-1;i++){
+    var a=pts[i],b=pts[i+1],seg=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    var steps=Math.max(1,Math.round(seg/4));
+    for(var st=(i===0?0:1);st<=steps;st++){
+      var f=st/steps,x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;
+      var wet=isWet(x,z,0);
+      if(prev&&!wet&&!prev.wet){
+        var q=(vi-1)*2; idx.push(q,q+1,q+2,q+1,q+3,q+2);
+      }
+      addPt(x,z,b[0]-a[0],b[1]-a[1]);
+      dist+=seg/steps; prev={wet:wet};
+    }
+  }
+  if(!idx.length) return null;
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  var m=new THREE.Mesh(geo,b6Mat(color,{rough:.96,map:ART.stoneTex}));
+  m.receiveShadow=true; m.name='ground'; g.add(m); return m;
+}
+function pathWetFrac(a,b){
+  var n=Math.max(2,Math.round(Math.hypot(b[0]-a[0],b[1]-a[1])/5)),wet=0;
+  for(var i=0;i<=n;i++){ var f=i/n; if(isWet(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,0)) wet++; }
+  return wet/(n+1);
+}
+function buildTownFlooring(sid,plan,townName,accent){
+  var g=new THREE.Group(); scene.add(g);
+  // market square: border, warm paving, accent medallion
+  paveRect(g,plan,-13.9,-13.9,13.9,13.9,0x8a7a5f,0.05);
+  paveRect(g,plan,-13,-13,13,13,0xcdbb96,0.075);
+  var med=new THREE.Mesh(new THREE.CircleGeometry(5.4,28),b6Mat(accent,{rough:.9,map:ART.stoneTex}));
+  med.rotation.x=-Math.PI/2; med.position.set(plan.cx,groundY(plan.cx,plan.cz)+0.09,plan.cz);
+  med.receiveShadow=true; med.name='ground'; g.add(med);
+  // main street from square toward arrival/plaza
+  paveRect(g,plan,13,-5.6,plan.streetLen,5.6,0x9a8a6d,0.05);
+  paveRect(g,plan,13,-5,plan.streetLen,5,0xbfae8c,0.075);
+  // cross street: inn side amber, Kinari side green (district tints)
+  paveRect(g,plan,-7.6,0,-0.4,14.2,0xc9a06b,0.07);
+  paveRect(g,plan,-7.6,-14.2,-0.4,0,0x9db380,0.07);
+  // townhall forecourt + door aprons tinted by function
+  paveRect(g,plan,-16.2,-5.5,-13,5.5,0xb9ac8e,0.07);
+  var apronCol={tavern:0xd9a85c,kinari:0x7fae6b,med:0xa8d4d4,workshop:0xa8845c,
+    signature:accent,watchtower:0x9a938a,home:0xd9b8a0,townhall:0xb9ac8e};
+  Object.keys(plan.slots).forEach(function(k){
+    if(k==='home'&&sid!=='crosshaven') return;
+    var d=TOWN_KIT_SLOTS[k],u=d[0],v=d[1],face=d[2],col=apronCol[k]||0xbfae8c;
+    if(face==='-V') paveRect(g,plan,u-4,v-6.4,u+4,v-2.9,col,0.08);
+    else if(face==='V') paveRect(g,plan,u-4,v+2.9,u+4,v+6.4,col,0.08);
+    else if(face==='U') paveRect(g,plan,u+2.9,v-4,u+6.4,v+4,col,0.08);
+  });
+  // cottage door aprons (pale) so rows read as homes
+  plan.cottages.concat(plan.regionHouses).forEach(function(c){
+    var d=[c.u,c.v,c.face];
+    if(d[2]==='-V') paveRect(g,plan,d[0]-2.6,d[1]-4.6,d[0]+2.6,d[1]-1.9,0xd8c8a8,0.07);
+    else if(d[2]==='V') paveRect(g,plan,d[0]-2.6,d[1]+1.9,d[0]+2.6,d[1]+4.6,0xd8c8a8,0.07);
+    else if(d[2]==='U') paveRect(g,plan,d[0]+1.9,d[1]-2.6,d[0]+4.6,d[1]+2.6,0xd8c8a8,0.07);
+  });
+  // paths: sanctuary + flight roost, routed via street end / road junction
+  var se=plan.streetEnd, paths={};
+  function edgePt(target,back){
+    var dx=se[0]-target[0],dz=se[1]-target[1],l=Math.hypot(dx,dz)||1;
+    return [target[0]+dx/l*back,target[1]+dz/l*back];
+  }
+  var sanctEdge=edgePt(plan.sanctuary,8.5);
+  if(sid==='crosshaven'){
+    pavePath(g,[se,[0,15]],5,0xcfd8c8); paths.sanctuary='street+plaza';
+  } else if(Math.hypot(se[0]-sanctEdge[0],se[1]-sanctEdge[1])<78&&pathWetFrac(se,sanctEdge)<0.25){
+    pavePath(g,[se,sanctEdge],4.6,0xcfd8c8); paths.sanctuary='direct';
+  } else if(plan.roadJunction){
+    pavePath(g,[se,plan.roadJunction],4.6,0xcfd8c8); paths.sanctuary='via-road';
+  }
+  var flightEdge=edgePt(plan.flight,5.5);
+  if(sid!=='crosshaven'&&Math.hypot(se[0]-flightEdge[0],se[1]-flightEdge[1])<82&&pathWetFrac(se,flightEdge)<0.2){
+    pavePath(g,[se,flightEdge],4.2,0xd8c8e0); paths.flight='direct';
+  } else paths.flight='signposted';
+  plan.paths=paths;
+  archTag(g);
+  return g;
+}
+function buildTownFountain(sid,plan,townName,accent){
+  var g=new THREE.Group();
+  g.position.set(plan.cx,groundY(plan.cx,plan.cz),plan.cz);
+  var stone=b6Mat(0x9a938a,{rough:.95,map:ART.stoneTex});
+  b6Cyl(g,stone,2.5,2.75,.85,14,0,.42,0);
+  b6Cyl(g,b6Mat(0x4aa3c7,{rough:.25,emissive:0x1c4a5c,ei:.45}),2.25,2.25,.16,14,0,.82,0);
+  b6Cyl(g,stone,.34,.5,1.9,10,0,1.35,0);
+  b6Cyl(g,stone,1.05,1.25,.4,12,0,2.35,0);
+  b6Cyl(g,b6Mat(0x4aa3c7,{rough:.25,emissive:0x1c4a5c,ei:.45}),.9,.9,.12,12,0,2.56,0);
+  var orb=new THREE.Mesh(new THREE.OctahedronGeometry(.42),b6Mat(accent,{rough:.3,emissive:accent,ei:.55,flat:true}));
+  orb.scale.y=1.5; orb.position.y=3.25; g.add(orb);
+  var lb=labelSprite('⛲ '+townName+' Market Square','#ffe9a3',7.5); lb.position.y=5.6; g.add(lb);
+  archTag(g); scene.add(g);
+  colliders.push({x:plan.cx,z:plan.cz,r:2.55,kind:'fountain'});
+  return g;
+}
+function buildTownSignpost(plan,spot,lines){
+  var g=new THREE.Group();
+  g.position.set(spot.x,groundY(spot.x,spot.z),spot.z);
+  g.rotation.y=Math.atan2(plan.ux,plan.uz);
+  b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.11,.15,3.2,7,0,1.6,0);
+  lines.forEach(function(txt,i){
+    var board=b6Box(g,b6Mat(0x8a6a45,{rough:.9,map:ART.plankTex}),2.7,.52,.09,0,2.85-i*.62,0);
+    board.rotation.z=i%2?-.03:.03;
+    var lb=labelSprite(txt,'#ffe9a3',5.2); lb.position.set(0,2.85-i*.62,.35); g.add(lb);
+  });
+  b6Box(g,b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.24,.34,.24,1.25,3.15,.2);
+  archTag(g); scene.add(g);
+  colliders.push({x:spot.x,z:spot.z,r:.38,kind:'signpost'});
+  return g;
+}
+
 /* ---------- build the settlement kits ---------- */
 function buildBatch6World(){
   if(b6Built||typeof scene==='undefined'||!scene) return;
@@ -13026,6 +13616,7 @@ function buildBatch6World(){
   var settlements=['crosshaven'].concat(REGIONS.map(function(r){ return r.id; }));
   settlements.forEach(function(sid,si){
     var accent=B4_ACCENT[sid], centre=settlementCentre(sid);
+    var plan=townPlan(sid);
     var townName=sid==='crosshaven'?'Crosshaven':regionById(sid).subs[regionById(sid).townSub||1][0];
     var slots=[
       {kind:'townhall',label:(sid==='crosshaven'?'Crosshaven Town Hall':townName+' Town Hall'),enter:false,icon:'🏛'},
@@ -13037,18 +13628,31 @@ function buildBatch6World(){
       {kind:'signature',label:B6_SIGNATURE[sid][1]+' '+(sid==='crosshaven'?'Guild Hall':townName+' '+B6_SIGNATURE[sid][0]),enter:sid==='crosshaven',icon:B6_SIGNATURE[sid][1]}
     ];
     if(sid==='crosshaven') slots.push({kind:'home',label:'Your Home',enter:true,icon:'🏡'});
+    buildTownFlooring(sid,plan,townName,accent);
+    buildTownFountain(sid,plan,townName,accent);
+    buildTownSignpost(plan,plan.signs[0],['Market Square · Town Hall',B6_TAVERNS[sid],'Kinari Centre']);
+    buildTownSignpost(plan,plan.signs[1],[townName+' Sanctuary','Flight Roost','Med Centre · Shops']);
     slots.forEach(function(slot,idx){
-      var spot=b6FindSpot(sid,idx+si*3,sid==='crosshaven'?54:36);
-      var x=spot[0], z=spot[1];
-      var ry=Math.atan2(centre[0]-x,centre[1]-z);
+      var spot=plan.slots[slot.kind];
+      var x=spot.x, z=spot.z;
+      var ry=spot.ry;
       var g=makeKitBuilding(slot.kind==='signature'&&sid==='crosshaven'?'guild':slot.kind,slot.label,accent,sid);
       g.position.set(x,standY(x,z)-.1,z); g.rotation.y=ry; scene.add(g);
       if(typeof enableShadows==='function') enableShadows(g);
       var building={kind:slot.kind==='signature'&&sid==='crosshaven'?'guild':slot.kind,slotKind:slot.kind,
-        label:slot.label,settlement:sid,x:x,z:z,ry:ry,enter:slot.enter,icon:slot.icon,mesh:g};
-      building.doorX=x+Math.sin(ry)*4.6; building.doorZ=z+Math.cos(ry)*4.6;
+        label:slot.label,settlement:sid,x:x,z:z,ry:ry,enter:slot.enter,icon:slot.icon,mesh:g,u:spot.u,v:spot.v};
+      building.doorX=spot.doorX; building.doorZ=spot.doorZ;
       b6Buildings.push(building);
-      colliders.push({x:x,z:z,r:slot.kind==='watchtower'?3.3:4.7});
+      var towerLike=slot.kind==='watchtower'||(slot.kind==='signature'&&
+        (sid==='skyridge'||sid==='azure'||sid==='greenhollow'));
+      if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
+      else{
+        colliders.push({x:x,z:z,r:4.7,obb:true,hw:3.75,hd:3.15,ry:ry,kind:'building'});
+        [-1.35,1.35].forEach(function(px){
+          colliders.push({x:x+Math.cos(ry)*px+Math.sin(ry)*4.15,
+                          z:z-Math.sin(ry)*px+Math.cos(ry)*4.15,r:.18,kind:'porch'});
+        });
+      }
       (window.__housePts=window.__housePts||[]).push([x,z]);
       if(slot.enter) makeInterior(building);
       (function(building){
@@ -13057,29 +13661,26 @@ function buildBatch6World(){
           sub:function(){ return building.enter?'Step inside — companion welcome':b6BuildingSub(building); }});
       })(building);
     });
-    /* marketplace: four stalls around a market spot */
-    var mSpot=b6FindSpot(sid,40+si,sid==='crosshaven'?40:27);
+    /* marketplace: four stalls at the square corners, facing the fountain */
     var stallKinds=[['food','🍓 Food Stall',0xe2547a],['gear','🧤 Gear Stall',0x8a6a2a],['crafting','✦ Crafting Stall',0x2e8a7a],['resource','🪵 Resource Stall',0xb07a3c]];
     stallKinds.forEach(function(sk,i){
-      var a=i/4*Math.PI*2+.6, x=mSpot[0]+Math.cos(a)*6.5, z=mSpot[1]+Math.sin(a)*6.5;
-      var d=findDry(x,z,mSpot[0],mSpot[1]); x=d[0]; z=d[1];
-      var ry=Math.atan2(mSpot[0]-x,mSpot[1]-z);
+      var spt=plan.stalls[i], x=spt.x, z=spt.z;
+      var ry=spt.ry;
       var g=makeStall(sk[0],sk[1],sk[2]);
       g.position.set(x,standY(x,z),z); g.rotation.y=ry; scene.add(g);
-      var stall={kind:sk[0],label:sk[1],settlement:sid,x:x,z:z};
-      b6StallPts.push(stall); colliders.push({x:x,z:z,r:2.1});
+      var stall={kind:sk[0],label:sk[1],settlement:sid,x:x,z:z,ry:ry};
+      b6StallPts.push(stall);
+      colliders.push({x:x,z:z,r:2.4,obb:true,hw:2.1,hd:1.25,ry:ry,kind:'stall'});
       (function(stall){
         window.__b6Interact.push({x:stall.x+Math.sin(ry)*2.6,z:stall.z+Math.cos(ry)*2.6,kind:'stall',ref:stall,icon:sk[1].split(' ')[0],
           label:function(){ return stall.label; },sub:function(){ return 'Buy and sell — coins in hand: '+player.gold; }});
       })(stall);
     });
-    var mlb=labelSprite('🛒 '+(sid==='crosshaven'?'Crosshaven Marketplace':townName+' Marketplace'),'#ffe9a3',7.5);
-    mlb.position.set(mSpot[0],standY(mSpot[0],mSpot[1])+6.5,mSpot[1]); scene.add(mlb);
-    /* notice board + well */
-    var bSpot=b6FindSpot(sid,60+si,sid==='crosshaven'?34:23);
+    /* notice board + well at their square corners */
+    var bSpot=[plan.board.x,plan.board.z];
     (function(){
       var g=new THREE.Group(); g.position.set(bSpot[0],standY(bSpot[0],bSpot[1]),bSpot[1]);
-      g.rotation.y=Math.atan2(centre[0]-bSpot[0],centre[1]-bSpot[1]);
+      g.rotation.y=plan.board.ry;
       b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.12,.15,2.6,7,-1.1,1.3,0);
       b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.12,.15,2.6,7,1.1,1.3,0);
       b6Box(g,b6Mat(0x8a6a45,{rough:.9,map:ART.plankTex}),2.9,1.9,.14,0,1.95,0);
@@ -13094,14 +13695,14 @@ function buildBatch6World(){
       b6Box(g,b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.55,2.55,.3);
       archPropsAt(g,-2.3,.7,.8);
       var lb=labelSprite('📌 Notice Board','#ffe9a3',6.5); lb.position.y=4.3; g.add(lb);
-      archTag(g); scene.add(g); colliders.push({x:bSpot[0],z:bSpot[1],r:1.1});
+      archTag(g); scene.add(g); colliders.push({x:bSpot[0],z:bSpot[1],r:1.1,kind:'board'});
       var board={settlement:sid,x:bSpot[0],z:bSpot[1]};
       b6BoardPts.push(board);
       window.__b6Interact.push({x:bSpot[0],z:bSpot[1],kind:'notice',ref:board,icon:'📌',
         label:function(){ return 'Notice Board'; },
         sub:function(){ return 'Repeatable jobs for coins — fresh notices each day'; }});
     })();
-    var wSpot=b6FindSpot(sid,80+si,sid==='crosshaven'?30:20);
+    var wSpot=[plan.well.x,plan.well.z];
     (function(){
       var g=new THREE.Group(); g.position.set(wSpot[0],standY(wSpot[0],wSpot[1]),wSpot[1]);
       b6Cyl(g,b6Mat(0x9a938a,{rough:.95}),1.25,1.45,1.05,12,0,.52,0);
@@ -13116,7 +13717,7 @@ function buildBatch6World(){
       b6Cyl(g,b6Mat(0x8a8578,{rough:.95,map:ART.stoneTex}),1.42,1.5,.22,14,0,1.08,0);
       b6Box(g,b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.3,2.05,.35);
       var lb=labelSprite('💧 Well','#bfe8ff',5.5); lb.position.y=3.9; g.add(lb);
-      archTag(g); scene.add(g); colliders.push({x:wSpot[0],z:wSpot[1],r:1.6});
+      archTag(g); scene.add(g); colliders.push({x:wSpot[0],z:wSpot[1],r:1.6,kind:'well'});
       window.__b6Interact.push({x:wSpot[0],z:wSpot[1],kind:'well',ref:{settlement:sid},icon:'💧',
         label:function(){ return 'Drink from the well'; },sub:function(){ return 'Cool, clean water — restores a little Health'; }});
     })();
@@ -13512,6 +14113,118 @@ function sanctMoveHTML(inst,fromId){
 }
 
 /* ---------- Batch 6 test hooks ---------- */
+/* ---------- V2.4.0 audits ---------- */
+window.__townAudit=function(){
+  var towns={};
+  allTownPlans().forEach(function(plan){
+    var sid=plan.sid;
+    var bs=b6Buildings.filter(function(b){return b.settlement===sid;});
+    var stalls=b6StallPts.filter(function(x){return x.settlement===sid;});
+    var minRoad=1e9,minRoadLine=1e9,wet=0,overlaps=0,pairs=[];
+    bs.forEach(function(b){
+      minRoad=Math.min(minRoad,distToRoad(b.x,b.z));
+      minRoadLine=Math.min(minRoadLine,distToRoadLine(b.x,b.z));
+      if(isWet(b.x,b.z,1.5)) wet++;
+    });
+    for(var i=0;i<bs.length;i++)for(var j=i+1;j<bs.length;j++){
+      var d=Math.hypot(bs[i].x-bs[j].x,bs[i].z-bs[j].z);
+      if(d<8.6){ overlaps++; pairs.push(bs[i].slotKind+'/'+bs[j].slotKind+'@'+d.toFixed(1)); }
+    }
+    stalls.forEach(function(st){
+      minRoad=Math.min(minRoad,distToRoad(st.x,st.z));
+      if(isWet(st.x,st.z,1)) wet++;
+      bs.forEach(function(b){ if(Math.hypot(st.x-b.x,st.z-b.z)<6.4) overlaps++; });
+    });
+    var board=b6BoardPts.filter(function(x){return x.settlement===sid;})[0];
+    towns[sid]={square:[Math.round(plan.cx),Math.round(plan.cz)],
+      axisDeg:Math.round(plan.angle*180/Math.PI),mirror:plan.mirror,
+      planViol:plan.viol,planScore:Math.round(plan.score),paths:plan.paths||null,
+      buildings:bs.map(function(b){return {kind:b.slotKind,x:Math.round(b.x),z:Math.round(b.z),
+        road:+distToRoad(b.x,b.z).toFixed(1),wet:isWet(b.x,b.z,1.5),
+        doorClear:colliderClear(b.doorX,b.doorZ,0.38)};}),
+      stalls:stalls.length,board:!!board,
+      minRoad:+minRoad.toFixed(1),minRoadLine:+minRoadLine.toFixed(1),
+      wet:wet,overlaps:overlaps,pairs:pairs};
+  });
+  return towns;
+};
+window.__collisionAudit=function(){
+  var byKind={},byType={circle:0,seg:0,obb:0};
+  colliders.forEach(function(c){
+    byKind[c.kind||'other']=(byKind[c.kind||'other']||0)+1;
+    byType[c.seg?'seg':c.obb?'obb':'circle']++;
+  });
+  var doorsBad=b6Buildings.filter(function(b){return !colliderClear(b.doorX,b.doorZ,0.38);})
+    .map(function(b){return b.settlement+'-'+b.slotKind;});
+  return {total:colliders.length,byKind:byKind,byType:byType,doorsBlocked:doorsBad,
+    spawnClear:colliderClear(SPAWN.x,SPAWN.z,0.4),
+    sanctuaryLandings:['crosshaven'].concat(REGIONS.map(function(r){return r.id;})).map(function(id){
+      var x=id==='crosshaven'?0:regionById(id).x, z=id==='crosshaven'?16:regionById(id).z+14;
+      var cs=clearSpot(x,z,0.4);
+      return {id:id,clear:colliderClear(cs[0],cs[1],0.4)&&!isWet(cs[0],cs[1],0.5),moved:Math.round(Math.hypot(cs[0]-x,cs[1]-z))};
+    })};
+};
+window.__riverAudit=function(){
+  var samples=[];
+  for(var i=0;i<STREAM_PTS.length-1;i++){
+    var a=STREAM_PTS[i],b=STREAM_PTS[i+1];
+    [0,0.25,0.5,0.75].forEach(function(f){
+      var x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;
+      var dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=-dz/l,nz=dx/l;
+      // width at waterline y=0.06: scan offsets
+      var half=0;
+      for(var o=0;o<=9;o+=0.4){ if(groundY(x+nx*o,z+nz*o)<0.06) half=o; }
+      samples.push({x:Math.round(x),z:Math.round(z),bed:+groundY(x,z).toFixed(2),
+        depth:+(0.06-groundY(x,z)).toFixed(2),width:+(half*2).toFixed(1),
+        bank7:+groundY(x+nx*7,z+nz*7).toFixed(2)});
+    });
+  }
+  var end=STREAM_PTS[STREAM_PTS.length-1];
+  samples.push({x:end[0],z:end[1],bed:+groundY(end[0],end[1]).toFixed(2),depth:+(0.06-groundY(end[0],end[1])).toFixed(2)});
+  var inChannel={trees:0,rocks:0,gather:0,fences:0};
+  function chan(x,z){ var d=1e9; for(var i=0;i<STREAM_PTS.length-1;i++)
+    d=Math.min(d,distToSeg(x,z,STREAM_PTS[i][0],STREAM_PTS[i][1],STREAM_PTS[i+1][0],STREAM_PTS[i+1][1]));
+    return d<5.2; }
+  (window.__treePts||[]).forEach(function(p){if(chan(p[0],p[1]))inChannel.trees++;});
+  (window.__rockPts||[]).forEach(function(p){if(chan(p[0],p[1]))inChannel.rocks++;});
+  gatherNodes.forEach(function(n){if(chan(n.x,n.z))inChannel.gather++;});
+  (window.__fencePts||[]).forEach(function(p){if(chan(p[0],p[1]))inChannel.fences++;});
+  return {waterY:0.06,fordBed:+groundY(-236,16).toFixed(2),samples:samples,inChannel:inChannel};
+};
+
+window.__scatterAudit=function(){
+  // Phil: no trees/rocks/bushes/scatter on roads, paths, market
+  // squares, paving, bridges, building plots or sanctuary floors.
+  function zoneCounts(pts){
+    var c={n:pts.length,townPlan:0,road:0,bridge:0,sanctuary:0,channel:0,wet:0};
+    pts.forEach(function(p){
+      var x=p[0],z=p[1];
+      if(inTownPlan(x,z,0)) c.townPlan++;
+      if(distToRoad(x,z)<3.6) c.road++;
+      var rr=Math.hypot(x,z);
+      if(rr>126&&rr<228&&distToRoad(x,z)<4.4) c.bridge++;
+      if(Math.hypot(x,z)<7) c.sanctuary++;
+      REGIONS.forEach(function(r){ if(Math.hypot(x-r.x,z-r.z)<6.2) c.sanctuary++; });
+      var d=1e9; for(var i=0;i<STREAM_PTS.length-1;i++)
+        d=Math.min(d,distToSeg(x,z,STREAM_PTS[i][0],STREAM_PTS[i][1],STREAM_PTS[i+1][0],STREAM_PTS[i+1][1]));
+      if(d<5.2) c.channel++;
+      if(isWet(x,z,1)) c.wet++;
+    });
+    return c;
+  }
+  return {
+    trees:zoneCounts(window.__treePts||[]),
+    rocks:zoneCounts(window.__rockPts||[]),
+    bushes:zoneCounts(window.__bushPts||[]),
+    grass:zoneCounts(window.__grassPts||[]),
+    flowers:zoneCounts(window.__flowerPts||[]),
+    ferns:zoneCounts(window.__fernPts||[]),
+    detail:zoneCounts(window.__detailPts||[]),
+    props:zoneCounts(window.__propPts||[]),
+    gather:zoneCounts(gatherNodes.map(function(n){return [n.x,n.z];})),
+    fences:zoneCounts(window.__fencePts||[])
+  };
+};
 window.__testInteriors=function(opts){
   opts=opts||{};
   var kinds={};

@@ -86,7 +86,7 @@ var WILD_INFO = {
   gloomweaver:{approach:'care',     behaviour:'Patient and still — it hangs in its web of silk lanterns, four eyes following your light.', clue:'It is drawn to gentle light and gentle hands. Offer food slowly, and let it come down to you.'}
 };
 // One named landmark per road, and roadside gathering flavours per region.
-var CH_SUBS = [['Grand Gate',7,121],['Market Street',-33,12],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',66,84],['Shops',-75,81]];
+var CH_SUBS = [['Grand Gate',7,121],['Market Square',-78,38],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',-89,56],['Shops',-70,30]];
 var TRANSITIONS = [['Volcanic Shores',321,585],['River Deltas',-210,291],['Cliffside Forests',-501,-261],['Thunder Pass',-120,-285],['Highland Canyons',606,-291],['Windcarved Peaks',306,-531],['Mistbound Cliffs',-246,21],['Sootpath Bog',60,714]];
 var LANDMARKS = {greenhollow:'Mossgate Arch', duskmire:'The Lantern Keeper’s Post', azure:'Tidebell Waystone', stonefall:'The Milestone Cairn', stormvale:'The Lightning Spire', embercrag:'Cinderwatch Tower', skyridge:'The Windrose Pylon', frostmere:'The Aurora Beacon'};
 var TREE_NAMES = {greenhollow:'Meadow Oak', duskmire:'Bog Willow', azure:'Driftwood Palm', stonefall:'Highland Pine', stormvale:'Storm Pine', embercrag:'Cinder Pine', skyridge:'Wind Pine', frostmere:'Snow Pine'};
@@ -563,8 +563,9 @@ function continueJourney(slot){
   showScreen('gameScreen');
   initWorld();
   if(pendingSpawn && playerMesh){
-    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
-    if(kinariMesh) kinariMesh.position.set(pendingSpawn.x - 1.4, 0, pendingSpawn.z + 1);
+    var csx = (typeof clearSpot==='function') ? clearSpot(pendingSpawn.x, pendingSpawn.z, 0.4) : [pendingSpawn.x, pendingSpawn.z];
+    playerMesh.position.set(csx[0], 0, csx[1]);
+    if(kinariMesh) kinariMesh.position.set(csx[0] - 1.4, 0, csx[1] + 1);
     pendingSpawn = null;
   }
   syncShardVisibility();
@@ -771,8 +772,9 @@ byId('btnEnterWorld').addEventListener('click', function(){
   showScreen('gameScreen');
   initWorld();
   if(pendingSpawn && typeof playerMesh !== 'undefined' && playerMesh){
-    playerMesh.position.set(pendingSpawn.x, 0, pendingSpawn.z);
-    if(typeof kinariMesh !== 'undefined' && kinariMesh) kinariMesh.position.set(pendingSpawn.x - 1.4, 0, pendingSpawn.z + 1);
+    var csy = (typeof clearSpot==='function') ? clearSpot(pendingSpawn.x, pendingSpawn.z, 0.4) : [pendingSpawn.x, pendingSpawn.z];
+    playerMesh.position.set(csy[0], 0, csy[1]);
+    if(typeof kinariMesh !== 'undefined' && kinariMesh) kinariMesh.position.set(csy[0] - 1.4, 0, csy[1] + 1);
     pendingSpawn = null;
   }
   updateHUD();

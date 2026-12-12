@@ -269,7 +269,7 @@
   .fullmap-head p{margin:3px 0 0;color:var(--muted);font-size:13.5px}
   #fullMapClose{flex:0 0 auto;position:relative;z-index:4;min-height:48px;min-width:96px;touch-action:manipulation}
   .fullmap-wrap{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px 0;position:relative;overflow:hidden}
-  #fullMapCanvas{width:min(97vw,calc(100dvh - 300px),860px);height:min(97vw,calc(100dvh - 300px),860px);max-width:100%;max-height:100%;aspect-ratio:1;flex:0 1 auto;border:1px solid var(--line);border-radius:16px;background:#12241c;cursor:grab;touch-action:none}
+  #fullMapCanvas{width:min(97vw,calc(100dvh - 330px),860px);height:min(97vw,calc(100dvh - 330px),860px);max-width:100%;max-height:100%;aspect-ratio:1;flex:0 1 auto;border:1px solid var(--line);border-radius:16px;background:#12241c;cursor:grab;touch-action:none}
   .fullmap-zoom{display:flex;gap:6px;justify-content:center;margin-top:8px}
   .fullmap-zoom button{min-width:52px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:#fff;font-weight:800;font-size:17px}
   .fullmap-legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;max-width:980px;margin:0 auto;color:#d7e4d7;font-size:13px;line-height:1.5;text-align:center}
@@ -836,7 +836,7 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
   .fullmap-head h2{font-size:18px;line-height:1.25}
   .fullmap-legend{display:none}
   .fullmap-hintline{display:none}
-  #fullMapCanvas{width:min(97vw,calc(100dvh - 215px));height:min(97vw,calc(100dvh - 215px))}
+  #fullMapCanvas{width:min(calc(100vw - 24px),calc(100dvh - 215px));height:min(calc(100vw - 24px),calc(100dvh - 215px))}
   .fm-quest-panel{left:8px;top:auto;bottom:8px;width:min(230px,60vw);max-height:24dvh;overflow:hidden}
   .fm-quest-panel .fm-q:nth-child(n+3){display:none}
   .fm-quest-panel .fm-goal small{display:none}
@@ -961,3 +961,45 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
   body.fullmap-open #questToggleBtn,body.fullmap-open #questMini{display:none !important}
 }
 #bmFullscreenHint{color:var(--muted);font-size:13px;line-height:1.5;margin:8px 2px 0}
+
+/* ---------- V2.4.2 full map on short landscape phones (Phil 2026-12-12) ----------
+   At 844x390 the portrait compact rules (max-width:640px) never applied,
+   so the canvas sized to calc(100dvh - 300px) = 90px under a wrapped
+   header, legend, waypoint bar, zoom row and hint line. Landscape now
+   uses the width instead: compact title bar with a tappable Close, the
+   square map as tall as the screen allows on the left, the quest panel
+   beside it (not over it), and legend / waypoint / zoom stacked in a
+   right-hand column. Safe-area insets respected on every side. */
+@media (max-height:520px) and (orientation:landscape){
+  #fullMap{padding:calc(6px + env(safe-area-inset-top,0px)) calc(8px + env(safe-area-inset-right,0px)) calc(6px + var(--bottom-pad)) calc(8px + env(safe-area-inset-left,0px))}
+  #fullMap.open{display:grid;grid-template-columns:minmax(0,1fr) 216px;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"fmhead fmhead" "fmwrap fmlegend" "fmwrap fmwp" "fmwrap fmzoom";column-gap:10px;row-gap:4px}
+  .fullmap-head{grid-area:fmhead;align-items:center;max-width:none;margin:0}
+  .fullmap-head h2{font-size:17px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fullmap-head p{display:none}
+  #fullMapClose{min-height:44px;min-width:92px}
+  .fullmap-wrap{grid-area:fmwrap;padding:0;min-height:0;justify-content:flex-start}
+  #fullMapCanvas{width:min(calc(100dvh - 66px),calc(100vw - 252px));height:min(calc(100dvh - 66px),calc(100vw - 252px))}
+  .fm-quest-panel{left:auto;right:0;top:0;bottom:auto;width:238px;max-height:100%;overflow-y:auto;font-size:11.5px;line-height:1.4;padding:8px 10px;pointer-events:auto}
+  .fm-quest-panel h3{font-size:13px}
+  .fullmap-legend{grid-area:fmlegend;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:flex-start;justify-content:flex-start;text-align:left;font-size:11.5px;line-height:1.35;gap:3px;margin:0;max-width:none;overflow:hidden}
+  .fullmap-wpbar{grid-area:fmwp;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:5px;margin:0;max-width:none}
+  .fullmap-wpbar .wp-status{font-size:11.5px;text-align:center;line-height:1.35}
+  .fullmap-wpbar button{min-height:38px}
+  .fullmap-zoom{grid-area:fmzoom;margin:0}
+  .fullmap-zoom button{flex:1 1 0;min-width:0;min-height:40px}
+  .fullmap-hintline{display:none}
+  .fm-sanct-pop{left:auto;right:0;bottom:6px;transform:none;width:min(300px,calc(100% - 336px));padding:10px 12px}
+  .fm-sanct-pop p{font-size:12.5px;margin-bottom:7px}
+  .fm-sanct-pop .fm-sanct-actions button{min-height:40px}
+}
+/* Narrower landscape phones have no room for a quest column beside the
+   map: keep the map full-height and drop the panel rather than cover it
+   (quest markers still draw on the map itself). */
+@media (max-height:520px) and (orientation:landscape) and (max-width:799px){
+  #fullMap.open{grid-template-columns:minmax(0,1fr) 188px}
+  .fm-quest-panel{display:none}
+  .fullmap-wrap{justify-content:center}
+  #fullMapCanvas{width:min(calc(100dvh - 66px),calc(100vw - 224px));height:min(calc(100dvh - 66px),calc(100vw - 224px))}
+  .fullmap-legend{font-size:11px}
+  .fm-sanct-pop{left:50%;right:auto;transform:translateX(-50%);width:min(380px,calc(100% - 12px))}
+}

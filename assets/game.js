@@ -1335,6 +1335,7 @@ function performEvolution(instId,force){
   if(!player.codex) player.codex={}; player.codex[to]='bonded'; if(typeof dexNoteBonded==='function') dexNoteBonded(to);
   if(inst.id===player.activeKinariId){ player.atk+=2; player.def+=1; player.spd+=1; if(typeof refreshCompanionMesh==='function') refreshCompanionMesh(); }
   if(typeof spawnPortal==='function'&&typeof playerMesh!=='undefined'&&playerMesh) spawnPortal(playerMesh.position.x,playerMesh.position.z,newDef.color,2.2);
+  if(inst.id===player.activeKinariId&&typeof kinariAction==='function') kinariAction('surge',1.1); /* Resonance Shift flourish */
   if(typeof syncResidents==='function'){ /* rebuild resident mesh in new form */
     for(var i=residents.length-1;i>=0;i--) if(residents[i].instanceId===inst.id){ scene.remove(residents[i].mesh); residents.splice(i,1); }
     syncResidents();
@@ -1367,5 +1368,6 @@ function applyBondActivity(inst,act){
   if(act==='feed'){ inst.mood=Math.min(100,(inst.mood||70)+6); inst.energy=Math.min(100,(inst.energy||80)+18); }
   if(act==='play'){ inst.mood=Math.min(100,(inst.mood||70)+10+(hasPerk(inst,'warmPresence')?4:0)); inst.energy=Math.max(0,(inst.energy||80)-12); inst.exp=(inst.exp||0)+8; }
   if(act==='rest'){ inst.energy=Math.min(100,(inst.energy||80)+35); inst.mood=Math.min(100,(inst.mood||70)+3); }
+  if(player&&inst.id===player.activeKinariId&&typeof kinariAction==='function') kinariAction('bond',.9);
   return companionStatus(inst);
 }

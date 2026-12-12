@@ -8594,10 +8594,16 @@ function drawFullMap(){
      adds city sub-places, transition zones and minor POIs.
      Player, waypoint and quest markers always draw. */
   var fmTier=fmZoom<1.35?0:(fmZoom<2.2?1:2);
+  /* Labels/markers are authored for a ~900px canvas; on a phone the
+     canvas displays at ~330px, which shrank region names to ~11px and
+     town names to ~7px. Scale text and markers up as the displayed
+     canvas shrinks so they stay readable (desktop unchanged). */
+  var fmLabelScale=Math.max(1, Math.min(1.45, 520/Math.max(200, cv.clientWidth||900)));
   function label(text, x, z, size, color, dy, align, hideCrowded){
     label.hideCrowded=!!hideCrowded;
+    size=Math.round(size*fmLabelScale); dy=(dy||0)*fmLabelScale;
     g.font='700 '+size+'px "Source Sans 3", sans-serif';
-    var w=g.measureText(text).width, cx=X(x), baseY=Y(z)+(dy||0), h=size+7;
+    var w=g.measureText(text).width, cx=X(x), baseY=Y(z)+dy, h=size+7;
     // Two-dimensional search: a label whose preferred spot is taken can
     // step sideways as well as up/down, in widening rings around its
     // anchor. The old vertical-only stepping ran out of room in the
@@ -8638,8 +8644,9 @@ function drawFullMap(){
     g.shadowBlur=0;
     return chosenY;
   }
-  function dot(x, z, color, r){ g.fillStyle=color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); }
+  function dot(x, z, color, r){ r*=0.75+0.35*fmLabelScale; g.fillStyle=color; g.beginPath(); g.arc(X(x), Y(z), r, 0, 7); g.fill(); }
   function diamond(x, z, color, r){
+    r*=0.75+0.35*fmLabelScale;
     g.fillStyle=color; g.beginPath();
     g.moveTo(X(x), Y(z)-r); g.lineTo(X(x)+r, Y(z)); g.lineTo(X(x), Y(z)+r); g.lineTo(X(x)-r, Y(z)); g.closePath(); g.fill();
     g.strokeStyle='rgba(0,0,0,.5)'; g.lineWidth=1.5; g.stroke();
@@ -8694,7 +8701,7 @@ function drawFullMap(){
       return;
     }
     var ny=label(r.name, r.x, r.z, 30, '#ffffff', 46);
-    if(fmTier>=1) label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+28);
+    if(fmTier>=1) label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))/fmLabelScale+28);
   });
   // Crosshaven's castle — the wall ring with a gap at every gate,
   // gold gate markers, and the keep, as they stand in the world (the
@@ -8712,7 +8719,7 @@ function drawFullMap(){
   g.strokeStyle='#ffffff'; g.lineWidth=2; g.beginPath(); g.arc(C, C, 15, 0, 7); g.stroke();
   placedRects.push({l:C-17, t:C-17, r:C+17, b:C+17}); // the city marker is an obstacle too
   var cy2=label('Crosshaven', 0, 0, 30, '#bff0dd', 44);
-  if(fmTier>=1) label('Great Sanctuary', 0, 0, 17, '#bff0dd', (cy2-Y(0))+26);
+  if(fmTier>=1) label('Great Sanctuary', 0, 0, 17, '#bff0dd', (cy2-Y(0))/fmLabelScale+26);
   // Player position — placed early, so the "You" label stays with its
   // marker and the place labels arrange themselves around it
   if(playerMesh){

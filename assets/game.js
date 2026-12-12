@@ -354,6 +354,7 @@ function saveSig(p){
   progSig+=';b5'+JSON.stringify(p.batch5||{});
   progSig+=';b6'+JSON.stringify(p.batch6||{});
   progSig+=';tut'+JSON.stringify(p.tutorial||{});
+  progSig+=';v220'+JSON.stringify(p.v220||{});
   progSig+=';b2'+JSON.stringify([p.items||{},p.equipmentOwned||[],p.equipment||{},p.favourites||[],p.trackedQuest||'',p.journalNotes||'',p.metNpcs||{},p.settings||{},p.bondActivities||{}]);
   return [p.level, p.xp, p.quest, p.wood, p.stone, p.essence, p.gold, p.kills, p.shards, p.flameCharm?1:0, band, g.wood, g.stone, cx, (p.sanctuaryResidents?p.sanctuaryResidents.length:0), p.activeKinariId||'', collSig, jobSig, progSig, (p.waypoint ? Math.round(p.waypoint.x)+','+Math.round(p.waypoint.z) : '')].join('|');
 }
@@ -488,7 +489,7 @@ function saveGame(showIndicator){
                 items: player.items || {}, equipmentOwned: player.equipmentOwned || [], equipment: player.equipment || {}, favourites: player.favourites || [], trackedQuest: player.trackedQuest || null, journalNotes: player.journalNotes || '', metNpcs: player.metNpcs || {}, settings: player.settings || null, bondActivities: player.bondActivities || {},
                 sanctuaries: player.sanctuaries || {}, honour: player.honour || {}, visitedRegions: player.visitedRegions || {},
                 achievements: player.achievements || {unlocked:{}}, stats: player.stats || {}, playSeconds: Math.floor(player.playSeconds || 0), talentDone: player.talentDone || {}, veilOpen: player.veilOpen || {}, mounted: !!player.mounted, batch4: player.batch4 || {}, batch5: player.batch5 || {}, batch6: player.batch6 || {},
-                waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null, tutorial: player.tutorial || null },
+                waypoint: player.waypoint ? {x: player.waypoint.x, z: player.waypoint.z} : null, tutorial: player.tutorial || null, v220: player.v220 || null },
       position: pos
     };
     // Only a real change to progress (level, quest, items, band, codex…)
@@ -548,6 +549,7 @@ function continueJourney(slot){
   // Tutorial state is per character. Saves from before V2.1.0 have no
   // tutorial field: they count as completed and are never forced into it.
   player.tutorial = (sp.tutorial && typeof sp.tutorial === 'object') ? sp.tutorial : {status:'completed', step:0, rewards:{}};
+  player.v220 = (sp.v220 && typeof sp.v220 === 'object') ? sp.v220 : null; /* V2.2.0 honour items + research; ensureV220 backfills */
   ensureCollection();
   ensureProgress();
   timeHours = (typeof sp.timeHours === 'number' && isFinite(sp.timeHours)) ? ((sp.timeHours % 24) + 24) % 24 : 8;
@@ -754,7 +756,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
              sanctuaryJobs:[], jobsToday:0, jobsDay:1, gameDay:1,
              items:null, equipmentOwned:[], equipment:{}, favourites:[], trackedQuest:null, journalNotes:'', metNpcs:{}, settings:null, bondActivities:{},
              sanctuaries:null, honour:null, visitedRegions:null, achievements:null, stats:null, playSeconds:0, batch4:null, batch5:null, batch6:null,
-             tutorial:{status: tutOn ? 'active' : 'skipped', step:0, minimised:false, rewards:{}} };
+             tutorial:{status: tutOn ? 'active' : 'skipped', step:0, minimised:false, rewards:{}}, v220:null };
   timeHours = 8; lastTimeSaveH = 8; lastClockText = ''; lastDayHour = 8; // every new journey begins at 08:00, on day 1
   player.collection=[makeKinariInstance(getRegion().kinari, {starter:true, homeRegion:draft.homeRegion, originRegion:draft.homeRegion, bondLevel:2})];
   player.activeKinariId=player.collection[0].id;
@@ -1043,7 +1045,7 @@ var ACHIEVEMENTS=[
  {id:'healer',cat:'Special',icon:'✚',name:'Kind Hands',desc:'Heal Kinari 5 times in the Collection.',goal:5,reward:'Healer’s ribbon',value:function(){ return statVal('heals'); }},
  {id:'essence-keeper',cat:'Special',icon:'✦',name:'Essence Keeper',desc:'Hold 50 Essence at once.',goal:50,reward:'Essence phial',value:function(){ return player.essence||0; }},
  {id:'well-provided',cat:'Special',icon:'◉',name:'Well Provided',desc:'Hold 200 coins at once.',goal:200,reward:'Coin purse, embroidered',value:function(){ return player.gold||0; }},
- {id:'resonance-shift',cat:'Kinari',icon:'✦',name:'Resonance Shift',desc:'Evolve a Kinari when Experience, Bond and Essence align.',goal:1,reward:'Resonance crystal shard',value:function(){ return statVal('evolutions'); }},
+ {id:'resonance-shift',cat:'Kinari',icon:'✦',name:'Resonance Shift',desc:'Shift a Kinari to a new form when Experience, Bond and Essence align.',goal:1,reward:'Resonance crystal shard',value:function(){ return statVal('evolutions'); }},
  {id:'world-talent',cat:'Exploration',icon:'🌿',name:'World Talent',desc:'Use a companion world talent — Flame, Grow, Smash and kin.',goal:1,reward:'Talent keeper’s mark',value:function(){ return statVal('talents'); }},
  {id:'veilwalker',cat:'Exploration',icon:'◈',name:'Veilwalker',desc:'Pass a Duskmire veil barrier with Veilwalk or Veil Sense.',goal:1,reward:'Veil-thread cloak pin',value:function(){ return statVal('veils'); }},
  {id:'resonance-keeper',cat:'Exploration',icon:'✦',name:'Resonance Keeper',desc:'Activate an ancient resonance waypoint structure.',goal:1,reward:'Resonance stone chip',value:function(){ return statVal('waypointStructures'); }},
@@ -1057,7 +1059,7 @@ var ACHIEVEMENTS=[
  {id:'eight-sigils',cat:'Story',icon:'🌟',name:'Eight Sigils',desc:'Win all eight Unity Trials.',goal:8,reward:'Unity Trials champion sash',value:function(){ return player.batch5?Object.keys(player.batch5.sigils||{}).length:0; }},
  {id:'abomination-breaker',cat:'Combat',icon:'◆',name:'Abomination Breaker',desc:'Defeat a Severance abomination.',goal:1,reward:'Cracked-diamond shard, kept as warning',value:function(){ return statVal('abominations'); }},
  {id:'unity-cannot-be-forced',cat:'Story',icon:'✦',name:'Unity Cannot Be Forced',desc:'Defeat Project Unity.',goal:1,reward:'The continent, breathing again',value:function(){ return (player.batch5&&player.batch5.projectUnity)?1:0; }},
- {id:'dex-keeper',cat:'Kinari',icon:'📕',name:'Dex Keeper',desc:'Bond 25 Kinari forms for the Kinari Dex.',goal:25,reward:'Dex keeper’s ribbon',value:function(){ return player.batch5&&player.batch5.dex?Object.keys(player.batch5.dex.everBonded||{}).filter(function(k){return player.batch5.dex.everBonded[k]>0;}).length:0; }},
+ {id:'dex-keeper',cat:'Kinari',icon:'📕',name:'Codex Keeper',desc:'Bond 25 Kinari forms for the Kinari Codex.',goal:25,reward:'Codex keeper’s ribbon',value:function(){ return player.batch5&&player.batch5.dex?Object.keys(player.batch5.dex.everBonded||{}).filter(function(k){return player.batch5.dex.everBonded[k]>0;}).length:0; }},
  {id:'forager',cat:'Special',icon:'🧺',name:'Regional Forager',desc:'Gather 12 regional forage crops.',goal:12,reward:'Forager’s satchel',value:function(){ return statVal('forage'); }},
  {id:'sanctuary-network',cat:'Community',icon:'⛩',name:'Sanctuary Network',desc:'Complete Rebuild the Sanctuary Network — all eight attuned.',goal:8,reward:'Sanctuary Warden’s seal',value:function(){ return bandCount(); }},
  {id:'home-sweet-home',cat:'Special',icon:'🏡',name:'Home Sweet Home',desc:'Rest in your own bed in Crosshaven.',goal:1,reward:'House key, brass and warm',value:function(){ return statVal('homeRests'); }},

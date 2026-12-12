@@ -762,6 +762,11 @@ window.__materialsAudit = function(){
 };
 function humanoid(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   opts = opts || {};
+  /* V4 humanoids: fused SDF segments, shared cached geometries,
+     merged by material (assets/humanoids.js). Legacy builder
+     below remains as fallback if that file failed to load. */
+  if(window.EoUHumanoid){ try{ return EoUHumanoid.build(skin,tunic,hairColor,hairStyle,bodyId,accessory,opts); }
+    catch(e){ if(window.console) console.warn('[V4 humanoid] fallback: '+e.message); } }
   var face = opts.face || 'bright';
   var height = (typeof opts.height === 'number') ? opts.height : 1;
   var buildF = (typeof opts.build === 'number') ? opts.build : 1;
@@ -1165,6 +1170,26 @@ function animateHumanoid(mesh, dt, o){
     hipsRotY: -.09*sw*envF, hipsRotZ: .05*Math.sin(ph+.6)*envF,
     rootY: 0
   };
+  // Seated rider pose (Phil 2026-12-12): mounted characters SIT
+  // astride the Kinari — thighs forward and spread, knees bent,
+  // hands forward holding on, pelvis settled — never walking in
+  // place above the mount. Blends in/out via rig.seatBlend so
+  // mounting/dismounting eases; action overlays still apply.
+  rig.seatBlend = dampAngle(rig.seatBlend||0, o.seated?1:0, 11, Math.max(dt,.016));
+  if(rig.seatBlend>0.001){
+    var sb=rig.seatBlend, rideBob=Math.sin(ph*2)*.028*envF + breath*.006;
+    T.hipL=T.hipL*(1-sb)+(-1.28)*sb; T.hipR=T.hipR*(1-sb)+(-1.28)*sb;
+    T.kneeL=T.kneeL*(1-sb)+(1.38)*sb; T.kneeR=T.kneeR*(1-sb)+(1.38)*sb;
+    T.footL=T.footL*(1-sb)+(.18)*sb; T.footR=T.footR*(1-sb)+(.18)*sb;
+    T.shL=T.shL*(1-sb)+(-.78+Math.sin(ph*2)*.05*envF)*sb;
+    T.shR=T.shR*(1-sb)+(-.78+Math.cos(ph*2)*.05*envF)*sb;
+    T.elL=T.elL*(1-sb)+(-.38)*sb; T.elR=T.elR*(1-sb)+(-.38)*sb;
+    T.shLz=T.shLz*(1-sb)+(.20)*sb; T.shRz=T.shRz*(1-sb)+(-.20)*sb;
+    T.torsoX=T.torsoX*(1-sb)+(.14+.10*runF)*sb;
+    T.torsoY*= (1-sb); T.hipsRotY*=(1-sb); T.hipsRotZ=T.hipsRotZ*(1-sb)+Math.sin(ph)*.035*envF*sb;
+    T.hipsY=T.hipsY*(1-sb)+(.60+rideBob)*sb;
+    T.hipLz=.40*sb; T.hipRz=-.40*sb;
+  } else { T.hipLz=0; T.hipRz=0; }
   // Action overlay — weight follows a smooth in/out envelope
   var act = o.action, w = 0, p = 0;
   if(act && act.name && act.dur>0){ p = Math.max(0, Math.min(1, act.t/act.dur)); w = Math.sin(Math.PI*p); }
@@ -1201,6 +1226,8 @@ function animateHumanoid(mesh, dt, o){
   // smear the foot plants the speed-matching works to keep clean.
   var omega = spd>0 ? Math.PI*spd/gait.stride : 0;
   var L = Math.max(12, Math.min(30, 11 + omega*.6));
+  rig.hipL.rotation.z = dampAngle(rig.hipL.rotation.z, T.hipLz||0, L, dt);
+  rig.hipR.rotation.z = dampAngle(rig.hipR.rotation.z, T.hipRz||0, L, dt);
   rig.hipL.rotation.x = dampAngle(rig.hipL.rotation.x, T.hipL, L, dt);
   rig.hipR.rotation.x = dampAngle(rig.hipR.rotation.x, T.hipR, L, dt);
   rig.kneeL.rotation.x = dampAngle(rig.kneeL.rotation.x, T.kneeL, L, dt);
@@ -5427,7 +5454,7 @@ async function initWorld(){
       var hdx=n.x-hpList[hpi][0], hdz=n.z-hpList[hpi][1];
       if(hdx*hdx+hdz*hdz<64){ n.x+= (hdx>=0?9.5:-9.5); n.z+= (hdz>=0?5:-5); var nd3=findDry(n.x, n.z, nearR.x, nearR.z); n.x=nd3[0]; n.z=nd3[1]; }
     }
-    var m=humanoid(n.skin, n.tunic, n.hair, 'short', 'standard', 'none');
+    var m=humanoid(n.skin, n.tunic, n.hair, 'short', 'standard', 'none', {name:n.name, role:n.role});
     m.position.set(n.x,groundY(n.x,n.z),n.z); m.rotation.y=Math.atan2(-n.x,-n.z);
     var label=labelSprite(n.name, '#ffe9a3', 6.5); label.position.y=2.7; m.add(label);
     scene.add(m); npcs.push({mesh:m, name:n.name, role:n.role, region:n.region, x:n.x, z:n.z});
@@ -5471,7 +5498,7 @@ async function initWorld(){
     else if(wd.home){ var ghR=regionById('greenhollow'); hx=ghR.x+78; hz=ghR.z+102; anchorR=ghR; }
     else { var rr2=regionById(wd.road); hx=rr2.x*wd.f; hz=rr2.z*wd.f; anchorR=rr2; }
     var dryA=findDry(hx, hz, anchorR.x, anchorR.z); hx=dryA[0]; hz=dryA[1];
-    var wm=humanoid(wd.skin, wd.tunic, wd.hair, wd.hairStyle||'short', 'standard', 'none');
+    var wm=humanoid(wd.skin, wd.tunic, wd.hair, wd.hairStyle||'short', 'standard', 'none', {name:wd.name, role:'wanderer', hairStyleGiven:!!wd.hairStyle});
     wm.position.set(hx, standY(hx,hz), hz); wm.rotation.y=Math.random()*Math.PI*2;
     var wlab=labelSprite(wd.name, '#ffe9a3', 6.5); wlab.position.y=2.7; wm.add(wlab);
     scene.add(wm); enableShadows(wm);
@@ -7449,7 +7476,7 @@ function loop(){
   speedSm += (instS-speedSm)*Math.min(1, dt*10);
   if(distF>0.0001) walkPhase += phaseForDistance(distF, Math.max(speedSm,.8));
   if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
-  animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, action: charAction.name? charAction : null});
+  animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, seated:(typeof mountState!=='undefined'&&mountState.mounted), action: charAction.name? charAction : null});
   playerMesh.position.y=(typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(playerMesh.position.x, playerMesh.position.z);
   npcs.forEach(function(n, ni){
     if(n.wander) updateWanderer(n, dt);
@@ -9141,7 +9168,7 @@ function buyEquipment(id){
   return true;
 }
 function playerHumanoidOpts(){
-  var o={face:draft.face,height:draft.height,build:draft.build,gender:draft.gender||'boy'};
+  var o={face:draft.face,height:draft.height,build:draft.build,gender:draft.gender||'boy',player:true};
   if(player){ ensureBatch2(player);
     var tr=equipmentDef(player.equipment.trousers), bo=equipmentDef(player.equipment.boots), gl=equipmentDef(player.equipment.gloves);
     if(tr&&tr.color!=null)o.trouserColor=tr.color;
@@ -10212,14 +10239,14 @@ function toggleMount(force){
   if(mountState.mounted&&force!==true){ dismount('You slip down from '+getCompanionDef().name+'.'); return true; }
   var el=mountEligible(act);
   if(!el.ok){ toast('Cannot mount: '+el.reason+'.',4200); return false; }
-  mountState.mounted=true; mountState.alt=0; mountState.flightT=0;
+  mountState.mounted=true; mountState.alt=0; mountState.flightT=0; mountState.seatY=null;
   if(player) player.mounted=true;
   toast('🐾 Riding '+el.def.name+' — '+el.ability+'. Interact near your companion or press Mount again to dismount.',4600);
   tone(700,.25); updateMountButton(); saveGame(false);
   return true;
 }
 function dismount(msg){
-  mountState.mounted=false; mountState.alt=0; mountState.flightT=0;
+  mountState.mounted=false; mountState.alt=0; mountState.flightT=0; mountState.seatY=null;
   if(typeof kinariMesh!=='undefined'&&kinariMesh) kinariMesh.scale.setScalar(1);
   if(player) player.mounted=false;
   if(msg) toast(msg,2800);
@@ -10264,7 +10291,10 @@ function updateBatch3(dt,t){
         mountState.alt=Math.max(0,mountState.alt-dt*7);
       } else mountState.alt+=(0-mountState.alt)*Math.min(1,dt*5);
       kinariMesh.position.y=baseY+.02+mountState.alt;
-      kinariMesh.scale.setScalar(1.45); playerMesh.position.y=baseY+.82+mountState.alt;
+      kinariMesh.scale.setScalar(1.45);
+      if(mountState.seatY==null){ var bb=new THREE.Box3().setFromObject(kinariMesh);
+        mountState.seatY=Math.max(.30,Math.min(1.05,(bb.max.y-bb.min.y)*.60-.60)); }
+      playerMesh.position.y=baseY+mountState.seatY+mountState.alt;
       updateKinariGait(kinariMesh,dt,t);
       mountTickT-=dt;
       if(mountTickT<=0){
@@ -10859,7 +10889,7 @@ function buildBatch4World(){
     window.__b4Flights.push(f);
     // keeper stands beside the roost (talk opens the flight cards)
     var kd=b4Dry(f.x+2.6,f.z+1.6);
-    var m=humanoid(0xc9976f,accent,0x201612,'short','standard','none');
+    var m=humanoid(0xc9976f,accent,0x201612,'short','standard','none',{name:'Flight Keeper',role:'flight keeper'});
     m.position.set(kd[0],groundY(kd[0],kd[1]),kd[1]); m.rotation.y=Math.atan2(f.x-kd[0],f.z-kd[1]);
     var kl=labelSprite(f.keeper,'#bfe8ff',6.5); kl.position.y=2.7; m.add(kl);
     scene.add(m);
@@ -11323,7 +11353,7 @@ function b5NPC(def,x,z){
   var hpList=window.__housePts||[];
   for(var i=0;i<hpList.length;i++){ var dx=x-hpList[i][0],dz=z-hpList[i][1];
     if(dx*dx+dz*dz<64){ x+=(dx>=0?9.5:-9.5); z+=(dz>=0?5:-5); var d2=findDry(x,z,x,z); x=d2[0]; z=d2[1]; } }
-  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none');
+  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none',{name:def.name||'',role:(def.role||def.b5kind||def.kind||'')+' '+(def.name||'')});
   m.position.set(x,standY(x,z),z); m.rotation.y=def.ry!=null?def.ry:Math.atan2(-x,-z);
   var lb=labelSprite(def.name,def.labelColor||'#ffe9a3',6.5); lb.position.y=2.7; m.add(lb);
   scene.add(m); if(typeof enableShadows==='function') enableShadows(m);
@@ -12759,7 +12789,7 @@ function b6FindSpot(settlementId,slotIdx,radius){
 /* ---------- interiors: warm emissive rooms, companion follows ---------- */
 var b6InteriorSeq=0;
 function b6NPC(def,x,z,floorY){
-  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none');
+  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none',{name:def.name||'',role:(def.role||def.b5kind||def.kind||'')+' '+(def.name||'')});
   m.position.set(x,floorY||0,z); m.rotation.y=def.ry!=null?def.ry:Math.PI;
   var lb=labelSprite(def.name,def.labelColor||'#ffe9a3',6); lb.position.y=2.7; m.add(lb);
   scene.add(m); if(typeof enableShadows==='function') enableShadows(m);

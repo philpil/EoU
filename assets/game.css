@@ -262,14 +262,14 @@
   .fullmap-clock{color:var(--gold2);font-weight:700;white-space:nowrap}
   @media(max-width:640px){.minimap-hint{display:none}}
   /* ---------- Full-screen map ---------- */
-  #fullMap{position:fixed;inset:0;z-index:58;display:none;flex-direction:column;background:rgba(5,14,11,.97);padding:14px 14px calc(14px + var(--bottom-pad))}
+  #fullMap{position:fixed;inset:0;z-index:65;display:none;flex-direction:column;background:rgba(5,14,11,.97);padding:calc(10px + env(safe-area-inset-top,0px)) calc(12px + env(safe-area-inset-right,0px)) calc(10px + var(--bottom-pad)) calc(12px + env(safe-area-inset-left,0px))}
   #fullMap.open{display:flex}
-  .fullmap-head{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:980px;width:100%;margin:0 auto}
+  .fullmap-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;max-width:980px;width:100%;margin:0 auto;flex:0 0 auto;position:relative;z-index:3}
   .fullmap-head h2{color:var(--gold2);font-size:clamp(19px,3.4vw,27px)}
   .fullmap-head p{margin:3px 0 0;color:var(--muted);font-size:13.5px}
-  #fullMapClose{flex:0 0 auto}
-  .fullmap-wrap{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;padding:10px 0}
-  #fullMapCanvas{width:min(97vw,calc(100vh - 178px),860px);height:min(97vw,calc(100vh - 178px),860px);max-width:860px;max-height:860px;border:1px solid var(--line);border-radius:16px;background:#12241c;cursor:grab;touch-action:none}
+  #fullMapClose{flex:0 0 auto;position:relative;z-index:4;min-height:48px;min-width:96px;touch-action:manipulation}
+  .fullmap-wrap{flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:0;padding:8px 0;position:relative;overflow:hidden}
+  #fullMapCanvas{width:min(97vw,calc(100dvh - 300px),860px);height:min(97vw,calc(100dvh - 300px),860px);max-width:100%;max-height:100%;aspect-ratio:1;flex:0 1 auto;border:1px solid var(--line);border-radius:16px;background:#12241c;cursor:grab;touch-action:none}
   .fullmap-zoom{display:flex;gap:6px;justify-content:center;margin-top:8px}
   .fullmap-zoom button{min-width:52px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:#fff;font-weight:800;font-size:17px}
   .fullmap-legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;max-width:980px;margin:0 auto;color:#d7e4d7;font-size:13px;line-height:1.5;text-align:center}
@@ -826,6 +826,21 @@ input,textarea,select,[contenteditable="true"]{-webkit-user-select:text;user-sel
 body.quest-tracker-hidden .quest-mini,body.quest-tracker-hidden .quest-box{display:none !important}
 /* Compass yields while a modal (e.g. profile) is open — no overlap. */
 body.modal-open #compassStrip{display:none !important}
+/* Full map yields nothing to the HUD (Phil phone playtest): quest
+   tracker + toggle + compass hide while the map is open, exactly
+   like the compass under modals; the in-map quest panel compacts
+   to the bottom corner on phones instead of covering the map. */
+body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-open .quest-box,body.fullmap-open #compassStrip,body.fullmap-open .hud-topright{display:none !important}
+@media(max-width:640px){
+  .fullmap-head p{display:none}
+  .fullmap-head h2{font-size:18px;line-height:1.25}
+  .fullmap-legend{display:none}
+  .fullmap-hintline{display:none}
+  #fullMapCanvas{width:min(97vw,calc(100dvh - 215px));height:min(97vw,calc(100dvh - 215px))}
+  .fm-quest-panel{left:8px;top:auto;bottom:8px;width:min(230px,60vw);max-height:24dvh;overflow:hidden}
+  .fm-quest-panel .fm-q:nth-child(n+3){display:none}
+  .fm-quest-panel .fm-goal small{display:none}
+}
 
 /* ---------- V2.1.0: character slots + tutorial ---------- */
 #menuScreen{justify-content:flex-start;overflow-y:auto;-webkit-overflow-scrolling:touch}

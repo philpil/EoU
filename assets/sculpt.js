@@ -605,7 +605,8 @@ window.EoUGLB={ parseGLB:parseGLB, buildGLBScene:buildGLBScene, loadGLB:loadGLB 
    ============================================================ */
 var EoUAssets={
   manifest:{
-    leafkit:{ url:'assets/models/leafkit.glb.b64', label:'Leafkit (foundations test)' }
+    leafkit:{ url:'assets/models/leafkit.glb.b64', label:'Leafkit (foundations test)' },
+    props:{ url:'assets/models/props.glb.b64', label:'Sculta props cluster (barrel/crate/sack)' }
   },
   mixers:[],
   state:{},

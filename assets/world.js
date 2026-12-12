@@ -6295,7 +6295,7 @@ function renderSanctuaryDetail(){
       var idleHere=residentsHere.filter(function(i){ return !jobForInstance(i.id); });
       var bulkDests=moveDestinations(id);
       if(bulkDests.length&&idleHere.length){
-        html+='<p class="sr-status" style="color:#d7e4d7">Spread residents across attuned sanctuaries so more can work at once — each sanctuary has its own work slots. Moving cancels a working Kinari’s job (slot freed, no reward); recovery carries over; it is not a Dex transfer.</p><div class="job-opts">';
+        html+='<p class="sr-status" style="color:#d7e4d7">Spread residents across attuned sanctuaries so more can work at once — each sanctuary has its own work slots. Moving cancels a working Kinari’s job (slot freed, no reward); recovery carries over; it is not a Codex transfer.</p><div class="job-opts">';
         bulkDests.forEach(function(destId){
           var res2=residentsAt(destId).length, cap2=sanctCapacity(destId);
           var free2=sanctSlots(destId)-jobsAtSanctuary(destId).length;
@@ -7069,9 +7069,9 @@ function damageShade(sh, dmg, label){
 function swingArms(){ triggerCharAction('strike'); }
 function doAttack(){
   if(!playerMesh||!player||cds.strike>0) return;
-  cds.strike=.5; triggerCharAction('strike');
+  cds.strike=.5*(typeof v220CdMul==='function'?v220CdMul():1); triggerCharAction('strike');
   var sh=nearestShade(2.9);
-  if(sh){ tone(220,.08); damageShade(sh, player.atk + Math.floor(Math.random()*5), 'Strike hits'); }
+  if(sh){ tone(220,.08); damageShade(sh, Math.round((player.atk + Math.floor(Math.random()*5))*(typeof v220StrikeMul==='function'?v220StrikeMul():1)), 'Strike hits'); }
 }
 function doSkill(){
   if(!playerMesh||!player||cds.skill>0) return;
@@ -7079,7 +7079,7 @@ function doSkill(){
   if(act && act.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
   var sh=nearestShade(4.4);
   if(!sh){ toast(getCompanionDef().name+' looks around — no shade in range for '+getCompanionDef().skill+'.'); return; }
-  cds.skill=5; tone(880,.22); triggerCharAction('skill');
+  cds.skill=5*(typeof v220CdMul==='function'?v220CdMul():1); tone(880,.22); triggerCharAction('skill');
   act.energy=Math.max(0,(act.energy==null?80:act.energy)-4); damageShade(sh, Math.round(player.atk*1.8*(hasPerk(act,'guardian')?1.15:1)), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
 }
 function doSurge(){
@@ -7092,7 +7092,7 @@ function doSurge(){
   var hit=[];
   shades.forEach(function(s){ if(!s.userData.dead && Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z)<5.6) hit.push(s); });
   if(!hit.length){ toast('No shades near enough for '+getCompanionDef().surge+'.'); return; }
-  cds.surge=11; player.unity-=surgeCost; act2.energy=Math.max(0,(act2.energy==null?80:act2.energy)-10+(hasPerk(act2,'resonance')?8:0)); tone(660,.35); triggerCharAction('surge');
+  cds.surge=11*(typeof v220CdMul==='function'?v220CdMul():1); player.unity-=surgeCost; act2.energy=Math.max(0,(act2.energy==null?80:act2.energy)-10+(hasPerk(act2,'resonance')?8:0)); tone(660,.35); triggerCharAction('surge');
   hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6*(hasPerk(act2,'guardian')?1.15:1)), getCompanionDef().surge+' tears through'); });
   updateHUD();
 }
@@ -7406,7 +7406,7 @@ function loop(){
   var moving=false;
   var preMoveX=playerMesh.position.x, preMoveZ=playerMesh.position.z;
   var sprint = ((keys['shift'] || sprintToggle) ? 1.55 : 1);
-  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * (typeof mountSpeedMul==='function'?mountSpeedMul():1) * (typeof b6SpeedMul==='function'?b6SpeedMul():1) * dt;
+  var speed=(6.4 + (player?player.spd*.14:0)) * sprint * (typeof mountSpeedMul==='function'?mountSpeedMul():1) * (typeof b6SpeedMul==='function'?b6SpeedMul():1) * (typeof v220SpeedMul==='function'?v220SpeedMul():1) * dt;
   if(mx||mz){
     moveTarget=null;
     var len=Math.hypot(mx,mz); mx/=len; mz/=len;
@@ -9055,7 +9055,7 @@ function buildProfileAchievements(){
 function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
 var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration']; // device-wide; all other settings are per character
-var B2_DEFAULT_SETTINGS={hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left'};
+var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left'};
 function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
 function ensureBatch2(p){
   if(!p) return p;
@@ -9340,7 +9340,7 @@ function renderKinariMenu(force){
     });
   });
   locked.slice(0,8).forEach(function(l){
-    html+='<div class="kin-card locked"><span class="kin-silhouette">?</span><b>'+l.name+'</b><small>'+(l.known?'Resonance Shift evolution of '+KINARI[l.base].name:'Undiscovered evolution')+'</small></div>';
+    html+='<div class="kin-card locked"><span class="kin-silhouette">?</span><b>'+l.name+'</b><small>'+(l.known?'Resonance Shift form of '+KINARI[l.base].name:'Undiscovered form')+'</small></div>';
   });
   html+='</div>';
   var sel=filtered.filter(function(i){return i.id===b2UI.kinSel;})[0]||filtered[0]||coll[0];
@@ -9574,7 +9574,7 @@ function journalEntries(sec){
      {t:'Sanctuaries',d:'Homes for bonded Kinari — care, rest and regional work. Garden, Forge, Gathering and Rest jobs, three a day.'},
      {t:'Bonding',d:'Scan to learn behaviour, then bond by care and food, by friendly challenge, or by helping. Never by combat alone.'},
      {t:'Severance',d:'Those who would keep the regions apart. Their Hollow shades stalk the wilds between sanctuaries.'},
-     {t:'Resonance Shift',d:'Evolution when Experience, Bond and Essence align — not level alone. Starter lines are recorded in your Kinari menu.'}
+     {t:'Resonance Shift',d:'A new form when Experience, Bond and Essence align — not level alone. Starter lines are recorded in your Kinari menu.'}
     ];
   }
   return [
@@ -9582,7 +9582,7 @@ function journalEntries(sec){
    {t:'Combat',d:'Real-time, three moves: Strike (Space), Kinari Skill (Q), Bond Surge (F, 25 Unity). Mend (R) heals.'},
    {t:'Gathering',d:'Gold-ringed oaks and field stones, three hits each. Plain forest is habitat, not firewood.'},
    {t:'Sanctuary Transport',d:'Attune a sanctuary in person, then travel between linked sanctuaries from the Band menu or map.'},
-   {t:'Quick Menu',d:'Press the gold Band button for the radial menu — Sanctuaries, Kinari, Dex, Trials, Bag, Quests, Journal, Map, Help and Profile. Favourite consumables appear as quick slots.'}
+   {t:'Quick Menu',d:'Press the gold Band button for the radial menu — Sanctuaries, Kinari, Codex, Trials, Bag, Quests, Journal, Map, Help and Profile. Favourite consumables appear as quick slots.'}
   ];
 }
 function renderJournal(force){
@@ -9619,7 +9619,12 @@ var SETTING_DEFS=[
  {cat:'Graphics',key:'compass',label:'Compass Strip',desc:'Cardinal markers and objective distance at the top.',type:'toggle'},
  {cat:'Graphics',key:'quickSlots',label:'Item Quick Slots',desc:'Favourite consumables on the HUD, tap to use.',type:'toggle'},
  {cat:'Graphics',key:'scanCard',label:'Kinari Scan Card',desc:'Temperament, size and bond potential near wild Kinari.',type:'toggle'},
- {cat:'Audio',key:'vibration',label:'Vibration',desc:'Haptic buzz when a shade strikes (where supported). Music and sound effects are planned — not in the game yet.',type:'toggle'},
+ {cat:'Audio',key:'music',label:'Music',desc:'Generative ambient music that follows region and time of day.',type:'toggle'},
+ {cat:'Audio',key:'kinariSounds',label:'Kinari Noises',desc:'Companion chirps and calls, pitched by affinity.',type:'toggle'},
+ {cat:'Audio',key:'attackSounds',label:'Attack Sounds',desc:'Strike, Skill, Surge and Mend sounds.',type:'toggle'},
+ {cat:'Audio',key:'interactSounds',label:'Gather & Interaction Sounds',desc:'Gathering, bonding, attuning, quest and menu sounds.',type:'toggle'},
+ {cat:'Audio',key:'masterVolume',label:'Master Volume',desc:'Overall sound volume.',type:'range',min:0,max:1,step:.1},
+ {cat:'Audio',key:'vibration',label:'Vibration',desc:'Haptic buzz when a shade strikes (where supported).',type:'toggle'},
  {cat:'Controls',key:'joystickSide',label:'Joystick Side',desc:'Which side the movement stick sits on.',type:'select',opts:[['left','Left'],['right','Right']]},
  {cat:'Camera',key:'cameraFollow',label:'Camera Auto-Follow',desc:'Camera eases behind your direction of travel.',type:'toggle'},
  {cat:'Camera',key:'cameraSensitivity',label:'Camera Sensitivity',desc:'Drag-to-look speed.',type:'range',min:.4,max:2,step:.1},
@@ -9722,7 +9727,7 @@ function toggleRadial(force){
   radialOpen=(force!==undefined)?!!force:!radialOpen;
   menu.classList.toggle('open',radialOpen);
   if(radialOpen&&!menu.children.length){
-    var items=[['⛩','Sanctuaries','sanct'],['◈','Kinari','kinari'],['📕','Dex','dex'],['🏅','Trials','trials'],['▣','Bag','bag'],['✦','Quests','quest'],['✎','Journal','journal'],['◎','Map','map'],['?','Help','help'],['👤','Profile','profile']];
+    var items=[['⛩','Sanctuaries','sanct'],['◈','Kinari','kinari'],['📕','Codex','dex'],['🏅','Trials','trials'],['▣','Bag','bag'],['✦','Quests','quest'],['✎','Journal','journal'],['◎','Map','map'],['?','Help','help'],['👤','Profile','profile']];
     items.forEach(function(it,i){
       var ang=(i/items.length)*Math.PI*2-Math.PI/2;
       var b=document.createElement('button'); b.type='button'; b.className='radial-btn';
@@ -11179,7 +11184,7 @@ window.__testGrowth=function(){
 
 /* =====================================================================
    BATCH 5 — Unity Trials, quest spine + named quests, Severance +
-   abomination bosses, NPC roles + forage crops, Kinari Dex.
+   abomination bosses, NPC roles + forage crops, Kinari Codex.
    Items 24-27 + 32 of Phil's approved programme. Builds on Batches
    1-4; state lives in player.batch5 (saved, old saves backfilled).
    Gating choices: a region's trial needs registration (Crosshaven
@@ -12006,7 +12011,7 @@ function talkBatch5(npc){
   showDialogue(npc.name,'Fine roads, these.');
 }
 
-/* ---------- Kinari Dex ---------- */
+/* ---------- Kinari Codex (internal dex keys kept for save compat) ---------- */
 var dexUI={region:null,sel:null};
 function speciesRegionMap(){
   var map={};
@@ -12070,7 +12075,7 @@ function renderDex(force){
     html+='<div class="dex-detail">'+(url2?'<img src="'+url2+'" alt="">':'')
       +'<b>'+(st2==='unseen'?'???':b2esc(k2.name))+'</b> — '+b2esc(k2.species)+'<br>'
       +'Affinity: <b>'+k2.element+'</b> · Home region: <b>'+regionById(map[sp2]||dexUI.region).name+'</b><br>'
-      +'Evolution line: '+line.map(function(id){ return id===sp2?'<b>'+KINARI[id].name+'</b>':KINARI[id].name; }).join(' → ')+'<br>'
+      +'Resonance Shift line: '+line.map(function(id){ return id===sp2?'<b>'+KINARI[id].name+'</b>':KINARI[id].name; }).join(' → ')+'<br>'
       +(st2==='unseen'?'<i>Scan this Kinari in the wild to reveal its behaviour and bond approach.</i>'
         :'<b>Behaviour:</b> '+b2esc(info?info.behaviour:k2.desc)+'<br><b>Bond approach:</b> '+(info?info.approach:'care')+' — '+b2esc(info?info.clue:'')+'<br>')
       +'Held now: <b>'+(owned[sp2]||0)+'</b> · Ever bonded: <b>'+(b5().dex.everBonded[sp2]||0)+'</b> · Transferred: <b>'+(b5().dex.transferred[sp2]||0)+'</b>'
@@ -13210,10 +13215,10 @@ function openKinariCentreMenu(settlementId){
       toast('◈ '+getCompanionDef().name+' is healed and bright-eyed.',3600); openKinariCentreMenu(settlementId);
     }},
    {label:'🎒 Open Kinari Collection',fn:function(){ closeModals(); openCollection(); }},
-   {label:'📕 Open Kinari Dex',fn:function(){ closeModals(); if(typeof openBandMenu==='function'){ openBandMenu(); setBandPanel('dex'); renderDex(true); } }},
+   {label:'📕 Open Kinari Codex',fn:function(){ closeModals(); if(typeof openBandMenu==='function'){ openBandMenu(); setBandPanel('dex'); renderDex(true); } }},
    {label:'Farewell',fn:closeModals}];
   openB5Modal('◈ Kinari Centre',
-    '<p>Cushions, crystal-light and keepers who know every Kinari by name. Heal your companion here, review your Collection, or check the Dex. Sanctuary residents can be moved between attuned sanctuaries from Band → Sanctuaries → Kinari tab, so more of them can work at once.</p>'
+    '<p>Cushions, crystal-light and keepers who know every Kinari by name. Heal your companion here, review your Collection, or check the Codex. Sanctuary residents can be moved between attuned sanctuaries from Band → Sanctuaries → Kinari tab, so more of them can work at once.</p>'
     +'<p>'+getCompanionDef().name+': <b>'+(act?Math.ceil(act.hp)+' / '+act.maxHp:'—')+' Health</b> · Collection: <b>'+getCollection().length+' Kinari</b></p>'+b6CoinsLine(),btns);
 }
 function openNoticeBoard(settlementId){
@@ -13346,7 +13351,7 @@ function doBatch6Interact(it){
    attuned sanctuary with free capacity. A working Kinari's job is
    cancelled by the move (work slot freed, no reward, the day's
    started-job count is not refunded — same as Change). Recovery
-   carries over. This is a relocation, NOT a transfer: the Dex
+   carries over. This is a relocation, NOT a transfer: the Codex
    transferred count is not incremented. */
 var sanctMoveInstId=null;
 function moveDestinations(fromId){
@@ -13413,7 +13418,7 @@ function sanctMoveHTML(inst,fromId){
   var html='<div class="job-picker"><p class="sr-status" style="color:#d7e4d7">Move '+KINARI[inst.species].name+' to another attuned sanctuary so more residents can work at once.'
     +(job?' <b>Its current job will be cancelled</b> and the slot freed (no reward; today’s started-job count stays used).':'')
     +(kinariRecovering(inst)?' Recovery carries over.':'')
-    +' Relocation is not a transfer — the Dex transferred count does not change.</p>';
+    +' Relocation is not a transfer — the Codex transferred count does not change.</p>';
   if(!dests.length) html+='<p class="sr-status" style="color:var(--muted)">No other attuned sanctuary yet — attune another region (Crosshaven is always open) and residents can spread out.</p>';
   dests.forEach(function(destId){
     var res=residentsAt(destId).length, cap=sanctCapacity(destId);

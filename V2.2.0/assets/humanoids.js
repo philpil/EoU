@@ -64,7 +64,7 @@ var matCache = {};
 function mat(hex,kind){
   var key = kind+'|'+hex;
   if(matCache[key]) return matCache[key];
-  var o = { color:hex, vertexColors:true, roughness:.85, metalness:0, envMapIntensity:.45 };
+  var o = { color:hex, vertexColors:true, roughness:.85, side:THREE.DoubleSide, metalness:0, envMapIntensity:.45 };
   if(kind==='skin'){ o.roughness=.55; o.envMapIntensity=.55; if(window.ART&&ART.skinTex)o.map=ART.skinTex; }
   if(kind==='cloth'){ o.roughness=.94; o.envMapIntensity=.32; if(window.ART&&ART.fabricTex)o.map=ART.fabricTex; }
   if(kind==='leather'){ o.roughness=.66; o.envMapIntensity=.5; if(window.ART&&ART.leatherTex)o.map=ART.leatherTex; }

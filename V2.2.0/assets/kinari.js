@@ -41,7 +41,7 @@ var matCache = {};
 function mat(kind, hex){
   var key = kind+'|'+(hex||0);
   if(matCache[key]) return matCache[key];
-  var o = { color:0xffffff, vertexColors:true, roughness:.82, metalness:0, envMapIntensity:.42 };
+  var o = { color:0xffffff, vertexColors:true, roughness:.82, side:THREE.DoubleSide, metalness:0, envMapIntensity:.42 };
   if(kind==='fur'){ o.roughness=.88; } /* painted zones carry the fur; a strand map read as dark blotches at this scale */
   if(kind==='leaf'){ o.roughness=.85; o.side=THREE.DoubleSide; }
   if(kind==='hard'){ o.roughness=.55; o.envMapIntensity=.6; }

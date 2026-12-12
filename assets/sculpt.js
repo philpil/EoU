@@ -99,7 +99,13 @@ function union(list,k){ var f=list[0]; for(var i=1;i<list.length;i++) f=smin(f,l
    colours come from paint(x,y,z,nx,ny,nz,outColor). */
 function meshSDF(f, bounds, res, paint, cacheKey){
   return cached(cacheKey, function(){
-    var min=bounds[0], max=bounds[1];
+    // V6 hole fix: pad bounds by >1 cell so the surface never touches
+    // the grid boundary (boundary quads were dropped -> visible holes),
+    // and sample finer so thin features (fingers, ears, tails) survive.
+    res=Math.round(res*1.45)+2;
+    var _pad=Math.max(bounds[1][0]-bounds[0][0],bounds[1][1]-bounds[0][1],bounds[1][2]-bounds[0][2])/res*1.6;
+    var min=[bounds[0][0]-_pad,bounds[0][1]-_pad,bounds[0][2]-_pad];
+    var max=[bounds[1][0]+_pad,bounds[1][1]+_pad,bounds[1][2]+_pad];
     var sx=max[0]-min[0], sy=max[1]-min[1], sz=max[2]-min[2];
     var cell=Math.max(sx,sy,sz)/res;
     var nx=Math.max(2,Math.ceil(sx/cell)), ny=Math.max(2,Math.ceil(sy/cell)), nz=Math.max(2,Math.ceil(sz/cell));

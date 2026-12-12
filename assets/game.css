@@ -883,3 +883,59 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
 .tut-pulse{outline:3px solid var(--gold2) !important;outline-offset:3px;animation:tutPulse 1s ease-in-out infinite alternate}
 @keyframes tutPulse{from{box-shadow:0 0 0 2px rgba(242,201,107,.35)}to{box-shadow:0 0 0 9px rgba(242,201,107,.75)}}
 @media (prefers-reduced-motion: reduce){.tut-pulse{animation:none}}
+
+/* ---------- V2.4.0 HUD layout: no overlaps (Phil phone screenshot) ----------
+   The profile/health panel (196px, top-left) and the centred compass
+   (38vw) overlapped on portrait phones, and at tablet widths too.
+   Rule: the compass only sits top-centre when the screen is wide
+   enough for profile + compass + minimap side by side (>=980px).
+   Below that it stacks in the left column under the profile panel,
+   clear of the minimap / clock / weather / quest column on the
+   right and of the joystick / Band / Interact controls below. */
+#compassStrip{z-index:11}
+@media (max-width:979px){
+  #compassStrip{left:14px;right:auto;transform:none;top:calc(112px + env(safe-area-inset-top,0px));width:min(300px,52vw)}
+}
+@media (max-width:640px){
+  /* portrait phone: profile 8..204, compass under it, right column
+     (minimap/clock/weather/quest) starts at x=210 on a 390px phone */
+  #compassStrip{left:8px;top:calc(101px + env(safe-area-inset-top,0px));width:min(196px,50vw);height:32px}
+  .hud-topright{max-width:46vw}
+  #questMini,.quest-mini{max-width:100%}
+  .hud-clock{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+/* Short landscape phones (e.g. 844x390): shrink the top row and cap
+   the quest tracker so it cannot reach the Interact/Band controls,
+   and keep the compass in the left column clear of the joystick. */
+@media (max-height:520px){
+  .hud-topleft{top:8px;left:8px;width:206px !important;padding:7px 9px 8px !important}
+  #hudAvatarBtn{width:42px;height:42px;min-height:42px}
+  .hud-profile-hint{display:none}
+  #compassStrip{left:8px;top:calc(92px + env(safe-area-inset-top,0px));width:min(260px,34vw);height:30px}
+  .hud-topright{top:8px;right:8px;max-width:34vw}
+  #minimap{width:92px;height:92px}
+  .minimap-hint{display:none}
+  .hud-clock{font-size:11px;padding:2px 7px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #questToggleBtn{margin-top:4px;min-height:24px;padding:2px 9px}
+  .quest-mini{max-height:64px;overflow:hidden}
+  .quest-box{max-height:96px;overflow:hidden;padding:8px 11px;margin-top:6px}
+  .quest-box p{font-size:12.5px;line-height:1.35}
+  #joystick{width:112px;height:112px;left:12px;bottom:calc(12px + var(--bottom-pad))}
+  #sprintBtn{left:30px;bottom:calc(132px + var(--bottom-pad));width:70px;height:52px}
+  #interactBtn{width:76px;height:76px;right:12px;bottom:calc(12px + var(--bottom-pad))}
+  #bandMenuBtn{width:56px;height:56px;bottom:calc(12px + var(--bottom-pad))}
+  .toast{top:52px;max-width:56vw}
+}
+@media (max-height:520px) and (min-width:980px){
+  #compassStrip{left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px))}
+}
+@media (max-width:979px){
+  .saved-indicator{left:14px;top:calc(150px + env(safe-area-inset-top,0px));transform:translateY(-6px)}
+  .saved-indicator.show{transform:translateY(0)}
+}
+@media (max-width:640px){.saved-indicator{left:8px;top:calc(140px + env(safe-area-inset-top,0px))}}
+@media (max-height:520px){.saved-indicator{top:calc(128px + env(safe-area-inset-top,0px))}}
+@media (min-width:980px){
+  /* desktop: compass sits below the top menu bar, not behind it */
+  #compassStrip{top:calc(64px + env(safe-area-inset-top,0px))}
+}

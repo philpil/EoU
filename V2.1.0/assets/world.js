@@ -59,16 +59,54 @@ window.__testSprintToggle=function(){
 var cds={strike:0, skill:0, surge:0};
 
 function labelSprite(text, color, scale){
-  var c=document.createElement('canvas'); c.width=512; c.height=96;
-  var g=c.getContext('2d'); g.font='bold 44px sans-serif'; g.textAlign='center';
-  g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=8; g.fillStyle=color||'#fff'; g.fillText(text,256,58);
+  /* Measured and sized to the text (Phil playtest: long labels were
+     cut off at both ends by the fixed 512px canvas). Very long
+     labels wrap to two balanced lines; the sprite plane grows with
+     the canvas, capped so a long name never becomes a billboard. */
+  var measure=document.createElement('canvas').getContext('2d');
+  measure.font='bold 44px sans-serif';
+  var lines=[String(text)];
+  if(measure.measureText(lines[0]).width>860){
+    var words=lines[0].split(' '), best=null;
+    for(var wi=1;wi<words.length;wi++){
+      var a=words.slice(0,wi).join(' '), b=words.slice(wi).join(' ');
+      var score=Math.max(measure.measureText(a).width,measure.measureText(b).width);
+      if(!best||score<best.score) best={score:score,lines:[a,b]};
+    }
+    if(best) lines=best.lines;
+  }
+  var maxW=0;
+  lines.forEach(function(ln){ maxW=Math.max(maxW,measure.measureText(ln).width); });
+  var fontPx=44;
+  if(maxW>980){ fontPx=Math.max(26,Math.floor(44*980/maxW)); }
+  var c=document.createElement('canvas');
+  c.width=Math.min(1024,Math.ceil(maxW*(fontPx/44))+40);
+  c.height=lines.length>1?152:96;
+  var g=c.getContext('2d'); g.font='bold '+fontPx+'px sans-serif'; g.textAlign='center';
+  g.shadowColor='rgba(0,0,0,.9)'; g.shadowBlur=8; g.fillStyle=color||'#fff';
+  if(lines.length>1){ g.fillText(lines[0],c.width/2,58); g.fillText(lines[1],c.width/2,58+fontPx+10); }
+  else g.fillText(lines[0],c.width/2,60);
   var tex=new THREE.CanvasTexture(c);
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
-  var s = scale||7; sp.scale.set(s, s*0.1875, 1);
-  sp.userData.labelBase={w:s, h:s*0.1875};
+  var s=scale||7;
+  var w=Math.min(s*2.3, s*c.width/512), h=w*c.height/c.width;
+  sp.scale.set(w,h,1);
+  sp.userData.labelBase={w:w,h:h};
+  sp.userData.labelText=String(text);
+  sp.userData.labelLines=lines.length;
   LABEL_SPRITES.push(sp);
   return sp;
 }
+window.__labelAudit=function(){
+  var longest=null;
+  LABEL_SPRITES.forEach(function(sp){
+    var txt=sp.userData.labelText||'';
+    if(!longest||txt.length>longest.text.length)
+      longest={text:txt,lines:sp.userData.labelLines,w:+sp.userData.labelBase.w.toFixed(2),h:+sp.userData.labelBase.h.toFixed(2)};
+  });
+  return {count:LABEL_SPRITES.length,longest:longest,
+    wrapped:LABEL_SPRITES.filter(function(sp){ return sp.userData.labelLines>1; }).length};
+};
 /* A THREE.Sprite is sized in world units, so a label authored to read
    well from down the road balloons until it fills the screen and clips
    when the player walks right up to it. Every frame, each label is
@@ -1916,7 +1954,46 @@ function makeSanctuary(x, z, colorHex, big, name, regionId){
       entry.satellites.push({mat:sm2, region:REGIONS[si].id, color:KINARI[REGIONS[si].kinari].color});
     }
   }
+  /* V3 sanctuary dressing: accent banners on poles, offering
+     bowls, lantern posts and a flower ring — emissive only, no
+     new lights; crystal/trim/roof recolouring untouched */
+  (function archSanct(){
+    var accentM=ART.std(colorHex,{rough:.92,map:ART.fabricTex});
+    var poleM=ART.woodMat(0x6b4a2a,.85);
+    var lantM=ART.std(0xffd98a,{rough:.4,emissive:0xa86f14,emissiveIntensity:.85});
+    [-1,1].forEach(function(sd){
+      var px=sd*(R+1.7), pz=R*.55;
+      var pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,4.4,7),poleM);
+      pole.position.set(px,2.2,pz); pole.castShadow=true; g.add(pole);
+      var ban=new THREE.Mesh(new THREE.BoxGeometry(.95,1.9,.07),accentM);
+      ban.position.set(px+sd*.52,3.35,pz); g.add(ban);
+      var fin2=new THREE.Mesh(new THREE.OctahedronGeometry(.16),goldMat);
+      fin2.position.set(px,4.55,pz); g.add(fin2);
+    });
+    for(var li=0;li<4;li++){
+      var la=li/4*Math.PI*2+.78, lx=Math.cos(la)*(R+1.15), lz=Math.sin(la)*(R+1.15);
+      var lp=new THREE.Mesh(new THREE.CylinderGeometry(.06,.09,2.3,7),poleM);
+      lp.position.set(lx,1.15,lz); lp.castShadow=true; g.add(lp);
+      var lg2=new THREE.Mesh(new THREE.BoxGeometry(.3,.4,.3),lantM);
+      lg2.position.set(lx,2.5,lz); g.add(lg2);
+      var cap2=new THREE.Mesh(new THREE.ConeGeometry(.34,.3,4),poleM);
+      cap2.position.set(lx,2.85,lz); cap2.rotation.y=Math.PI/4; g.add(cap2);
+    }
+    [-1.35,1.35].forEach(function(bx){
+      var bowl=new THREE.Mesh(new THREE.CylinderGeometry(.42,.24,.3,10),stoneDarkMat);
+      bowl.position.set(bx,1.18,R-1.9); g.add(bowl);
+      var offer=new THREE.Mesh(new THREE.SphereGeometry(.3,9,7),accentM);
+      offer.scale.y=.55; offer.position.set(bx,1.36,R-1.9); g.add(offer);
+    });
+    for(var fi4=0;fi4<14;fi4++){
+      var fa2=fi4/14*Math.PI*2+.2;
+      var fl2=new THREE.Mesh(new THREE.IcosahedronGeometry(.15,0),
+        ART.std([0xffffff,0xf2c14e,colorHex][fi4%3],{rough:.7}));
+      fl2.position.set(Math.cos(fa2)*(R+.75),.32,Math.sin(fa2)*(R+.75)); g.add(fl2);
+    }
+  })();
   sanctuaries.push(entry);
+  archTag(g);
   var label = labelSprite(name, '#ffe9a3', big ? 15 : 11); label.position.y = big ? 8.6 : 7.9; g.add(label);
   g.position.set(x, groundY(x, z), z); scene.add(g);
   colliders.push({x:x, z:z, r:big ? 5.2 : 4.4});
@@ -3280,6 +3357,7 @@ function buildWorldDetail(){
     else { var d = findDry(x, z, tx, tz); px = d[0]; pz = d[1]; }
     var g = new THREE.Group();
     g.position.set(px, py !== null ? py : groundY(px, pz), pz);
+    archTag(g); /* V3: landmark architecture merges by material */
     scene.add(g);
     detailPlaces.push({name:name, x:px, z:pz, mode:mode || 'dry'});
     return g;
@@ -3939,6 +4017,7 @@ async function initWorld(){
     if(typeof buildBatch6World==='function') buildBatch6World();
     if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     applyMaterialStandard(scene);
+    mergeArchStatic(); archLoadProps();
     if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
     startGameLoop(); return;
   }
@@ -4271,6 +4350,7 @@ async function initWorld(){
       // into the moat — the deck is carried, not a floating slab.
       for(var rp3=-48; rp3<=48; rp3+=8){ [-4.1,4.1].forEach(function(off){ var rpost=new THREE.Mesh(new THREE.BoxGeometry(.22,1.05,.22), woodD); rpost.position.set(off,.95,rp3); bg.add(rpost); }); }
       [-38,-13,13,38].forEach(function(pz3){ var pier=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.5,3.6,8), stoneM2); pier.position.set(0,-1.5,pz3); bg.add(pier); });
+      archTag(bg);
       bg.position.set(Math.sin(ang)*177, LAND_LIFT, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
       foamDisc(Math.sin(ang)*177, Math.cos(ang)*177, 6.4, .07, .5); // foam swirling where the bridge crosses the moat
     });
@@ -4309,6 +4389,7 @@ async function initWorld(){
     var wallSegCount=0;
     var wallSegPts=[]; // every visible wall piece (segments + gate cheeks), for __testCastle's gap check
     window.__wallSegPts=wallSegPts;
+    var wallGroup=new THREE.Group(); archTag(wallGroup); scene.add(wallGroup);
     (function buildWall(){
       var step=0.098, WALL_H=6.4;
       for(var a=0; a<Math.PI*2-0.001; a+=step){
@@ -4316,9 +4397,9 @@ async function initWorld(){
         if(distToRoadLine(mx, mz)<8.6) continue; // a gate opening
         var segLen=2*WALL_R*Math.sin(step/2)+0.7, gy=groundY(mx, mz);
         var seg=new THREE.Mesh(unitBox, wallMat);
-        seg.scale.set(segLen, WALL_H, 2.4); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=-mid-Math.PI/2; scene.add(seg);
+        seg.scale.set(segLen, WALL_H, 2.4); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=-mid-Math.PI/2; wallGroup.add(seg);
         var par=new THREE.Mesh(unitBox, trimMat);
-        par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; scene.add(par);
+        par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; wallGroup.add(par);
         wallSegPts.push({x:mx, z:mz, len:segLen});
         wallSegCount++;
       }
@@ -4353,7 +4434,7 @@ async function initWorld(){
       var rim=new THREE.Mesh(towerRimGeo, trimMat); rim.scale.set(rr, 1, rr); rim.position.y=h-.35; g.add(rim);
       var roof=new THREE.Mesh(towerRoofGeo, slateMat); roof.scale.set(rr, 1, rr); roof.position.y=h+.8; g.add(roof);
       var fin=new THREE.Mesh(new THREE.OctahedronGeometry(.32), goldMat); fin.position.y=h+2.1; g.add(fin);
-      g.position.set(x, groundY(x, z), z); scene.add(g);
+      archTag(g); g.position.set(x, groundY(x, z), z); scene.add(g);
       colliders.push({x:x, z:z, r:rr+.5});
       return g;
     }
@@ -4408,9 +4489,9 @@ async function initWorld(){
         var cx2=Math.cos(ca)*(WALL_R+.06), cz2=Math.sin(ca)*(WALL_R+.06);
         var cgy=groundY(cx2, cz2);
         var cheek=new THREE.Mesh(unitBox, wallMat);
-        cheek.scale.set(cLen, 6.4, 2.55); cheek.position.set(cx2, cgy+6.4/2-.5, cz2); cheek.rotation.y=-ca-Math.PI/2; scene.add(cheek);
+        cheek.scale.set(cLen, 6.4, 2.55); cheek.position.set(cx2, cgy+6.4/2-.5, cz2); cheek.rotation.y=-ca-Math.PI/2; wallGroup.add(cheek);
         var cpar=new THREE.Mesh(unitBox, trimMat);
-        cpar.scale.set(cLen, .8, 3.25); cpar.position.set(cx2, cgy+6.4-.1, cz2); cpar.rotation.y=-ca-Math.PI/2; scene.add(cpar);
+        cpar.scale.set(cLen, .8, 3.25); cpar.position.set(cx2, cgy+6.4-.1, cz2); cpar.rotation.y=-ca-Math.PI/2; wallGroup.add(cpar);
         wallSegPts.push({x:cx2, z:cz2, len:cLen});
         [-cLen/4, 0, cLen/4].forEach(function(off){
           var a2=ca + off/WALL_R;
@@ -4427,7 +4508,7 @@ async function initWorld(){
         [[-.45,.95,.1],[.4,1.02,-.12],[.02,1.12,.28]].forEach(function(fp, fi2){
           var fl=new THREE.Mesh(flowerGeo, flowerMats[(gi+fi2)%3]); fl.position.set(fp[0], fp[1], fp[2]); pg.add(fl);
         });
-        pg.position.set(px, pgy, pz); pg.rotation.y=Math.atan2(gd.ux, gd.uz); scene.add(pg);
+        archTag(pg); pg.position.set(px, pgy, pz); pg.rotation.y=Math.atan2(gd.ux, gd.uz); scene.add(pg);
         colliders.push({x:px, z:pz, r:1.15});
       });
       var g=new THREE.Group();
@@ -4450,8 +4531,13 @@ async function initWorld(){
       [-1,1].forEach(function(sd2){
         var ban=new THREE.Mesh(new THREE.PlaneGeometry(1.15*s, 2.3*s), bannerMats[gi%2]);
         ban.position.set(sd2*3.3*s, 4.1*s, 1.72); g.add(ban);
+        /* V3 gate lanterns (emissive only) */
+        var gl2=new THREE.Mesh(unitBox, ART.std(0xffd98a,{rough:.4,emissive:0xa86f14,emissiveIntensity:.95}));
+        gl2.scale.set(.34*s,.48*s,.34*s); gl2.position.set(sd2*4.6*s,4.9*s,1.85); g.add(gl2);
+        var gcap=new THREE.Mesh(new THREE.ConeGeometry(.34*s,.3*s,4), slateMat);
+        gcap.position.set(sd2*4.6*s,5.3*s,1.85); gcap.rotation.y=Math.PI/4; g.add(gcap);
       });
-      g.position.set(gx, gy, gz); g.rotation.y=Math.atan2(gd.ux, gd.uz);
+      archTag(g); g.position.set(gx, gy, gz); g.rotation.y=Math.atan2(gd.ux, gd.uz);
       scene.add(g);
       if(gd.id!=='azure'){ // the south gate is the Grand Gate — its label rides in CH_SUBS
         var gl=labelSprite(gd.name+' Gate', '#dff5e9', 6.5);
@@ -4496,7 +4582,7 @@ async function initWorld(){
       var ban2=new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.6), bannerMats[sd3<0? 0 : 1]);
       ban2.position.set(sd3*1.9, 3.6, 12.24); cit.add(ban2);
     });
-    cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
+    archTag(cit); cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
     colliders.push({x:27, z:-27, r:12.5});
     // The plaza fountain — the board reference's centrepiece (a
     // circular fountain plaza): a dressed-stone basin ring with a
@@ -4515,7 +4601,7 @@ async function initWorld(){
       var bowl=new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.15, .5, 16), trimMat); bowl.position.y=2.45; fg.add(bowl);
       var bwater=new THREE.Mesh(new THREE.CircleGeometry(1.5, 16), waterM); bwater.rotation.x=-Math.PI/2; bwater.position.y=2.68; bwater.name='ground'; fg.add(bwater);
       var fstar=new THREE.Mesh(new THREE.OctahedronGeometry(.5), goldMat); fstar.position.y=3.6; fstar.userData.baseY=3.6; fg.add(fstar); sanctuaryCrystals.push(fstar);
-      fg.position.set(fx, fgy, fz); scene.add(fg);
+      archTag(fg); fg.position.set(fx, fgy, fz); scene.add(fg);
       colliders.push({x:fx, z:fz, r:5.3});
       var flab=labelSprite('Compass Fountain', '#dff5e9', 6.5); flab.position.set(fx, fgy+6.4, fz); scene.add(flab);
     })();
@@ -4528,7 +4614,7 @@ async function initWorld(){
       var hull=new THREE.Mesh(new THREE.BoxGeometry(1.7,.7,4.4), woodD); hull.position.y=.15; boat.add(hull);
       var mast=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,6), woodD); mast.position.y=2; boat.add(mast);
       var sail=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.2), new THREE.MeshLambertMaterial({color:0xf2ead6, side:THREE.DoubleSide})); sail.position.set(.45,2.1,0); boat.add(sail);
-      boat.position.set(bp3[0], .05, bp3[1]); boat.rotation.y=.4; scene.add(boat);
+      archTag(boat); boat.position.set(bp3[0], .05, bp3[1]); boat.rotation.y=.4; scene.add(boat);
     });
     var harLab=labelSprite('Crosshaven Harbour', '#bff0dd', 9); harLab.position.set(0, 4.5, 200); scene.add(harLab);
     // Canals — real channels cut across the plaza island, not flat
@@ -4565,7 +4651,7 @@ async function initWorld(){
       [-33,33].forEach(function(eoff){
         var cap=new THREE.Mesh(new THREE.BoxGeometry(.55,.17,3.55), stoneM2); cap.position.set(eoff,.1,0); cg.add(cap);
       });
-      cg.position.set(cn2[0], groundY(cn2[0], cn2[1]), cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
+      archTag(cg); cg.position.set(cn2[0], groundY(cn2[0], cn2[1]), cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
     });
     // Crosshaven facilities — the places the key art names: market
     // stalls on Market Street, the Research Hub tower, and the
@@ -4575,21 +4661,21 @@ async function initWorld(){
       var counter=new THREE.Mesh(new THREE.BoxGeometry(3.4,1,1.6), woodM); counter.position.y=.5; stall.add(counter);
       var awn=new THREE.Mesh(new THREE.BoxGeometry(3.8,.14,2.2), new THREE.MeshLambertMaterial({color:si2? 0x2e6b4f : 0xb8432c})); awn.position.y=2.15; awn.rotation.z=.06; stall.add(awn);
       [-1.6,1.6].forEach(function(px9){ var pole2=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,2.2,6), woodD); pole2.position.set(px9,1.1,.8); stall.add(pole2); });
-      stall.position.set(sp2[0], groundY(sp2[0],sp2[1]), sp2[1]); stall.rotation.y=.5; scene.add(stall);
+      archTag(stall); stall.position.set(sp2[0], groundY(sp2[0],sp2[1]), sp2[1]); stall.rotation.y=.5; scene.add(stall);
       colliders.push({x:sp2[0], z:sp2[1], r:2.2});
     });
     var hub=new THREE.Group();
     var hubBase=new THREE.Mesh(new THREE.BoxGeometry(5,6.5,5), stoneM2); hubBase.position.y=3.25; hub.add(hubBase);
     var hubRoof=new THREE.Mesh(new THREE.ConeGeometry(3.9,2.4,4), new THREE.MeshLambertMaterial({color:0x2e4a6b})); hubRoof.position.y=7.7; hubRoof.rotation.y=Math.PI/4; hub.add(hubRoof);
     var hubOrb=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x9fd8e8, emissive:0x2c5a74})); hubOrb.position.y=9.6; hubOrb.userData.baseY=9.6; hub.add(hubOrb); sanctuaryCrystals.push(hubOrb);
-    hub.position.set(72, groundY(72,78), 78); scene.add(hub);
+    archTag(hub); hub.position.set(72, groundY(72,78), 78); scene.add(hub);
     colliders.push({x:72, z:78, r:4});
     var ship=new THREE.Group();
     var balloon=new THREE.Mesh(new THREE.SphereGeometry(3.1,14,12), new THREE.MeshLambertMaterial({color:0xb8432c})); balloon.scale.set(1.45,.85,.85); balloon.position.y=6.4; ship.add(balloon);
     var gondola=new THREE.Mesh(new THREE.BoxGeometry(4.6,.9,1.5), woodD); gondola.position.y=3.4; ship.add(gondola);
     [-1.6,1.6].forEach(function(rx9){ var rope=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,2.6,5), woodD); rope.position.set(rx9,4.9,0); ship.add(rope); });
     var mastP=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.2,6), woodD); mastP.position.y=1.6; ship.add(mastP);
-    ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
+    archTag(ship); ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
     colliders.push({x:-81, z:-87, r:2.6});
     // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
     CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : 4.6, cs[2]); scene.add(lb); });
@@ -4827,6 +4913,32 @@ async function initWorld(){
       wg.position.set(wx, 2.25, wz); wg.rotation.y = ry; h.add(wg);
     }
     window_(1.05, 2.03, 0); window_(-1.55, -2.03, Math.PI); window_(2.33, .4, Math.PI/2); window_(-2.33, -.6, -Math.PI/2);
+    /* V3 cottage dressing: shutters + flower box on the front
+       window, a woodpile by the side wall, stepping stones to the
+       door, hanging lantern by the awning */
+    [-.52,.52].forEach(function(sx){
+      var shut=new THREE.Mesh(new THREE.BoxGeometry(.34,.95,.06),awnM);
+      shut.position.set(1.05+sx,2.25,2.06); h.add(shut);
+    });
+    var fbox=new THREE.Mesh(new THREE.BoxGeometry(1.0,.22,.3),timberM); fbox.position.set(1.05,1.62,2.14); h.add(fbox);
+    [-.32,0,.32].forEach(function(fx2,fi3){
+      var fl=new THREE.Mesh(new THREE.IcosahedronGeometry(.13,0),
+        ART.std([0xe2703a,0xf2c14e,0xe2547a][fi3%3],{rough:.7}));
+      fl.position.set(1.05+fx2,1.82,2.16); h.add(fl);
+    });
+    for(var lg=0;lg<6;lg++){
+      var log=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,1.15,7),timberM);
+      log.rotation.x=Math.PI/2;
+      log.position.set(2.62,.32+Math.floor(lg/3)*.27,-1.15+(lg%3)*.3); h.add(log);
+    }
+    [[-.8,3.15],[-.72,3.95],[-.84,4.75]].forEach(function(sp3){
+      var stone2=new THREE.Mesh(new THREE.CylinderGeometry(.42,.48,.1,9),foundM);
+      stone2.position.set(sp3[0],.1,sp3[1]); h.add(stone2);
+    });
+    var hlant=new THREE.Mesh(new THREE.BoxGeometry(.24,.34,.24),
+      ART.std(0xffd98a,{rough:.4,emissive:0xa86f14,emissiveIntensity:.9}));
+    hlant.position.set(.15,2.45,2.42); h.add(hlant);
+    archTag(h);
     h.position.set(x, groundY(x, z) - .12, z); h.rotation.y = rot; scene.add(h);
     colliders.push({x:x, z:z, r:3.4});
     (window.__housePts = window.__housePts || []).push([x, z]);
@@ -5273,6 +5385,7 @@ async function initWorld(){
   if(typeof buildBatch6World==='function') buildBatch6World();
   if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     applyMaterialStandard(scene);
+    mergeArchStatic(); archLoadProps();
 
   // Drifting motes
   var pGeo=new THREE.BufferGeometry(); var pos=[];
@@ -7981,6 +8094,11 @@ function drawFullMap(){
   // space. Region names are drawn first, so in the dense corners —
   // Embercrag, Frostmere, Skyridge — the small labels move, not them.
   var placedRects=[];
+  /* Zoom tiers (Phil playtest): far = regions/towns/Crosshaven only;
+     mid adds sanctuary names, landmarks and named places; close
+     adds city sub-places, transition zones and minor POIs.
+     Player, waypoint and quest markers always draw. */
+  var fmTier=fmZoom<1.35?0:(fmZoom<2.2?1:2);
   function label(text, x, z, size, color, dy, align, hideCrowded){
     label.hideCrowded=!!hideCrowded;
     g.font='700 '+size+'px "Source Sans 3", sans-serif';
@@ -8077,11 +8195,11 @@ function drawFullMap(){
     diamond(r.x, r.z, attuned ? '#f2c96b' : '#9aa39c', 10);
     if(!known){
       label('???', r.x, r.z, 34, '#e8eef2', 48);
-      label('🔒 Unvisited region', r.x, r.z, 16, '#c8d4c8', 78);
+      if(fmTier>=1) label('🔒 Unvisited region', r.x, r.z, 16, '#c8d4c8', 78);
       return;
     }
     var ny=label(r.name, r.x, r.z, 30, '#ffffff', 46);
-    label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+28);
+    if(fmTier>=1) label(r.affinity+' Sanctuary'+(attuned?' · attuned':''), r.x, r.z, 17, attuned ? '#f2c96b' : '#c8d4c8', (ny-Y(r.z))+28);
   });
   // Crosshaven's castle — the wall ring with a gap at every gate,
   // gold gate markers, and the keep, as they stand in the world (the
@@ -8099,7 +8217,7 @@ function drawFullMap(){
   g.strokeStyle='#ffffff'; g.lineWidth=2; g.beginPath(); g.arc(C, C, 15, 0, 7); g.stroke();
   placedRects.push({l:C-17, t:C-17, r:C+17, b:C+17}); // the city marker is an obstacle too
   var cy2=label('Crosshaven', 0, 0, 30, '#bff0dd', 44);
-  label('Great Sanctuary', 0, 0, 17, '#bff0dd', (cy2-Y(0))+26);
+  if(fmTier>=1) label('Great Sanctuary', 0, 0, 17, '#bff0dd', (cy2-Y(0))+26);
   // Player position — placed early, so the "You" label stays with its
   // marker and the place labels arrange themselves around it
   if(playerMesh){
@@ -8140,7 +8258,7 @@ function drawFullMap(){
   landmarks.forEach(function(l){
     if(typeof mapKnown==='function' && l.region && !mapKnown(l.region)) return;
     diamond(l.x, l.z, '#ffe9a3', 7);
-    label(l.name, l.x, l.z, 17, '#ffe9a3', 24);
+    if(fmTier>=1) label(l.name, l.x, l.z, 17, '#ffe9a3', 24);
   });
   // Sub-locations — last, so their labels fill the gaps that remain;
   // every sub dot is an obstacle too, so text never sits on a marker
@@ -8152,10 +8270,12 @@ function drawFullMap(){
   });
   REGIONS.forEach(function(r){
     if(typeof mapKnown==='function' && !mapKnown(r.id)) return;
-    r.subs.forEach(function(sb){
+    r.subs.forEach(function(sb, sbi){
       var sx=r.x+sb[1], sz=r.z+sb[2];
-      dot(sx, sz, '#ffffff', 4);
-      label(sb[0], sx, sz, 18, '#eef3ec', -12);
+      var isTown=sbi===(typeof r.townSub==='number'?r.townSub:1);
+      if(!isTown&&fmTier<1) return; /* minor places wait for mid zoom */
+      dot(sx, sz, '#ffffff', isTown?5:4);
+      label(sb[0], sx, sz, isTown?20:18, '#eef3ec', -12);
     });
   });
   // Crosshaven's own places
@@ -8164,10 +8284,10 @@ function drawFullMap(){
   // the four city labels and their neighbours arrange around the
   // markers instead of piling onto them and each other.
   CH_SUBS.forEach(function(cs){ placedRects.push({l:X(cs[1])-8, t:Y(cs[2])-8, r:X(cs[1])+8, b:Y(cs[2])+8}); });
-  CH_SUBS.forEach(function(cs){ dot(cs[1], cs[2], '#bff0dd', 4); label(cs[0], cs[1], cs[2], 16, '#dff5e9', -14, 'center', true); });
-  if(typeof mapKnown!=='function' || mapKnown('skyridge')) label('Aerlith', 0, -450, 16, '#eaf6ff', -64);
+  if(fmTier>=2) CH_SUBS.forEach(function(cs){ dot(cs[1], cs[2], '#bff0dd', 4); label(cs[0], cs[1], cs[2], 16, '#dff5e9', -14, 'center', true); });
+  if(fmTier>=2&&(typeof mapKnown!=='function' || mapKnown('skyridge'))) label('Aerlith', 0, -450, 16, '#eaf6ff', -64);
   // Border transition zones where regions meet
-  TRANSITIONS.forEach(function(tz){ var tr=regionAt(tz[1],tz[2]); if(typeof mapKnown==='function' && tr && !mapKnown(tr.id)) return; dot(tz[1], tz[2], '#d9e8cf', 3.5); label(tz[0], tz[1], tz[2], 15, '#cfe0bd', -12, 'center', true); });
+  if(fmTier>=2) TRANSITIONS.forEach(function(tz){ var tr=regionAt(tz[1],tz[2]); if(typeof mapKnown==='function' && tr && !mapKnown(tr.id)) return; dot(tz[1], tz[2], '#d9e8cf', 3.5); label(tz[0], tz[1], tz[2], 15, '#cfe0bd', -12, 'center', true); });
   if(typeof drawBatch4FullMap==='function'){ try{ drawBatch4FullMap(g, X, Y, scale, label, dot, diamond); }catch(e){} }
   g.restore();
   // Scale bar (screen space, zoom-aware): 200 world metres.
@@ -8191,14 +8311,14 @@ function openFullMap(){
   fmSanctSel=null;
   var pop0=byId('fmSanctPop'); if(pop0) pop0.classList.remove('show');
   var m=byId('fullMap'); if(!m) return;
-  m.classList.add('open'); refreshWaypointUI(); if(typeof updateFmQuestPanel==='function') updateFmQuestPanel(true); drawFullMap();
+  m.classList.add('open'); document.body.classList.add('fullmap-open'); refreshWaypointUI(); if(typeof updateFmQuestPanel==='function') updateFmQuestPanel(true); drawFullMap();
   if(fullMapTimer) clearInterval(fullMapTimer);
   fullMapTimer=setInterval(drawFullMap, 450);
 }
 function closeFullMap(){
   fmSanctSel=null;
   var pop0=byId('fmSanctPop'); if(pop0) pop0.classList.remove('show');
-  var m=byId('fullMap'); if(m) m.classList.remove('open');
+  var m=byId('fullMap'); if(m) m.classList.remove('open'); document.body.classList.remove('fullmap-open');
   if(fullMapTimer){ clearInterval(fullMapTimer); fullMapTimer=null; }
 }
 (function initFullMap(){
@@ -10453,11 +10573,12 @@ function b4MarkerPts(){
   return pts;
 }
 function drawBatch4FullMap(g,X,Y,scale,label,dot,diamond){
+  var fmTierB=(typeof fmZoom!=='undefined'&&fmZoom<1.35)?0:1;
   b4MarkerPts().forEach(function(p){
     if(p.region&&!mapKnown(p.region)) return;
     if(p.kind==='waypoint'){ diamond(p.x,p.z,p.on?'#f2c96b':'#8fa39a',7); }
-    else if(p.kind==='flight'){ dot(p.x,p.z,'#bfe8ff',5); label('🕊',p.x,p.z,16,'#bfe8ff',-10); }
-    else if(p.kind==='restoration'){ dot(p.x,p.z,p.on?'#7fc97f':'#c9a86a',5); label(p.on?'🌱':'🌱?',p.x,p.z,15,'#d8f0d0',-10); }
+    else if(p.kind==='flight'){ dot(p.x,p.z,'#bfe8ff',5); if(fmTierB>=1) label('🕊',p.x,p.z,16,'#bfe8ff',-10); }
+    else if(p.kind==='restoration'){ dot(p.x,p.z,p.on?'#7fc97f':'#c9a86a',5); if(fmTierB>=1) label(p.on?'🌱':'🌱?',p.x,p.z,15,'#d8f0d0',-10); }
     else if(p.kind==='sea'){ dot(p.x,p.z,'#7fd4e8',4.5); }
     else if(p.kind==='airship'){ dot(p.x,p.z,'#ffd9a3',4.5); }
   });
@@ -10703,11 +10824,12 @@ function buildBatch4World(){
     var cm=b4Mat(0x8fa39a,{rough:.25,emissive:accent,ei:.12,flat:true});
     var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.95),cm);
     cry.position.y=3.1; cry.scale.y=1.55; cry.castShadow=true; g.add(cry);
+    cry.userData.noMerge=true; /* recoloured/animated on activation */
     b4CrystalMats[w.id]={mat:cm,mesh:cry,accent:accent};
     var ring=new THREE.Mesh(new THREE.TorusGeometry(1.5,.07,8,28),B4_GOLD);
     ring.position.y=3.1; ring.rotation.x=Math.PI/2.4; g.add(ring);
     var lb=labelSprite('◇ '+w.name.replace(' Resonance Waypoint',' Waypoint'),'#ffe9a3',7); lb.position.y=5.6; g.add(lb);
-    scene.add(g);
+    archTag(g); scene.add(g);
     colliders.push({x:w.x,z:w.z,r:2.2});
     window.__b4Waypoints.push(w);
     window.__b4Interact.push({x:w.x,z:w.z,kind:'waypoint',ref:w,icon:'◇',
@@ -10727,7 +10849,7 @@ function buildBatch4World(){
     var flag=b4Box(g,b4Mat(accent,{rough:.8}),1.5,.85,.06,.85,3.9,0); flag.rotation.z=.05;
     b4Box(g,B4_WOOD_D,1.5,.8,.7,0,.8,1.25);
     var lb=labelSprite('🕊 '+f.name,'#bfe8ff',7); lb.position.y=6.0; g.add(lb);
-    scene.add(g);
+    archTag(g); scene.add(g);
     colliders.push({x:f.x,z:f.z,r:1.4});
     window.__b4Flights.push(f);
     // keeper stands beside the roost (talk opens the flight cards)
@@ -10752,7 +10874,7 @@ function buildBatch4World(){
     b4Box(g,b4Mat(0xb8432c,{rough:.8}),1.7,1.0,.06,.95,6.25,0);
     b4Cyl(g,B4_STONE,1.6,1.9,.45,12,0,.22,0);
     var lb=labelSprite('🎈 '+p.name,'#ffd9a3',7); lb.position.y=8.6; g.add(lb);
-    scene.add(g); colliders.push({x:p.x,z:p.z,r:1.2});
+    archTag(g); scene.add(g); colliders.push({x:p.x,z:p.z,r:1.2});
     window.__b4Interact.push({x:p.x,z:p.z,kind:'airship',ref:p,icon:'🎈',
       label:function(){ return 'Board airship'; }, sub:function(){ return p.name+' — routes from 18 silver coins'; }});
   });
@@ -10764,7 +10886,7 @@ function buildBatch4World(){
     b4Cyl(g,B4_WOOD,.13,.18,3.6,8,1.7,2.2,0);
     b4Box(g,b4Mat(0x2196c9,{rough:.8}),1.3,.8,.06,2.35,3.55,0);
     var lb=labelSprite('⛵ '+p.name,'#bff0dd',7); lb.position.y=5.0; g.add(lb);
-    scene.add(g); colliders.push({x:p.x,z:p.z,r:1.3});
+    archTag(g); scene.add(g); colliders.push({x:p.x,z:p.z,r:1.3});
     window.__b4Interact.push({x:p.x,z:p.z,kind:'sea',ref:p,icon:'⛵',
       label:function(){ return 'Board boat'; }, sub:function(){ return p.name+' — sea routes from 8 silver coins'; }});
   });
@@ -10869,7 +10991,7 @@ function buildGrowthAndSignposts(){
       planters.setMatrixAt(pi,dummy.matrix);
     }
     g.add(planters);
-    g.visible=false; scene.add(g); b4GrowthGroups.push(g);
+    g.visible=false; archTag(g); scene.add(g); b4GrowthGroups.push(g);
   }
   // Region town dressing: bunting + planters once attuned / honoured
   REGIONS.forEach(function(r){
@@ -10883,7 +11005,7 @@ function buildGrowthAndSignposts(){
       b4Cyl(pole,b4Mat(0xa85f3c,{rough:.9}),.55,.42,.7,9,.8,.35,.5);
       g.add(pole);
     }
-    g.visible=false; scene.add(g); b4TownGroups[r.id]=g;
+    g.visible=false; archTag(g); scene.add(g); b4TownGroups[r.id]=g;
   });
   // Signposts: Crosshaven gates + road midpoints, with distances
   REGIONS.forEach(function(r){
@@ -10895,8 +11017,11 @@ function buildGrowthAndSignposts(){
       b4Cyl(g,B4_WOOD_D,.12,.16,3.1,7,0,1.55,0);
       var board=b4Box(g,B4_WOOD,2.5,.62,.1,0,2.65,0); board.rotation.z=.03;
       b4Box(g,B4_GOLD,.24,.24,.14,0,3.25,0);
+      /* V3: second finger board + hanging lantern */
+      var board2=b4Box(g,B4_WOOD,2.1,.55,.1,-.2,1.95,0); board2.rotation.z=-.04;
+      b4Box(g,b4Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.05,2.95,.18);
       var lb=labelSprite(sp[2],'#ffe9a3',6.5); lb.position.y=3.9; g.add(lb);
-      scene.add(g); colliders.push({x:d[0],z:d[1],r:.7});
+      archTag(g); scene.add(g); colliders.push({x:d[0],z:d[1],r:.7});
     });
   });
 }
@@ -12248,6 +12373,159 @@ function batch6QuestDefs(){
   return out;
 }
 
+
+/* ============================================================
+   V3 ARCHITECTURE & PROPS (overhaul stage, V2.1.0)
+   Approach: merged in-code geometry for buildings (async GLB
+   swap-in would pop in and risk doors/labels/footprints, and
+   per-region palettes are already parametric), plus a Sculta-
+   authored props cluster (barrel/crate/sack) shipped as a
+   base64 GLB through EoUAssets with an in-code fallback.
+   Every static architecture group is tagged with archTag();
+   after the world is built, mergeArchStatic() merges each
+   group's meshes by material + shadow flags, so richer
+   dressing costs almost no extra draw calls. Animated or
+   state-swapped meshes opt out via userData.baseY (bobbing
+   crystals) or userData.noMerge (sigil discs, waypoint
+   crystals); labels (sprites), lights, instanced meshes and
+   transparent/water surfaces are never merged.
+   ============================================================ */
+var ARCH_GROUPS=[];
+var ARCH_STATS={groups:0,meshesBefore:0,meshesAfter:0,mergedBuckets:0,propsSource:'pending',propsPlaced:0};
+function archTag(g){ if(g&&!g.userData.archStatic){ g.userData.archStatic=true; ARCH_GROUPS.push(g); } return g; }
+function archMergeGeometry(items){
+  var pos=[],nor=[],uv=[],col=[],hasCol=false;
+  items.forEach(function(it){ if(it.geo.attributes.color) hasCol=true; });
+  items.forEach(function(it){
+    var geo=it.geo.index?it.geo.toNonIndexed():it.geo.clone();
+    geo.applyMatrix4(it.matrix);
+    var p=geo.attributes.position,n=geo.attributes.normal,u=geo.attributes.uv,c=geo.attributes.color;
+    for(var i=0;i<p.count;i++){
+      pos.push(p.getX(i),p.getY(i),p.getZ(i));
+      if(n) nor.push(n.getX(i),n.getY(i),n.getZ(i)); else nor.push(0,1,0);
+      if(u) uv.push(u.getX(i),u.getY(i)); else uv.push(0,0);
+      if(hasCol){ if(c) col.push(c.getX(i),c.getY(i),c.getZ(i)); else col.push(1,1,1); }
+    }
+    geo.dispose();
+  });
+  var out=new THREE.BufferGeometry();
+  out.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  out.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
+  out.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  if(hasCol) out.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  out.computeBoundingSphere();
+  return out;
+}
+function mergeArchStatic(){
+  if(typeof scene==='undefined'||!scene) return ARCH_STATS;
+  scene.updateMatrixWorld(true);
+  ARCH_GROUPS.forEach(function(g){
+    if(g.userData.archMerged) return;
+    g.userData.archMerged=true;
+    ARCH_STATS.groups++;
+    var inv=new THREE.Matrix4().copy(g.matrixWorld).invert();
+    var buckets={},order=[],before=0;
+    var meshes=[];
+    (function walk(o,skip){
+      var s=skip||(o!==g&&o.userData&&o.userData.noMergeGroup);
+      if(o!==g&&o.isMesh&&!s) meshes.push(o);
+      (o.children||[]).forEach(function(c){ walk(c,s); });
+    })(g,false);
+    meshes.forEach(function(o){
+      if(o.isInstancedMesh||o.isSkinnedMesh) return;
+      if(!o.geometry||!o.geometry.attributes||!o.geometry.attributes.position) return;
+      if(Array.isArray(o.material)||!o.material) return;
+      if(o.material.transparent) return;
+      if(o.name==='ground') return;
+      if(o.userData&&(o.userData.noMerge||o.userData.baseY!==undefined)) return;
+      before++;
+      var key=o.material.uuid+'|'+(o.castShadow?1:0)+'|'+(o.receiveShadow?1:0);
+      if(!buckets[key]){ buckets[key]={mat:o.material,cast:!!o.castShadow,recv:!!o.receiveShadow,items:[]}; order.push(key); }
+      buckets[key].items.push({mesh:o,geo:o.geometry,matrix:new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld)});
+    });
+    var after=0;
+    order.forEach(function(key){
+      var b=buckets[key];
+      if(b.items.length<2){ after+=b.items.length; return; }
+      var merged=new THREE.Mesh(archMergeGeometry(b.items),b.mat);
+      merged.castShadow=b.cast; merged.receiveShadow=b.recv; merged.name='arch-merged';
+      b.items.forEach(function(it){ if(it.mesh.parent) it.mesh.parent.remove(it.mesh); });
+      g.add(merged);
+      ARCH_STATS.mergedBuckets++;
+      after+=1;
+    });
+    ARCH_STATS.meshesBefore+=before;
+    ARCH_STATS.meshesAfter+=after;
+  });
+  return ARCH_STATS;
+}
+window.__archAudit=function(){
+  var merged=0;
+  if(typeof scene!=='undefined'&&scene) scene.traverse(function(o){ if(o.isMesh&&o.name==='arch-merged') merged++; });
+  return {groups:ARCH_STATS.groups,meshesBefore:ARCH_STATS.meshesBefore,meshesAfter:ARCH_STATS.meshesAfter,
+    mergedMeshes:merged,propsSource:ARCH_STATS.propsSource,propsPlaced:ARCH_STATS.propsPlaced,
+    buildings:(typeof b6Buildings!=='undefined'?b6Buildings.length:null),
+    stalls:(typeof b6StallPts!=='undefined'?b6StallPts.length:null),
+    interiors:(typeof b6Interiors!=='undefined'?Object.keys(b6Interiors).length:null)};
+};
+/* Sculta props cluster: fallback first (merged with its building),
+   GLB swaps in per placement when it arrives. Placements are
+   recorded by archPropsAt() during building construction. */
+var ARCH_PROP_SPOTS=[];
+function archPropsFallback(){
+  var g=new THREE.Group();
+  var wood=ART.woodMat(0x9a6b3f,.85), woodD=ART.woodMat(0x6b4a2a,.9), iron=ART.std(0x3a3a40,{rough:.45,metal:.7});
+  var barrel=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,1.0,12),wood); barrel.position.y=.5; barrel.castShadow=true; g.add(barrel);
+  [.18,.5,.82].forEach(function(y){ var hoop=new THREE.Mesh(new THREE.TorusGeometry(.35,.025,6,16),iron); hoop.rotation.x=Math.PI/2; hoop.position.y=y; g.add(hoop); });
+  var crate=new THREE.Mesh(new THREE.BoxGeometry(.85,.85,.85),ART.std(0xa87f52,{rough:.9,map:ART.plankTex})); crate.position.set(.95,.43,.15); crate.castShadow=true; g.add(crate);
+  var brace=new THREE.Mesh(new THREE.BoxGeometry(1.05,.14,.06),woodD); brace.position.set(.95,.43,-.3); brace.rotation.z=.66; g.add(brace);
+  var sack=new THREE.Mesh(new THREE.SphereGeometry(.34,10,8),ART.std(0xb89f73,{rough:1,map:ART.fabricTex})); sack.scale.y=.82; sack.position.set(.35,.28,.72); sack.castShadow=true; g.add(sack);
+  return g;
+}
+function archPropsAt(parent,x,z,ry){
+  var holder=new THREE.Group(); holder.position.set(x,0,z); holder.rotation.y=ry||0; holder.userData.noMergeGroup=true;
+  holder.add(archPropsFallback());
+  parent.add(holder);
+  ARCH_PROP_SPOTS.push(holder);
+  ARCH_STATS.propsPlaced++;
+  return holder;
+}
+function archLoadProps(){
+  if(ARCH_STATS.propsSource!=='pending') return;
+  if(typeof EoUAssets==='undefined'||typeof scene==='undefined'||!scene) return;
+  ARCH_STATS.propsSource='loading';
+  EoUAssets.load('props',archPropsFallback).then(function(res){
+    ARCH_STATS.propsSource=res.source;
+    if(res.source!=='glb'){
+      ARCH_PROP_SPOTS.forEach(function(h){ h.userData.noMergeGroup=false; archTag(h); });
+      mergeArchStatic();
+      return;
+    }
+    /* One InstancedMesh per GLB material across every placement:
+       ~6 draw calls for all props clusters in the world. */
+    scene.updateMatrixWorld(true);
+    res.group.updateMatrixWorld(true);
+    var inv=new THREE.Matrix4().copy(res.group.matrixWorld).invert();
+    var buckets={},order=[];
+    res.group.traverse(function(o){
+      if(!o.isMesh||Array.isArray(o.material)) return;
+      var key=o.material.uuid;
+      if(!buckets[key]){ buckets[key]={mat:o.material,items:[]}; order.push(key); }
+      buckets[key].items.push({geo:o.geometry,matrix:new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld)});
+    });
+    order.forEach(function(key){
+      var b=buckets[key];
+      var im=new THREE.InstancedMesh(archMergeGeometry(b.items),b.mat,ARCH_PROP_SPOTS.length);
+      im.castShadow=true; im.receiveShadow=true; im.name='arch-props-instanced';
+      ARCH_PROP_SPOTS.forEach(function(holder,i){ im.setMatrixAt(i,holder.matrixWorld); });
+      im.count=ARCH_PROP_SPOTS.length;
+      scene.add(im);
+    });
+    ARCH_PROP_SPOTS.forEach(function(holder){ if(holder.parent) holder.parent.remove(holder); });
+    ARCH_PROP_SPOTS.length=0;
+  }).catch(function(){ ARCH_STATS.propsSource='fallback'; });
+}
+
 /* ---------- settlement kits: buildings, stalls, boards, wells ---------- */
 var B6_MATS={};
 function b6Mat(color,opts){
@@ -12326,7 +12604,73 @@ function makeKitBuilding(kind,label,accent,settlementId){
     if(kind==='signature'&&settlementId==='duskmire'){ [[-3.4,3.6],[3.4,3.6],[-3.4,-3.4],[3.4,-3.4]].forEach(function(c){ b6Cyl(g,timber,.16,.2,1.6,7,c[0],.4,c[1]); }); b6Box(g,timber,2.0,.5,4.4,4.6,.35,1.5,.4); }
     if(kind==='home'){ b6Box(g,b6Mat(0x3f7a44,{rough:.95}),3.4,.35,1.2,-2.6,.18,D/2+1.1); b6Box(g,b6Mat(0xe2547a,{rough:.7,emissive:0x7a1c3a,ei:.3}),3.2,.3,1.0,-2.6,.5,D/2+1.1); }
   }
+  /* V3 dressing: every settlement building gets framed/shuttered
+     windows, a porch with hanging lantern, region banners, eave
+     trim and a Sculta props cluster — all merged by material, so
+     the detail is nearly free in draw calls. Footprint, door
+     position and label are unchanged. */
+  (function archDress(){
+    var accentM=b6Mat(accent,{rough:.92,map:ART.fabricTex});
+    var creamM=b6Mat(0xf2ead6,{rough:.92,map:ART.fabricTex});
+    var lanternM=b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9});
+    if(kind==='watchtower'||(kind==='signature'&&(settlementId==='skyridge'||settlementId==='azure'||settlementId==='greenhollow'))){
+      /* tower-like signatures: banner + lantern by the door + props */
+      b6Box(g,accentM,.85,1.9,.08,1.55,3.4,2.62);
+      b6Box(g,lanternM,.3,.42,.3,-1.35,2.6,2.75);
+      archPropsAt(g,3.6,2.4,.5);
+      return;
+    }
+    var tall2=(kind==='townhall'||kind==='guild')?5.2:4.1, W2=7.2, D2=6.0;
+    /* window frames, shutters, sills (front pair + one each side) */
+    [[-2.1,D2/2+.1,0],[2.1,D2/2+.1,0]].forEach(function(wp){
+      b6Box(g,timber,1.05,1.25,.1,wp[0],2.9,wp[1]-.03);
+      b6Box(g,accentM,.34,1.15,.07,wp[0]-.72,2.9,wp[1]+.02);
+      b6Box(g,accentM,.34,1.15,.07,wp[0]+.72,2.9,wp[1]+.02);
+      b6Box(g,timber,1.25,.13,.24,wp[0],2.24,wp[1]+.04);
+      b6Box(g,timber,.08,1.05,.06,wp[0],2.9,wp[1]+.06);
+    });
+    [-1,1].forEach(function(sd){
+      b6Box(g,timber,.1,1.15,1.0,sd*(W2/2+.03),2.9,.4);
+      b6Box(g,glow,.12,.95,.8,sd*(W2/2+.06),2.9,.4);
+      b6Box(g,timber,.24,.13,1.2,sd*(W2/2+.08),2.26,.4);
+    });
+    /* timber cross-braces + eave trim */
+    [-2.9,2.9].forEach(function(bx){ var br=b6Box(g,timber,.18,2.6,.09,bx,2.4,D2/2+.05); br.rotation.z=bx<0?.5:-.5; });
+    b6Box(g,timber,W2+.9,.2,.24,0,.85+tall2-.05,D2/2+.42);
+    b6Box(g,timber,W2+.9,.2,.24,0,.85+tall2-.05,-D2/2-.42);
+    /* dormer on the front roof slope */
+    b6Box(g,wall,1.15,1.05,.9,0,.7+tall2+1.05,D2/2-.55);
+    b6Box(g,glow,.7,.75,.1,0,.7+tall2+1.1,D2/2-.08);
+    var droof=b6Box(g,roof,1.45,.13,1.25,0,.7+tall2+1.68,D2/2-.5); droof.rotation.x=.42;
+    /* porch: posts, striped awning, hanging lantern, step lanterns */
+    [-1.35,1.35].forEach(function(px){ b6Cyl(g,timber,.09,.11,2.9,7,px,1.45,D2/2+1.15); });
+    for(var sl=0;sl<5;sl++){
+      var slat=b6Box(g,sl%2?creamM:accentM,.62,.08,1.7,-1.24+sl*.62,3.15,D2/2+.62);
+      slat.rotation.x=.38;
+    }
+    b6Cyl(g,timber,.035,.035,.55,5,1.05,2.85,D2/2+1.05);
+    b6Box(g,lanternM,.3,.42,.3,1.05,2.42,D2/2+1.05);
+    b6Box(g,lanternM,.26,.36,.26,-1.7,.85,D2/2+.75);
+    /* region banners flanking the sign */
+    [-2.55,2.55].forEach(function(bx){
+      b6Box(g,accentM,.72,1.7,.07,bx,.7+tall2-1.35,D2/2+.12);
+      b6Box(g,creamM,.72,.3,.08,bx,.7+tall2-2.05,D2/2+.12);
+    });
+    /* door arch + handle */
+    b6Box(g,timber,1.5,.26,.2,0,3.12,D2/2+.1);
+    var knob=new THREE.Mesh(new THREE.SphereGeometry(.07,8,6),b6Mat(0xd9a441,{rough:.3,metal:.8}));
+    knob.position.set(.38,1.85,D2/2+.18); g.add(knob);
+    /* chimney for every roofed building that lacked one */
+    if(!(kind==='tavern'||kind==='home'||kind==='workshop'||(kind==='signature'&&settlementId==='embercrag'))){
+      b6Box(g,stone,.66,1.9,.66,-2.3,.7+tall2+1.35,-1.2);
+      b6Box(g,timber,.84,.16,.84,-2.3,.7+tall2+2.36,-1.2);
+    }
+    /* Sculta props cluster beside the porch + a second by the wall */
+    archPropsAt(g,4.35,2.5,-.4);
+    if(kind==='tavern'||kind==='workshop'||kind==='kinari') archPropsAt(g,-4.5,1.6,2.4);
+  })();
   var lb=labelSprite(label,'#ffe9a3',7.5); lb.position.y=(kind==='watchtower'?15.2:kind==='signature'?13.4:9.6); g.add(lb);
+  archTag(g);
   return g;
 }
 function makeStall(kind,label,accent){
@@ -12336,7 +12680,29 @@ function makeStall(kind,label,accent){
   var canopy=b6Box(g,b6Mat(accent,{rough:.92}),4.1,.12,2.4,0,2.85,0); canopy.rotation.x=.16;
   var goods={food:0xe2547a,gear:0x8a6a2a,crafting:0x8ad9c2,resource:0xb08d57}[kind]||0xd9a441;
   for(var i=0;i<4;i++){ var orb=new THREE.Mesh(new THREE.SphereGeometry(.3,9,8),b6Mat(goods,{rough:.55,emissive:goods,ei:.18})); orb.position.set(-1.25+i*.85,1.32,.25); g.add(orb); }
+  /* V3 stall dressing: striped canopy slats, crates/jars/sacks of
+     goods, hanging lantern, bunting, props cluster at the side */
+  (function archStall(){
+    var cream=b6Mat(0xf2ead6,{rough:.92,map:ART.fabricTex});
+    for(var sl=0;sl<6;sl++){
+      var slat=b6Box(g,sl%2?cream:b6Mat(accent,{rough:.92,map:ART.fabricTex}),.72,.07,2.55,-1.8+sl*.72,2.94,0);
+      slat.rotation.x=.16;
+    }
+    b6Box(g,timber,3.9,.16,.14,0,2.62,.95);
+    for(var bn=0;bn<5;bn++){
+      var flag=b6Box(g,bn%2?cream:b6Mat(goods,{rough:.9}),.34,.42,.05,-1.45+bn*.72,2.32,.98);
+      flag.rotation.z=(bn%2?.12:-.12);
+    }
+    [[-1.45,-.35],[1.45,-.35]].forEach(function(cp){ b6Box(g,b6Mat(0xa87f52,{rough:.9,map:ART.plankTex}),.72,.55,.72,cp[0],1.35,cp[1]); });
+    [-.55,.55].forEach(function(jx){ b6Cyl(g,b6Mat(goods,{rough:.45,emissive:goods,ei:.12}),.2,.26,.55,9,jx,1.38,-.42); });
+    var sack=new THREE.Mesh(new THREE.SphereGeometry(.34,10,8),b6Mat(0xb89f73,{rough:1,map:ART.fabricTex}));
+    sack.scale.y=.82; sack.position.set(2.05,.28,.55); sack.castShadow=true; g.add(sack);
+    b6Cyl(g,timber,.03,.03,.5,5,-1.65,2.35,.75);
+    b6Box(g,b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,-1.65,1.95,.75);
+    archPropsAt(g,-2.75,.9,1.1);
+  })();
   var lb=labelSprite(label,'#ffe9a3',6); lb.position.y=4.1; g.add(lb);
+  archTag(g);
   return g;
 }
 function settlementCentre(id){
@@ -12463,13 +12829,46 @@ function makeInterior(building){
     building.sigilDiscs=[];
     REGIONS.forEach(function(r,i){
       var d=b6Cyl(g,b6Mat(0x8a8578,{rough:.5}),.42,.42,.12,16,-5.6+i*1.6,3.35,-B6_ROOM_D/2+.35);
-      d.rotation.x=Math.PI/2; building.sigilDiscs.push({mesh:d,region:r.id});
+      d.rotation.x=Math.PI/2; d.userData.noMerge=true; /* material swaps when a sigil is won */
+      building.sigilDiscs.push({mesh:d,region:r.id});
     });
   } else {
     counter(0,-4.6,6); table(-4.4,0); table(4.4,0); shelf(6.4,-5.4,0); fireplace(-7.2,1.6);
   }
+  /* V3 interior dressing: ceiling beams, skirting, accent wall
+     banners, rug border, counter jars/books, table mugs — merged
+     with the room, colliders and layout unchanged */
+  (function archInterior(){
+    [-5.9,5.9].forEach(function(bz){ b6Box(g,timber,B6_ROOM_W-.4,.26,.3,0,4.5,bz); }); /* edge beams only — a centre beam bands across the dollhouse camera */
+    b6Box(g,timber,B6_ROOM_W,.34,.14,0,.17,-B6_ROOM_D/2+.27);
+    b6Box(g,timber,.14,.34,B6_ROOM_D,-B6_ROOM_W/2+.27,.17,0);
+    b6Box(g,timber,.14,.34,B6_ROOM_D,B6_ROOM_W/2-.27,.17,0);
+    [-6.9,6.9].forEach(function(bx){
+      b6Box(g,b6Mat(accent,{rough:.92,map:ART.fabricTex}),1.25,2.5,.08,bx,2.45,-B6_ROOM_D/2+.3);
+      b6Box(g,b6Mat(0xf2ead6,{rough:.92,map:ART.fabricTex}),1.25,.42,.09,bx,1.42,-B6_ROOM_D/2+.3);
+    });
+    b6Box(g,b6Mat(0xf2ead6,{rough:.98,map:ART.fabricTex}),7.9,.045,.35,0,.03,.6-2.75);
+    b6Box(g,b6Mat(0xf2ead6,{rough:.98,map:ART.fabricTex}),7.9,.045,.35,0,.03,.6+2.75);
+    /* jars + books along the back counter line */
+    (type==='med'||type==='home'?[]:[-2.6,-1.9,2.0,2.7]).forEach(function(jx,ji){
+      b6Cyl(g,b6Mat([0xb8432c,0x2e6b4f,0xd9a441,0x2e5f8a][ji%4],{rough:.5}),.17,.22,.48,8,jx,1.53,-4.85);
+    });
+    (type==='med'||type==='home'?[]:[-.7,-.35,0]).forEach(function(bkx,bi){
+      b6Box(g,b6Mat([0x7a3b2e,0x2e4a6b,0x3f6b3a][bi%3],{rough:.85}),.3,.44,.36,bkx,1.51,-4.85);
+    });
+    /* mugs on the main tables */
+    (type==='tavern'?[[-4.4,-.6],[4.4,-.6],[-4.6,3.4],[4.6,3.4]]:type==='kinari'?[[0,1.2]]:[]).forEach(function(tp){
+      b6Cyl(g,b6Mat(0xd9a441,{rough:.4,metal:.4}),.13,.11,.24,8,tp[0]+.5,1.16,tp[1]+.25);
+      b6Cyl(g,b6Mat(0xf2ead6,{rough:.7}),.24,.24,.05,10,tp[0]-.45,1.06,tp[1]-.2);
+    });
+    /* wall lanterns flanking the door (emissive only) */
+    [-2.1,2.1].forEach(function(lx){
+      b6Box(g,warm,.28,.4,.28,lx,2.5,B6_ROOM_D/2-.45);
+      b6Box(g,timber,.4,.1,.4,lx,2.76,B6_ROOM_D/2-.45);
+    });
+  })();
   var lb=labelSprite(building.label,'#ffe9a3',7); lb.position.y=5.4; g.add(lb);
-  scene.add(g);
+  archTag(g); scene.add(g);
   var interior={id:building.settlement+'-'+building.kind,building:building,ox:ox,oz:oz,
     label:building.label,type:type,settlement:building.settlement,
     spawnX:ox,spawnZ:oz+B6_ROOM_D/2-2.0,exitX:ox,exitZ:oz+B6_ROOM_D/2-1.1};
@@ -12602,8 +13001,14 @@ function buildBatch6World(){
       b6Box(g,b6Mat(0xe8dcc2,{rough:.95,map:ART.parchmentTex}),.75,.95,.06,.1,1.9,.1);
       b6Box(g,b6Mat(0xf2ead6,{rough:.95,map:ART.parchmentTex}),.65,.8,.06,.95,2.1,.1);
       var roofB=b6Box(g,b6Mat(accent,{rough:.9}),3.3,.12,1.0,0,3.05,.1); roofB.rotation.x=.3;
+      /* V3: frame, pins, hanging lantern, props at the foot */
+      b6Box(g,b6Mat(0x6b4a2a,{rough:.9}),3.1,.16,.18,0,2.98,.06);
+      b6Box(g,b6Mat(0x6b4a2a,{rough:.9}),3.1,.16,.18,0,.95,.06);
+      [[-.85,2.45],[.1,2.3],[.95,2.45]].forEach(function(pp){ b6Cyl(g,b6Mat(0xb8432c,{rough:.5}),.05,.05,.1,6,pp[0],pp[1],.16); });
+      b6Box(g,b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.55,2.55,.3);
+      archPropsAt(g,-2.3,.7,.8);
       var lb=labelSprite('📌 Notice Board','#ffe9a3',6.5); lb.position.y=4.3; g.add(lb);
-      scene.add(g); colliders.push({x:bSpot[0],z:bSpot[1],r:1.1});
+      archTag(g); scene.add(g); colliders.push({x:bSpot[0],z:bSpot[1],r:1.1});
       var board={settlement:sid,x:bSpot[0],z:bSpot[1]};
       b6BoardPts.push(board);
       window.__b6Interact.push({x:bSpot[0],z:bSpot[1],kind:'notice',ref:board,icon:'📌',
@@ -12618,8 +13023,14 @@ function buildBatch6World(){
       b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.1,.12,2.5,7,-1.25,1.25,0);
       b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.1,.12,2.5,7,1.25,1.25,0);
       var wr=b6Box(g,b6Mat(accent,{rough:.9}),3.1,.12,1.7,0,2.62,0); wr.rotation.z=.1;
+      /* V3 well dressing: crank, rope, bucket, stone rim, lantern */
+      var crank=b6Cyl(g,b6Mat(0x6b4a2a,{rough:.9}),.07,.07,2.7,7,0,2.25,0); crank.rotation.z=Math.PI/2;
+      b6Cyl(g,b6Mat(0xd8c4a2,{rough:1}),.03,.03,1.15,5,0,1.7,0);
+      b6Cyl(g,b6Mat(0x8a6a45,{rough:.9,map:ART.plankTex}),.3,.24,.42,9,0,1.02,0);
+      b6Cyl(g,b6Mat(0x8a8578,{rough:.95,map:ART.stoneTex}),1.42,1.5,.22,14,0,1.08,0);
+      b6Box(g,b6Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.3,2.05,.35);
       var lb=labelSprite('💧 Well','#bfe8ff',5.5); lb.position.y=3.9; g.add(lb);
-      scene.add(g); colliders.push({x:wSpot[0],z:wSpot[1],r:1.6});
+      archTag(g); scene.add(g); colliders.push({x:wSpot[0],z:wSpot[1],r:1.6});
       window.__b6Interact.push({x:wSpot[0],z:wSpot[1],kind:'well',ref:{settlement:sid},icon:'💧',
         label:function(){ return 'Drink from the well'; },sub:function(){ return 'Cool, clean water — restores a little Health'; }});
     })();

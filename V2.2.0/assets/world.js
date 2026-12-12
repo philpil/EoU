@@ -7106,7 +7106,7 @@ function doSkill(){
   if(act && act.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
   var sh=nearestShade(4.4);
   if(!sh){ toast(getCompanionDef().name+' looks around — no shade in range for '+getCompanionDef().skill+'.'); return; }
-  cds.skill=5*(typeof v220CdMul==='function'?v220CdMul():1); tone(880,.22); triggerCharAction('skill');
+  cds.skill=5*(typeof v220CdMul==='function'?v220CdMul():1); tone(880,.22); triggerCharAction('skill'); if(typeof kinariAction==='function') kinariAction('skill',.55);
   act.energy=Math.max(0,(act.energy==null?80:act.energy)-4); damageShade(sh, Math.round(player.atk*1.8*(hasPerk(act,'guardian')?1.15:1)), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
 }
 function doSurge(){
@@ -7119,7 +7119,7 @@ function doSurge(){
   var hit=[];
   shades.forEach(function(s){ if(!s.userData.dead && Math.hypot(playerMesh.position.x-s.position.x, playerMesh.position.z-s.position.z)<5.6) hit.push(s); });
   if(!hit.length){ toast('No shades near enough for '+getCompanionDef().surge+'.'); return; }
-  cds.surge=11*(typeof v220CdMul==='function'?v220CdMul():1); player.unity-=surgeCost; act2.energy=Math.max(0,(act2.energy==null?80:act2.energy)-10+(hasPerk(act2,'resonance')?8:0)); tone(660,.35); triggerCharAction('surge');
+  cds.surge=11*(typeof v220CdMul==='function'?v220CdMul():1); if(typeof kinariAction==='function') kinariAction('surge',.8); player.unity-=surgeCost; act2.energy=Math.max(0,(act2.energy==null?80:act2.energy)-10+(hasPerk(act2,'resonance')?8:0)); tone(660,.35); triggerCharAction('surge');
   hit.slice().forEach(function(s){ damageShade(s, Math.round(player.atk*2.6*(hasPerk(act2,'guardian')?1.15:1)), getCompanionDef().surge+' tears through'); });
   updateHUD();
 }
@@ -10110,8 +10110,27 @@ function buildRosterKinari(k,noGlow){
 }
 var _origMakeKinariMesh=makeKinariMesh;
 makeKinariMesh=function(k,noGlow){
+  /* V5 sculpted factory for every canonical form (starters +
+     roster); legacy migrated species keep the old builders. */
+  if(window.EoUKinari&&EoUKinari.isCanonical(k)){
+    try{ return EoUKinari.build(k,noGlow); }catch(e){ /* fall through */ }
+  }
   if(k&&k.plan==='roster') return buildRosterKinari(k,noGlow);
   return _origMakeKinariMesh(k,noGlow);
+};
+window.__kinariAudit=function(){
+  var ids=canonicalSpeciesIds(), out={}, totalTris=0, maxTris=0, failures=[];
+  ids.forEach(function(id){
+    try{
+      var m=makeKinariMesh(KINARI[id],true);
+      out[id]=m.userData.v5||{meshes:-1,tris:-1};
+      if(!m.userData.v5) failures.push(id+':not-v5');
+      totalTris+=out[id].tris; maxTris=Math.max(maxTris,out[id].tris);
+    }catch(e){ failures.push(id+':'+e.message); }
+  });
+  return {ok:failures.length===0,species:ids.length,failures:failures,
+    avgTris:Math.round(totalTris/Math.max(1,ids.length)),maxTris:maxTris,
+    stats:window.EoUKinari?EoUKinari.stats():null,perSpecies:out};
 };
 /* Hovering roster forms bob gently; quad gait handles the rest. */
 var _origUpdateKinariGait=updateKinariGait;
@@ -10120,7 +10139,30 @@ updateKinariGait=function(mesh,dt,t){
   var rig=mesh&&mesh.userData.rig;
   if(rig&&rig.hoverH&&mesh.visible) mesh.position.y+=rig.hoverH*(0.65+0.35*Math.sin(t*2.4+(mesh.userData.gSeed||0)));
   if(rig&&rig.wingL&&rig.wingR){ var flap=Math.sin(t*7+(mesh.userData.gSeed||0))*.35; rig.wingL.rotation.x=flap; rig.wingR.rotation.x=-flap; }
+  /* V5 action poses: skill lunge / surge rear / bond happy hop,
+     driven by userData.actionT set from doSkill/doSurge/bond. */
+  if(rig&&rig.v5&&mesh.userData.actionT>0){
+    mesh.userData.actionT=Math.max(0,mesh.userData.actionT-dt);
+    var ap=1-mesh.userData.actionT/(mesh.userData.actionDur||.6);
+    var env=Math.sin(Math.min(1,ap)*Math.PI);
+    if(mesh.userData.action==='skill'){
+      rig.bodyG.position.x+=env*.34; rig.bodyG.rotation.z-=env*.16; rig.head.rotation.z-=env*.3;
+    } else if(mesh.userData.action==='surge'){
+      rig.bodyG.position.y+=env*.3; rig.bodyG.rotation.z+=env*.22; rig.head.rotation.z+=env*.35;
+      if(rig.wingL&&rig.wingR){ rig.wingL.rotation.x-=env*.7; rig.wingR.rotation.x+=env*.7; }
+    } else if(mesh.userData.action==='bond'){
+      rig.bodyG.position.y+=Math.abs(Math.sin(ap*Math.PI*2))*.16*env;
+      rig.tail.rotation.y+=Math.sin(t*16)*.5*env; rig.head.rotation.z+=env*.18;
+    }
+  }
 };
+function kinariAction(name,dur){
+  if(typeof kinariMesh!=='undefined'&&kinariMesh){
+    kinariMesh.userData.action=name;
+    kinariMesh.userData.actionDur=dur||.6;
+    kinariMesh.userData.actionT=dur||.6;
+  }
+}
 
 /* ---------- World talents + veil barriers ---------- */
 var TALENT_SPOTS=[], VEIL_BARRIERS=[], talentBuilt=false;

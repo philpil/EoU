@@ -7453,6 +7453,7 @@ function talkTo(npc){
   triggerCharAction('talk');
   tone(440,.1);
   var k=getKinari();
+  if(npc.stallholder){ toast(npc.name+': “'+(STALL_KEEPER_LINES[npc.stall.kind]||'Welcome, Explorer.')+'”',3600); openShop(npc.stall.kind,npc.stall.settlement); updateHUD(); return; }
   if(npc.b6 && typeof talkBatch6==='function'){ talkBatch6(npc); updateHUD(); return; }
   if(npc.b5 && typeof talkBatch5==='function'){ talkBatch5(npc); updateHUD(); return; }
   if(npc.role==='wanderer'){
@@ -7919,6 +7920,23 @@ function loop(){
   playerMesh.position.y=(typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(playerMesh.position.x, playerMesh.position.z);
   npcs.forEach(function(n, ni){
     if(n.wander) updateWanderer(n, dt);
+    if(n.stallholder){
+      var present=(timeHours>=6&&timeHours<22)||n.stall.kind==='food';
+      n.away=!present;
+      if(n.collider) n.collider.r=present?.55:0;
+      if(!present){ n.mesh.visible=false; if(n.label)n.label.visible=false; return; }
+      var pdx=playerMesh.position.x-n.x, pdz=playerMesh.position.z-n.z;
+      var pd=Math.hypot(pdx,pdz);
+      if(n.label) n.label.visible=pd<18;
+      var targetRy=pd<8?Math.atan2(pdx,pdz):n.baseRy+Math.sin(t*.35+n.phase)*.38;
+      var dry=targetRy-n.mesh.rotation.y;
+      while(dry>Math.PI)dry-=Math.PI*2; while(dry<-Math.PI)dry+=Math.PI*2;
+      n.mesh.rotation.y+=dry*Math.min(1,dt*3);
+      var cyc=(t+n.phase)%11;
+      animateHumanoid(n.mesh, dt, {time:t, move:0, phase:0, speed:0, seed:ni*1.7+1,
+        action:(cyc<1.4&&pd<30)?{name:'gather',t:cyc,dur:1.4}:null});
+      return;
+    }
     animateHumanoid(n.mesh, dt, {time:t, move:n.wander? n.moveBlend : 0, phase:n.wander? n.walkPhase : 0, speed:n.wander? n.speed : 0, seed:ni*1.7+1});
   });
 
@@ -13240,6 +13258,51 @@ function makeStall(kind,label,accent){
   archTag(g);
   return g;
 }
+
+/* ---------- V2.4.1 market stallholders (Phil 2026-12-12) ----------
+   One keeper per market stall, behind the counter facing the
+   square, whether or not the player interacts. Blender V4 NPC
+   families (apron/innkeeper/gardener/explorer by stall kind)
+   with seeded palette/hair/face variation per town+stall.
+   Presence: all keepers 06:00-22:00; overnight only the food
+   keeper stays, lantern-lit (the stall lantern already hangs
+   there) - the rest go home. Shop access is unchanged. */
+var STALL_KEEPER_LINES={
+  food:'Fresh provisions, Explorer — berries, cordials and trail food. Have a look.',
+  gear:'Gloves, boots and sturdy kit. Try the counter, everything is priced fair.',
+  crafting:'Tools and making-supplies, gathered from all eight regions. Browse away.',
+  resource:'Timber, stone and honest materials. Tell me what the road needs.'
+};
+function stallKeeperSeed(str){ var h=2166136261; for(var i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619); } return (h>>>0)/4294967295; }
+function makeStallKeeper(stall){
+  var seed=stallKeeperSeed(stall.settlement+'-'+stall.kind);
+  var skins=[0xf2c9a0,0xe0ac7e,0xc9976f,0xa06a42,0x7a4b2a,0x54331d];
+  var hairs=[0x201612,0x4a2f1d,0x8a5a2b,0xc98a3d,0xb8b0a4,0x7a2e2e];
+  var tunics=[0x2e6b4f,0x33565e,0x8a6a2a,0x7a2e2e,0x2e4a6b,0x6b4a8a,0x3a5a34,0x9a5a2e];
+  var outfits={food:'innkeeper',gear:'apron',crafting:'apron',resource:'gardener'};
+  var titles={food:'Food Stall Keeper',gear:'Gear Stall Keeper',crafting:'Crafting Stall Keeper',resource:'Resource Stall Keeper'};
+  var name=titles[stall.kind]||'Stall Keeper';
+  var pick=function(arr,off){ return arr[Math.floor(seed*997+off)%arr.length]; };
+  var hx=stall.x-Math.sin(stall.ry)*1.18, hz=stall.z-Math.cos(stall.ry)*1.18;
+  var m=humanoid(pick(skins,1),pick(tunics,7),pick(hairs,13),
+    seed>.66?'long':(seed>.33?'knot':'short'),'standard','none',
+    {name:name+' '+stall.settlement,role:'stallkeeper '+stall.kind,outfit:outfits[stall.kind]||'explorer'});
+  m.position.set(hx,standY(hx,hz),hz); m.rotation.y=stall.ry;
+  var lb=labelSprite(name,'#ffe9a3',5.5); lb.position.y=3.3; lb.visible=false; m.add(lb);
+  scene.add(m); if(typeof enableShadows==='function') enableShadows(m);
+  var col={x:hx,z:hz,r:.55,kind:'stallkeeper'}; colliders.push(col);
+  var npc={mesh:m,name:name,role:'stallkeeper',region:stall.settlement==='crosshaven'?null:stall.settlement,
+    x:hx,z:hz,stallholder:true,stall:stall,baseRy:stall.ry,phase:seed*11,label:lb,collider:col,away:false};
+  stall.keeper=npc; npcs.push(npc);
+  return npc;
+}
+window.__stallKeepers=function(){
+  return npcs.filter(function(n){ return n.stallholder; }).map(function(n){
+    return {name:n.name,kind:n.stall.kind,settlement:n.stall.settlement,
+      x:Math.round(n.x),z:Math.round(n.z),away:!!n.away,visible:n.mesh.visible,
+      blender:!!(n.mesh.userData.v4&&n.mesh.userData.v4.blender),
+      family:n.mesh.userData.v4?n.mesh.userData.v4.family:null}; });
+};
 function settlementCentre(id){
   if(id==='crosshaven') return [0,0];
   var r=regionById(id), ts=r.subs[(typeof r.townSub==='number'?r.townSub:1)];
@@ -13670,10 +13733,11 @@ function buildBatch6World(){
       g.position.set(x,standY(x,z),z); g.rotation.y=ry; scene.add(g);
       var stall={kind:sk[0],label:sk[1],settlement:sid,x:x,z:z,ry:ry};
       b6StallPts.push(stall);
+      makeStallKeeper(stall);
       colliders.push({x:x,z:z,r:2.4,obb:true,hw:2.1,hd:1.25,ry:ry,kind:'stall'});
       (function(stall){
         window.__b6Interact.push({x:stall.x+Math.sin(ry)*2.6,z:stall.z+Math.cos(ry)*2.6,kind:'stall',ref:stall,icon:sk[1].split(' ')[0],
-          label:function(){ return stall.label; },sub:function(){ return 'Buy and sell — coins in hand: '+player.gold; }});
+          label:function(){ return stall.label; },sub:function(){ return (stall.keeper&&!stall.keeper.away?stall.keeper.name+' · ':'')+'Buy and sell — coins in hand: '+player.gold; }});
       })(stall);
     });
     /* notice board + well at their square corners */
@@ -14016,7 +14080,9 @@ function doBatch6Interact(it){
     return;
   }
   if(it.kind==='exit'){ exitInterior(); return; }
-  if(it.kind==='stall'){ openShop(it.ref.kind,it.ref.settlement); return; }
+  if(it.kind==='stall'){
+    if(it.ref.keeper&&!it.ref.keeper.away) toast(it.ref.keeper.name+': “'+(STALL_KEEPER_LINES[it.ref.kind]||'Welcome, Explorer.')+'”',3600);
+    openShop(it.ref.kind,it.ref.settlement); return; }
   if(it.kind==='notice'){ openNoticeBoard(it.ref.settlement); return; }
   if(it.kind==='well'){
     player.hp=Math.min(player.maxHp,player.hp+5); tone(560,.15); updateHUD();

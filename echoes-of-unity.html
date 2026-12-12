@@ -4,6 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#0d201b" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Echoes of Unity" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27%230d201b%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2743%27%20fill%3D%27none%27%20stroke%3D%27%23d9a441%27%20stroke-width%3D%273%27/%3E%3Cpath%20d%3D%27M50%208%20L57%2043%20L92%2050%20L57%2057%20L50%2092%20L43%2057%20L8%2050%20L43%2043%20Z%27%20fill%3D%27%23f2c96b%27/%3E%3Cpath%20d%3D%27M50%2024%20L54%2046%20L76%2050%20L54%2054%20L50%2076%20L46%2054%20L24%2050%20L46%2046%20Z%27%20fill%3D%27%2317332c%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%276%27%20fill%3D%27%238ad9c2%27/%3E%3C/svg%3E" />
 <title>Echoes of Unity — Different by nature. United by bond.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -435,6 +440,8 @@
           <button class="btn" id="bmHow" type="button">? How to Play — controls &amp; guide</button>
           <button class="btn" id="bmWorld" type="button">🌍 Codex — regions, lore &amp; Kinari</button>
           <button class="btn" id="bmPause" type="button">⚙ Pause — resume, re-create, save &amp; quit</button>
+          <button class="btn" id="bmFullscreen" type="button">⛶ Fullscreen</button>
+          <p id="bmFullscreenHint">Fullscreen starts when you enter the world where your browser supports it. On iPhone Safari, web pages cannot go truly fullscreen — tap Share → <b>Add to Home Screen</b>, then open Echoes of Unity from its icon for a full-screen, app-like view with no address bar.</p>
         </div>
         <div id="bmSettings"></div>
       </section>
@@ -738,5 +745,6 @@
 <script src="assets/v220.js"></script>
 <script src="assets/v6.js"></script>
 <script src="assets/kinari-v4.js"></script>
+<script src="assets/fullscreen.js"></script>
 </body>
 </html>

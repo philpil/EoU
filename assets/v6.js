@@ -147,7 +147,7 @@ function tick(now){
       if(typeof npcs!=='undefined') npcs.forEach(function(n){
         if(!n.mesh) return;
         var d=Math.hypot(n.mesh.position.x-px,n.mesh.position.z-pz);
-        var vis=d<R; if(n.mesh.visible!==vis)n.mesh.visible=vis; if(!vis)culled.npc++;
+        var vis=d<R&&!n.away; if(n.mesh.visible!==vis)n.mesh.visible=vis; if(!vis)culled.npc++;
       });
       if(typeof wildKinari!=='undefined') wildKinari.forEach(function(w){
         if(!w.mesh||w.goneHome) return;

@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#0d201b" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Echoes of Unity" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%20100%20100%27%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2746%27%20fill%3D%27%230d201b%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%2743%27%20fill%3D%27none%27%20stroke%3D%27%23d9a441%27%20stroke-width%3D%273%27/%3E%3Cpath%20d%3D%27M50%208%20L57%2043%20L92%2050%20L57%2057%20L50%2092%20L43%2057%20L8%2050%20L43%2043%20Z%27%20fill%3D%27%23f2c96b%27/%3E%3Cpath%20d%3D%27M50%2024%20L54%2046%20L76%2050%20L54%2054%20L50%2076%20L46%2054%20L24%2050%20L46%2046%20Z%27%20fill%3D%27%2317332c%27/%3E%3Ccircle%20cx%3D%2750%27%20cy%3D%2750%27%20r%3D%276%27%20fill%3D%27%238ad9c2%27/%3E%3C/svg%3E" />
+<title>Echoes of Unity — Different by nature. United by bond.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Lato:wght@400;700;900&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<!-- Three.js is vendored locally (assets/three.min.js) so the whole
+     project runs offline from a folder or GitHub Pages — no CDN needed. -->
+<script src="assets/three.min.js"></script>
+<link rel="stylesheet" href="assets/game.css" />
+</head>
+<body>
+
+<!-- ================= MAIN MENU ================= -->
+<section id="menuScreen" class="screen active" aria-label="Main menu">
+  <div class="menu-inner">
+    <div class="crest" aria-hidden="true"><svg viewBox="0 0 120 120" role="img" aria-label="Compass-star crest with leaf wreath">
+      <circle cx="60" cy="60" r="34" fill="none" stroke="#d9a441" stroke-width="2.5"/>
+      <path d="M60 14 L67 53 L106 60 L67 67 L60 106 L53 67 L14 60 L53 53 Z" fill="#f2c96b"/>
+      <path d="M60 32 L64.5 55.5 L88 60 L64.5 64.5 L60 88 L55.5 64.5 L32 60 L55.5 55.5 Z" fill="#17332c"/>
+      <circle cx="60" cy="60" r="6.5" fill="#8ad9c2"/>
+      <g fill="#4f9e57">
+        <ellipse cx="22" cy="88" rx="9" ry="4.5" transform="rotate(48 22 88)"/><ellipse cx="16" cy="70" rx="9" ry="4.5" transform="rotate(78 16 70)"/>
+        <ellipse cx="20" cy="50" rx="9" ry="4.5" transform="rotate(105 20 50)"/><ellipse cx="30" cy="33" rx="9" ry="4.5" transform="rotate(132 30 33)"/>
+        <ellipse cx="98" cy="88" rx="9" ry="4.5" transform="rotate(-48 98 88)"/><ellipse cx="104" cy="70" rx="9" ry="4.5" transform="rotate(-78 104 70)"/>
+        <ellipse cx="100" cy="50" rx="9" ry="4.5" transform="rotate(-105 100 50)"/><ellipse cx="90" cy="33" rx="9" ry="4.5" transform="rotate(-132 90 33)"/>
+      </g>
+    </svg></div>
+    <h1 class="game-title">ECHOES<br>of <em>UNITY</em></h1>
+    <p class="tagline">Different by nature · United by bond</p>
+    <p class="menu-sub">The land is fractured into eight regions around Crosshaven, and Severance works to keep them apart. Take up the Unity Band, bond with your Kinari, and reconnect the continent — region by region.</p>
+    <div class="menu-btns">
+      <button class="btn primary" id="btnNewGame">Create New Character</button>
+      <button class="btn" id="btnContinue" disabled>Continue</button>
+    </div>
+    <h2 class="char-slots-title">Your Explorers</h2>
+    <div id="charSlots" class="char-slots" aria-label="Character slots"></div>
+    <p class="save-note" id="saveNote">No saved journey yet</p>
+    <div class="menu-btns" style="margin-top:14px">
+      <button class="btn ghost" id="btnWorld">World of Kinari — Regions &amp; Lore</button>
+      <button class="btn ghost" id="btnHow">How to Play</button>
+    </div>
+    <p class="menu-foot">Prototype build · Continent 1: <b>Crosshaven &amp; the eight regions</b> · Every journey begins in your <b>home region</b><br>Runs in the browser with WebGL — no install needed.</p>
+  </div>
+</section>
+
+<!-- ================= CHARACTER CREATION ================= -->
+<section id="createScreen" class="screen" aria-label="Character creation">
+  <div class="create-wrap">
+    <div class="create-head">
+      <div>
+        <h2>Create Your Explorer</h2>
+        <p>Every Pathfinder starts somewhere. Choose your home region — and the Kinari who will answer its call.</p>
+      </div>
+      <button class="btn ghost" id="btnBackMenu">← Back to Menu</button>
+    </div>
+    <nav class="editor-tabs" aria-label="Character editor sections">
+      <button type="button" class="editor-tab sel" data-tab="region">🌍 Region &amp; Name</button>
+      <button type="button" class="editor-tab" data-tab="body">🧍 Body</button>
+      <button type="button" class="editor-tab" data-tab="face">🙂 Face</button>
+      <button type="button" class="editor-tab" data-tab="hair">💇 Hair</button>
+      <button type="button" class="editor-tab" data-tab="outfit">👕 Outfit</button>
+      <button type="button" class="editor-tab" data-tab="bond">✦ Bond &amp; Gear</button>
+    </nav>
+    <div class="create-grid">
+      <div>
+        <div class="card editor-panel active" data-panel="region">
+          <h3>Name &amp; Home Region</h3>
+          <p class="hint">Your home region shapes who you are — and which Kinari first bonds with you. Your journey begins at the edge of your home town, in your own region. <span id="createSlotNote"></span></p>
+          <label class="field">Explorer</label>
+          <div class="seg" id="genderRow" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
+          <label class="field" for="charName">Explorer name</label>
+          <input type="text" id="charName" maxlength="18" placeholder="e.g. Kael, Wren, Asha…" autocomplete="off">
+          <div class="err" id="nameErr"></div>
+          <label class="field" style="margin-top:8px">Home region</label>
+          <div class="choice-grid" id="regionRow"></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="body">
+          <h3>Explorer / Pathfinder — Body</h3>
+          <p class="hint">You are an Explorer — a Pathfinder of the Unity Band. Your build shapes your strengths in the wilds, and the sliders fine-tune the model itself.</p>
+          <label class="field">Explorer</label>
+          <div class="seg" id="genderRowBody" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
+          <label class="field">Body type</label>
+          <div class="choice-row" id="bodyRow"></div>
+          <label class="field" for="heightRange" style="margin-top:16px">Height — <span class="range-val" id="heightVal">Average · 100%</span></label>
+          <input type="range" id="heightRange" min="92" max="108" step="1" value="100" aria-label="Character height">
+          <div class="range-scale"><span>Shorter</span><span>Taller</span></div>
+          <label class="field" for="buildRange" style="margin-top:10px">Build — <span class="range-val" id="buildVal">Average · 100%</span></label>
+          <input type="range" id="buildRange" min="85" max="120" step="1" value="100" aria-label="Character build width">
+          <div class="range-scale"><span>Leaner</span><span>Broader</span></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="face">
+          <h3>Face &amp; Skin</h3>
+          <p class="hint">Expression and skin tone — both are built into the 3D model's face.</p>
+          <label class="field">Face</label>
+          <div class="seg" id="faceRow"></div>
+          <label class="field" style="margin-top:14px">Skin tone</label>
+          <div class="swatches" id="skinRow"></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="hair">
+          <h3>Hair</h3>
+          <label class="field">Hair style</label>
+          <div class="seg" id="hairStyleRow" style="margin-bottom:14px"></div>
+          <label class="field">Hair colour</label>
+          <div class="swatches" id="hairColorRow"></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="outfit">
+          <h3>Outfit &amp; Accessory</h3>
+          <label class="field">Outfit colour</label>
+          <div class="swatches" id="tunicRow"></div>
+          <label class="field">Accessory</label>
+          <div class="seg" id="accessoryRow"></div>
+          <p class="hint" style="margin-top:12px">Whatever you wear, the Unity Band stays on your left wrist — its eight segments light as you attune each region's sanctuary.</p>
+        </div>
+
+        <div class="card editor-panel" data-panel="bond">
+          <h3>Your First Kinari Bond</h3>
+          <p class="hint">A Kinari is not a pet — it is a partner who chooses you back. Your first bond answers the call of your home region, and it is for life.</p>
+          <div id="kinariCard"></div>
+        </div>
+
+        <div class="card editor-panel" data-panel="bond">
+          <h3>Starter Gear &amp; the Unity Band</h3>
+          <p class="hint">Every Explorer sets out with the same trusted kit — and the Unity Band on their wrist, its eight segments dark until each region's sanctuary rekindles them.</p>
+          <ul class="gear-list" id="gearList"></ul>
+        </div>
+      </div>
+
+      <aside class="card preview-card">
+        <div class="preview-stage">
+          <div id="pv3dWrap">
+            <canvas id="pv3d" width="340" height="300" aria-label="Live 3D preview of your explorer"></canvas>
+          </div>
+          <div class="pv-anim-row" role="group" aria-label="Preview animation">
+            <button type="button" data-pvanim="idle" class="sel">Idle</button>
+            <button type="button" data-pvanim="walk">Walk</button>
+            <button type="button" data-pvanim="strike">Strike</button>
+            <button type="button" data-pvanim="gather">Gather</button>
+            <button type="button" data-pvanim="bond">Bond</button>
+          </div>
+          <p class="pv-drag-hint">Live 3D model — drag to turn · this is the character you play</p>
+          <div class="preview-name" id="pvName">Unnamed Explorer</div>
+          <div class="preview-sub" id="pvSub">Explorer of Greenhollow · Bonded to Leafkit</div>
+          <div class="band-pips" id="pvBand" aria-label="Unity Band segments"></div>
+          <div class="band-pips-label">Unity Band — 8 segments, lit as each region's sanctuary is attuned</div>
+        </div>
+        <table class="stat-table">
+          <tr><td>Health</td><td id="stHp">110</td></tr>
+          <tr><td>Attack</td><td id="stAtk">14</td></tr>
+          <tr><td>Defence</td><td id="stDef">7</td></tr>
+          <tr><td>Speed</td><td id="stSpd">10</td></tr>
+          <tr><td>Unity (bond energy)</td><td id="stUnity">60</td></tr>
+        </table>
+        <div class="bond-note" id="bondNote"></div>
+        <label class="tut-optin" for="tutOptIn">
+          <input type="checkbox" id="tutOptIn" checked>
+          <span><b>Guided tutorial</b> — a step-by-step tour of your home region: moving, the Unity Band, the map, your town, sanctuary and first wild Kinari. You can skip it at any time, and replay it from How to Play.</span>
+        </label>
+        <button class="btn primary" id="btnEnterWorld" style="width:100%;margin-top:16px">Forge the Bond &amp; Enter Your Home Region</button>
+        <div class="err" id="createErr"></div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- ================= GAME ================= -->
+<section id="gameScreen" class="screen" aria-label="Game world">
+  <div id="gameCanvasWrap"></div>
+
+  <!-- World-building overlay: the continent is built in streamed
+       stages (see initWorld), and this shows honest progress while
+       they run instead of a frozen page. -->
+  <div id="worldLoading" role="status" aria-live="polite">
+    <div class="wl-card">
+      <div class="crest crest-small" aria-hidden="true"><svg viewBox="0 0 120 120" role="img" aria-label="Compass-star crest with leaf wreath">
+      <circle cx="60" cy="60" r="34" fill="none" stroke="#d9a441" stroke-width="2.5"/>
+      <path d="M60 14 L67 53 L106 60 L67 67 L60 106 L53 67 L14 60 L53 53 Z" fill="#f2c96b"/>
+      <path d="M60 32 L64.5 55.5 L88 60 L64.5 64.5 L60 88 L55.5 64.5 L32 60 L55.5 55.5 Z" fill="#17332c"/>
+      <circle cx="60" cy="60" r="6.5" fill="#8ad9c2"/>
+      <g fill="#4f9e57">
+        <ellipse cx="22" cy="88" rx="9" ry="4.5" transform="rotate(48 22 88)"/><ellipse cx="16" cy="70" rx="9" ry="4.5" transform="rotate(78 16 70)"/>
+        <ellipse cx="20" cy="50" rx="9" ry="4.5" transform="rotate(105 20 50)"/><ellipse cx="30" cy="33" rx="9" ry="4.5" transform="rotate(132 30 33)"/>
+        <ellipse cx="98" cy="88" rx="9" ry="4.5" transform="rotate(-48 98 88)"/><ellipse cx="104" cy="70" rx="9" ry="4.5" transform="rotate(-78 104 70)"/>
+        <ellipse cx="100" cy="50" rx="9" ry="4.5" transform="rotate(-105 100 50)"/><ellipse cx="90" cy="33" rx="9" ry="4.5" transform="rotate(-132 90 33)"/>
+      </g>
+    </svg></div>
+      <div class="wl-title">Building the world…</div>
+      <div class="wl-bar"><i id="wlFill"></i></div>
+      <p class="wl-label" id="wlLabel">Waking the continent…</p>
+    </div>
+  </div>
+
+  <div class="hud hud-topleft" id="hudVitals" role="button" tabindex="0" aria-label="Your vitals and profile. Health and Unity, with exact values. Tap to open your player profile.">
+    <button id="hudAvatarBtn" type="button" aria-label="Open your player profile">
+      <span class="hud-avatar-fallback" id="hudAvatarFallback" aria-hidden="true">✦</span>
+      <img id="hudAvatarImg" alt="" style="display:none">
+      <span class="hud-level-badge" id="hudLevelBadge">Lv 1</span>
+    </button>
+    <div class="hud-vitals-main">
+      <div class="bar-label"><span><span class="vital-dot" style="background:#e0654f"></span>Health</span><span id="hpText">110 / 110</span></div>
+      <div class="bar hp"><i id="hpBar" style="width:100%"></i></div>
+      <div class="bar-label"><span><span class="vital-dot" style="background:#63b3ed"></span>Unity</span><span id="unityText">60 / 60</span></div>
+      <div class="bar unity"><i id="unityBar" style="width:100%"></i></div>
+      <div class="bar-label xp-label"><span>Experience</span><span id="xpText">0 XP</span></div>
+      <div class="bar xp"><i id="xpBar" style="width:0%"></i></div>
+      <div class="hud-band" id="hudBand" aria-label="Unity Band segments"></div>
+      <div class="buff-pill" id="buffPill" role="status" aria-label="Active drink effects" style="display:none"></div>
+    </div>
+  </div>
+
+  <div class="hud hud-topright">
+    <canvas id="minimap" width="150" height="150" role="button" tabindex="0" title="Open the full Continent 1 map" aria-label="Minimap — tap to open the full Continent 1 map"></canvas>
+    <div class="minimap-hint" aria-hidden="true">Tap map for full view</div>
+    <div class="hud-clock" id="hudClock" role="status" aria-label="Time of day">☀ 08:00</div>
+    <div class="waypoint-hint" id="waypointHint" role="status" aria-label="Waypoint guidance"><span aria-hidden="true" style="color:#f2c96b">◆</span><span class="wp-arrow" id="wpArrow" aria-hidden="true">↑</span><span id="wpText">Waypoint</span><button type="button" class="wp-clear" id="wpClearBtn" aria-label="Clear waypoint" title="Clear waypoint">✕</button></div>
+    <button type="button" id="questToggleBtn" aria-label="Hide quest tracker" aria-expanded="true" title="Show or hide the quest tracker">✦ Quest ▾</button>
+    <div class="quest-mini" id="questMini">Quest</div>
+    <div class="boss-bar" id="bossBar" aria-label="Boss health"><div class="boss-name" id="bossName">Abomination</div><div class="boss-track"><i id="bossFill"></i></div><div class="boss-phase" id="bossPhase"></div></div>
+    <div class="quest-box">
+      <h4 id="questTitle">Homeland</h4>
+      <p id="questText">Gather provisions in Greenhollow.</p>
+    </div>
+  </div>
+
+  <div class="game-btns">
+    <button id="btnPause">☰ Menu</button>
+    <button id="btnBand">◈ Unity Band</button>
+    <button id="btnCodex2">Codex</button>
+    <button id="btnPack">▣ Pack</button>
+  </div>
+
+  <!-- Batch 2 HUD: compass strip, scan card, quick slots, radial menu -->
+  <div id="compassStrip" aria-label="Compass"><div id="compassInner"></div><div id="compassNeedle" aria-hidden="true">▾</div><div id="compassDist"></div></div>
+  <div id="scanCard" role="status" aria-label="Kinari scan"></div>
+  <div id="quickSlots" aria-label="Favourite item quick slots"></div>
+  <div id="radialMenu" role="menu" aria-label="Quick menu"></div>
+  <div id="damageLayer" aria-hidden="true"></div>
+  <div class="toast" id="toast"></div>
+  <div id="tutCard" aria-live="polite" aria-label="Tutorial">
+    <div class="tut-head">
+      <span class="tut-kicker">✦ Tutorial · <span id="tutStepLabel">Step 1 of 19</span></span>
+      <span class="tut-head-btns">
+        <button type="button" id="tutMin" aria-label="Minimise tutorial">–</button>
+        <button type="button" id="tutSkip">Skip tutorial</button>
+      </span>
+    </div>
+    <div class="tut-body" id="tutBody">
+      <h3 id="tutTitle">Welcome</h3>
+      <p id="tutText"></p>
+      <div class="tut-dots" id="tutDots" aria-hidden="true"></div>
+      <div class="tut-btns">
+        <button type="button" class="btn primary" id="tutNext">Next</button>
+        <button type="button" class="tut-stuck" id="tutStuck">I’m stuck — next step</button>
+      </div>
+    </div>
+    <button type="button" id="tutResume" style="display:none">✦ Tutorial — tap to resume</button>
+  </div>
+  <div class="saved-indicator" id="savedIndicator" role="status" aria-live="polite">✓ Saved</div>
+  <div class="prompt" id="prompt"></div>
+
+  <div class="dialogue" id="dialogue">
+    <h4 id="dlgName">Elder Kaen</h4>
+    <p id="dlgText"></p>
+    <button class="btn primary" id="dlgClose" style="min-width:130px">Continue</button>
+  </div>
+
+  <div class="hud hud-bottom">
+    <div class="inv-row" id="invRow">
+      <div class="inv">🪵 Wood <span id="invWood">0</span></div>
+      <div class="inv">🪨 Stone <span id="invStone">0</span></div>
+      <div class="inv">✦ Essence <span id="invEssence">0</span></div>
+      <div class="inv">◉ Coins <span id="invGold">25</span></div>
+      <div class="inv" id="invShard" style="display:none">◆ Ember Shards <span id="invShards">0</span> / 3</div>
+      <div class="inv charm" id="invCharm" style="display:none">♨ Flame Charm</div>
+    </div>
+    <div class="hotbar">
+      <button id="abAttack"><span class="key">Space</span><small>⚔</small><span id="abAttackName">Strike</span><span class="cd" id="cdAttack"></span></button>
+      <button id="abSkill"><span class="key">Q</span><small>◈</small><span id="abSkillName">Kinari Skill</span><span class="cd" id="cdSkill"></span></button>
+      <button id="abSurge"><span class="key">F</span><small>✦</small><span id="abSurgeName">Bond Surge</span><span class="cd" id="cdSurge"></span></button>
+      <button id="abInteract"><span class="key">E</span><small>»</small>Interact<span class="cd"></span></button>
+      <button id="abGather"><span class="key">E</span><small>⛏</small>Gather<span class="cd"></span></button>
+      <button id="abHeal"><span class="key">R</span><small>✚</small>Mend<span class="cd"></span></button>
+      <button id="abBag" class="bag-btn"><span class="key">B</span><small>🎒</small>Bag<span class="cd"></span></button>
+    </div>
+  </div>
+
+  <div class="touch" id="joystick"><div id="stick"></div></div>
+
+  <!-- Sprint toggle (phone) — tap once to sprint, tap again to walk.
+       Sits just above the joystick so the moving thumb can reach it;
+       no holding anything down. PC keeps Shift to sprint. -->
+  <button id="sprintBtn" type="button" aria-label="Toggle sprint" aria-pressed="false">
+    <span class="sprint-icon" aria-hidden="true">»</span>
+    <span class="sprint-label">SPRINT</span>
+    <span class="sprint-state" id="sprintState">OFF</span>
+  </button>
+  <div class="touch touch-actions" aria-hidden="true">
+    <button id="tInteract">Interact</button>
+    <button id="tSkill">Kinari Skill</button>
+    <button id="tAttack">Strike</button>
+  </div>
+
+  <!-- Single contextual Interact — talk / gather / scan / strike, by what's nearest -->
+  <button id="interactBtn" type="button" aria-label="Interact">
+    <span class="interact-icon" id="interactIcon">✦</span>
+    <span class="interact-label" id="interactLabel">Interact</span>
+    <span class="interact-sub" id="interactSub"></span>
+  </button>
+
+  <!-- Unity Band menu button — compass-star, like the Poké Ball button in Pokémon Go -->
+  <button id="bandMenuBtn" type="button" aria-label="Open Unity Band menu" aria-haspopup="true"><span class="band-star">✦</span></button>
+
+  <!-- Unity Band midway menu — Pokémon Go style. Tapping the gold ✦
+       button opens this compact floating panel. Sub-pages, not tabs:
+       the menu opens on one clean home page of large destination
+       choices; tapping one opens that destination as its own
+       sub-page using the full menu area, with a Back button to the
+       menu home. No profile bits here — your profile opens from the
+       character picture / vitals panel on the game HUD. -->
+  <div id="bandMenu" role="dialog" aria-label="Unity Band menu">
+    <div id="bandMenuBackdrop"></div>
+    <div id="bandMenuSheet">
+      <div class="bm-grab" aria-hidden="true"></div>
+      <div class="bm-toprow">
+        <div>
+          <h2><span class="crest-inline" aria-hidden="true">✦</span> Unity Band</h2>
+          <p style="color:var(--muted);margin:3px 0 0;font-size:13.5px">Where to?</p>
+        </div>
+        <div class="bm-bubbles">
+          <button class="bm-bubble" id="bmCloseBubble" type="button" aria-label="Close menu" title="Close">✕</button>
+        </div>
+      </div>
+
+      <!-- Menu home — just the destinations, as large clear choices -->
+      <section class="bm-panel active" data-bmpanel="home" aria-label="Menu home">
+        <div class="bm-home-list">
+          <button class="bm-home-btn" type="button" data-bmpanel="sanct"><span class="bm-home-icon">⛩</span><span class="bm-home-text"><span class="bm-home-name">Sanctuaries</span><span class="bm-home-desc">Teleport to linked sanctuaries, see who lives there, put residents to work</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="kinari"><span class="bm-home-icon">◈</span><span class="bm-home-text"><span class="bm-home-name">Kinari</span><span class="bm-home-desc">Your bonded Kinari and the Collection</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="dex"><span class="bm-home-icon">📕</span><span class="bm-home-text"><span class="bm-home-name">Kinari Codex</span><span class="bm-home-desc">Every Kinari form by region — seen, bonded, and how many you hold</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="trials"><span class="bm-home-icon">🏅</span><span class="bm-home-text"><span class="bm-home-name">Unity Trials</span><span class="bm-home-desc">Eight trials, eight sigils — registration, records and Severance abominations</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="bag"><span class="bm-home-icon">▣</span><span class="bm-home-text"><span class="bm-home-name">Bag</span><span class="bm-home-desc">Items you've gathered — and Mend to heal</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="quest"><span class="bm-home-icon">✦</span><span class="bm-home-text"><span class="bm-home-name">Quests</span><span class="bm-home-desc">Main and side quests, objectives, rewards and tracking</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="journal"><span class="bm-home-icon">✎</span><span class="bm-home-text"><span class="bm-home-name">Journal</span><span class="bm-home-desc">Story, people, places, Kinari and your own notes</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="map"><span class="bm-home-icon">◎</span><span class="bm-home-text"><span class="bm-home-name">Map</span><span class="bm-home-desc">The full map of Continent 1</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+          <button class="bm-home-btn" type="button" data-bmpanel="help"><span class="bm-home-icon">?</span><span class="bm-home-text"><span class="bm-home-name">Help &amp; Settings</span><span class="bm-home-desc">How to Play, the Codex, and pause &amp; settings</span></span><span class="bm-home-arrow" aria-hidden="true">›</span></button>
+        </div>
+      </section>
+
+      <!-- Sanctuaries sub-page: linked or not, who lives there, and
+           teleport to the linked ones from right here. -->
+      <section class="bm-panel" data-bmpanel="sanct" aria-label="Sanctuaries">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>⛩ Sanctuaries</h3></div>
+        <p class="bm-panel-hint" id="bmSanctHint">Linked sanctuaries can be travelled to instantly. Visit a dormant sanctuary in person and attune it (Interact) to link it. <b style="color:var(--gold2)">Tap a sanctuary</b> to see the Kinari living there and put them to work.</p>
+        <div class="sanct-list" id="bmSanctList"></div>
+        <div class="sanct-detail" id="bmSanctDetail" style="display:none" aria-label="Sanctuary detail"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="kinari" aria-label="Kinari">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>◈ Kinari</h3></div>
+        <div class="bag-item" style="margin-bottom:8px"><span id="bmKinariLine">Kinari</span><b id="bmKinariBond">Bonded</b></div>
+        <div class="bag-item" style="margin-bottom:8px"><span id="bmResidentsLine">Sanctuary Kinari</span><b id="bmResidents">None yet</b></div>
+        <div class="bag-item" style="margin-bottom:8px"><span>🎒 Kinari Collection</span><b id="bmCollectionCount">1 Kinari</b></div>
+        <p class="bm-panel-hint">Every Kinari you have bonded — each picture is a render of that Kinari's own 3D model. Tap a picture to see it up close, or open the Collection to heal them, transfer them, or choose your one active companion.</p>
+        <div id="bmKinariMenu"></div>
+        <div class="bm-kin-strip" id="bmKinariStrip" aria-label="Your bonded Kinari" style="display:none"></div>
+        <button class="btn primary" id="bmCollection" type="button" style="width:100%;margin-bottom:8px">🎒 View Kinari Collection</button>
+        <div class="band-menu-actions">
+          <button class="btn" id="bmKinariSkill" type="button">Kinari Skill</button>
+          <button class="btn" id="bmSurge" type="button">Bond Surge</button>
+        </div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="dex" aria-label="Kinari Codex">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>📕 Kinari Codex</h3></div>
+        <div id="bmDex"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="trials" aria-label="Unity Trials">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>🏅 Unity Trials</h3></div>
+        <div id="bmTrials"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="bag" aria-label="Bag and items">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>▣ Bag — Items</h3></div>
+        <div class="bag-grid">
+          <div class="bag-item"><span>🪵 Wood</span><b id="bmWood">0</b></div>
+          <div class="bag-item"><span>🪨 Stone</span><b id="bmStone">0</b></div>
+          <div class="bag-item"><span>✦ Essence</span><b id="bmEssence">0</b></div>
+          <div class="bag-item"><span>◉ Coins</span><b id="bmCoins">25</b></div>
+          <div class="bag-item" id="bmShardRow" style="display:none"><span>◆ Ember Shards</span><b><span id="bmShards">0</span> / 3</b></div>
+          <div class="bag-item" id="bmCharmRow" style="display:none"><span>♨ Flame Charm</span><b>Kept</b></div>
+          <div class="bag-item"><span>🎒 Ration Pack</span><b>Trail treats</b></div>
+          <div class="bag-item"><span>🧴 Healing Salve</span><b>Use Mend</b></div>
+        </div>
+        <div id="bmInventory"></div>
+        <h3 style="margin-top:14px">✚ Mend</h3>
+        <div class="mend-row">
+          <button class="btn primary" id="bmMend" type="button">✚ Mend — Restore 30 Health</button>
+          <button class="btn" id="bmMendInfo" type="button">Costs Unity</button>
+        </div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="quest" aria-label="Current quest">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>✦ Quests</h3></div>
+        <div style="background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px">
+          <div id="bmQuestTitle" style="font-weight:800;color:var(--gold2)">Homeland</div>
+          <div id="bmQuestText" style="color:#d7e4d7;font-size:14px;line-height:1.5;margin-top:4px">Gather provisions in Greenhollow.</div>
+        </div>
+        <div id="bmQuests"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="journal" aria-label="Journal">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>✎ Journal</h3></div>
+        <div id="bmJournal"></div>
+      </section>
+
+      <section class="bm-panel" data-bmpanel="map" aria-label="Map">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>◎ Map</h3></div>
+        <p class="bm-panel-hint">The full Continent 1 map — every region, sanctuary, town and road, with your position marked.</p>
+        <button class="btn primary" id="bmOpenMap" type="button" style="width:100%">◎ Open Full Map</button>
+      </section>
+
+      <!-- Help & Settings sub-page — a destination on the menu home -->
+      <section class="bm-panel" data-bmpanel="help" aria-label="Help and settings">
+        <div class="bm-subhead"><button class="bm-back" type="button" data-bmback aria-label="Back to menu home">← Menu</button><h3>? Help &amp; Settings</h3></div>
+        <div class="bm-help-list">
+          <button class="btn" id="bmHow" type="button">? How to Play — controls &amp; guide</button>
+          <button class="btn" id="bmWorld" type="button">🌍 Codex — regions, lore &amp; Kinari</button>
+          <button class="btn" id="bmPause" type="button">⚙ Pause — resume, re-create, save &amp; quit</button>
+          <button class="btn" id="bmFullscreen" type="button">⛶ Fullscreen</button>
+          <p id="bmFullscreenHint">Fullscreen starts when you enter the world where your browser supports it. On iPhone Safari, web pages cannot go truly fullscreen — tap Share → <b>Add to Home Screen</b>, then open Echoes of Unity from its icon for a full-screen, app-like view with no address bar.</p>
+        </div>
+        <div id="bmSettings"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Full-screen Continent 1 map — opened by tapping the minimap -->
+  <div id="fullMap" role="dialog" aria-modal="true" aria-label="Full map of Continent 1">
+    <div class="fullmap-head">
+      <div>
+        <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
+        <p>North is up. Regions you have not visited lie under fog marked <b>???</b> — travel there, or activate its resonance waypoint, to reveal it. <b style="color:var(--gold2)">Tap any spot to set a waypoint</b>; <b style="color:var(--gold2)">tap an attuned sanctuary's gold diamond</b> to teleport. <span class="fullmap-clock" id="fullMapClock">☀ 08:00 · Morning</span></p>
+      </div>
+      <button class="btn primary" id="fullMapClose" type="button">✕ Close</button>
+    </div>
+    <div class="fullmap-wrap">
+      <canvas id="fullMapCanvas" width="900" height="900" aria-label="Full map of Continent 1 with labelled regions, sanctuaries, landmarks and your position"></canvas>
+      <div class="fm-quest-panel" id="fmQuestPanel" aria-label="Active quests and next main goal"></div>
+      <div class="fm-sanct-pop" id="fmSanctPop" role="dialog" aria-label="Sanctuary travel">
+        <button type="button" class="fm-sanct-close" id="fmSanctClose" aria-label="Close sanctuary card">✕</button>
+        <h3 id="fmSanctTitle">Sanctuary</h3>
+        <p id="fmSanctText"></p>
+        <div class="fm-sanct-actions">
+          <button type="button" class="btn primary" id="fmSanctTeleport">✦ Teleport Here</button>
+          <button type="button" class="btn" id="fmSanctWaypoint" style="display:none">◆ Set Waypoint Here</button>
+        </div>
+      </div>
+    </div>
+    <div class="fullmap-legend" aria-hidden="true">
+      <span><span class="fullmap-dot" style="background:#fff;border:2px solid #d9a441"></span><b>You</b></span>
+      <span><span class="fullmap-dot" style="background:#8ad9c2"></span>Crosshaven</span>
+      <span><span class="fullmap-dot" style="background:#f2c96b"></span>Sanctuary — gold when attuned</span>
+      <span><span class="fullmap-dot" style="background:#ffe9a3"></span>Landmark</span>
+      <span><span class="fullmap-dot" style="background:#ffffff"></span>Named place</span>
+      <span><span style="color:#f2c96b;font-size:14px;margin-right:4px" aria-hidden="true">◆</span><b>Waypoint</b></span>
+      <span>◇ Resonance waypoint (gold = activated)</span>
+      <span>🕊 Flight point</span><span>✦ Quest</span><span>● Settlement / place</span>
+      <span>🌱 Restoration site</span><span>☁ ??? Unvisited region</span>
+    </div>
+    <div class="fullmap-wpbar">
+      <span class="wp-status" id="fmWpStatus">No waypoint set — tap the map to place one.</span>
+      <button type="button" id="fmClearWaypoint" disabled>✕ Clear waypoint</button>
+    </div>
+    <div class="fullmap-zoom"><button type="button" id="fmZoomOut" aria-label="Zoom map out">−</button><button type="button" id="fmZoomReset" aria-label="Reset map zoom">1×</button><button type="button" id="fmZoomIn" aria-label="Zoom map in">+</button></div>
+    <p class="fullmap-hintline">Tap the map to set or move your waypoint — tap the waypoint itself (or Clear) to remove it. Tap a sanctuary's diamond for travel options instead. Drag to pan when zoomed, pinch or use + / − to zoom. Press Close or Esc to return to the game.</p>
+  </div>
+</section>
+
+<div id="regionBanner" role="status" aria-live="polite"></div>
+<div class="modal" id="travelModal" role="dialog" aria-label="Travel">
+  <div class="modal-card travel-card">
+    <h2 id="travelTitle">Travel</h2>
+    <p id="travelSub" style="color:var(--muted)"></p>
+    <div id="travelList" class="travel-cards"></div>
+    <button class="btn primary" data-close style="width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= WORLD CODEX ================= -->
+<div class="modal" id="worldModal" role="dialog" aria-label="World of Kinari">
+  <div class="modal-card">
+    <h2>Continent 1 — Crosshaven &amp; the Eight Regions</h2>
+    <p>Long ago the Unity Band bound the continent together: eight regions around Crosshaven, each with its own culture, its own Kinari, and a sanctuary whose essence crystal lights one segment of the Band. Severance fractured those links. Reconnecting the land does not mean making the regions the same — each keeps its own way of life. Your journey begins in your Greenhollow homeland, in the west.</p>
+    <div id="codexRegions"></div>
+    <h3 style="color:var(--gold2);font-family:Cinzel,serif;margin:18px 0 4px">Kinari Codex — Wild Kinari of the Roads</h3>
+    <p style="margin:0 0 6px">Every road out of Crosshaven has its wild Kinari. Scan one with the Unity Band to record its behaviour here, then bond by care and food, by a friendly challenge, or by helping it.</p>
+    <div id="codexKinari"></div>
+    <div class="region"><span class="lock">Central hub</span><h3>Crosshaven</h3><p>A castle city at the continent's heart, under the compass-star emblem: stone walls and towers ring the plaza, a gatehouse opens on every region road, and a moat circles the walls, crossed by a bridge at each gate. The castle keep rises over the Upper Terrace, and its great sanctuary holds all eight crystals.</p></div>
+    <div class="region"><span class="lock">Antagonists</span><h3>Severance</h3><p>Those who would keep the regions apart. Their shades stalk the wilds between sanctuaries — drive them off wherever you find them.</p></div>
+    <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
+  </div>
+</div>
+
+<div class="modal" id="b5Modal" role="dialog" aria-label="Trials, quests and people">
+  <div class="modal-card">
+    <h2 id="b5Title">—</h2>
+    <div id="b5Body" class="b5-body"></div>
+    <div id="b5Btns" class="b5-btns"></div>
+  </div>
+</div>
+
+<!-- ================= HOW TO PLAY ================= -->
+<div class="modal" id="howModal" role="dialog" aria-label="How to play">
+  <div class="modal-card">
+    <h2>How to Play</h2>
+    <div class="bond-note" style="margin-bottom:14px">
+      <b>New here, or want a refresher?</b> The guided tutorial walks you through moving, the Unity Band, the map, your home town and sanctuary, and scanning and bonding a wild Kinari — one step at a time, in your own home region.
+      <button class="btn primary" id="btnReplayTutorial" type="button" style="width:100%;margin-top:10px">▶ Replay the Guided Tutorial</button>
+      <span style="display:block;margin-top:8px;font-size:13px">You can have up to four Explorers, each with their own journey, home region and companion — choose or create one on the main menu. Quality and accessibility settings are shared on this device; gameplay settings belong to each character.</span>
+    </div>
+    <dl class="controls-grid">
+      <dt>Move</dt><dd>W A S D or arrow keys — or click / tap the ground to walk there. Hold Shift to sprint on PC — the continent is big. On a phone, tap the SPRINT button above the joystick once to toggle sprinting on, and tap it again to walk — no holding anything down.</dd>
+      <dt>Camera</dt><dd>Drag with the mouse to look around · Mouse wheel to zoom</dd>
+      <dt>Interact</dt><dd>One button does it all — E on keyboard, or the big Interact button. It talks to people, gathers from the gold-ringed trees, rocks and roadside nodes (a gold ring and a floating name mark the ones you can chop or mine — three hits each), collects quest items, scans &amp; meets wild Kinari, and strikes the nearest shade in combat — whatever is nearest and in range</dd>
+      <dt>Moves (via Interact in combat)</dt><dd>Interact strikes first, then uses your Kinari skill and Bond Surge as they come off cooldown. Keys still work too: Space — Strike (0.5s), Q — Kinari Skill (5s), F — Bond Surge (11s, 25 Unity)</dd>
+      <dt>Menu, Mend &amp; Bag</dt><dd>Press the gold ✦ Unity Band button at the bottom centre to open the radial menu — Sanctuaries, Kinari, Kinari Codex, Unity Trials, Bag (Mend lives in the Bag), Quests, Journal, Map, Help &amp; Settings (How to Play, the Codex and pause) and Profile. Press it again, or tap elsewhere, to close. R also mends directly</dd>
+      <dt>Attune a sanctuary</dt><dd>Every region has a sanctuary building — a stone temple with a great crystal — at its heart. Dormant ones are dim; visit in person, stand before it and press Interact to attune it. Attuning lights that region's segment on your Unity Band, wakes the building's crystal, and unlocks sanctuary transport to it — one more region reconnected</dd>
+      <dt>Sanctuary transport</dt><dd>Unity Band menu (gold ✦ button) → Sanctuaries — every sanctuary is listed there with Linked / Not linked, the Kinari living at each one, and a Teleport button on the linked ones. T still opens the classic transport list. Travel is instant between attuned sanctuaries. You can also teleport from the full map: tap an attuned sanctuary's gold diamond and choose Teleport</dd>
+      <dt>Sanctuary work</dt><dd>In the Sanctuaries list, tap a sanctuary to open its page — Overview, Kinari, Jobs and Upgrades tabs, with Residents and Resting counts. Jobs are Garden, Forge, Gathering and Rest; affinity Good matches earn half as much again. Only Kinari living at that sanctuary can work there, never your active companion, and a working or recovering Kinari can't be made your companion or transferred. After work a Kinari recovers for two minutes — the Rest job clears recovery early and restores health. At most three sanctuary jobs can be started per in-game day, across all sanctuaries; a new day resets the limit. Deliver Essence on the Upgrades tab to grow a sanctuary: more residents, more work slots, more harmony. When you bond a Kinari, you choose which linked sanctuary it lives at</dd>
+      <dt>Regional Honour &amp; Achievements</dt><dd>Tap your character picture on the HUD for your Player section: Appearance, Companion, Regions and Achievements. Regions shows Honour Level and points for each region — earn honour by visiting, scanning and bonding Kinari, attuning and growing sanctuaries, and helping communities. Achievements celebrate the journey across Exploration, Kinari, Story, Combat, Community and Special</dd>
+      <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap a sanctuary's diamond for travel options; tap anywhere else to set your waypoint. Use Close or press Esc to return</dd>
+      <dt>Waypoint</dt><dd>On the full map, tap any spot to set a gold waypoint (tap elsewhere to move it, tap the waypoint itself or Clear to remove it). It shows as a diamond on the minimap — on the rim when it is off the edge of the close view — as a gold beacon in the world, and as a distance + direction pill under the minimap. It is saved with your journey, and clears itself when you arrive</dd>
+      <dt>Health &amp; Unity numbers</dt><dd>The two slim bars at the top left are labelled as you play — Health (red) and Unity (blue), each with its exact current / max value beside it, like 100/100</dd>
+      <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel with your Health and Unity bars) at the top left to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats. The Unity Band menu doesn't hold your profile — it's just for Sanctuaries, Kinari, Bag, Quest and the Map</dd>
+      <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
+      <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
+      <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its picture (a render of its own 3D model), species, affinity, home region, Bond level, health and where it lives. The Kinari page of the Band menu shows the same pictures as tiles. Tap any Kinari's picture to see it up close, with its description, moves and bond gift. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
+      <dt>Resonance Shift</dt><dd>Kinari shift to a new form when Experience, Bond and Essence align — not level alone. Open Band → Kinari → Bond to see exactly how close yours is (Experience from travelling and fighting together, Bond from Pet/Feed/Play/Rest, Essence from gathering and helping). When all three are ready, tap Resonance Shift and watch it change — bigger, with new moves. Rare shifted Kinari also roam their home regions</dd>
+      <dt>Companion status &amp; perks</dt><dd>Your companion has Mood and Energy: Pet, Feed, Play and Rest in the Kinari Bond tab keep both high. Bond levels unlock perks — Warm Presence, Affinity Scout, Guardian Bond, Mount Bond and Deep Resonance. A tired Kinari surges weakly and cannot work sanctuary jobs until fed or rested</dd>
+      <dt>World talents</dt><dd>Each affinity has a world talent: Flame burns bramble, Water Jet waters, Grow raises vines, Electric Bolt charges, Smash breaks cracked rock, Freeze stills water, Gust clears leaves, Veil Sense reveals hidden spots. Gold-ringed talent spots appear in every region — bring a companion of the matching affinity and press Interact</dd>
+      <dt>Riding</dt><dd>Larger and evolved Kinari can be ridden once your Bond is deep enough (Bond Level 3 for final forms, 5 for others) — tap the 🐾 Mount button, Shift+M, or the Mount button in the Bond tab. Mount abilities include Lava Walker, Water Rider, Ice Walker, Flight for Gale forms, Power Leap, Forager gathering, Stormlight glow at night and Veilwalk through Duskmire's veil barriers. Interact while riding leaps or dismounts</dd>
+      <dt>Map fog &amp; resonance waypoints</dt><dd>Regions you have not visited are clouded on the full map and marked ???. Ancient resonance waypoint structures stand in Crosshaven and every region — find one and press Interact to activate it (free): it reveals that region on your map and joins the fast-travel network, so you can travel between any activated structures from the structure itself or the map list.</dd>
+      <dt>Flight, airship &amp; sea travel</dt><dd>Flight keepers keep roosts at Crosshaven's Airship Port, Aerlith and every region town — meet a keeper to open their route, then fly for 12 silver coins (Express costs more and is instant; standard flights are a short scenic ride). The Airship Port also runs airships between unlocked ports, and boats sail the dashed sea routes between Crosshaven Harbour, Sapphire Bay, Tidewatch, Coral Spire and the Blue Grotto. Locked cards tell you which keeper to meet.</dd>
+      <dt>Restoration</dt><dd>Every region has a wounded place to restore — Embercrag's dry terraces need water brought back, and each region has its own equivalent. Steps unlock in order and the middle step needs a companion of a stated affinity (cross-affinity help is the point). Restoring visibly changes the land, raises regional harmony and honour, and pays essence and coins. Progress shows in Player → Regions and on the map.</dd>
+      <dt>Unity Trials &amp; sigils</dt><dd>Register at the Trials desk in Crosshaven (the Chairman himself keeps the rolls), then visit each region's Trial Keeper. A region's trial opens once its sanctuary is attuned. Every trial mixes a non-combat phase — lighting trial beacons with your companion beside you — with real-time combat. Winning earns that region's sigil (shown in Player → Regions and your Journal); trials stay open as repeatable practice for smaller rewards.</dd>
+      <dt>Severance abominations &amp; Project Unity</dt><dd>Winning a trial draws out that region's Severance abomination — a corrupted-Kinari construct under a cracked-diamond banner. Face it at the trial arena when you are ready; it fights in phases and calls shades as it weakens. Defeat all eight abominations and hold all eight sigils, and the Chairman's secret comes due in Crosshaven: Project Unity. (In the design docs the combined abomination comes first and the eight regional ones after its essence explosion; in this playable version the regional abominations come first as trial finales, with Project Unity as the finale — same cast, playable order.) Losing costs nothing but pride: heal, regroup, retry.</dd>
+      <dt>Named quests</dt><dd>People with a gold diamond have work for you: the Sanctuary Warden's <i>Rebuild the Sanctuary Network</i>, Keeper Lira of the Crosshaven Rangers and her <i>A Drier Tomorrow</i> (your choice changes the reward), <i>A Greener Tomorrow</i>, <i>Tide to Table</i> (3 Azure Bloom Shells from the Azure shore), <i>A Spark of Curiosity</i> and <i>The Lost Scout</i>. Quests pay coins, and some pay items or equipment. Track them in Band → Quests.</dd>
+      <dt>Forage crops &amp; regional folk</dt><dd>Each region grows its own forage crop — Heartberry, Tidepear, Pebblenut, Cloudplum, Frostbell, Sparkpod, Emberpod and Mooncap. Gather them from the labelled plants (they regrow in a few minutes), share them with your companion from the Bag, or sell them to regional folk like the Sanctuary Gardener, Harbour Keeper, Stonemason, Trail Guide, Storm Warden, Forge Tender and Marsh Herbalist, who also buy and sell basics.</dd>
+      <dt>Kinari Codex</dt><dd>Band → Kinari Codex lists every Kinari form by region: ??? until scanned, greyed once scanned, in colour once bonded — with how many you hold now, how many you have ever bonded, and how many you have transferred. Tap a form for its affinity, home, Resonance Shift line and bond approach. <b>My Kinari</b> opens your Collection of caught Kinari not yet transferred.</dd>
+      <dt>Towns, buildings &amp; interiors</dt><dd>Every town — and Crosshaven — now has a full settlement kit: Town Hall, Inn/Tavern, Marketplace stalls, Kinari Centre, Med Centre, Workshop, Watchtower, a signature building (Smelter, Lighthouse, Tree Observatory, Storm Beacon, Quarry Office, Windmill, Aurora Lodge, Swamp Dock, Crosshaven's Guild Hall), a notice board and a well. Buildings with a door can be entered with Interact — taverns, Kinari Centres, Med Centres, the Guild Hall and your Crosshaven home. Your companion comes inside with you; Interact at the door to leave. Quest people keep their posts indoors now: the Sanctuary Warden and Ranger Bram in the Guild Hall, Keeper Lira in the Compass Star Tavern, Poppy, Bibi and Ivo in their region inns. The Chairman still keeps the Trials desk outdoors.</dd>
+      <dt>Your home, Med Centre &amp; Kinari Centre</dt><dd>Your home in Crosshaven has a bed (rest to heal fully and wake at 07:00), a storage chest for supplies, and a sigil wall. Med Centres heal you and your companion for 15 coins — free when you are badly hurt. Kinari Centres heal your companion for 12 coins and open your Collection and Codex.</dd>
+      <dt>Notice boards</dt><dd>Every town board pins repeatable jobs — drive off shades, gather the regional crop, scan new Kinari, chop timber — paying coins (and honour outside Crosshaven). Accept at the board, track in Band → Quests, claim back at the board. Fresh notices go up each in-game day.</dd>
+      <dt>Shops, stalls &amp; tavern drinks</dt><dd>Marketplace stalls sell Food, Gear (equipment), Crafting goods and Resources, and buy back wood, stone and forage. Taverns sell drinks for coins that boost health: Berry Cordial restores 40 Health, Ember Ale adds +20 max Health for 5 minutes, Storm Stout makes you 20% faster for 3 minutes, Mooncap Tea restores 25 Unity. Active drinks show under your vitals with a timer.</dd>
+      <dt>Moving sanctuary residents</dt><dd>Spread residents across attuned sanctuaries so more can work at once: Band → Sanctuaries → open a sanctuary → Kinari tab → <b>Move to…</b> on a resident (or <b>Move all idle</b>). Destinations show residents/capacity and free work slots. Moving cancels a working Kinari's job (slot freed, no reward), recovery carries over, and it is a relocation — the Codex transferred count does not change. Crosshaven residents can move too.</dd>
+      <dt>On mobile</dt><dd>Left thumbstick to move (lift your finger and it stops instantly), SPRINT toggle above the thumbstick to run without holding anything, tap-to-move, one big Interact button on the right, and the ✦ button in the centre for the radial menu. Only health, Kinari, quest and minimap stay on screen while exploring</dd>
+    </dl>
+    <p><b>Combat is real-time</b> — all three moves cool down independently, so weave them together. <b>Your campaign:</b> provision your Greenhollow homeland, clear the shades, report to Crosshaven, then seek Elder Kaen at the Ashen Plateau in Embercrag for <i>Rekindle the Ember</i>. Attune all eight sanctuaries to light every segment of your Unity Band.</p>
+    <button class="btn primary" data-close style="width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= UNITY BAND / TRANSPORT ================= -->
+<div class="modal" id="bandModal" role="dialog" aria-label="Unity Band sanctuary transport">
+  <div class="modal-card">
+    <h2>Unity Band — Sanctuary Transport</h2>
+    <p>Each attuned sanctuary lights a segment of your Band and opens a transport link. Travel is instant between attuned sanctuaries — visit a region's sanctuary building in person and attune it with Interact, and the Band remembers it. Your bonded Kinari live at your home region's sanctuary, sent there through the Unity Band portal the moment you bond.</p>
+    <div class="band-pips" id="bandModalPips"></div>
+    <div class="travel-list" id="travelList"></div>
+    <button class="btn primary" data-close style="margin-top:16px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= KINARI COLLECTION (remote bag) ================= -->
+<div class="modal" id="collectionModal" role="dialog" aria-label="Kinari collection">
+  <div class="modal-card">
+    <h2>🎒 Kinari Collection</h2>
+    <p id="collectionSub" style="margin:0">Every Kinari you have bonded, wherever you are. Only one travels with you as your active companion — the rest live at your home sanctuary.</p>
+    <div class="coll-list" id="collectionList"></div>
+    <p id="collectionNote" style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:12px 0 0"></p>
+    <button class="btn primary" data-close style="margin-top:14px;width:100%">Close</button>
+  </div>
+</div>
+
+<!-- ================= KINARI DETAIL ================= -->
+<div class="modal" id="kinariDetailModal" role="dialog" aria-label="Kinari detail">
+  <div class="modal-card" style="max-width:560px">
+    <div id="kinariDetailBody"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <button class="btn" id="kdBackCollection" type="button" style="flex:1;min-width:150px">🎒 Back to Collection</button>
+      <button class="btn primary" data-close style="flex:1;min-width:110px">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PLAYER PROFILE ================= -->
+<div class="modal" id="profileModal" role="dialog" aria-label="Player profile">
+  <div class="modal-card profile-card">
+    <div class="prof-hero">
+      <div class="prof-portrait">
+        <span class="prof-fallback" id="profCharFallback" aria-hidden="true">✦</span>
+        <img id="profCharImg" alt="Your explorer — a live render of your 3D character" style="display:none">
+        <span class="prof-level-badge" id="profLevelBadge">Lv 1</span>
+      </div>
+      <div class="prof-hero-main">
+        <h2 id="profName">Explorer</h2>
+        <p class="prof-sub" id="profSub">Explorer of Greenhollow</p>
+        <div class="bar-label" style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:#cfe0cf"><span>Experience</span><span id="profXpText" style="color:#fff">0 / 60 XP</span></div>
+        <div class="bar xp" style="height:10px;margin-top:3px"><i id="profXpBar" style="width:0%"></i></div>
+        <div class="prof-vital">
+          <div class="bar-label"><span>♥ Health</span><span id="profHpText">110 / 110</span></div>
+          <div class="bar hp"><i id="profHpBar" style="width:100%"></i></div>
+        </div>
+        <div class="prof-vital">
+          <div class="bar-label"><span>✦ Unity</span><span id="profUnityText">60 / 60</span></div>
+          <div class="bar unity"><i id="profUnityBar" style="width:100%"></i></div>
+        </div>
+        <div class="prof-statgrid" id="profStatGrid"></div>
+      </div>
+    </div>
+
+    <!-- Player section (mockup left nav: Appearance / Companion /
+         Regions / Achievements), phone-stacked as a chip row. -->
+    <nav class="prof-nav" aria-label="Player sections">
+      <button type="button" class="prof-nav-btn sel" data-prof-section="appearance">Appearance</button>
+      <button type="button" class="prof-nav-btn" data-prof-section="companion">Companion</button>
+      <button type="button" class="prof-nav-btn" data-prof-section="regions">Regions</button>
+      <button type="button" class="prof-nav-btn" data-prof-section="achievements">Achievements</button>
+    </nav>
+
+    <section class="prof-section active" data-prof-panel="appearance" aria-label="Appearance">
+      <div id="profAppearanceMeta"></div>
+      <h3>Outfit &amp; Appearance</h3>
+      <p class="hint">The same choices as the character editor — change anything here and your explorer in the world changes with it, straight away, and it is saved with your journey.</p>
+      <div id="profAppearance"></div>
+    </section>
+
+    <section class="prof-section" data-prof-panel="companion" aria-label="Companion">
+      <h3>Active Companion</h3>
+      <div id="profCompanion"></div>
+      <h3>Skills Tree</h3>
+      <p class="hint">Your three moves, how they work right now, and what each branch grows into next. Locked nodes are planned progression — they are not in the game yet, and are labelled as such.</p>
+      <div id="profSkills"></div>
+    </section>
+
+    <section class="prof-section" data-prof-panel="regions" aria-label="Regions">
+      <h3>Regions</h3>
+      <p class="hint">Explore. Build trust. Restore balance. Each region has its own culture, Kinari, and people. Earn honour by helping its communities and restoring the natural balance.</p>
+      <div id="profRegions"></div>
+    </section>
+
+    <section class="prof-section" data-prof-panel="achievements" aria-label="Achievements">
+      <h3>Achievements</h3>
+      <p class="hint">Celebrate your journey, your discoveries, and the bonds you create.</p>
+      <div id="profAchievements"></div>
+    </section>
+
+    <button class="btn primary" data-close style="margin-top:20px;width:100%">Close Profile</button>
+  </div>
+</div>
+
+<!-- ================= TRANSFER CONFIRM ================= -->
+<div class="modal" id="transferModal" role="dialog" aria-label="Confirm Kinari transfer">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Transfer Kinari?</h2>
+    <p id="transferText">This Kinari will leave your collection for good.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <button class="btn primary" id="btnConfirmTransfer">Yes — Transfer</button>
+      <button class="btn ghost" id="btnCancelTransfer">Keep This Kinari</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= KINARI SCAN & BOND ================= -->
+<div class="modal" id="kinariModal" role="dialog" aria-label="Wild Kinari">
+  <div class="modal-card" style="max-width:480px">
+    <h2 id="kinName">Wild Kinari</h2>
+    <p id="kinText"></p>
+    <div class="kin-btns" id="kinBtns"></div>
+  </div>
+</div>
+
+<!-- ================= PAUSE ================= -->
+<div class="modal" id="pauseModal" role="dialog" aria-label="Pause menu">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Paused</h2>
+    <p id="pauseChar" style="color:var(--muted)"></p>
+    <p id="pauseGear" style="color:var(--muted);font-size:14px;line-height:1.6"></p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:14px">
+      <button class="btn primary" data-close>Resume</button>
+      <button class="btn" id="btnHow2">How to Play</button>
+      <button class="btn" id="btnEditChar">Re-create Character</button>
+      <button class="btn ghost" id="btnQuitMenu">Save &amp; Return to Main Menu</button>
+    </div>
+    <p style="font-size:13px;color:var(--muted);margin-top:14px">Your journey autosaves to this browser as you play — close the page and Continue from the main menu to pick up where you left off.</p>
+  </div>
+</div>
+
+<!-- ================= NEW JOURNEY CONFIRM ================= -->
+<div class="modal" id="newJourneyModal" role="dialog" aria-label="Start a new journey">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Start a New Journey?</h2>
+    <p id="newJourneyText">Your current Explorer stays saved in their own character slot. A new Explorer gets a separate journey in a free slot.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <button class="btn primary" id="btnConfirmNewJourney">Create a New Character</button>
+      <button class="btn ghost" id="btnCancelNewJourney">Keep Playing</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= DELETE CHARACTER CONFIRM ================= -->
+<div class="modal" id="deleteSlotModal" role="dialog" aria-label="Delete character">
+  <div class="modal-card" style="max-width:440px;text-align:center">
+    <h2>Delete this Explorer?</h2>
+    <p id="deleteSlotText">This journey will be lost. This cannot be undone.</p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:16px">
+      <button class="btn primary" id="btnConfirmDeleteSlot" style="background:linear-gradient(180deg,#e0654f,#a83c2a);color:#fff;border-color:#e0654f">Yes — Delete This Character</button>
+      <button class="btn ghost" id="btnCancelDeleteSlot">Keep This Character</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/game.js"></script>
+
+<script src="assets/sculpt.js"></script>
+<script src="assets/humanoids.js"></script>
+<script src="assets/kinari.js"></script>
+
+<script src="assets/world.js"></script>
+<script src="assets/humanoids-v4.js"></script>
+<script src="assets/tutorial.js"></script>
+<script src="assets/v220.js"></script>
+<script src="assets/v6.js"></script>
+<script src="assets/kinari-v4.js"></script>
+<script src="assets/fullscreen.js"></script>
+</body>
+</html>

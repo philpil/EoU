@@ -13732,15 +13732,33 @@ function buildBatch6World(){
         (window.__houseSpots = window.__houseSpots || []).push(
           {group:g, region:'crosshaven', mi:1, scale:1.02, kind:'home'});
       }
+      /* V2.5.2: Blender tavern exterior swaps into this group;
+         interior, innkeeper, drink shop, door and label unchanged. */
+      if(slot.kind==='tavern'){
+        (window.__tavernSpots = window.__tavernSpots || []).push(
+          {group:g, settlement:sid});
+      }
       var towerLike=slot.kind==='watchtower'||(slot.kind==='signature'&&
         (sid==='skyridge'||sid==='azure'||sid==='greenhollow'));
       if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
       else{
         colliders.push({x:x,z:z,r:4.7,obb:true,hw:3.75,hd:3.15,ry:ry,kind:'building'});
-        [-1.35,1.35].forEach(function(px){
-          colliders.push({x:x+Math.cos(ry)*px+Math.sin(ry)*4.15,
-                          z:z-Math.sin(ry)*px+Math.cos(ry)*4.15,r:.18,kind:'porch'});
-        });
+        if(slot.kind==='tavern'){
+          /* V2.5.2 Blender tavern (0.72 scale): porch posts, turret,
+             sign post, outdoor tables, barrels and crates are solid.
+             Local [px,pz,r] in building space, front is +z. */
+          [[-0.72,2.92,.18],[0.94,2.92,.18],[3.49,1.48,.95],[2.56,3.35,.30],
+           [-2.27,3.49,.78],[-0.83,3.71,.78],[2.16,2.77,.40],[2.77,2.84,.40],
+           [-3.28,3.20,.55]].forEach(function(off){
+            colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                            z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'tavernprop'});
+          });
+        } else {
+          [-1.35,1.35].forEach(function(px){
+            colliders.push({x:x+Math.cos(ry)*px+Math.sin(ry)*4.15,
+                            z:z-Math.sin(ry)*px+Math.cos(ry)*4.15,r:.18,kind:'porch'});
+          });
+        }
       }
       (window.__housePts=window.__housePts||[]).push([x,z]);
       if(slot.enter) makeInterior(building);

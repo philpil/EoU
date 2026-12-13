@@ -2020,6 +2020,10 @@ function makeSanctuary(x, z, colorHex, big, name, regionId){
     }
   })();
   sanctuaries.push(entry);
+  /* V2.5.3: register for the Blender sanctuary swap
+     (assets/sanctuary-v4.js); procedural temple is the fallback. */
+  (window.__sanctuarySpots = window.__sanctuarySpots || []).push(
+    {group:g, regionId:entry.id, big:!!big, swapped:false});
   archTag(g);
   var label = labelSprite(name, '#ffe9a3', big ? 15 : 11); label.position.y = big ? 8.6 : 7.9; g.add(label);
   g.position.set(x, groundY(x, z), z); scene.add(g);
@@ -2043,6 +2047,8 @@ function refreshSanctuaryVisuals(){
       else { sat.mat.color.setHex(0x4a5052); sat.mat.emissive.setHex(0x14161a); }
     });
   });
+  /* V2.5.3: Blender sanctuary lights/crests follow the same flags */
+  if(window.__sanctuaryRefresh) window.__sanctuaryRefresh();
 }
 /* ---------- UNITY BAND PORTAL ----------
    A ring of affinity light that opens at a bond spot (and again at the

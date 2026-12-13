@@ -752,7 +752,7 @@ window.__materialsAudit = function(){
       if(!mats[m.uuid]){ mats[m.uuid] = 1;
         if(m.bumpMap) bump++;
         if(m.roughnessMap) roughMaps++;
-        ['map','bumpMap','roughnessMap'].forEach(function(k){ if(m[k]) texs[m[k].uuid] = 1; });
+        ['map','bumpMap','roughnessMap','normalMap'].forEach(function(k){ if(m[k]) texs[m[k].uuid] = 1; });
       }
     });
   });
@@ -4713,6 +4713,7 @@ async function initWorld(){
   if(ART.derivedMaps){ var gdm=ART.derivedMaps(gTex); if(gdm){ groundMat.bumpMap=gdm.bump; groundMat.bumpScale=.03; groundMat.roughnessMap=gdm.rough; } }
   var ground=new THREE.Mesh(gGeo, groundMat);
   ground.receiveShadow=true; ground.name='ground'; scene.add(ground);
+  if(window.EoUTerrain) ground.material=EoUTerrain.material('ground',0xffffff,2340/EoUTerrain.config.scale.ground,2340/EoUTerrain.config.scale.ground,{vertexColors:true,groundBlend:true,boost:[2.05,1.78,2.35]});
 
   await buildStep(20, 'Raising landmarks and waters…');
   // Region signature features — the biome tint now lives in the
@@ -5268,6 +5269,7 @@ async function initWorld(){
   // Crosshaven plaza
   var plaza=new THREE.Mesh(new THREE.CircleGeometry(114, 44), ART.std(0xd8c9a8, {rough:.95, map:ART.texRepeat(ART.stoneTex, 30, 30)}));
   plaza.rotation.x=-Math.PI/2; plaza.position.y=groundY(0,0)+.035; plaza.name='ground'; scene.add(plaza);
+  if(window.EoUTerrain) plaza.material=EoUTerrain.material('pavement',0xd8c9a8,228/EoUTerrain.config.scale.pavement,228/EoUTerrain.config.scale.pavement,{boost:[1.2,1.18,1.14]});
 
   // Roads — from Crosshaven's EDGE (the Grand Gate shore, where the
   // bridges land) to every region. They no longer cut through the
@@ -5285,9 +5287,16 @@ async function initWorld(){
     var segLen=len-ROAD_START;
     var geo=new THREE.PlaneGeometry(7, segLen, 1, Math.max(8, Math.round(segLen/6)));
     geo.rotateX(-Math.PI/2);
-    var rt=ART.roadTex.clone(); rt.needsUpdate=true; rt.userData.artKey='road'; rt.anisotropy=8; rt.repeat.set(1, Math.max(1, Math.round(segLen/7)));
-    var rm=ART.std(roadTints[r.id]||0xffffff, {rough:1, map:rt, transparent:true});
-    rm.polygonOffset=true; rm.polygonOffsetFactor=-2; rm.polygonOffsetUnits=-2;
+    var rm;
+    if(window.EoUTerrain){
+      rm=EoUTerrain.material('road',roadTints[r.id]||0xffffff,
+        7/EoUTerrain.config.scale.road,segLen/EoUTerrain.config.scale.road,
+        {featherU:true,boost:[1.16,1.13,1.09]});
+    } else {
+      var rt=ART.roadTex.clone(); rt.needsUpdate=true; rt.userData.artKey='road'; rt.anisotropy=8; rt.repeat.set(1, Math.max(1, Math.round(segLen/7)));
+      rm=ART.std(roadTints[r.id]||0xffffff, {rough:1, map:rt, transparent:true});
+      rm.polygonOffset=true; rm.polygonOffsetFactor=-2; rm.polygonOffsetUnits=-2;
+    }
     var road=new THREE.Mesh(geo, rm);
     var mx=(ux*ROAD_START+r.x)/2, mz=(uz*ROAD_START+r.z)/2, rot=Math.atan2(-ux, -uz);
     var rp2=geo.attributes.position, cs=Math.cos(rot), sn=Math.sin(rot);
@@ -13759,7 +13768,10 @@ function paveRect(g,plan,u1,v1,u2,v2,color,yOff){
   geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
   geo.setIndex(idx); geo.computeVertexNormals();
-  var m=new THREE.Mesh(geo,b6Mat(color,{rough:.96,map:ART.stoneTex}));
+  var pm=window.EoUTerrain?EoUTerrain.material('pavement',color,
+      4/EoUTerrain.config.scale.pavement,4/EoUTerrain.config.scale.pavement,{boost:[1.24,1.21,1.16]})
+    :b6Mat(color,{rough:.96,map:ART.stoneTex});
+  var m=new THREE.Mesh(geo,pm);
   m.receiveShadow=true; m.name='ground'; g.add(m); return m;
 }
 function pavePath(g,pts,width,color){
@@ -13788,7 +13800,11 @@ function pavePath(g,pts,width,color){
   geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
   geo.setIndex(idx); geo.computeVertexNormals();
-  var m=new THREE.Mesh(geo,b6Mat(color,{rough:.96,map:ART.stoneTex}));
+  var pm=window.EoUTerrain?EoUTerrain.material('path',color,
+      4/EoUTerrain.config.scale.path,width/EoUTerrain.config.scale.path,
+      {featherV:true,boost:[1.34,1.3,1.22]})
+    :b6Mat(color,{rough:.96,map:ART.stoneTex});
+  var m=new THREE.Mesh(geo,pm);
   m.receiveShadow=true; m.name='ground'; g.add(m); return m;
 }
 function pathWetFrac(a,b){

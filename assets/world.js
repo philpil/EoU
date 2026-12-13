@@ -13761,6 +13761,15 @@ function buildBatch6World(){
       b6StallPts.push(stall);
       makeStallKeeper(stall);
       colliders.push({x:x,z:z,r:2.4,obb:true,hw:2.1,hd:1.25,ry:ry,kind:'stall'});
+      /* V2.5.1: Blender stall exterior swaps into this group;
+         kind/shop/keeper/label/collider above unchanged. Side
+         barrel/crate props get small colliders so they are solid. */
+      (window.__stallSpots = window.__stallSpots || []).push(
+        {group:g, kind:sk[0], settlement:sid});
+      [[-2.21,.64],[-2.21,-.04],[2.21,.71],[2.21,-.08]].forEach(function(off){
+        colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                        z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:.42,kind:'stallprop'});
+      });
       (function(stall){
         window.__b6Interact.push({x:stall.x+Math.sin(ry)*2.6,z:stall.z+Math.cos(ry)*2.6,kind:'stall',ref:stall,icon:sk[1].split(' ')[0],
           label:function(){ return stall.label; },sub:function(){ return (stall.keeper&&!stall.keeper.away?stall.keeper.name+' · ':'')+'Buy and sell — coins in hand: '+player.gold; }});

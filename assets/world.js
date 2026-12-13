@@ -2745,7 +2745,7 @@ function ensureSolids(){
     addSolid(plan.sanctuary[0],plan.sanctuary[1],7,'sanctuary');
   });
   addSolid(27,-27,12.5,'castle'); addSolid(52,-14,5.3,'fountain');
-  addSolid(72,78,4,'research'); addSolid(-81,-87,2.6,'airship');
+  addSolid(72,78,8.5,'research'); addSolid(-81,-87,2.6,'airship');
   addSolid(0,-58,2.5,'monument'); addSolid(-24,-20,2.8,'desk');
 }
 /* Is a point inside any town's street plan (square, streets,
@@ -5131,7 +5131,20 @@ async function initWorld(){
     var hubRoof=new THREE.Mesh(new THREE.ConeGeometry(3.9,2.4,4), new THREE.MeshLambertMaterial({color:0x2e4a6b})); hubRoof.position.y=7.7; hubRoof.rotation.y=Math.PI/4; hub.add(hubRoof);
     var hubOrb=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x9fd8e8, emissive:0x2c5a74})); hubOrb.position.y=9.6; hubOrb.userData.baseY=9.6; hub.add(hubOrb); sanctuaryCrystals.push(hubOrb);
     archTag(hub); hub.position.set(72, groundY(72,78), 78); scene.add(hub);
-    colliders.push({x:72, z:78, r:4});
+    /* V2.5.4: Blender research centre swaps into this group;
+       research UI/topics/interact (v220.js near 72,78) unchanged.
+       Main collider matches rotunda plinth; benches, crates and
+       lamp posts solid. Local [px,pz,r], front +z, rotated to
+       face Crosshaven centre. */
+    (window.__researchSpot = {group:hub, x:72, z:78});
+    colliders.push({x:72, z:78, r:4.7, kind:'research'});
+    var hubRy=Math.atan2(-72,-78);
+    [[-3.1,5.7,.85],[3.1,5.7,.85],[-2.35,5.15,.5],[2.35,5.15,.5],
+     [-3.4,6.6,.35],[3.4,6.6,.35],[0,5.6,1.1]].forEach(function(off){
+      colliders.push({x:72+Math.cos(hubRy)*off[0]+Math.sin(hubRy)*off[1],
+                      z:78-Math.sin(hubRy)*off[0]+Math.cos(hubRy)*off[1],
+                      r:off[2],kind:'researchprop'});
+    });
     var ship=new THREE.Group();
     var balloon=new THREE.Mesh(new THREE.SphereGeometry(3.1,14,12), new THREE.MeshLambertMaterial({color:0xb8432c})); balloon.scale.set(1.45,.85,.85); balloon.position.y=6.4; ship.add(balloon);
     var gondola=new THREE.Mesh(new THREE.BoxGeometry(4.6,.9,1.5), woodD); gondola.position.y=3.4; ship.add(gondola);
@@ -5140,7 +5153,7 @@ async function initWorld(){
     archTag(ship); ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
     colliders.push({x:-81, z:-87, r:2.6});
     // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
-    CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : 4.6, cs[2]); scene.add(lb); });
+    CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : cs[0]==='Research Hub' ? groundY(cs[1], cs[2])+9.2 : 4.6, cs[2]); scene.add(lb); });
     // Skyridge — floating islands above the northern approach, bobbing gently
     var sky=regionById('skyridge');
     [[-96,-24,12.5],[84,-66,15],[18,-120,13],[-54,48,16.5],[108,36,11.5],[-132,78,14]].forEach(function(isl){

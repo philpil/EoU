@@ -2746,7 +2746,9 @@ function ensureSolids(){
   });
   addSolid(27,-27,12.5,'castle'); addSolid(52,-14,5.3,'fountain');
   addSolid(72,78,8.5,'research'); addSolid(-81,-87,2.6,'airship');
-  addSolid(0,-58,2.5,'monument'); addSolid(-24,-20,2.8,'desk');
+  addSolid(0,-58,19,'arena'); addSolid(-24,-20,2.8,'desk');
+  if(typeof TRIAL_DEFS!=='undefined') REGIONS.forEach(function(r){ var td=TRIAL_DEFS[r.id];
+    if(td) addSolid(r.x+td.arena[0],r.z+td.arena[1],19,'arena'); });
 }
 /* Is a point inside any town's street plan (square, streets,
    building rows)? Scatter vegetation/props must keep out. */
@@ -8143,8 +8145,12 @@ function loop(){
       toast('The shade strikes you for '+dmg+'!', 1300);
       if(player.hp<=0){
         player.hp=player.maxHp; player.unity=player.maxUnity;
-        playerMesh.position.set(0,0,30); moveTarget=null;
-        toast('The Hollow overwhelms you… Crosshaven\u2019s ward pulls you back to the Great Sanctuary. Health restored.', 4600);
+        if(typeof arenaDefeat==='function' && arenaDefeat()){
+          /* taken out of the arena to its gate, healed, no reward */
+        } else {
+          playerMesh.position.set(0,0,30); moveTarget=null;
+          toast('The Hollow overwhelms you… Crosshaven\u2019s ward pulls you back to the Great Sanctuary. Health restored.', 4600);
+        }
         updateHUD();
       }
     }
@@ -8193,6 +8199,12 @@ function loop(){
   var cz=playerMesh.position.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist;
   var cy=playerMesh.position.y + 1.8 + Math.sin(camPitch)*camDist;
   cy=Math.max(cy, groundY(cx, cz)+1.4);
+  /* V2.5.5: inside an arena, keep the camera inside the walls so
+     the portcullis never fills the view during a battle */
+  if(typeof b5Runtime!=='undefined'&&b5Runtime.arenaInside&&typeof arenaSpot==='function'){
+    var aSpot=arenaSpot(b5Runtime.arenaInside);
+    if(aSpot&&Math.hypot(cx-aSpot.x,cz-aSpot.z)>11.2) cy=Math.max(cy,groundY(aSpot.x,aSpot.z)+11);
+  }
   camera.position.set(cx,cy,cz);
   camera.lookAt(playerMesh.position.x, playerMesh.position.y+1.6, playerMesh.position.z);
   updateLabels();
@@ -11827,7 +11839,7 @@ var SEVERANCE_NPCS=[
  {id:'handler',name:'Containment Handler',region:'duskmire',off:[-58,42],tunic:0x2a2536,
   line:'Easy now. The Mire holds things that were made, not born, and my job is keeping them held. If you win the Trial of Perception… well. You\'ll see what gets loose.'}
 ];
-var b5Built=false, b5Runtime={trial:null,boss:null,prevX:null,prevZ:null,tick:0};
+var b5Built=false, b5Runtime={trial:null,boss:null,prevX:null,prevZ:null,tick:0,arenaInside:null,arenaMode:null};
 var b5ArenaPts={}, b5ForageNodes=[], b5ShellNodes=[], b5QuestMarkers=[];
 
 function ensureBatch5(p){
@@ -11923,6 +11935,172 @@ function b5NPC(def,x,z){
   }
   return npc;
 }
+
+/* ---- V2.5.5 arena gate / interior battle flow (Phil 2026-12-13) ----
+   Gate interact takes you inside the arena floor; menu offers
+   Practice (trial, repeatable, smaller rewards after the sigil)
+   or Challenge the abomination (locked until the sigil is won;
+   Project Unity locked until 8 sigils + 8 abominations, with a
+   no-progression practice bout once unlocked). Battle happens
+   inside with the portcullis closed; victory shows a reward
+   popup before you are taken out to the gate; defeat takes you
+   out healed with no reward. */
+var ARENA_SCALE=1.9, ARENA_WALL_R=12.54;
+function arenaSpot(id){ return (window.__arenaSpots||[]).filter(function(s){ return s.id===id; })[0]||null; }
+function arenaLocal(spot,lx,lz){
+  var rx=spot.dirZ, rz=-spot.dirX;
+  return [spot.x+rx*lx+spot.dirX*lz, spot.z+rz*lx+spot.dirZ*lz];
+}
+function setArenaClosed(spot,closed){
+  if(!spot) return;
+  spot.closed=!!closed;
+  if(spot.portCollider) spot.portCollider.r=closed?2.6:0.01;
+}
+function registerArenaSpot(id,region,x,z,dirX,dirZ,label,accent){
+  var dl=Math.hypot(dirX,dirZ)||1; dirX/=dl; dirZ/=dl;
+  var g=new THREE.Group(); g.position.set(x,groundY(x,z),z);
+  /* procedural fallback (retained if the GLB fails): floor, wall
+     ring with gate gap, pillars — same footprint as the model */
+  b4Cyl(g,B4_STONE_D,12.4,13.0,.5,36,0,.25,0);
+  b4Cyl(g,b5Mat(0xcbb27a,{rough:.95}),11.6,11.9,.35,36,0,.55,0);
+  for(var i=0;i<28;i++){
+    var a=i/28*Math.PI*2, wx=Math.sin(a)*ARENA_WALL_R, wz=Math.cos(a)*ARENA_WALL_R;
+    if(wx*dirX+wz*dirZ>ARENA_WALL_R*.93) continue; /* gate gap */
+    var h=4.6+1.6*(1-(wx*dirX+wz*dirZ)/ARENA_WALL_R)/2;
+    b4Box(g,B4_STONE,2.9,h,1.6,wx,h/2,wz,a);
+    if(i%4===0) b4Box(g,b5Mat(accent,{rough:.55,emissive:accent,ei:.3}),1.1,.8,1.1,wx,h+.5,wz,a);
+  }
+  var lb=labelSprite(label,'#ffe9a3',10); lb.position.y=13.8; g.add(lb);
+  g.traverse(function(o){ if(o.isMesh) o.userData.noMerge=true; });
+  scene.add(g);
+  var spot={id:id,region:region,x:x,z:z,dirX:dirX,dirZ:dirZ,ry:Math.atan2(dirX,dirZ),
+    group:g,accent:accent,scale:ARENA_SCALE,closed:false,swapped:false};
+  /* wall colliders: ring with gate gap, gate towers, braziers */
+  for(var ci=0;ci<36;ci++){
+    var ca=ci/36*Math.PI*2, cx=x+Math.sin(ca)*ARENA_WALL_R, cz=z+Math.cos(ca)*ARENA_WALL_R;
+    if(Math.sin(ca)*dirX+Math.cos(ca)*dirZ>.93) continue;
+    colliders.push({x:cx,z:cz,r:1.75,kind:'arenaWall'});
+  }
+  [[-3.52,12.83,1.55],[3.52,12.83,1.55],[-8.36,15.77,1.15],[8.36,15.77,1.15]].forEach(function(off){
+    var wp=arenaLocal(spot,off[0],off[1]);
+    colliders.push({x:wp[0],z:wp[1],r:off[2],kind:'arenaProp'});
+  });
+  var gp=arenaLocal(spot,0,12.35);
+  spot.portCollider={x:gp[0],z:gp[1],r:2.6,kind:'portcullis'};
+  colliders.push(spot.portCollider);
+  spot.portCollider.r=0.01; /* open; hash cells already cover max r */
+  (window.__arenaSpots=window.__arenaSpots||[]).push(spot);
+  var gateOut=arenaLocal(spot,0,17.4), gateIn=arenaLocal(spot,0,10.6);
+  window.__b5Interact.push({x:gateOut[0],z:gateOut[1],kind:'arenaGate',arenaId:id,region:region,icon:'🏟',
+    label:function(){ return 'Enter the arena'; },
+    sub:function(){ return arenaGateSub(spot); }});
+  window.__b5Interact.push({x:gateIn[0],z:gateIn[1],kind:'arenaExit',arenaId:id,region:region,icon:'🚪',
+    label:function(){ return (b5Runtime.trial||b5Runtime.boss)?'Arena gate — forfeit & leave':'Leave the arena'; },
+    sub:function(){ return (b5Runtime.trial||b5Runtime.boss)?'The portcullis lifts; the encounter resets, no penalty':'Back out to the gate'; }});
+  return spot;
+}
+function arenaGateSub(spot){
+  var b=b5();
+  if(spot.id==='projectunity'){
+    if(b.projectUnity) return 'Project Unity defeated — practice / rematch inside';
+    return 'Sigils '+sigilCount()+' / 8 · Abominations '+abominationCount()+' / 8';
+  }
+  var r=regionById(spot.region);
+  if(!b.registered) return 'Register at the Crosshaven Trials desk first';
+  if(!player.band[spot.region]) return 'Attune the '+r.name+' sanctuary to open this trial';
+  if(b.sigils[spot.region]&&!b.abominations[spot.region]) return 'Sigil won — the '+r.affinity+' abomination waits inside';
+  if(b.sigils[spot.region]) return 'Practice trial / abomination rematch inside';
+  return TRIAL_DEFS[spot.region].motto;
+}
+function arenaTeleport(spot,dist,faceCentre){
+  var pos=arenaLocal(spot,0,dist);
+  playerMesh.position.set(pos[0],standY(pos[0],pos[1]),pos[1]);
+  playerMesh.rotation.y=Math.atan2(faceCentre?-spot.dirX:spot.dirX,faceCentre?-spot.dirZ:spot.dirZ);
+  moveTarget=null;
+  if(typeof kinariMesh!=='undefined'&&kinariMesh){
+    var cp=arenaLocal(spot,1.9,dist-0.6);
+    kinariMesh.position.set(cp[0],standY(cp[0],cp[1]),cp[1]);
+  }
+  b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
+}
+function enterArena(id){
+  var spot=arenaSpot(id); if(!spot) return {ok:false};
+  if((b5Runtime.trial||b5Runtime.boss)&&b5Runtime.arenaInside!==id){
+    toast('Finish your current trial or boss fight first.'); return {ok:false};
+  }
+  b5Runtime.arenaInside=id;
+  if(!b5Runtime.arenaCamSave) b5Runtime.arenaCamSave={dist:camDist,pitch:camPitch,yaw:camYaw};
+  camDist=10.5; camPitch=.55; camYaw=Math.atan2(spot.dirX,spot.dirZ);
+  arenaTeleport(spot,9.6,true);
+  tone(520,.25);
+  openArenaGateMenu(spot);
+  return {ok:true,id:id};
+}
+function leaveArena(id){
+  var spot=arenaSpot(id||b5Runtime.arenaInside); if(!spot) return {ok:false};
+  if(b5Runtime.trial||b5Runtime.boss) cancelBatch5Encounter('You forfeit and leave the arena — no penalty. Return when you are ready.');
+  setArenaClosed(spot,false);
+  b5Runtime.arenaInside=null; b5Runtime.arenaMode=null;
+  closeModals();
+  if(b5Runtime.arenaCamSave){ camDist=b5Runtime.arenaCamSave.dist; camPitch=b5Runtime.arenaCamSave.pitch; camYaw=b5Runtime.arenaCamSave.yaw; b5Runtime.arenaCamSave=null; }
+  arenaTeleport(spot,17.4,false);
+  tone(440,.2);
+  return {ok:true,id:spot.id};
+}
+function arenaRewardPopup(title,bodyHTML,spot){
+  setArenaClosed(spot,false);
+  b5Runtime.arenaMode=null;
+  openB5Modal(title,bodyHTML,[
+    {label:'Leave the arena',primary:true,fn:function(){ leaveArena(spot.id); }},
+    {label:'Stay inside',fn:function(){ closeModals(); openArenaGateMenu(spot); }}
+  ]);
+}
+function arenaDefeat(){
+  if(!b5Runtime.arenaInside||!(b5Runtime.trial||b5Runtime.boss)) return false;
+  var spot=arenaSpot(b5Runtime.arenaInside);
+  cancelBatch5Encounter(null);
+  setArenaClosed(spot,false);
+  b5Runtime.arenaInside=null; b5Runtime.arenaMode=null;
+  closeModals(); hideBossBar();
+  if(b5Runtime.arenaCamSave){ camDist=b5Runtime.arenaCamSave.dist; camPitch=b5Runtime.arenaCamSave.pitch; camYaw=b5Runtime.arenaCamSave.yaw; b5Runtime.arenaCamSave=null; }
+  arenaTeleport(spot,17.4,false);
+  toast('Overwhelmed — the arena ward carries you out to the gate. Health restored, no reward. Heal, regroup, retry.',5200);
+  saveGame(false);
+  return true;
+}
+function openArenaGateMenu(spot){
+  var b=b5();
+  if(spot.id==='projectunity'){
+    var ready=sigilCount()>=8&&abominationCount()>=8;
+    openB5Modal('◆ Project Unity Arena',
+      '<p>You stand on the arena floor beneath the cracked diamond. '+(b.projectUnity?'Project Unity was unmade here. The diamond is quiet now — a warning kept in stone.'
+        :ready?'Eight sigils. Eight abominations broken. The Chairman waits, and for once he is not smiling. “You bonded your way here,” he says. “Let me show you the shortcut I built instead.”'
+        :'The gate is sealed by Severance wards. <b>Locked:</b> Project Unity needs all <b>8 sigils</b> and all <b>8 abominations</b> defeated first — currently Sigils <b>'+sigilCount()+' / 8</b> · Abominations <b>'+abominationCount()+' / 8</b>.')+'</p>'
+      +(ready?'<p><b>Practice</b> is a repeatable bout with a small reward and no story progress. <b>Challenge</b> is the real fight.</p>':''),
+      [
+       {label:'Practice: Project Unity (small reward, no progress)',disabled:!ready,fn:function(){ closeModals(); startProjectUnity({practice:true}); }},
+       {label:b.projectUnity?'Rematch: Project Unity':'Challenge: Project Unity',primary:ready,disabled:!ready,fn:function(){ closeModals(); startProjectUnity(); }},
+       {label:'Leave the arena',fn:function(){ leaveArena(spot.id); }}
+      ]);
+    return;
+  }
+  var regionId=spot.region, r=regionById(regionId), td=TRIAL_DEFS[regionId];
+  var canTrial=b.registered&&player.band[regionId];
+  var body='<p><b>'+td.name+'</b> — '+r.name+'. <i>'+td.motto+'</i> You are inside the arena; the portcullis closes once a bout begins.</p>'
+    +'<p>'+(!b.registered?'<b>Locked:</b> register at the Crosshaven Trials desk first.'
+      :!player.band[regionId]?'<b>Locked:</b> this trial opens once the '+r.name+' sanctuary is attuned — visit it and press Interact.'
+      :'<b>Practice</b> — light the three beacons inside the arena with your companion, then face the trial shades. '+(b.sigils[regionId]?'You hold this sigil — practice is repeatable and pays smaller rewards.':'Win to earn the '+r.name+' sigil, coins, essence and honour.'))+'</p>'
+    +(b.sigils[regionId]?'<p>◆ <b>Challenge</b> — the <b>'+r.affinity+' Abomination</b> '+(b.abominations[regionId]?'was defeated here. A rematch pays a smaller reward.':'waits inside, drawn out by your victory. Face it when ready — losing costs nothing but pride.')+'</p>'
+      :'<p>◆ <b>Challenge locked:</b> win the '+td.name+' first — victory draws out the '+r.affinity+' Abomination.</p>');
+  openB5Modal('🏟 '+td.name,body,[
+    {label:(b.sigils[regionId]?'Practice: ':'Begin ')+td.name+(b.sigils[regionId]?' (repeatable, smaller rewards)':' (earn the sigil)'),
+     primary:canTrial,disabled:!canTrial,fn:function(){ closeModals(); startTrial(regionId); }},
+    {label:(b.abominations[regionId]?'Rematch: ':'Challenge: ')+r.affinity+' Abomination',
+     disabled:!b.sigils[regionId],fn:function(){ closeModals(); startAbomination(regionId); }},
+    {label:'Leave the arena',fn:function(){ leaveArena(spot.id); }}
+  ]);
+}
+
 function buildBatch5World(){
   if(b5Built||typeof scene==='undefined'||!scene) return;
   b5Built=true;
@@ -11960,43 +12138,28 @@ function buildBatch5World(){
     var td=TRIAL_DEFS[r.id], accent=B4_ACCENT[r.id];
     var ad=findDry(r.x+td.arena[0],r.z+td.arena[1],r.x,r.z);
     var ax=ad[0], az=ad[1]; b5ArenaPts[r.id]={x:ax,z:az};
-    var g=new THREE.Group(); g.position.set(ax,groundY(ax,az),az);
-    b4Cyl(g,B4_STONE_D,7.6,8.2,.4,24,0,.2,0);
-    b4Cyl(g,B4_STONE,6.6,7.0,.3,24,0,.5,0);
-    for(var i=0;i<8;i++){
-      var a=i/8*Math.PI*2;
-      b4Box(g,B4_STONE,.6,3.1,.6,Math.cos(a)*7.1,1.9,Math.sin(a)*7.1,a);
-      b4Box(g,b5Mat(accent,{rough:.55,emissive:accent,ei:.3}),.72,.4,.72,Math.cos(a)*7.1,3.6,Math.sin(a)*7.1,a);
-    }
-    var alb=labelSprite('🏅 '+td.name+' — '+r.name,'#ffe9a3',8.5); alb.position.y=6.2; g.add(alb);
-    scene.add(g);
-    severanceBanner(scene,ax+9.5,az-4,.8);
-    window.__b5Interact.push({x:ax,z:az,kind:'arena',region:r.id,icon:'🏅',
-      label:function(){ return td.name; },
-      sub:function(){
-        var b=b5();
-        if(!b.registered) return 'Register at the Crosshaven Trials desk first';
-        if(!player.band[r.id]) return 'Attune the '+r.name+' sanctuary to open this trial';
-        if(b.sigils[r.id]&&!b.abominations[r.id]) return 'Sigil won — the '+r.affinity+' abomination waits here';
-        if(b.sigils[r.id]) return 'Sigil won — practice trial / abomination rematch';
-        return td.motto+' · Speak to '+td.keeper+' or begin here';
-      }});
+    /* V2.5.5: Blender arena, gate facing the region heart */
+    var spot=registerArenaSpot(r.id,r.id,ax,az,r.x-ax,r.z-az,'🏟 '+td.name+' — '+r.name,accent);
+    b5ArenaPts[r.id].gateX=ax+spot.dirX*17.4; b5ArenaPts[r.id].gateZ=az+spot.dirZ*17.4;
+    b5ArenaPts[r.id].dirX=spot.dirX; b5ArenaPts[r.id].dirZ=spot.dirZ;
+    var sbp=arenaLocal(spot,-7.5,16.5);
+    severanceBanner(scene,sbp[0],sbp[1],spot.ry);
     /* trial beacons (non-combat phase) */
     for(var bi=0;bi<3;bi++){
       (function(bi){
-        var ba=bi/3*Math.PI*2+.5, bx=ax+Math.cos(ba)*5.6, bz=az+Math.sin(ba)*5.6;
-        var bd=findDry(bx,bz,ax,az); bx=bd[0]; bz=bd[1];
+        var ba=Math.atan2(spot.dirX,spot.dirZ)+(bi+1)*Math.PI/2, bx=ax+Math.sin(ba)*8.6, bz=az+Math.cos(ba)*8.6;
         var bg=new THREE.Group(); bg.position.set(bx,groundY(bx,bz),bz);
-        b4Cyl(bg,B4_STONE_D,.4,.55,1.5,8,0,.75,0);
+        b4Cyl(bg,B4_STONE_D,.55,.75,2.0,8,0,1.0,0);
         var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.42),b5Mat(0x8fa39a,{rough:.25,emissive:accent,ei:.15,flat:true}));
-        cry.position.y=1.95; cry.scale.y=1.5; bg.add(cry);
+        cry.position.y=2.6; cry.scale.set(1.4,2.1,1.4); bg.add(cry);
         scene.add(bg);
         window.__b5Interact.push({x:bx,z:bz,kind:'beacon',region:r.id,beacon:bi,icon:'✦',
           label:function(){ return 'Light trial beacon'; },
           sub:function(){ var t=b5Runtime.trial; return t&&t.region===r.id?('Beacons lit '+Object.keys(t.beacons).length+' / 3 — companion at your side'):'A trial beacon of '+r.name; }});
       })(bi);
     }
-    b5NPC({name:td.keeper,b5kind:'trialkeeper',region:r.id,tunic:accent,ry:Math.atan2(ax-(ax+9),az-(az+6))},ax+9,az+6);
+    var kp=arenaLocal(spot,6.5,16.8);
+    b5NPC({name:td.keeper,b5kind:'trialkeeper',region:r.id,tunic:accent,ry:Math.atan2(ax-kp[0],az-kp[1])},kp[0],kp[1]);
 
     /* forage crops: 3 nodes per region, dry land, respawn timers */
     var crop=CROP_DEFS[r.id];
@@ -12050,19 +12213,10 @@ function buildBatch5World(){
       sub:function(){ return 'For Bibi\'s Tide to Table — you carry '+(player.items.azureBloomShell||0)+' / 3'; }});
   });
 
-  /* Project Unity arena marker, Crosshaven Upper Terrace */
-  var pu=new THREE.Group(); pu.position.set(0,groundY(0,-58),-58);
-  b4Cyl(pu,B4_STONE_D,6.4,7.0,.4,24,0,.2,0);
-  crackedDiamond(pu,0,3.4,0,2.2);
-  var pulb=labelSprite('◆ Unity Monument','#cbbcf2',8); pulb.position.y=6.4; pu.add(pulb);
-  scene.add(pu); colliders.push({x:0,z:-58,r:2.2});
-  window.__b5Interact.push({x:0,z:-50,kind:'projectunity',icon:'◆',
-    label:function(){ return 'Unity Monument'; },
-    sub:function(){
-      var b=b5();
-      if(b.projectUnity) return 'Project Unity defeated — unity cannot be forced';
-      return 'Sigils '+sigilCount()+' / 8 · Abominations '+abominationCount()+' / 8';
-    }});
+  /* Project Unity arena, Crosshaven Upper Terrace, gate facing south */
+  registerArenaSpot('projectunity',null,0,-58,0,1,'◆ Project Unity Arena',0x8a6fc9);
+  var puDiamond=new THREE.Group(); puDiamond.position.set(0,groundY(0,-58)+10.5,-58);
+  crackedDiamond(puDiamond,0,0,0,2.2); scene.add(puDiamond);
   syncBatch5Visuals();
 }
 function forageReady(node){ var t=b5().forage[node.id]; return !t||Date.now()>=t; }
@@ -12085,6 +12239,8 @@ function nearestBatch5(range){
       var t=b5Runtime.trial;
       if(!t||t.region!==it.region||t.phase!=='beacons'||t.beacons[it.beacon]) return;
     }
+    if(it.kind==='arenaGate'&&b5Runtime.arenaInside===it.arenaId) return;
+    if(it.kind==='arenaExit'&&b5Runtime.arenaInside!==it.arenaId) return;
     if(it.kind==='forage'&&!forageReady(it.ref)) return;
     if(it.kind==='shell'&&b5().shellsTaken[it.ref.id]) return;
     var d=Math.hypot(it.x-px,it.z-pz);
@@ -12096,9 +12252,10 @@ function nearestBatch5(range){
 function doBatch5Interact(it){
   if(!it) return;
   if(it.kind==='desk') openTrialsDesk();
-  else if(it.kind==='arena') openArenaMenu(it.region);
+  else if(it.kind==='arenaGate') enterArena(it.arenaId);
+  else if(it.kind==='arenaExit') leaveArena(it.arenaId);
   else if(it.kind==='beacon') lightBeacon(it);
-  else if(it.kind==='projectunity') openProjectUnity();
+  else if(it.kind==='projectunity') enterArena('projectunity');
   else if(it.kind==='forage'){
     var node=it.ref; if(!forageReady(node)){ toast(node.crop.name+' is regrowing — ready in '+forageWaitText(node)+'.'); return; }
     ensureBatch5(player);
@@ -12186,29 +12343,20 @@ function talkChairman(){
   else line='Welcome, Explorer. I chair the Unity Trials — a celebration of bond, region by region. Register at my desk, attune the sanctuaries, and show the continent what your Kinari can do. I shall be watching with great interest.';
   openB5Modal('The Chairman','<p>'+line+'</p>',[{label:'Back to the desk',fn:openTrialsDesk},{label:'Close',fn:closeModals}]);
 }
-function openArenaMenu(regionId){
-  var r=regionById(regionId), td=TRIAL_DEFS[regionId], b=b5();
-  var canTrial=b.registered&&player.band[regionId];
-  var body='<p><b>'+td.name+'</b> — '+r.name+'. <i>'+td.motto+'</i></p>'
-    +'<p>'+(!b.registered?'You must register at the Crosshaven Trials desk first.'
-      :!player.band[regionId]?'This trial opens once the '+r.name+' sanctuary is attuned — visit it and press Interact.'
-      :'Phase one: light the three trial beacons with your companion beside you. Phase two: trial shades, real-time. '+(b.sigils[regionId]?'You hold this sigil — practice pays smaller rewards.':'Win to earn the '+r.name+' sigil.'))+'</p>'
-    +(b.sigils[regionId]?'<p>◆ The <b>'+r.affinity+' Abomination</b> '+(b.abominations[regionId]?'was defeated here. It can be faced again as a rematch.':'waits at this arena, drawn out by your victory. Face it when ready — losing costs nothing but pride.')+'</p>':'');
-  var btns=[];
-  btns.push({label:(b.sigils[regionId]?'Practice: ':'Begin ')+td.name,primary:canTrial,disabled:!canTrial,fn:function(){ closeModals(); startTrial(regionId); }});
-  if(b.sigils[regionId]) btns.push({label:(b.abominations[regionId]?'Rematch: ':'Face the ')+r.affinity+' Abomination',fn:function(){ closeModals(); startAbomination(regionId); }});
-  btns.push({label:'Close',fn:closeModals});
-  openB5Modal('🏅 '+td.name,body,btns);
-}
+function openArenaMenu(regionId){ return enterArena(regionId); }
 function startTrial(regionId){
   var b=b5(), r=regionById(regionId);
   if(!b.registered){ toast('Register at the Crosshaven Trials desk first.'); return {ok:false}; }
   if(!player.band[regionId]){ toast('Attune the '+r.name+' sanctuary to open this trial.'); return {ok:false}; }
   if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
   b5Runtime.trial={region:regionId,phase:'beacons',beacons:{},shadesLeft:0,started:Date.now()};
+  b5Runtime.arenaInside=regionId; b5Runtime.arenaMode='practice';
+  var tSpot=arenaSpot(regionId);
+  if(tSpot&&Math.hypot(playerMesh.position.x-tSpot.x,playerMesh.position.z-tSpot.z)>11) arenaTeleport(tSpot,9.6,true);
+  setArenaClosed(tSpot,true);
   b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
   tone(660,.3);
-  toast('🏅 '+TRIAL_DEFS[regionId].name+' begins — light the 3 trial beacons around the arena, companion at your side.',5200);
+  toast('🏟 The portcullis falls. Light the 3 trial beacons inside the arena, companion at your side.',5200);
   showDialogue(TRIAL_DEFS[regionId].keeper,'Phase one is bond, not battle: walk the ring and light all three beacons with your Kinari beside you. Then the shades come — three moves, three cooldowns, real-time. The Trial Observer is… taking notes.');
   return {ok:true,region:regionId};
 }
@@ -12221,7 +12369,7 @@ function lightBeacon(it){
   if(n<3){ toast('✦ Beacon lit ('+n+' / 3).',2600); return; }
   t.phase='combat'; t.shadesLeft=3;
   var pt=b5ArenaPts[it.region];
-  for(var i=0;i<3;i++) spawnBatch5Shade(pt.x+Math.cos(i*2.1)*5,pt.z+Math.sin(i*2.1)*5,
+  for(var i=0;i<3;i++) spawnBatch5Shade(pt.x+Math.cos(i*2.1)*7,pt.z+Math.sin(i*2.1)*7,
     {kind:'trial',region:it.region,name:'Trial Shade',hp:42+player.level*5,scale:1.15,dmgMul:1.05,speedMul:1.1});
   toast('⚔ Phase two — trial shades! Defeat all 3.',4200); tone(440,.3);
 }
@@ -12238,11 +12386,14 @@ function completeTrial(regionId){
   var got=grantReward(reward,TRIAL_DEFS[regionId].name);
   checkAchievements(); saveGame(false); updateHUD(); tone(920,.4);
   var pt=b5ArenaPts[regionId]; spawnPortal(pt.x,pt.z,B4_ACCENT[regionId],2.4);
+  var spot=arenaSpot(regionId);
   if(first){
-    showDialogue(TRIAL_DEFS[regionId].keeper,'The '+r.name+' sigil is yours — '+sigilCount()+' of eight. And… do you feel that? Something Severance made has woken under the arena stones, drawn by your victory. The '+r.affinity+' Abomination waits here now. Face it when you are ready; it will not wander.');
-    toast('✦ Sigil won — '+TRIAL_DEFS[regionId].name+'! '+got+' · ◆ Abomination unlocked at this arena.',6400);
+    arenaRewardPopup('✦ Sigil won — '+TRIAL_DEFS[regionId].name,
+      '<p>'+TRIAL_DEFS[regionId].keeper+': “The '+r.name+' sigil is yours — '+sigilCount()+' of eight. And… do you feel that? Something Severance made has woken under the arena stones, drawn by your victory. The '+r.affinity+' Abomination waits inside this arena now. Face it when you are ready; it will not wander.”</p>'
+      +'<p><b>Reward:</b> '+got+' · '+r.name+' Sigil ◆</p>',spot);
   } else {
-    toast('🏅 Practice trial complete in '+Math.round(secs)+'s. '+got,4600);
+    arenaRewardPopup('🏅 Practice complete — '+TRIAL_DEFS[regionId].name,
+      '<p>Practice trial complete in '+Math.round(secs)+'s.</p><p><b>Reward:</b> '+got+'</p>',spot);
   }
 }
 function spawnBatch5Shade(x,z,opts){
@@ -12293,7 +12444,11 @@ function onBatch5ShadeHit(sh){
     var pt=sh.userData.anchor, n=want===3?2:1, summoned=0;
     for(var i=0;i<n;i++){
       if(bossAddsAlive().length>=BOSS_ADD_CAP) break; // hard cap on concurrent adds
-      spawnBatch5Shade(pt.x+Math.cos(i*2.4+want)*4,pt.z+Math.sin(i*2.4+want)*4,
+      var addX=pt.x+Math.cos(i*2.4+want)*4, addZ=pt.z+Math.sin(i*2.4+want)*4;
+      var aSpot=b5Runtime.arenaInside?arenaSpot(b5Runtime.arenaInside):null;
+      if(aSpot){ var adx=addX-aSpot.x, adz=addZ-aSpot.z, ad=Math.hypot(adx,adz);
+        if(ad>9){ addX=aSpot.x+adx/ad*9; addZ=aSpot.z+adz/ad*9; } }
+      spawnBatch5Shade(addX,addZ,
         {kind:'bossadd',region:sh.userData.b5region,name:'Severance Shade',hp:26+player.level*3,scale:1.05,dmgMul:1,speedMul:1.1,tint:0x5a439e});
       summoned++;
     }
@@ -12319,29 +12474,40 @@ function onBatch5ShadeDefeated(sh){
     bumpStat('abominations',1);
     var got=grantReward(first?{coins:220,essence:30,xp:90,honour:{region:region,pts:120}}:{coins:60,essence:10,xp:35,honour:{region:region,pts:25}},'abomination defeated');
     b5Runtime.boss=null; hideBossBar(); checkAchievements(); saveGame(false); updateHUD(); tone(980,.45);
-    showDialogue('◆ '+sh.userData.b5name+' — defeated','The construct comes apart along its cracked-diamond seams, and for a moment the Kinari shape inside it looks almost relieved. Essence drifts up like released breath. '+(first?('Abominations defeated: '+abominationCount()+' of 8. '+(abominationCount()>=8&&sigilCount()>=8?'The Chairman is waiting at the Unity Monument in Crosshaven.':'Severance will feel that.')):'A clean rematch.'));
-    toast('◆ Abomination defeated! '+got,6000);
+    arenaRewardPopup('◆ '+sh.userData.b5name+' — defeated',
+      '<p>The construct comes apart along its cracked-diamond seams, and for a moment the Kinari shape inside it looks almost relieved. Essence drifts up like released breath. '
+      +(first?('Abominations defeated: '+abominationCount()+' of 8. '+(abominationCount()>=8&&sigilCount()>=8?'The Chairman is waiting at the Project Unity Arena in Crosshaven.':'Severance will feel that.')):'A clean rematch.')
+      +'</p><p><b>Reward:</b> '+got+'</p>',arenaSpot(region));
     return;
   }
   if(kind==='projectunity'){
     var clearedP=clearBossAdds();
     if(clearedP) setTimeout(function(){ toast('The Severance shades it called come apart with it — '+clearedP+' dispersed.',3600); },8500);
-    var b2=b5(), first2=!b2.projectUnity;
-    b2.projectUnity=true; b2.chairmanRevealed=true;
-    bumpStat('abominations',1);
-    var got2=grantReward(first2?{coins:600,essence:60,xp:200}: {coins:120,essence:20,xp:60},'Project Unity');
+    var b2=b5(), practicePU=!!sh.userData.practice, first2=!b2.projectUnity&&!practicePU;
+    if(!practicePU){ b2.projectUnity=true; b2.chairmanRevealed=true; bumpStat('abominations',1); }
+    var got2=grantReward(practicePU?{coins:25,essence:5,xp:25}:(first2?{coins:600,essence:60,xp:200}:{coins:120,essence:20,xp:60}),'Project Unity');
     b5Runtime.boss=null; hideBossBar(); checkAchievements(); saveGame(false); updateHUD(); tone(1040,.6);
-    showDialogue('◆ Project Unity — unmade','All essences. No soul. As the construct folds in on its cracked diamond, the Chairman stands very still in the sudden quiet. “Unity cannot be forced,” he says at last, to no one. “You… you bonded your way here. Region by region. Kinari by Kinari.” Crosshaven\'s bells begin, one by one, to ring.');
-    toast('✦ PROJECT UNITY DEFEATED — unity cannot be forced. '+got2,8000);
+    if(practicePU){
+      arenaRewardPopup('◆ Practice complete — Project Unity',
+        '<p>The practice construct folds in on its cracked diamond. No story progress — the real challenge still waits.</p><p><b>Reward:</b> '+got2+'</p>',
+        arenaSpot('projectunity'));
+      return;
+    }
+    arenaRewardPopup('✦ Project Unity — unmade',
+      '<p>All essences. No soul. As the construct folds in on its cracked diamond, the Chairman stands very still in the sudden quiet. “Unity cannot be forced,” he says at last, to no one. “You… you bonded your way here. Region by region. Kinari by Kinari.” Crosshaven\'s bells begin, one by one, to ring.</p>'
+      +'<p><b>Reward:</b> '+got2+'</p>',arenaSpot('projectunity'));
   }
 }
 function startAbomination(regionId){
   var b=b5(), r=regionById(regionId);
   if(!b.sigils[regionId]){ toast('Win the '+TRIAL_DEFS[regionId].name+' first — the abomination is drawn out by victory.'); return {ok:false}; }
   if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
-  var pt=b5ArenaPts[regionId];
+  var pt=b5ArenaPts[regionId], aSpot=arenaSpot(regionId);
   var name=r.affinity+' Abomination';
-  var sh=spawnBatch5Shade(pt.x,pt.z-4,{kind:'abomination',region:regionId,name:name,
+  b5Runtime.arenaInside=regionId; b5Runtime.arenaMode='challenge';
+  if(aSpot&&Math.hypot(playerMesh.position.x-aSpot.x,playerMesh.position.z-aSpot.z)>11) arenaTeleport(aSpot,9.6,true);
+  setArenaClosed(aSpot,true);
+  var sh=spawnBatch5Shade(pt.x-(aSpot?aSpot.dirX*6:0),pt.z-(aSpot?aSpot.dirZ*6:4),{kind:'abomination',region:regionId,name:name,
     hp:170+player.level*14,scale:2.4,dmgMul:1.7,speedMul:1.12,aggro:44,tint:B4_ACCENT[regionId]});
   b5Runtime.boss={shade:sh,name:name,region:regionId,x:pt.x,z:pt.z};
   b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
@@ -12349,28 +12515,23 @@ function startAbomination(regionId){
   showDialogue('◆ '+name,'A Kinari shape, built rather than born — '+r.affinity+' essence forced into seams that crack like a broken diamond. It turns toward your companion with something that is not hunger. It is instruction.');
   return {ok:true,region:regionId,hp:sh.userData.maxHp};
 }
-function openProjectUnity(){
-  var b=b5();
-  var ready=sigilCount()>=8&&abominationCount()>=8;
-  openB5Modal('◆ Unity Monument',
-    '<p>The monument\'s cracked diamond turns slowly above the Upper Terrace. '+(b.projectUnity?'Project Unity was unmade here. The diamond is quiet now — a warning kept in stone.'
-      :ready?'Eight sigils. Eight abominations broken. The Chairman waits beside the monument, and for once he is not smiling. “You bonded your way here,” he says. “Let me show you the shortcut I built instead.”'
-      :'Sigils <b>'+sigilCount()+' / 8</b> · Abominations <b>'+abominationCount()+' / 8</b>. Win every Unity Trial and break every regional abomination, and whatever Severance built at the heart of Crosshaven will have nowhere left to hide.')+'</p>',
-    [
-     {label:b.projectUnity?'Rematch: Project Unity':'Face Project Unity',primary:ready,disabled:!ready,fn:function(){ closeModals(); startProjectUnity(); }},
-     {label:'Close',fn:closeModals}
-    ]);
-}
-function startProjectUnity(){
+function openProjectUnity(){ return enterArena('projectunity'); }
+function startProjectUnity(opts){
+  opts=opts||{};
   var b=b5();
   if(sigilCount()<8||abominationCount()<8){ toast('Project Unity needs all 8 sigils and all 8 abominations defeated first.'); return {ok:false}; }
   if(b5Runtime.trial||b5Runtime.boss){ toast('Finish your current trial or boss fight first.'); return {ok:false}; }
-  b.chairmanRevealed=true; saveGame(false);
-  var sh=spawnBatch5Shade(0,-58,{kind:'projectunity',region:null,name:'Project Unity',
+  if(!opts.practice){ b.chairmanRevealed=true; saveGame(false); }
+  b5Runtime.arenaInside='projectunity'; b5Runtime.arenaMode=opts.practice?'practice':'challenge';
+  var puSpot=arenaSpot('projectunity');
+  if(puSpot&&Math.hypot(playerMesh.position.x-puSpot.x,playerMesh.position.z-puSpot.z)>11) arenaTeleport(puSpot,9.6,true);
+  setArenaClosed(puSpot,true);
+  var sh=spawnBatch5Shade(0,-64,{kind:'projectunity',region:null,name:'Project Unity',
     hp:380+player.level*20,scale:3.1,dmgMul:2.2,speedMul:1.18,aggro:52,tint:0x8a6fc9});
-  b5Runtime.boss={shade:sh,name:'Project Unity',region:null,x:0,z:-58};
+  sh.userData.practice=!!opts.practice;
+  b5Runtime.boss={shade:sh,name:'Project Unity',region:null,x:0,z:-58,practice:!!opts.practice};
   b5Runtime.prevX=playerMesh.position.x; b5Runtime.prevZ=playerMesh.position.z;
-  showBossBar('◆ Project Unity'); tone(180,.6);
+  showBossBar(opts.practice?'◆ Project Unity (Practice)':'◆ Project Unity'); tone(180,.6);
   showDialogue('The Chairman','“All essences. No soul. I called it Project Unity — every affinity, combined by force, obedient forever.” The cracked diamond splits open. “Show me your way is stronger, Explorer.”');
   return {ok:true,hp:sh.userData.maxHp};
 }
@@ -12385,7 +12546,8 @@ function updateBossBar(){
 function cancelBatch5Encounter(why){
   shades.slice().forEach(function(sh){ if(sh.userData.b5kind) removeBatch5Shade(sh); });
   if(b5Runtime.trial||b5Runtime.boss) toast(why||'The trial is abandoned — no penalty. Return when you are ready.',4200);
-  b5Runtime.trial=null; b5Runtime.boss=null; hideBossBar();
+  b5Runtime.trial=null; b5Runtime.boss=null; b5Runtime.arenaMode=null; hideBossBar();
+  if(b5Runtime.arenaInside) setArenaClosed(arenaSpot(b5Runtime.arenaInside),false);
 }
 function updateBatch5(dt,t){
   if(!player||!playerMesh) return;
@@ -12399,6 +12561,10 @@ function updateBatch5(dt,t){
     if(Math.hypot(px-b5Runtime.prevX,pz-b5Runtime.prevZ)>60) cancelBatch5Encounter('The ward pulls you clear — the encounter resets. Heal, regroup, retry.');
   }
   b5Runtime.prevX=px; b5Runtime.prevZ=pz;
+  if(b5Runtime.arenaInside&&!b5Runtime.trial&&!b5Runtime.boss){
+    var inSpot=arenaSpot(b5Runtime.arenaInside);
+    if(inSpot&&Math.hypot(px-inSpot.x,pz-inSpot.z)>30){ setArenaClosed(inSpot,false); b5Runtime.arenaInside=null; }
+  }
   var anchor=b5Runtime.boss?b5Runtime.boss:(b5Runtime.trial?b5ArenaPts[b5Runtime.trial.region]:null);
   if(anchor&&Math.hypot(px-anchor.x,pz-anchor.z)>170) cancelBatch5Encounter();
 }
@@ -12531,7 +12697,7 @@ function talkBatch5(npc){
         :!player.band[npc.region]?'Attune the '+r.name+' sanctuary first — the trial answers only to a lit crystal.'
         :b.sigils[npc.region]?'You hold our sigil. Practice here whenever you like'+(b.abominations[npc.region]?'.':' — and mind the thing your victory woke under the stones.')
         :'Light the three beacons with your companion, then face the trial shades. Win, and the sigil is yours.')+'</p>',
-      [{label:'Trial & abomination menu',primary:true,fn:function(){ openArenaMenu(npc.region); }},{label:'Close',fn:closeModals}]);
+      [{label:'Enter the arena',primary:true,fn:function(){ openArenaMenu(npc.region); }},{label:'Close',fn:closeModals}]);
     return;
   }
   if(kind==='scout'){
@@ -12710,6 +12876,8 @@ window.__testTrials=function(opts){
       res.phaseAfterBeacons=b5Runtime.trial?b5Runtime.trial.phase:null;
       shades.slice().forEach(function(sh){ if(sh.userData.b5kind==='trial') damageShade(sh,9999,'test'); });
       res.sigilsAfter=sigilCount(); res.sigilWon=!!b5().sigils[region];
+      res.rewardPopup=byId('b5Modal').classList.contains('open');
+      closeModals(); b5Runtime.arenaInside=null;
       res.ok=res.ok&&res.sigilWon&&!b5Runtime.trial;
     }
   }
@@ -12755,6 +12923,8 @@ window.__testAbomination=function(opts){
     damageShade(sh,99999,'test');
     res.defeated=!!b5().abominations[region];
     res.bossBarHidden=!byId('bossBar').classList.contains('show');
+    res.rewardPopup=byId('b5Modal').classList.contains('open');
+    closeModals(); b5Runtime.arenaInside=null;
     shades.slice().forEach(function(s){ if(s.userData.b5kind) removeBatch5Shade(s); });
     res.ok=res.ok&&res.defeated&&res.bossBarHidden;
   }
@@ -12766,6 +12936,8 @@ window.__testAbomination=function(opts){
     if(pu.ok&&opts.defeatProject){
       damageShade(b5Runtime.boss.shade,999999,'test');
       res.projectDefeated=!!b5().projectUnity;
+      res.rewardPopup=byId('b5Modal').classList.contains('open');
+      closeModals(); b5Runtime.arenaInside=null;
       shades.slice().forEach(function(s){ if(s.userData.b5kind) removeBatch5Shade(s); });
       res.ok=res.ok&&res.projectDefeated;
     }

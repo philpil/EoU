@@ -104,6 +104,7 @@ Plus the Resonance Shift button fix (delegated handler).
 - V2.4.1 stallholders + landscape HUD + fullscreen; main link copies V2.4.1.
 - V2.4.2 landscape big-map fix; main link copies V2.4.2.
 - V2.4.3 vignette + short hair/bandana fixes; main link copies V2.4.3.
+- V2.5.0 Blender house rollout; main link copies V2.5.0.
 - V1.0.1: Unity Band press opens radial menu only; midway menu removed.
 - V1.0.0 created for the 3D visual overhaul; foundations stage landed
   (sculpting library, GLB loader, environment lighting, Leafkit/cottage/tree

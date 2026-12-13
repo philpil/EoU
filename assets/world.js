@@ -9559,8 +9559,8 @@ function buildProfileAchievements(){
    ============================================================ */
 function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
-var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration']; // device-wide; all other settings are per character
-var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left'};
+var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette']; // device-wide; all other settings are per character
+var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true};
 function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
 function ensureBatch2(p){
   if(!p) return p;
@@ -10121,6 +10121,7 @@ var SETTING_DEFS=[
  {cat:'Gameplay',key:'questTracker',label:'Show Quest Tracker',desc:'Quest panel on the HUD. The ✦ Quest button on the HUD toggles it too.',type:'toggle'},
  {cat:'Gameplay',key:'confirmLeaving',label:'Confirm Before Discarding',desc:'Ask before discarding items.',type:'toggle'},
  {cat:'Graphics',key:'quality',label:'Quality Preset',desc:'Performance / Balanced / Quality — pixel ratio, shadows, reflections and texture sharpness. Phones target 30fps.',type:'select',opts:[['performance','Performance'],['balanced','Balanced'],['quality','Quality']]},
+ {cat:'Graphics',key:'vignette',label:'Vignette',desc:'Gentle darkening at the screen edges over the world. HUD stays clear.',type:'toggle'},
  {cat:'Graphics',key:'compass',label:'Compass Strip',desc:'Cardinal markers and objective distance at the top.',type:'toggle'},
  {cat:'Graphics',key:'quickSlots',label:'Item Quick Slots',desc:'Favourite consumables on the HUD, tap to use.',type:'toggle'},
  {cat:'Graphics',key:'scanCard',label:'Kinari Scan Card',desc:'Temperament, size and bond potential near wild Kinari.',type:'toggle'},
@@ -10145,6 +10146,7 @@ function applySettings(){
   document.body.classList.toggle('reduce-motion',!!s.reduceMotion);
   document.body.classList.toggle('joy-right',s.joystickSide==='right');
   var cs=byId('compassStrip'); if(cs)cs.style.display=s.compass?'':'none';
+  var vg=byId('vignette'); if(vg)vg.style.display=s.vignette===false?'none':'';
   var qs=byId('quickSlots'); if(qs)qs.style.display=s.quickSlots?'':'none';
   var sc=byId('scanCard'); if(sc&&!s.scanCard)sc.classList.remove('show');
   var qm=byId('questMini'); if(qm)qm.style.display=s.questGuidance?'':'none';

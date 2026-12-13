@@ -13929,10 +13929,29 @@ function buildBatch6World(){
         (window.__tavernSpots = window.__tavernSpots || []).push(
           {group:g, settlement:sid});
       }
+      /* V2.5.6: Blender town hall exterior swaps into this group;
+         id, door, label and square notice board unchanged. */
+      if(slot.kind==='townhall'){
+        (window.__townhallSpots = window.__townhallSpots || []).push(
+          {group:g, settlement:sid});
+      }
       var towerLike=slot.kind==='watchtower'||(slot.kind==='signature'&&
         (sid==='skyridge'||sid==='azure'||sid==='greenhollow'));
       if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
       else{
+        if(slot.kind==='townhall'){
+          /* V2.5.6 Blender town hall (0.68 scale) is grander than the
+             kit box: wider OBB plus solid flags, lamp posts, benches,
+             its own notice board and outer bushes. Local [px,pz,r],
+             front is +z; door point at 4.6 stays clear between flags. */
+          colliders.push({x:x,z:z,r:5.2,obb:true,hw:4.3,hd:3.4,ry:ry,kind:'building'});
+          [[-1.33,4.45,.30],[1.33,4.45,.30],[-2.11,4.49,.30],[2.11,4.49,.30],
+           [-3.23,3.20,.75],[3.23,3.20,.75],[1.94,3.09,.55],
+           [-4.32,3.09,.55],[4.32,3.09,.55]].forEach(function(off){
+            colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                            z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'townhallprop'});
+          });
+        } else {
         colliders.push({x:x,z:z,r:4.7,obb:true,hw:3.75,hd:3.15,ry:ry,kind:'building'});
         if(slot.kind==='tavern'){
           /* V2.5.2 Blender tavern (0.72 scale): porch posts, turret,
@@ -13949,6 +13968,7 @@ function buildBatch6World(){
             colliders.push({x:x+Math.cos(ry)*px+Math.sin(ry)*4.15,
                             z:z-Math.sin(ry)*px+Math.cos(ry)*4.15,r:.18,kind:'porch'});
           });
+        }
         }
       }
       (window.__housePts=window.__housePts||[]).push([x,z]);

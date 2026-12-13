@@ -111,6 +111,7 @@ Plus the Resonance Shift button fix (delegated handler).
 - V2.5.4 Blender research centre rollout; main link copies V2.5.4.
 - V2.5.5 Blender arena rollout and interior battles; main link copies V2.5.5.
 - V2.5.6 Blender town hall rollout; main link copies V2.5.6.
+- V2.5.7 Procedural terrain textures; main link copies V2.5.7.
 - V1.0.1: Unity Band press opens radial menu only; midway menu removed.
 - V1.0.0 created for the 3D visual overhaul; foundations stage landed
   (sculpting library, GLB loader, environment lighting, Leafkit/cottage/tree

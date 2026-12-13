@@ -116,6 +116,9 @@
   #gameScreen{flex-direction:column;background:#000}
   #gameCanvasWrap{position:absolute;inset:0}
   #gameCanvasWrap canvas{display:block}
+  /* Vignette overlay: above canvas (z auto), below HUD (z 6+). */
+  #vignette{position:absolute;inset:0;z-index:2;pointer-events:none;background:radial-gradient(ellipse at center,transparent 58%,rgba(4,12,9,.20) 88%,rgba(3,9,7,.34) 100%),linear-gradient(180deg,rgba(4,12,9,.10),transparent 18%,transparent 82%,rgba(4,12,9,.14))}
+  @media (prefers-reduced-motion: reduce){#vignette{transition:none}}
   #worldLoading{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:linear-gradient(180deg,#0d2018,#122b20)}
   #worldLoading.on{display:flex}
   .wl-card{width:min(420px,86vw);text-align:center;padding:26px 24px;background:rgba(10,24,18,.72);border:1px solid rgba(217,164,65,.45);border-radius:18px}

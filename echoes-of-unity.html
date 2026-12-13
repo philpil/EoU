@@ -179,6 +179,10 @@
 <!-- ================= GAME ================= -->
 <section id="gameScreen" class="screen" aria-label="Game world">
   <div id="gameCanvasWrap"></div>
+  <!-- Vignette (V2.4.3, approved from play-area trial): gentle edge
+       darkening over the 3D world only; HUD sits above it. Static CSS
+       gradient, no per-frame cost. Toggle: Help & Settings > Graphics. -->
+  <div id="vignette" aria-hidden="true"></div>
 
   <!-- World-building overlay: the continent is built in streamed
        stages (see initWorld), and this shows honest progress while

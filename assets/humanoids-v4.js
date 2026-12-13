@@ -163,6 +163,7 @@ function palette(skin, tunic, hairColor, opts, family){
     jacket = derive(jacket, (seed-.5)*.04, 0, (seed-.5)*.08);
   var pal = {
     jacket:jacket,
+    bandana:derive(jacket, 0, .05, .06),
     robe:jacket,
     shirt: fam.shirt != null ? fam.shirt : derive(jacket, .52, -.08, .10),
     trousers: opts.trouserColor != null ? opts.trouserColor : (fam.trousers || 0x3f342a),
@@ -218,7 +219,7 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
     if(zone === 'hairPonytailTie') matZone = 'shirt';
     if(zone === 'accScarf') matZone = 'shirt';
     if(zone === 'accFeather') matZone = 'shirt';
-    if(zone === 'accBandana') matZone = 'jacket';
+    if(zone === 'accBandana') matZone = 'bandana'; // clean solid cloth, no painted jacket texture (V2.4.3 patches fix)
     if(zone === 'accPendant') matZone = 'gold';
     o.material = zoneMaterial(matZone, pal, face);
     o.castShadow = true; o.receiveShadow = true;

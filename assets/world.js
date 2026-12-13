@@ -4240,6 +4240,9 @@ function buildWorldDetail(){
     g.rotation.y = slot ? slot.ry : Math.random()*Math.PI*2;
     scene.add(g);
     (window.__housePts = window.__housePts || []).push([hx, hz]);
+    /* V2.5.0: Blender cottage with regional palette (house-v4.js) */
+    (window.__houseSpots = window.__houseSpots || []).push(
+      {group:g, region:r.id, mi:1, scale:0.76, kind:'region'});
     colliders.push({x:hx, z:hz, r:3.4});
     return g;
   }
@@ -5393,7 +5396,15 @@ async function initWorld(){
     hlant.position.set(.15,2.45,2.42); h.add(hlant);
     archTag(h);
     h.position.set(x, groundY(x, z) - .12, z); h.rotation.y = rot; scene.add(h);
+    /* V2.5.0: Blender cottage swaps into this group (house-v4.js);
+       procedural cottage above is the fallback. */
+    (window.__houseSpots = window.__houseSpots || []).push(
+      {group:h, region:regH.id, mi:mi, scale:0.76, kind:'cottage'});
     colliders.push({x:x, z:z, r:3.4, obb:true, hw:2.45, hd:2.3, ry:rot, kind:'cottage'});
+    [[-1.56,2.75],[-0.11,2.75]].forEach(function(pp){ /* porch posts */
+      colliders.push({x:x+pp[0]*Math.cos(rot)+pp[1]*Math.sin(rot),
+                      z:z-pp[0]*Math.sin(rot)+pp[1]*Math.cos(rot), r:.18, kind:'porch'});
+    });
     addSolid(x, z, 3.2, 'cottage');
     (window.__housePts = window.__housePts || []).push([x, z]);
   }
@@ -13715,6 +13726,12 @@ function buildBatch6World(){
         label:slot.label,settlement:sid,x:x,z:z,ry:ry,enter:slot.enter,icon:slot.icon,mesh:g,u:spot.u,v:spot.v};
       building.doorX=spot.doorX; building.doorZ=spot.doorZ;
       b6Buildings.push(building);
+      /* V2.5.0: Your Home gets the Blender cottage exterior;
+         interior, door, label and colliders unchanged. */
+      if(slot.kind==='home'){
+        (window.__houseSpots = window.__houseSpots || []).push(
+          {group:g, region:'crosshaven', mi:1, scale:1.02, kind:'home'});
+      }
       var towerLike=slot.kind==='watchtower'||(slot.kind==='signature'&&
         (sid==='skyridge'||sid==='azure'||sid==='greenhollow'));
       if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});

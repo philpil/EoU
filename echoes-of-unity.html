@@ -9,7 +9,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="apple-mobile-web-app-title" content="Echoes of Unity" />
-<link rel="icon" type="image/png" href="assets/logo-favicon.png" />
+<!-- Favicon is set by the logo loader script at the end of body:
+     the logo ships as assets/logo-favicon.png.b64 (text-only write path). -->
 <title>Echoes of Unity — Different by nature. United by bond.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Lato:wght@400;700;900&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
@@ -57,7 +58,7 @@
 <!-- ================= MAIN MENU ================= -->
 <section id="menuScreen" class="screen active" aria-label="Main menu">
   <div class="menu-inner">
-    <div class="crest"><img src="assets/logo-crest.png" alt="Echoes of Unity logo" width="512" height="512"></div>
+    <div class="crest"><img data-logo-crest src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Echoes of Unity logo" width="512" height="512"></div>
     <h1 class="game-title">ECHOES<br>of <em>UNITY</em></h1>
     <p class="tagline">Different by nature · United by bond</p>
     <p class="menu-sub">The land is fractured into eight regions around Crosshaven, and Severance works to keep them apart. Take up the Unity Band, bond with your Kinari, and reconnect the continent — region by region.</p>
@@ -212,7 +213,7 @@
        they run instead of a frozen page. -->
   <div id="worldLoading" role="status" aria-live="polite">
     <div class="wl-card">
-      <div class="crest crest-small"><img src="assets/logo-crest.png" alt="Echoes of Unity logo" width="512" height="512"></div>
+      <div class="crest crest-small"><img data-logo-crest src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Echoes of Unity logo" width="512" height="512"></div>
       <div class="wl-title">Building the world…</div>
       <div class="wl-bar"><i id="wlFill"></i></div>
       <p class="wl-label" id="wlLabel">Waking the continent…</p>
@@ -782,5 +783,33 @@
 <script src="assets/castle-v4.js"></script>
 <script src="assets/ports-v4.js"></script>
 <script src="assets/fullscreen.js"></script>
+<script>
+/* Logo loader: Phil's crest + favicon ship base64-encoded (.png.b64, the
+   same text-only pattern as the .glb.b64 models) because the GitHub write
+   path cannot carry raw PNG bytes. Decode at runtime and swap in; if the
+   fetch fails the crest imgs keep their transparent placeholder + alt
+   text and the page simply has no favicon — nothing else is affected. */
+(function(){
+  function loadB64Png(url, fn){
+    fetch(url).then(function(r){
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      return r.text();
+    }).then(function(t){
+      var bin=atob(t.replace(/\s+/g,'')), u8=new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+      fn(URL.createObjectURL(new Blob([u8],{type:'image/png'})));
+    }).catch(function(){});
+  }
+  loadB64Png('assets/logo-crest.png.b64', function(u){
+    var imgs=document.querySelectorAll('img[data-logo-crest]');
+    for(var i=0;i<imgs.length;i++) imgs[i].src=u;
+  });
+  loadB64Png('assets/logo-favicon.png.b64', function(u){
+    var l=document.querySelector('link[rel="icon"]');
+    if(!l){ l=document.createElement('link'); l.rel='icon'; document.head.appendChild(l); }
+    l.type='image/png'; l.href=u;
+  });
+})();
+</script>
 </body>
 </html>

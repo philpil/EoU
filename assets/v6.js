@@ -29,15 +29,18 @@ if(typeof captureKinariPortrait==='function' && typeof THREE!=='undefined'){
       var r=(typeof _portraitStage==='function')?_portraitStage():null;
       if(!r||typeof makeKinariMesh!=='function'||!def) return _origPortrait(def);
       var sc=new THREE.Scene();
-      sc.add(new THREE.HemisphereLight(0xeaffea,0x2c4a34,1.25));
-      var key=new THREE.DirectionalLight(0xfff2cf,1.15); key.position.set(3,5,4); sc.add(key);
-      var rim=new THREE.DirectionalLight(0x8ad9c2,.5); rim.position.set(-4,3,-3); sc.add(rim);
+      // V2.6.10: shared bright portrait rig from world.js (world-sum
+      // lights, PMREM bounce, scenic backdrop) — this override had
+      // its own copy of the old dim stage, which is why the Kinari
+      // portraits rendered dark even after captureKinariPortrait.
+      if(typeof _portraitRig==='function') _portraitRig(r, sc);
+      else { sc.add(new THREE.HemisphereLight(0xeaffea,0x2c4a34,1.25)); }
       var mesh=makeKinariMesh(def,true); mesh.scale.set(1.05,1.05,1.05); sc.add(mesh);
       var box=new THREE.Box3().setFromObject(mesh);
       var size=new THREE.Vector3(); box.getSize(size);
       var centre=new THREE.Vector3(); box.getCenter(centre);
       var disc=new THREE.Mesh(new THREE.CircleGeometry(Math.max(1.35,size.x*.75),36),
-        new THREE.MeshLambertMaterial({color:0x2c5238}));
+        new THREE.MeshLambertMaterial({color:0x7fae62}));
       disc.rotation.x=-Math.PI/2; disc.position.y=Math.min(.01,box.min.y+.01); sc.add(disc);
       // Fit whole bounding sphere in 38° FOV with margin
       var radius=Math.max(size.x,size.y,size.z)*.62+.25;

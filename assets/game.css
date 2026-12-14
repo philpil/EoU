@@ -252,7 +252,7 @@
   .hud-topleft .bar{height:10px;margin:0}
   .hud-vitals-main{flex:1;min-width:0}
   .hud-level-line{font-size:11.5px;color:var(--gold2);font-weight:700;margin-top:1px}
-  #hudAvatarBtn{position:relative;flex:0 0 auto;width:54px;height:54px;min-height:54px;border-radius:50%;border:2px solid var(--gold);padding:0;overflow:visible;background:radial-gradient(circle at 35% 28%, #2a5a46, #122b23 75%);box-shadow:0 4px 12px rgba(0,0,0,.5)}
+  #hudAvatarBtn{position:relative;flex:0 0 auto;width:54px;height:54px;min-height:54px;border-radius:50%;border:2px solid var(--gold);padding:0;overflow:visible;background:radial-gradient(circle at 35% 28%, #dceefb, #a9d2f0 78%);box-shadow:0 4px 12px rgba(0,0,0,.5)}
   #hudAvatarBtn img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
   #hudAvatarBtn .hud-avatar-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;color:var(--gold2);font-family:Cinzel,serif}
   #hudAvatarBtn .hud-level-badge{position:absolute;right:-5px;bottom:-5px;background:var(--gold);color:#231806;font-size:10.5px;font-weight:800;border-radius:999px;padding:2px 7px;border:1.5px solid #0d201b;line-height:1.25}
@@ -337,7 +337,7 @@
      the detail view. No live viewport, no extra lights in the world. */
   .coll-top{display:flex;gap:12px;align-items:flex-start}
   .coll-main{flex:1;min-width:0}
-  .coll-pic{position:relative;flex:0 0 auto;width:88px;height:88px;border-radius:14px;border:2px solid rgba(255,255,255,.22);overflow:hidden;background:radial-gradient(120px 90px at 50% 25%,rgba(217,164,65,.22),transparent),linear-gradient(180deg,#1d4236,#0d201b);cursor:pointer;padding:0;touch-action:manipulation}
+  .coll-pic{position:relative;flex:0 0 auto;width:88px;height:88px;border-radius:14px;border:2px solid rgba(255,255,255,.22);overflow:hidden;background:radial-gradient(120px 90px at 50% 25%,rgba(217,164,65,.22),transparent),linear-gradient(180deg,#a9d2f0,#f1e5c8);cursor:pointer;padding:0;touch-action:manipulation}
   .coll-pic img{width:100%;height:100%;object-fit:cover;display:block}
   .coll-pic .coll-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:34px;font-family:Cinzel,serif}
   .coll-pic:active{transform:scale(.97)}
@@ -351,21 +351,21 @@
   .bm-kin-tile:active{transform:scale(.98);border-color:var(--gold)}
   .bm-kin-tile:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
   .bm-kin-tile.live{border-color:var(--gold)}
-  .bm-kin-tile img{width:72px;height:72px;object-fit:cover;border-radius:9px;display:block;margin:0 auto;background:linear-gradient(180deg,#1d4236,#0d201b)}
-  .bm-kin-tile .bm-kin-fallback{width:72px;height:72px;border-radius:9px;display:grid;place-items:center;margin:0 auto;font-size:28px;font-family:Cinzel,serif;background:linear-gradient(180deg,#1d4236,#0d201b)}
+  .bm-kin-tile img{width:72px;height:72px;object-fit:cover;border-radius:9px;display:block;margin:0 auto;background:linear-gradient(180deg,#a9d2f0,#f1e5c8)}
+  .bm-kin-tile .bm-kin-fallback{width:72px;height:72px;border-radius:9px;display:grid;place-items:center;margin:0 auto;font-size:28px;font-family:Cinzel,serif;background:linear-gradient(180deg,#a9d2f0,#f1e5c8)}
   .bm-kin-tile .bm-kin-name{display:block;font-size:12.5px;font-weight:800;margin-top:5px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .bm-kin-tile .bm-kin-sub{display:block;font-size:11px;color:var(--muted);margin-top:1px;line-height:1.25}
   /* Kinari detail — the same portrait, larger, with full details */
   .kd-hero{display:flex;gap:16px;align-items:flex-start}
   .kd-main{flex:1;min-width:0}
   @media(max-width:560px){.kd-hero{flex-direction:column;align-items:center}.kd-main{width:100%}}
-  .kd-pic{position:relative;flex:0 0 auto;width:196px;height:196px;border-radius:20px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(220px 160px at 50% 22%,rgba(217,164,65,.28),transparent),linear-gradient(180deg,#1d4236,#0d201b);box-shadow:0 10px 26px rgba(0,0,0,.45)}
+  .kd-pic{position:relative;flex:0 0 auto;width:196px;height:196px;border-radius:20px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(220px 160px at 50% 22%,rgba(217,164,65,.28),transparent),linear-gradient(180deg,#a9d2f0,#f1e5c8);box-shadow:0 10px 26px rgba(0,0,0,.45)}
   .kd-pic img{width:100%;height:100%;object-fit:cover;display:block}
   .kd-pic .coll-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;font-family:Cinzel,serif}
   .kd-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .kd-actions button{flex:1;min-width:120px;min-height:46px}
   /* Sanctuary resident portrait thumb */
-  .sr-pic{flex:0 0 auto;width:54px;height:54px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);object-fit:cover;background:linear-gradient(180deg,#1d4236,#0d201b)}
+  .sr-pic{flex:0 0 auto;width:54px;height:54px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);object-fit:cover;background:linear-gradient(180deg,#a9d2f0,#f1e5c8)}
   /* ---------- Desktop (PC) HUD — WoW-style action bar + bag + menu buttons ----------
      Wide screens with a fine pointer get the full toolbar: square action
      slots along the bottom (Strike / Skill / Surge / Interact / Gather /
@@ -512,7 +512,7 @@
   @media(min-width:700px){#profAppearance{display:grid;grid-template-columns:1fr 1fr;gap:0 22px}}
   .prof-hero{display:flex;gap:18px;align-items:flex-start}
   @media(max-width:620px){.prof-hero{flex-direction:column;align-items:center;text-align:center}.prof-hero-main{width:100%;text-align:left}}
-  .prof-portrait{position:relative;flex:0 0 auto;width:176px;height:176px;border-radius:22px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(220px 160px at 50% 22%,rgba(217,164,65,.28),transparent),linear-gradient(180deg,#1d4236,#0d201b);box-shadow:0 10px 26px rgba(0,0,0,.45)}
+  .prof-portrait{position:relative;flex:0 0 auto;width:176px;height:176px;border-radius:22px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(220px 160px at 50% 22%,rgba(217,164,65,.28),transparent),linear-gradient(180deg,#a9d2f0,#f1e5c8);box-shadow:0 10px 26px rgba(0,0,0,.45)}
   .prof-portrait img{width:100%;height:100%;object-fit:cover;display:block}
   .prof-portrait .prof-fallback{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;color:var(--gold2);font-family:Cinzel,serif}
   .prof-level-badge{position:absolute;left:10px;bottom:10px;background:var(--gold);color:#231806;font-weight:800;font-size:13px;border-radius:999px;padding:4px 11px;box-shadow:0 3px 8px rgba(0,0,0,.4)}
@@ -554,7 +554,7 @@
   /* Companion card on the profile */
   .prof-comp{display:flex;gap:14px;align-items:flex-start;background:var(--panel2);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:14px}
   @media(max-width:620px){.prof-comp{flex-direction:column;align-items:center}}
-  .prof-comp-pic{position:relative;flex:0 0 auto;width:132px;height:132px;border-radius:18px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(160px 120px at 50% 25%,rgba(217,164,65,.22),transparent),linear-gradient(180deg,#1d4236,#0d201b)}
+  .prof-comp-pic{position:relative;flex:0 0 auto;width:132px;height:132px;border-radius:18px;border:2px solid var(--gold);overflow:hidden;background:radial-gradient(160px 120px at 50% 25%,rgba(217,164,65,.22),transparent),linear-gradient(180deg,#a9d2f0,#f1e5c8)}
   .prof-comp-pic img{width:100%;height:100%;object-fit:cover;display:block}
   .prof-comp-main{flex:1;min-width:0;width:100%}
   .prof-comp-main b.comp-name{font-size:19px;color:#fff}

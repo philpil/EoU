@@ -9225,13 +9225,16 @@ function initPreview3D(){
     pvRenderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
     pvRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
     pvRenderer.setSize(cv.clientWidth||340, 300, false);
+    // V2.6.10: same bright portrait rig as the menu portraits —
+    // ACES tone mapping at world exposure, world-sum lights, PMREM
+    // bounce and the scenic backdrop (was the same dim stage that
+    // made the menu portraits murky).
+    if('toneMapping' in pvRenderer){ pvRenderer.toneMapping=THREE.ACESFilmicToneMapping; pvRenderer.toneMappingExposure=1.2; }
     pvScene=new THREE.Scene();
     pvCamera=new THREE.PerspectiveCamera(38, (cv.clientWidth||340)/300, .1, 50);
     pvCamera.position.set(0, 1.75, 4.6); pvCamera.lookAt(0, 1.05, 0);
-    pvScene.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.15));
-    var key=new THREE.DirectionalLight(0xfff2cf, 1.1); key.position.set(3,5,4); pvScene.add(key);
-    var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); pvScene.add(rim);
-    var disc=new THREE.Mesh(new THREE.CircleGeometry(1.5, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+    _portraitRig(pvRenderer, pvScene);
+    var disc=new THREE.Mesh(new THREE.CircleGeometry(1.5, 36), new THREE.MeshLambertMaterial({color:0x7fae62}));
     disc.rotation.x=-Math.PI/2; pvScene.add(disc);
     var ringP=new THREE.Mesh(new THREE.TorusGeometry(1.5,.03,8,40), new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x4a3200}));
     ringP.rotation.x=Math.PI/2; ringP.position.y=.01; pvScene.add(ringP);
@@ -9316,8 +9319,49 @@ function _portraitStage(){
     _portraitRenderer.setPixelRatio(1);
     _portraitRenderer.setSize(512,512,false);
     if('outputEncoding' in _portraitRenderer) _portraitRenderer.outputEncoding=THREE.sRGBEncoding;
+    // V2.6.10: match the main renderer's tone mapping — the portrait
+    // stage previously rendered linear while the world renders ACES
+    // at 1.2 exposure, so portraits came out dark and murky.
+    if('toneMapping' in _portraitRenderer){ _portraitRenderer.toneMapping=THREE.ACESFilmicToneMapping; _portraitRenderer.toneMappingExposure=1.2; }
   }catch(e){ _portraitRenderer=null; }
   return _portraitRenderer;
+}
+/* V2.6.10 portrait stage dressing — one shared rig so every portrait
+   (profile character + companion, Kinari tiles, detail, sanctuary
+   residents, HUD avatar) is lit like the world itself: the same
+   PMREM sky bounce Sculpt.envLighting gives the main scene, a
+   brighter sky/ground hemisphere (the old ground colour 0x2c4a34
+   was near-black green), a front fill, the world's warm ambient —
+   plus a soft sky-to-parchment scenic backdrop (Batch G palette)
+   behind the model instead of transparency over a dark frame. The
+   Blender V4 toon materials are deliberately darkened to 0.52x
+   diffuse against the world's full light sum (hemi+ambient+dir+
+   fill+env); this rig restores a comparable sum so colours stay
+   true rather than washed out. */
+var _portraitBackdropTex=null;
+function _portraitBackdrop(){
+  if(_portraitBackdropTex) return _portraitBackdropTex;
+  try{
+    var c=document.createElement('canvas'); c.width=64; c.height=512;
+    var g=c.getContext('2d');
+    var gr=g.createLinearGradient(0,0,0,512);
+    gr.addColorStop(0,'#a9d2f0'); gr.addColorStop(.45,'#dceefb');
+    gr.addColorStop(.72,'#f6ecd2'); gr.addColorStop(1,'#cfe0ae');
+    g.fillStyle=gr; g.fillRect(0,0,64,512);
+    var t=new THREE.CanvasTexture(c);
+    if('colorSpace' in t) t.colorSpace=THREE.SRGBColorSpace;
+    _portraitBackdropTex=t;
+  }catch(e){ _portraitBackdropTex=null; }
+  return _portraitBackdropTex;
+}
+function _portraitRig(r, sc){
+  var bg=_portraitBackdrop(); if(bg) sc.background=bg;
+  if(r && window.Sculpt && Sculpt.envLighting){ try{ Sculpt.envLighting(r, sc); }catch(e){} }
+  sc.add(new THREE.HemisphereLight(0xf2f8ff, 0x8a9a6a, 1.35));
+  var key=new THREE.DirectionalLight(0xfff2cf, 1.3); key.position.set(3,5,4); sc.add(key);
+  var fill=new THREE.DirectionalLight(0xdcefff, .55); fill.position.set(-3.5,2,4.5); sc.add(fill);
+  var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); sc.add(rim);
+  sc.add(new THREE.AmbientLight(0xffe9c4, .25));
 }
 function _disposeGroup(root){
   if(!root) return;
@@ -9329,10 +9373,8 @@ function _disposeGroup(root){
 function captureCharPortrait(){
   var r=_portraitStage(); if(!r || typeof humanoid!=='function') return null;
   var sc=new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.2));
-  var key=new THREE.DirectionalLight(0xfff2cf, 1.15); key.position.set(3,5,4); sc.add(key);
-  var rim=new THREE.DirectionalLight(0x8ad9c2, .55); rim.position.set(-4,3,-3); sc.add(rim);
-  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.45, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+  _portraitRig(r, sc);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.45, 36), new THREE.MeshLambertMaterial({color:0x7fae62}));
   disc.rotation.x=-Math.PI/2; disc.position.y=.02; sc.add(disc);
   var model=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   model.rotation.y=.42; sc.add(model);
@@ -9347,10 +9389,8 @@ function captureCharPortrait(){
 function captureKinariPortrait(def){
   var r=_portraitStage(); if(!r || typeof makeKinariMesh!=='function' || !def) return null;
   var sc=new THREE.Scene();
-  sc.add(new THREE.HemisphereLight(0xeaffea, 0x2c4a34, 1.25));
-  var key=new THREE.DirectionalLight(0xfff2cf, 1.15); key.position.set(3,5,4); sc.add(key);
-  var rim=new THREE.DirectionalLight(0x8ad9c2, .5); rim.position.set(-4,3,-3); sc.add(rim);
-  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.35, 36), new THREE.MeshLambertMaterial({color:0x2c5238}));
+  _portraitRig(r, sc);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(1.35, 36), new THREE.MeshLambertMaterial({color:0x7fae62}));
   disc.rotation.x=-Math.PI/2; disc.position.y=.01; sc.add(disc);
   var mesh=makeKinariMesh(def, true);
   mesh.scale.set(1.05,1.05,1.05); sc.add(mesh);

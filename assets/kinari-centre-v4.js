@@ -121,7 +121,7 @@ function swapSpot(spot){
       o.userData.noMerge = true; // already merged by material in the GLB
     }
   });
-  clone.scale.setScalar(0.68);
+  clone.scale.setScalar(0.72);
   clone.name = 'kinari-centre-v4';
   holder.add(clone);
   spot.swapped = true;

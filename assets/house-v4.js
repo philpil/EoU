@@ -118,7 +118,7 @@ function swapSpot(spot){
       o.userData.noMerge = true; // already merged by material in the GLB
     }
   });
-  clone.scale.setScalar(spot.scale||0.76);
+  clone.scale.setScalar(spot.scale||0.84);
   clone.name = 'house-v4';
   holder.add(clone);
   spot.swapped = true;

@@ -4380,8 +4380,8 @@ function buildWorldDetail(){
     (window.__housePts = window.__housePts || []).push([hx, hz]);
     /* V2.5.0: Blender cottage with regional palette (house-v4.js) */
     (window.__houseSpots = window.__houseSpots || []).push(
-      {group:g, region:r.id, mi:1, scale:0.76, kind:'region'});
-    colliders.push({x:hx, z:hz, r:3.4});
+      {group:g, region:r.id, mi:1, scale:0.84, kind:'region'});
+    colliders.push({x:hx, z:hz, r:3.76});
     return g;
   }
   REGIONS.forEach(function(r){
@@ -5570,13 +5570,13 @@ async function initWorld(){
     /* V2.5.0: Blender cottage swaps into this group (house-v4.js);
        procedural cottage above is the fallback. */
     (window.__houseSpots = window.__houseSpots || []).push(
-      {group:h, region:regH.id, mi:mi, scale:0.76, kind:'cottage'});
-    colliders.push({x:x, z:z, r:3.4, obb:true, hw:2.45, hd:2.3, ry:rot, kind:'cottage'});
-    [[-1.56,2.75],[-0.11,2.75]].forEach(function(pp){ /* porch posts */
+      {group:h, region:regH.id, mi:mi, scale:0.84, kind:'cottage'});
+    colliders.push({x:x, z:z, r:3.76, obb:true, hw:2.71, hd:2.54, ry:rot, kind:'cottage'});
+    [[-1.72,3.04],[-0.12,3.04]].forEach(function(pp){ /* porch posts */
       colliders.push({x:x+pp[0]*Math.cos(rot)+pp[1]*Math.sin(rot),
                       z:z-pp[0]*Math.sin(rot)+pp[1]*Math.cos(rot), r:.18, kind:'porch'});
     });
-    addSolid(x, z, 3.2, 'cottage');
+    addSolid(x, z, 3.54, 'cottage');
     (window.__housePts = window.__housePts || []).push([x, z]);
   }
 
@@ -13736,7 +13736,7 @@ function makeKitBuilding(kind,label,accent,settlementId){
     archPropsAt(g,4.35,2.5,-.4);
     if(kind==='tavern'||kind==='workshop'||kind==='kinari') archPropsAt(g,-4.5,1.6,2.4);
   })();
-  var lb=labelSprite(label,'#ffe9a3',7.5); lb.position.y=(kind==='watchtower'?15.2:kind==='signature'?13.4:9.6); g.add(lb);
+  var lb=labelSprite(label,'#ffe9a3',7.5); lb.position.y=(kind==='watchtower'?15.2:kind==='signature'?14.2:9.6); g.add(lb);
   archTag(g);
   return g;
 }
@@ -14376,17 +14376,17 @@ function buildBatch6World(){
                           z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'watchtowerprop'});
         });
       }
-      else if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
+      else if(towerLike) colliders.push({x:x,z:z,r:(sid==='skyridge'?3.69:sid==='azure'?3.54:sid==='greenhollow'?3.39:3.05),kind:'building'});
       else{
         if(slot.kind==='townhall'){
           /* V2.5.6 Blender town hall (0.68 scale) is grander than the
              kit box: wider OBB plus solid flags, lamp posts, benches,
              its own notice board and outer bushes. Local [px,pz,r],
              front is +z; door point at 4.6 stays clear between flags. */
-          colliders.push({x:x,z:z,r:5.2,obb:true,hw:4.3,hd:3.4,ry:ry,kind:'building'});
-          [[-1.33,4.45,.30],[1.33,4.45,.30],[-2.11,4.49,.30],[2.11,4.49,.30],
-           [-3.23,3.20,.75],[3.23,3.20,.75],[1.94,3.09,.55],
-           [-4.32,3.09,.55],[4.32,3.09,.55]].forEach(function(off){
+          colliders.push({x:x,z:z,r:5.43,obb:true,hw:4.49,hd:3.55,ry:ry,kind:'building'});
+          [[-1.39,4.65,0.31],[1.39,4.65,0.31],[-2.2,4.69,0.31],[2.2,4.69,0.31],
+           [-3.37,3.34,0.78],[3.37,3.34,0.78],[2.03,3.23,0.57],
+           [-4.51,3.23,0.57],[4.51,3.23,0.57]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'townhallprop'});
           });
@@ -14398,11 +14398,11 @@ function buildBatch6World(){
              are solid. Local [px,pz,r], front is +z; door point
              at 4.6 stays clear between the lantern posts. The
              proof's fenced run is excluded (cottage-row clash). */
-          colliders.push({x:x,z:z,r:5.0,obb:true,hw:3.75,hd:3.35,ry:ry,kind:'building'});
-          [[-0.99,3.04,.18],[0.99,3.04,.18],[-3.98,3.54,.30],[3.98,3.54,.30],
-           [-2.31,4.35,.30],[2.31,4.35,.30],[-3.09,3.09,.70],
-           [-4.01,1.50,.40],[-4.01,0.85,.40],[-3.98,-0.07,.45],
-           [-4.18,2.65,.55],[-2.14,2.62,.45],[2.14,2.62,.45]].forEach(function(off){
+          colliders.push({x:x,z:z,r:5.29,obb:true,hw:3.97,hd:3.55,ry:ry,kind:'building'});
+          [[-1.05,3.22,0.19],[1.05,3.22,0.19],[-4.21,3.75,0.32],[4.21,3.75,0.32],
+           [-2.45,4.61,0.32],[2.45,4.61,0.32],[-3.27,3.27,0.74],
+           [-4.25,1.59,0.42],[-4.25,0.9,0.42],[-4.21,-0.07,0.48],
+           [-4.43,2.81,0.58],[-2.27,2.77,0.48],[2.27,2.77,0.48]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'kinariprop'});
           });
@@ -14414,11 +14414,11 @@ function buildBatch6World(){
              point at 4.6 stays clear between the lantern posts.
              Herb garden colliders are added by med-centre-v4.js
              only in towns where the garden fits. */
-          colliders.push({x:x,z:z,r:5.0,obb:true,hw:3.75,hd:3.35,ry:ry,kind:'building'});
-          [[-0.99,3.04,.18],[0.99,3.04,.18],[-3.98,3.54,.30],[3.98,3.54,.30],
-           [-2.31,4.35,.30],[2.31,4.35,.30],[-3.09,3.09,.70],[3.09,3.09,.70],
-           [-4.01,1.50,.40],[-4.01,0.85,.40],[-3.98,-0.07,.45],
-           [-4.18,2.65,.55],[-2.14,2.62,.45],[2.14,2.62,.45]].forEach(function(off){
+          colliders.push({x:x,z:z,r:5.29,obb:true,hw:3.97,hd:3.55,ry:ry,kind:'building'});
+          [[-1.05,3.22,0.19],[1.05,3.22,0.19],[-4.21,3.75,0.32],[4.21,3.75,0.32],
+           [-2.45,4.61,0.32],[2.45,4.61,0.32],[-3.27,3.27,0.74],[3.27,3.27,0.74],
+           [-4.25,1.59,0.42],[-4.25,0.9,0.42],[-4.21,-0.07,0.48],
+           [-4.43,2.81,0.58],[-2.27,2.77,0.48],[2.27,2.77,0.48]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'medprop'});
           });
@@ -14431,11 +14431,11 @@ function buildBatch6World(){
              stays clear between the lantern posts. Work yard
              colliders are added by workshop-v4.js only in towns
              where the yard fits. */
-          colliders.push({x:x,z:z,r:5.0,obb:true,hw:3.75,hd:3.35,ry:ry,kind:'building'});
-          [[-0.99,3.03,.18],[0.99,3.03,.18],[-3.98,3.54,.30],[3.98,3.54,.30],
-           [-2.31,4.35,.30],[2.31,4.35,.30],[-3.09,3.09,.70],[3.09,3.09,.70],
-           [3.91,0,.95],[4.05,1.56,.40],[4.05,0.92,.40],[4.01,-1.36,.55],
-           [-4.18,2.65,.55]].forEach(function(off){
+          colliders.push({x:x,z:z,r:5.29,obb:true,hw:3.97,hd:3.55,ry:ry,kind:'building'});
+          [[-1.05,3.21,0.19],[1.05,3.21,0.19],[-4.21,3.75,0.32],[4.21,3.75,0.32],
+           [-2.45,4.61,0.32],[2.45,4.61,0.32],[-3.27,3.27,0.74],[3.27,3.27,0.74],
+           [4.14,0,1.01],[4.29,1.65,0.42],[4.29,0.97,0.42],[4.25,-1.44,0.58],
+           [-4.43,2.81,0.58]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'workshopprop'});
           });
@@ -14449,28 +14449,42 @@ function buildBatch6World(){
              checked: signature slot row neighbours (Med Centre
              and Your Home slots) are 9.5 away centre-to-centre;
              body halfwidth 4.42 + their 3.6 leaves ~1.5 clear. */
-          colliders.push({x:x,z:z,r:5.2,obb:true,hw:4.45,hd:2.62,ry:ry,kind:'building'});
-          [[-2.65,3.94,.55],[2.65,3.94,.55],[-5.37,3.85,.30],[5.37,3.85,.30],
-           [-0.94,2.68,.20],[0.94,2.68,.20]].forEach(function(off){
+          colliders.push({x:x,z:z,r:5.35,obb:true,hw:4.58,hd:2.7,ry:ry,kind:'building'});
+          [[-2.73,4.06,0.57],[2.73,4.06,0.57],[-5.53,3.96,0.31],[5.53,3.96,0.31],
+           [-0.97,2.76,0.21],[0.97,2.76,0.21]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'guildprop'});
           });
         } else {
-        colliders.push({x:x,z:z,r:4.7,obb:true,hw:3.75,hd:3.15,ry:ry,kind:'building'});
+        /* V2.6.11 scale rollout: this branch covers the tavern
+             (x1.1389), Your Home (x1.25) and the non-tower signature
+             buildings (per-region factors), so its OBB grows by the
+             same factor as each loader's scale bump. Stormvale uses
+             1.3 not 1.3625: at the full factor its OBB front face
+             plus the player radius would swallow the door point at
+             4.6 (the beacon's solid body is narrower than its span). */
+        var obbF = slot.kind==='tavern' ? 1.1389 :
+                   slot.kind==='home' ? 1.25 :
+                   slot.kind==='signature' ? ({embercrag:1.2564,stonefall:1.1778,
+                     stormvale:1.3,duskmire:1.1875,frostmere:1.2}[sid]||1) : 1;
+        colliders.push({x:x,z:z,r:Math.round(4.7*obbF*100)/100,obb:true,hw:Math.round(3.75*obbF*100)/100,hd:Math.round(3.15*obbF*100)/100,ry:ry,kind:'building'});
         if(slot.kind==='tavern'){
           /* V2.5.2 Blender tavern (0.72 scale): porch posts, turret,
              sign post, outdoor tables, barrels and crates are solid.
-             Local [px,pz,r] in building space, front is +z. */
-          [[-0.72,2.92,.18],[0.94,2.92,.18],[3.49,1.48,.95],[2.56,3.35,.30],
-           [-2.27,3.49,.78],[-0.83,3.71,.78],[2.16,2.77,.40],[2.77,2.84,.40],
-           [-3.28,3.20,.55]].forEach(function(off){
+             Local [px,pz,r] in building space, front is +z.
+             V2.6.11: offsets scaled x1.1389 with the 0.82 loader
+             scale, except the front table's radius, trimmed to 0.58
+             (the V2.5.2 precedent) so the door point stays clear. */
+          [[-0.82,3.33,0.21],[1.07,3.33,0.21],[3.97,1.69,1.08],[2.92,3.82,0.34],
+           [-2.59,3.97,0.89],[-0.95,4.23,0.58],[2.46,3.15,0.46],[3.15,3.23,0.46],
+           [-3.74,3.64,0.63]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'tavernprop'});
           });
         } else {
           [-1.35,1.35].forEach(function(px){
-            colliders.push({x:x+Math.cos(ry)*px+Math.sin(ry)*4.15,
-                            z:z-Math.sin(ry)*px+Math.cos(ry)*4.15,r:.18,kind:'porch'});
+            colliders.push({x:x+Math.cos(ry)*px*obbF+Math.sin(ry)*4.15*obbF,
+                            z:z-Math.sin(ry)*px*obbF+Math.cos(ry)*4.15*obbF,r:.18,kind:'porch'});
           });
         }
         }

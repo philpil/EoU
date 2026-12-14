@@ -30,7 +30,7 @@ if(window.EoUAssets && EoUAssets.manifest){
     url:'assets/models/your-home.glb.b64',
     label:'Blender Your Home (V2.5.13)' };
 }
-var SCALE = 0.80;
+var SCALE = 1.00;
 var stats = { spots:0, swapped:0, fallback:0, meshesPerHome:0,
               trisPerHome:0, source:'pending', garden:'pending',
               gardenScale:1, mode:'pending' };

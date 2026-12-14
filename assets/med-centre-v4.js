@@ -80,13 +80,13 @@ function tintedMaterial(src, palKey){
    are the models' real half-extents, not the wider scatter-
    exclusion radii, so a genuinely clear side passes. */
 var GARDEN_PROPS = [ /* local [px,pz,r]: planters, then pots */
-  [5.17,1.63,1.00],[5.17,-0.14,1.00],[5.17,-1.90,1.00],
-  [4.22,2.92,0.25],[6.26,2.92,0.25],[6.26,-2.92,0.25] ];
+  [5.47,1.73,1.06],[5.47,-0.15,1.06],[5.47,-2.01,1.06],
+  [4.47,3.09,0.26],[6.63,3.09,0.26],[6.63,-3.09,0.26] ];
 var OWN_PROPS = [ /* the centre's own solid props, local frame */
-  [-0.99,3.04,0.18],[0.99,3.04,0.18],[-3.98,3.54,0.30],[3.98,3.54,0.30],
-  [-2.31,4.35,0.30],[2.31,4.35,0.30],[-3.09,3.09,0.70],[3.09,3.09,0.70],
-  [-4.01,1.50,0.40],[-4.01,0.85,0.40],[-3.98,-0.07,0.45],
-  [-4.18,2.65,0.55],[-2.14,2.62,0.45],[2.14,2.62,0.45] ];
+  [-1.05,3.22,0.19],[1.05,3.22,0.19],[-4.21,3.75,0.32],[4.21,3.75,0.32],
+  [-2.45,4.61,0.32],[2.45,4.61,0.32],[-3.27,3.27,0.74],[3.27,3.27,0.74],
+  [-4.25,1.59,0.42],[-4.25,0.9,0.42],[-4.21,-0.07,0.48],
+  [-4.43,2.81,0.58],[-2.27,2.77,0.48],[2.27,2.77,0.48] ];
 function gardenFits(sid, holder){
   try{
     if(typeof townPlan!=='function') return false;
@@ -215,7 +215,7 @@ function swapSpot(spot){
     stats.gardenDropped++;
     gardenMeshes.forEach(removeGardenMesh);
   }
-  clone.scale.setScalar(0.68);
+  clone.scale.setScalar(0.72);
   clone.name = 'med-centre-v4';
   holder.add(clone);
   spot.swapped = true;

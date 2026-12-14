@@ -27,7 +27,7 @@ if(window.EoUAssets && EoUAssets.manifest){
     url:'assets/models/guildhall.glb.b64',
     label:'Blender guild hall (V2.5.12)' };
 }
-var SCALE = 0.68;
+var SCALE = 0.70;
 var GLOW = { windowGlow:1, lanternGlow:1 };
 var stats = { spots:0, swapped:0, fallback:0, meshes:0, tris:0, source:'pending' };
 var template = null, loadFailed = false, loadStarted = false;

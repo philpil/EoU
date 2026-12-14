@@ -31,14 +31,14 @@
 'use strict';
 if(typeof THREE==='undefined' || !window.EoUGLB) return;
 var MODELS = {
-  embercrag:  { slug:'smelter',          key:'sigSmelter',    scale:0.78, label:'Blender Smelter (V2.5.15)' },
-  azure:      { slug:'lighthouse',       key:'sigLighthouse', scale:1.00, label:'Blender Lighthouse (V2.5.15)' },
-  greenhollow:{ slug:'tree-observatory', key:'sigTreeObs',    scale:0.90, label:'Blender Tree Observatory (V2.5.15)' },
-  skyridge:   { slug:'windmill',         key:'sigWindmill',   scale:0.90, label:'Blender Windmill (V2.5.15)' },
-  stonefall:  { slug:'quarry-office',    key:'sigQuarry',     scale:0.90, label:'Blender Quarry Office (V2.5.15)' },
-  stormvale:  { slug:'storm-beacon',     key:'sigStormBeacon',scale:0.80, label:'Blender Storm Beacon (V2.5.15)' },
-  duskmire:   { slug:'swamp-dock',       key:'sigSwampDock',  scale:0.80, label:'Blender Swamp Dock (V2.5.15)' },
-  frostmere:  { slug:'aurora-lodge',     key:'sigAuroraLodge',scale:0.85, label:'Blender Aurora Lodge (V2.5.15)' }
+  embercrag:  { slug:'smelter',          key:'sigSmelter',    scale:0.98, label:'Blender Smelter (V2.5.15)' },
+  azure:      { slug:'lighthouse',       key:'sigLighthouse', scale:1.16, label:'Blender Lighthouse (V2.5.15)' },
+  greenhollow:{ slug:'tree-observatory', key:'sigTreeObs',    scale:1.00, label:'Blender Tree Observatory (V2.5.15)' },
+  skyridge:   { slug:'windmill',         key:'sigWindmill',   scale:1.09, label:'Blender Windmill (V2.5.15)' },
+  stonefall:  { slug:'quarry-office',    key:'sigQuarry',     scale:1.06, label:'Blender Quarry Office (V2.5.15)' },
+  stormvale:  { slug:'storm-beacon',     key:'sigStormBeacon',scale:1.09, label:'Blender Storm Beacon (V2.5.15)' },
+  duskmire:   { slug:'swamp-dock',       key:'sigSwampDock',  scale:0.95, label:'Blender Swamp Dock (V2.5.15)' },
+  frostmere:  { slug:'aurora-lodge',     key:'sigAuroraLodge',scale:1.02, label:'Blender Aurora Lodge (V2.5.15)' }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MODELS).forEach(function(sid){

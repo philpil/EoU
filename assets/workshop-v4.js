@@ -82,10 +82,10 @@ function tintedMaterial(src, palKey){
    front is +z. Rect covers shelter, anvil, bench, piles. */
 var YARD_RECT = { x0:-7.41, x1:-3.47, z0:-2.38, z1:2.11 };
 var YARD_PROPS = [ /* local [px,pz,r]: shelter posts, then props */
-  [-6.53,1.50,0.25],[-6.53,-1.77,0.25],[-4.35,1.50,0.25],[-4.35,-1.77,0.25],
-  [-5.64,0.61,0.45],[-6.29,0.61,0.35],[-5.30,-1.50,1.05],
-  [-4.45,1.09,0.50],[-4.76,2.01,0.40],[-6.22,-2.41,0.55],
-  [-4.45,-2.35,0.50],[-4.11,-2.04,0.35] ];
+  [-6.91,1.59,0.26],[-6.91,-1.87,0.26],[-4.61,1.59,0.26],[-4.61,-1.87,0.26],
+  [-5.97,0.65,0.48],[-6.66,0.65,0.37],[-5.61,-1.59,1.11],
+  [-4.71,1.15,0.53],[-5.04,2.13,0.42],[-6.59,-2.55,0.58],
+  [-4.71,-2.49,0.53],[-4.35,-2.16,0.37] ];
 function yardFits(sid, holder){
   try{
     if(typeof townPlan!=='function') return false;
@@ -203,7 +203,7 @@ function swapSpot(spot){
   var clone = template.clone(true);
   var palKey = PALETTES[spot.settlement] ? spot.settlement : 'crosshaven';
   applyTints(clone, palKey);
-  clone.scale.setScalar(0.68);
+  clone.scale.setScalar(0.72);
   clone.name = 'workshop-v4';
   holder.add(clone);
   spot.swapped = true;
@@ -230,7 +230,7 @@ function sweepYard(){
       var palKey = PALETTES[spot.settlement] ? spot.settlement : 'crosshaven';
       var clone = yardTemplate.clone(true);
       applyTints(clone, palKey);
-      clone.scale.setScalar(0.68);
+      clone.scale.setScalar(0.72);
       clone.name = 'workshop-yard-v4';
       spot.group.add(clone);
       addYardColliders(spot.group);

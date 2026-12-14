@@ -128,7 +128,7 @@ function swapSpot(spot){
       o.userData.noMerge = true; // already merged by material in the GLB
     }
   });
-  clone.scale.setScalar(0.68);
+  clone.scale.setScalar(0.71);
   clone.name = 'townhall-v4';
   holder.add(clone);
   spot.swapped = true;

@@ -220,12 +220,18 @@ function foamTexture(){
   if('colorSpace' in t && THREE.SRGBColorSpace) t.colorSpace=THREE.SRGBColorSpace;
   _foamTex=t; return t;
 }
-function waterMat(color, opacity, rx, ry, sx, sy){
+function waterMat(color, opacity, rx, ry, sx, sy, shore){
   var t=waveTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||1, ry||1);
   WATER_TEXS.push({t:t, sx:sx||0, sy:sy||0});
   var wm=new THREE.MeshStandardMaterial({color:color, roughness:.07, metalness:0, transparent:true, opacity:opacity, map:t});
   wm.envMapIntensity=1.65; wm.userData.envBase=1.65;
   if(typeof ART!=='undefined' && ART.derivedMaps){ var wdm=ART.derivedMaps(t); if(wdm){ wm.bumpMap=wdm.bump; wm.bumpScale=.06; } }
+  // Batch D (V2.6.1): LivingWorld normal detail + in-shader shoreline
+  // foam + distance sparkle replaces the flat foam ring meshes.
+  if(typeof window!=='undefined' && window.LivingWorld){
+    var lwn=window.LivingWorld.enhanceWater(wm, rx||1, ry||1, shore||{mode:0, foam:0, glint:.7});
+    if(lwn) WATER_TEXS.push({t:lwn, sx:(sx||0)*.6+.0025, sy:(sy||0)*.6+.0018});
+  }
   return wm;
 }
 function regWaterSurf(mesh, amp, freq){
@@ -247,6 +253,64 @@ function foamDisc(x, z, r, y, op){
   var m=new THREE.Mesh(new THREE.CircleGeometry(r, 24), foamMat(op));
   m.rotation.x=-Math.PI/2; m.position.set(x, y, z); m.renderOrder=4; m.name='ground'; scene.add(m); return m;
 }
+/* ---------- waterfalls (Batch D V2.6.1: layered curved sheets) ----------
+   Three open-cylinder sheets per fall, painted streak textures
+   scrolling at different speeds/opacities, a foam crest lip, an
+   animated plunge-pool foam ring and crossed instanced mist
+   planes at moderate strength — proof: batch-d-proof/REPORT.md §3.
+   __fallTexs entries are {t, sp} (the loop scrolls each at its own
+   speed); the static falls pass animated=false and never scroll. */
+window.__fallTexs = window.__fallTexs || [];
+var FALL_LAYERS=[{op:.96, sp:.95, rx:1.6, ry:2.2}, {op:.75, sp:1.35, rx:2.2, ry:3.0}, {op:.55, sp:1.8, rx:3.0, ry:3.8}];
+function fallSheetMat(layer, animated){
+  var tex;
+  if(window.LivingWorld){ tex=window.LivingWorld.fallStreakTex().clone(); tex.needsUpdate=true; }
+  else { tex=new THREE.CanvasTexture(document.createElement('canvas')); }
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping; tex.repeat.set(layer.rx, layer.ry);
+  if(animated) window.__fallTexs.push({t:tex, sp:layer.sp});
+  return new THREE.MeshStandardMaterial({map:tex, color:0xeaf7ff, roughness:.15, metalness:.02, transparent:true, opacity:layer.op, side:THREE.DoubleSide, depthWrite:false});
+}
+function waterfall(x, z, w, h, ry, animated, yOff){
+  if(animated==null) animated=true;
+  var g = new THREE.Group();
+  var r = w*0.68, front = w*0.28;
+  FALL_LAYERS.forEach(function(layer, li){
+    var geo = new THREE.CylinderGeometry(r, r*1.08, h, 14, 1, true, -Math.PI*0.22, Math.PI*0.44);
+    var m = new THREE.Mesh(geo, fallSheetMat(layer, animated));
+    m.position.set(0, h/2, front - r + li*0.09);
+    g.add(m);
+  });
+  // foam crest lip where the water leaves the rock
+  var crestTex = foamTexture().clone(); crestTex.needsUpdate=true; crestTex.wrapS=crestTex.wrapT=THREE.RepeatWrapping; crestTex.repeat.set(4,1);
+  WATER_TEXS.push({t:crestTex, sx:.012, sy:0});
+  var crest = new THREE.Mesh(new THREE.CylinderGeometry(r+.05, r+.05, .5, 14, 1, true, -Math.PI*0.22, Math.PI*0.44),
+    new THREE.MeshBasicMaterial({map:crestTex, transparent:true, opacity:.85, side:THREE.DoubleSide, depthWrite:false}));
+  crest.position.set(0, h-.18, front - r); g.add(crest);
+  // plunge-pool foam ring (breathes via FOAM_ANIMS, drifts via WATER_TEXS)
+  var plunge = new THREE.Mesh(new THREE.RingGeometry(w*.16, w*.74, 26), foamMat(.8));
+  plunge.rotation.x = -Math.PI/2; plunge.position.set(0, .12, front + w*.12); plunge.renderOrder = 4; plunge.name = 'ground'; g.add(plunge);
+  // mist: 6 puffs x 2 crossed planes, ONE InstancedMesh per fall
+  if(window.LivingWorld){
+    var mistIM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),
+      new THREE.MeshBasicMaterial({map:window.LivingWorld.mistTex(), transparent:true, opacity:.32, depthWrite:false}), 12);
+    var md = new THREE.Object3D(), mrng = vegRng(6000 + ((x*7+z*13)|0));
+    for(var mi=0; mi<6; mi++){
+      var mx=(mrng()-.5)*w*.85, mz=front + w*.1 + mrng()*w*.3, ms=(2.4+mrng()*1.8)*(w/4.4);
+      for(var mp=0; mp<2; mp++){
+        md.position.set(mx, .55+mrng()*.7, mz);
+        md.rotation.set(0, mp*Math.PI/2 + (mrng()-.5)*.4, 0);
+        md.scale.set(ms, ms*.55, 1); md.updateMatrix();
+        mistIM.setMatrixAt(mi*2+mp, md.matrix);
+      }
+    }
+    mistIM.renderOrder = 5; g.add(mistIM);
+  }
+  // rocky lip the water pours over
+  var lip = new THREE.Mesh(new THREE.BoxGeometry(w+1.6, 1.1, 1.4), ART.stoneMat(0x6e6355, .95));
+  lip.position.set(0, h+.3, -.5); g.add(lip);
+  g.position.set(x, groundY(x, z) + (yOff||0), z); g.rotation.y = ry || 0;
+  scene.add(g); return g;
+}
 // Test hook: terrain profile across a shoreline + water system state
 window.__testTerrainWater=function(){
   function prof(cx, cz, ux, uz, r0, r1, step){
@@ -260,7 +324,9 @@ window.__testTerrainWater=function(){
     bridgeTop: BRIDGE_TOP,
     coastProfile: prof(0,0, 0.6,0.8, 860, 1010, 25),   // heading south-east to the rim
     pondProfile: prof(-498,-42, 1,0, 0, 60, 10),        // out of the Willowmere pond
-    waterTexs: WATER_TEXS.length, waterSurfs: WATER_ANIMS.length, foamAnims: FOAM_ANIMS.length
+    waterTexs: WATER_TEXS.length, waterSurfs: WATER_ANIMS.length, foamAnims: FOAM_ANIMS.length,
+    lw: (typeof window!=='undefined' && window.LivingWorld) ? window.LivingWorld.stats() : null,
+    lwCards: window.__lwCards || null, fallLayers: (window.__fallTexs || []).length
   };
 };
 var _blobTex=null;
@@ -2107,6 +2173,8 @@ function spawnPortal(x, z, colorHex, dur){
   g.position.set(x, gy, z);
   scene.add(g);
   effects.push({group:g, t:0, dur:dur||1.6, mats:[ringMat, discMat], light:slot?slot.light:null, lightSlot:slot});
+  /* V2.6.3 Batch E: particle swirl + motes ride the same portal. */
+  if(window.EoUEffects) EoUEffects.portal(x, gy+1.15, z, colorHex, dur||1.6);
 }
 /* ---------- SANCTUARY RESIDENTS ----------
    Bonded wild Kinari live at the player's home-region sanctuary.
@@ -3007,13 +3075,13 @@ function vegRng(seed){ var s=seed>>>0||1; return function(){ s=(s*16807)%2147483
 // flat vertex colour (plus per-vertex noise), concatenated into one
 // BufferGeometry. Non-indexed, flat-shaded painterly facets.
 function vegBuilder(){
-  var pos=[], nor=[], col=[], tmpM=new THREE.Matrix4(), tmpQ=new THREE.Quaternion(),
+  var pos=[], nor=[], col=[], uvA=[], tmpM=new THREE.Matrix4(), tmpQ=new THREE.Quaternion(),
       tmpE=new THREE.Euler(), tmpV=new THREE.Vector3(), tmpS=new THREE.Vector3(), tmpC=new THREE.Color();
   function add(geo, color, x, y, z, rx, ry, rz, sx, sy, sz, noise, rnd){
     var g=geo.index?geo.toNonIndexed():geo;
     tmpE.set(rx||0, ry||0, rz||0); tmpQ.setFromEuler(tmpE);
     tmpM.compose(tmpV.set(x||0,y||0,z||0), tmpQ, tmpS.set(sx==null?1:sx, sy==null?1:sy, sz==null?1:sz));
-    var p=g.attributes.position, n=g.attributes.normal, nm=new THREE.Matrix3().getNormalMatrix(tmpM), nv=new THREE.Vector3();
+    var p=g.attributes.position, n=g.attributes.normal, gu=g.attributes.uv, nm=new THREE.Matrix3().getNormalMatrix(tmpM), nv=new THREE.Vector3();
     tmpC.setHex(color);
     for(var i=0;i<p.count;i++){
       tmpV.fromBufferAttribute(p,i).applyMatrix4(tmpM);
@@ -3022,6 +3090,7 @@ function vegBuilder(){
       nor.push(nv.x,nv.y,nv.z);
       var f=1+(noise? (rnd()-.5)*noise : 0);
       col.push(Math.min(1,tmpC.r*f), Math.min(1,tmpC.g*f), Math.min(1,tmpC.b*f));
+      if(gu) uvA.push(gu.getX(i), gu.getY(i)); else uvA.push(0,0);
     }
     if(g!==geo) g.dispose();
   }
@@ -3030,6 +3099,7 @@ function vegBuilder(){
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor,3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+    if(uvA.length===pos.length/3*2) g.setAttribute('uv', new THREE.Float32BufferAttribute(uvA,2));
     return g;
   }
   return {add:add, build:build, tris:function(){ return pos.length/9; }};
@@ -3143,7 +3213,8 @@ function vegTreeGeometry(typeId, variant){
 var _vegTreeMat=null, _vegTreeGeos={};
 function vegTreeMaterial(){
   if(_vegTreeMat) return _vegTreeMat;
-  _vegTreeMat=new THREE.MeshStandardMaterial({vertexColors:true, roughness:.93, metalness:0, flatShading:true});
+  _vegTreeMat=new THREE.MeshStandardMaterial({vertexColors:true, roughness:.93, metalness:0, flatShading:true,
+    map:(typeof window!=='undefined' && window.LivingWorld)? window.LivingWorld.canopyTex() : null});
   _vegTreeMat.envMapIntensity=.35; _vegTreeMat.userData.envBase=.35;
   vegSway(_vegTreeMat, .045, 4.5);
   return _vegTreeMat;
@@ -3181,7 +3252,91 @@ function plantTrees(list){
     scene.add(im); total+=items.length;
   });
   window.__vegTreeIMs=(window.__vegTreeIMs||0)+Object.keys(groups).length;
+  buildLeafCards(list);
   return total;
+}
+/* Batch D (V2.6.1): leaf-cluster cards surfaced over the canopy
+   blobs + painted flower cards, from the proof in
+   batch-d-proof/REPORT.md §1. One InstancedMesh per card type per
+   320-unit cell — the trees' own culling grid — so a whole view
+   only ever pays for the cells on screen (+2 tris per card).
+   Cards are registered in VEG_DENSITY_IMS, so the quality presets
+   scale them exactly like grass (45/75/100%). Palm crowns are
+   fronds already and charred trees are bare: no cards there. */
+var _lwCardMats=null;
+function lwCardMats(){
+  if(_lwCardMats) return _lwCardMats;
+  var leaf=new THREE.MeshStandardMaterial({map:window.LivingWorld.leafCardTex(), alphaTest:.42, side:THREE.DoubleSide, roughness:.95, metalness:0});
+  leaf.envMapIntensity=.3; leaf.userData.envBase=.3; vegSway(leaf, .03, .6);
+  var flower=new THREE.MeshStandardMaterial({map:window.LivingWorld.flowerCardTex(), alphaTest:.4, side:THREE.DoubleSide, roughness:.85, metalness:0});
+  flower.envMapIntensity=.35; flower.userData.envBase=.35; vegSway(flower, .03, .6);
+  _lwCardMats={leaf:leaf, flower:flower};
+  return _lwCardMats;
+}
+function buildLeafCards(list){
+  if(typeof window==='undefined' || !window.LivingWorld || !list.length) return;
+  var mats=lwCardMats();
+  var leafCells={}, flowerCells={}, dummy=new THREE.Object3D(), tmpC=new THREE.Color(), tmpC2=new THREE.Color();
+  var density=window.LivingWorld.density();
+  list.forEach(function(t, idx){
+    var reg=regionAt(t.x, t.z), T=VEG_TREE_TYPES[reg.id]?VEG_TREE_TYPES[reg.id]:VEG_TREE_TYPES.greenhollow;
+    if(T.kind==='palm'||T.kind==='charred') return;
+    var rnd=vegRng(7000+idx*131);
+    var gy=groundY(t.x,t.z)-.22, sc=t.sc;
+    var centres=[];
+    if(T.kind==='pine'){
+      for(var ti=0; ti<3; ti++) centres.push([t.x, gy+(T.h*(.5+ti*.19))*sc, t.z, (1.6-ti*.3)*sc]);
+    } else {
+      centres.push([t.x, gy+(T.h+1.05)*sc, t.z, T.blobR*1.15*sc]);
+      centres.push([t.x+.8*sc, gy+(T.h*.78)*sc, t.z+.3*sc, T.blobR*.85*sc]);
+      centres.push([t.x-.8*sc, gy+(T.h*.82)*sc, t.z-.3*sc, T.blobR*.8*sc]);
+    }
+    var per=Math.max(6, Math.round(22*density));
+    var cellKey=Math.floor(t.x/320)+':'+Math.floor(t.z/320);
+    var arr=leafCells[cellKey]=leafCells[cellKey]||[];
+    centres.forEach(function(cn){
+      var n=Math.max(2, Math.round(per/centres.length));
+      for(var k=0;k<n;k++){
+        var th=rnd()*Math.PI*2, ph=Math.acos(2*rnd()-1);
+        var dx=Math.sin(ph)*Math.cos(th), dy=Math.cos(ph), dz=Math.sin(ph)*Math.sin(th);
+        if(dy<-.55) dy=-.55+rnd()*.2; // keep cards off the underside rim (proof tuning note)
+        arr.push({x:cn[0]+dx*cn[3]*1.04, y:cn[1]+dy*cn[3]*.8, z:cn[2]+dz*cn[3]*1.04,
+          rx:(rnd()-.5)*.9, ry:rnd()*Math.PI*2, rz:(rnd()-.5)*.9,
+          s:(.8+rnd()*.55)*sc, tint:.82+rnd()*.3});
+      }
+    });
+    if(T.accent && T.kind!=='pine'){
+      var farr=flowerCells[cellKey]=flowerCells[cellKey]||[];
+      for(var f=0; f<4; f++){
+        var fa=rnd()*Math.PI*2;
+        farr.push({x:t.x+Math.cos(fa)*T.blobR*sc*1.05, y:gy+(T.h+.45+rnd()*.6)*sc, z:t.z+Math.sin(fa)*T.blobR*sc*1.05,
+          rx:-.3, ry:rnd()*Math.PI*2, rz:0, s:1.15*sc*(0.85+rnd()*.4), tint:1});
+      }
+    }
+  });
+  var leafTotal=0, flowerTotal=0;
+  function emit(cells, geo, mat, name){
+    var total=0;
+    Object.keys(cells).forEach(function(key){
+      var items=cells[key]; if(!items.length) return;
+      var im=new THREE.InstancedMesh(geo, mat, items.length);
+      items.forEach(function(cd, i){
+        dummy.position.set(cd.x, cd.y, cd.z);
+        dummy.rotation.set(cd.rx, cd.ry, cd.rz);
+        dummy.scale.set(cd.s, cd.s, cd.s);
+        dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
+        tmpC.setHSL(.29, .2, .5*cd.tint+.28); im.setColorAt(i, tmpC);
+      });
+      im.name=name+'-'+key; im.castShadow=false; im.receiveShadow=false;
+      if(im.computeBoundingSphere) im.computeBoundingSphere();
+      scene.add(im); VEG_DENSITY_IMS.push({im:im, full:items.length}); total+=items.length;
+    });
+    return total;
+  }
+  leafTotal=emit(leafCells, new THREE.PlaneGeometry(1.15,1.15), mats.leaf, 'lw-leafcards');
+  flowerTotal=emit(flowerCells, new THREE.PlaneGeometry(.95,.95), mats.flower, 'lw-flowercards');
+  window.__lwCards=window.__lwCards||{leaf:0, flower:0};
+  window.__lwCards.leaf+=leafTotal; window.__lwCards.flower+=flowerTotal;
 }
 // Ground vegetation geometries (merged, vertex-coloured).
 function vegGrassGeometry(){
@@ -3794,32 +3949,7 @@ function buildWorldDetail(){
   function collide(x, z, r){ colliders.push({x:x, z:z, r:r, kind:'landmark'}); addSolid(x,z,r,'landmark'); }
   function subPos(r, name){ for(var i = 0; i < r.subs.length; i++) if(r.subs[i][0] === name) return [r.x + r.subs[i][1], r.z + r.subs[i][2]]; return [r.x, r.z]; }
 
-  /* ---------- animated waterfall material ---------- */
-  window.__fallTexs = window.__fallTexs || [];
-  function fallMat(){
-    var c = document.createElement('canvas'); c.width = 32; c.height = 128;
-    var cg = c.getContext('2d');
-    cg.fillStyle = 'rgba(168,216,248,.92)'; cg.fillRect(0, 0, 32, 128);
-    cg.fillStyle = 'rgba(255,255,255,.95)';
-    for(var i = 0; i < 26; i++){ var sx = Math.random()*30, sy = Math.random()*128, ln = 12+Math.random()*26; cg.fillRect(sx, sy, 2.2, ln); }
-    cg.fillStyle = 'rgba(110,180,235,.8)';
-    for(var j = 0; j < 12; j++){ cg.fillRect(Math.random()*30, Math.random()*128, 3, 18+Math.random()*20); }
-    var tex = new THREE.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(1, 2);
-    window.__fallTexs.push(tex);
-    return new THREE.MeshStandardMaterial({map:tex, color:0xd8f2ff, roughness:.18, metalness:.02, transparent:true, opacity:.88, side:THREE.DoubleSide, depthWrite:false});
-  }
-  function waterfall(x, z, w, h, ry){
-    var g = new THREE.Group();
-    var fm = fallMat();
-    var p1 = new THREE.Mesh(new THREE.PlaneGeometry(w, h), fm); p1.position.y = h/2; g.add(p1);
-    var foam = new THREE.Mesh(new THREE.CircleGeometry(w*.62, 14), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.55}));
-    foam.rotation.x = -Math.PI/2; foam.position.y = .1; foam.name = 'ground'; g.add(foam);
-    // rocky lip the water pours over
-    bx(g, stoneDk, w+1.6, 1.1, 1.4, 0, h+.3, -.5);
-    g.position.set(x, groundY(x, z), z); g.rotation.y = ry || 0;
-    scene.add(g); return g;
-  }
+  /* Waterfalls moved to top level (Batch D) — see waterfall() below foamDisc. */
 
   /* ================================================================
      1) LANDMARKS — one distinct silhouette per named place
@@ -4594,10 +4724,11 @@ async function initWorld(){
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.RingGeometry(0.5, 2700, 128, 18), waterMat(0x2f9fd0, .96, 12, 12, .006, .004));
+  var sea=new THREE.Mesh(new THREE.RingGeometry(0.5, 2700, 128, 18), waterMat(0x2f9fd0, .96, 12, 12, .006, .004, {mode:1, x:0, z:0, r:933, w:30, foam:.85, glint:1}));
   sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
   regWaterSurf(sea, .16, .011); // the open sea swells gently on its vertices
-  foamRing(0, 0, 916, 950, -.28, .5); // foam where the raised coast drops into the sea — it laps (opacity breathes in the loop)
+  // Batch D: the flat sea foam ring is retired — the foam band now
+  // lives in the sea's shader, hugging the r=933 shoreline.
   await buildStep(9, 'Shaping the continent…');
   var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
   gGeo.rotateX(-Math.PI/2);
@@ -4719,8 +4850,10 @@ async function initWorld(){
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
-    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), waterMat(0x35a3d4, .84, 3, 3, .009, .006)); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
-    if(r.id==='embercrag'){ var lavaTex=ART.texRepeat(ART.rockTex, 8, 8); WATER_TEXS.push({t:lavaTex, sx:.008, sy:.005}); var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), ART.std(0xe06a24, {rough:.4, map:lavaTex, emissive:0xb84a08, emissiveIntensity:1.5, env:.6})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); lv.name='lava-lake'; scene.add(lv); foamRing(r.x+72, r.z+78, 52, 66, .1, .28); }
+    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), waterMat(0x35a3d4, .84, 3, 3, .009, .006, {mode:2, x:r.x+d[0], z:r.z+d[1], r:d[2], w:9, foam:.8, glint:.9})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
+    if(r.id==='embercrag'){ var lavaTex=ART.texRepeat(ART.rockTex, 8, 8); WATER_TEXS.push({t:lavaTex, sx:.008, sy:.005}); var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), ART.std(0xe06a24, {rough:.4, map:lavaTex, emissive:0xb84a08, emissiveIntensity:1.5, env:.6})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); lv.name='lava-lake'; scene.add(lv); foamRing(r.x+72, r.z+78, 52, 66, .1, .28);
+      // Batch D: lava keeps its crust + foam ring, gains the normal layer only.
+      if(window.LivingWorld){ var lvn=window.LivingWorld.normalTex(8, 8); lv.material.normalMap=lvn; lv.material.normalScale=new THREE.Vector2(.7,.7); WATER_TEXS.push({t:lvn, sx:.006, sy:.004}); } }
     if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), ART.std(0xd8ecf5, {rough:.16, map:ART.texRepeat(ART.snowTex, 10, 10), env:1.15})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
     // sub-location labels
     r.subs.forEach(function(s){
@@ -4735,11 +4868,12 @@ async function initWorld(){
   // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
   // runs from the pond down past the Meadow Trail — all sitting in the
   // basins groundY() carves for them, so the water meets a real shore.
-  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), waterMat(0x3f8fc4, .87, 3, 3, .011, .007));
+  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), waterMat(0x3f8fc4, .87, 3, 3, .011, .007, {mode:1, x:-498, z:-42, r:23.5, w:7, foam:.8, glint:.7}));
   pond.rotation.x=-Math.PI/2; pond.position.set(-498, .03, -42); pond.name='ground'; scene.add(pond);
-  foamRing(-498, -42, 19, 27, .09, .5); // foam at the pond's true waterline, inside its steep new banks
+  // Batch D: pond foam ring retired — shader band at the true
+  // waterline (r≈23.5, where the banks cross the surface).
   [[-450,540,27],[-567,447,22.5],[-420,423,25.5],[-435,455,24],[-565,555,24],[-465,575,22],[-535,405,22]].forEach(function(p){
-    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), waterMat(0x3d5a52, .9, 2, 2, .004, .003));
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), waterMat(0x3d5a52, .9, 2, 2, .004, .003, {mode:2, x:p[0], z:p[1], r:p[2], w:6, foam:.55, glint:.5}));
     pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
   });
   (function(){
@@ -4768,7 +4902,7 @@ async function initWorld(){
     sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     sg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     sg.setIndex(idx); sg.computeVertexNormals();
-    var streamMat=waterMat(0x4aa3c7, .84, 1, 1, -.32, 0); // fast u-scroll — the stream flows from the pond toward Crosshaven
+    var streamMat=waterMat(0x4aa3c7, .84, 1, 1, -.32, 0, {mode:0, foam:0, glint:.5}); // fast u-scroll — the stream flows from the pond toward Crosshaven
     streamMat.side=THREE.DoubleSide;
     var stream=new THREE.Mesh(sg, streamMat);
     stream.name='ground'; scene.add(stream);
@@ -4790,7 +4924,7 @@ async function initWorld(){
 
   // ---- Prototype-map layout: island Crosshaven, sky isles, islets ----
   (function buildLayout(){
-    var waterM=waterMat(0x3f8fc4, .88, 5, 5, .01, .006);
+    var waterM=waterMat(0x3f8fc4, .88, 5, 5, .01, .006, {mode:1, x:0, z:0, r:160.5, w:15, r2:196, w2:15, foam:.85, glint:.8});
     var woodM=ART.woodMat(0xcfa878, .78);
     var woodD=ART.woodMat(0xa87f52, .82);
     var deckM=ART.std(0xcfa878, {rough:.78, map:ART.texRepeat(ART.plankTex, 1, 9)}); // bridge decks: plank run along the span
@@ -4801,8 +4935,8 @@ async function initWorld(){
     var moat=new THREE.Mesh(new THREE.RingGeometry(130, 224, 144, 5), waterM); // finer segments — no hard faceted polygon edges
     moat.rotation.x=-Math.PI/2; moat.position.y=.02; moat.name='ground'; scene.add(moat);
     regWaterSurf(moat, .05, .05); // the moat ripples gently on its vertices too
-    foamRing(0, 0, 152, 169, .08, .55); // foam lapping the plaza island's steep bank
-    foamRing(0, 0, 187, 204, .08, .5);  // foam lapping the outer shore
+    // Batch D: both moat foam rings retired — shader bands at the
+    // two revetment waterlines (r≈160.5 and r≈196).
     // Bridges on every road out of the island (N/E/W/S and the diagonals)
     REGIONS.forEach(function(r){
       var ang=Math.atan2(r.x, r.z);
@@ -4854,6 +4988,7 @@ async function initWorld(){
     var wallSegPts=[]; // every visible wall piece (segments + gate cheeks), for __testCastle's gap check
     window.__wallSegPts=wallSegPts;
     var wallGroup=new THREE.Group(); archTag(wallGroup); scene.add(wallGroup);
+    window.__castleWallGroup=wallGroup; // V2.5.16 castle kit swap registration
     (function buildWall(){
       var step=0.098, WALL_H=6.4;
       for(var a=0; a<Math.PI*2-0.001; a+=step){
@@ -4865,6 +5000,7 @@ async function initWorld(){
         var par=new THREE.Mesh(unitBox, trimMat);
         par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; wallGroup.add(par);
         wallSegPts.push({x:mx, z:mz, len:segLen});
+        (window.__castleWallPieces=window.__castleWallPieces||[]).push({x:mx, z:mz, len:segLen, y:gy-.5, rot:-mid-Math.PI/2, kind:'seg'});
         wallSegCount++;
       }
       var merlonAngs=[];
@@ -4880,6 +5016,7 @@ async function initWorld(){
         merlonIM.setMatrixAt(mi2, dummy.matrix);
       });
       merlonIM.count=merlonAngs.length; scene.add(merlonIM);
+      window.__castleMerlonIM=merlonIM;
       var colCount=0;
       for(var ca=0; ca<Math.PI*2; ca+=0.038){
         var cx=Math.cos(ca)*WALL_R, cz=Math.sin(ca)*WALL_R;
@@ -4900,6 +5037,7 @@ async function initWorld(){
       var fin=new THREE.Mesh(new THREE.OctahedronGeometry(.32), goldMat); fin.position.y=h+2.1; g.add(fin);
       archTag(g); g.position.set(x, groundY(x, z), z); scene.add(g);
       colliders.push({x:x, z:z, r:rr+.5});
+      (window.__castleTowers=window.__castleTowers||[]).push({g:g, x:x, z:z, h:h, rr:rr});
       return g;
     }
     // A tower at every wedge midpoint between gates.
@@ -4957,6 +5095,7 @@ async function initWorld(){
         var cpar=new THREE.Mesh(unitBox, trimMat);
         cpar.scale.set(cLen, .8, 3.25); cpar.position.set(cx2, cgy+6.4-.1, cz2); cpar.rotation.y=-ca-Math.PI/2; wallGroup.add(cpar);
         wallSegPts.push({x:cx2, z:cz2, len:cLen});
+        (window.__castleWallPieces=window.__castleWallPieces||[]).push({x:cx2, z:cz2, len:cLen, y:cgy-.5, rot:-ca-Math.PI/2, kind:'cheek'});
         [-cLen/4, 0, cLen/4].forEach(function(off){
           var a2=ca + off/WALL_R;
           colliders.push({x:Math.cos(a2)*WALL_R, z:Math.sin(a2)*WALL_R, r:2.9});
@@ -5003,6 +5142,7 @@ async function initWorld(){
       });
       archTag(g); g.position.set(gx, gy, gz); g.rotation.y=Math.atan2(gd.ux, gd.uz);
       scene.add(g);
+      (window.__castleGates=window.__castleGates||[]).push({g:g, id:gd.id, grand:grand, s:s, x:gx, z:gz});
       if(gd.id!=='azure'){ // the south gate is the Grand Gate — its label rides in CH_SUBS
         var gl=labelSprite(gd.name+' Gate', '#dff5e9', 6.5);
         gl.position.set(gx, gy+10.8, gz); scene.add(gl);
@@ -5047,6 +5187,7 @@ async function initWorld(){
       ban2.position.set(sd3*1.9, 3.6, 12.24); cit.add(ban2);
     });
     archTag(cit); cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
+    window.__castleKeep=cit;
     colliders.push({x:27, z:-27, r:12.5});
     // The plaza fountain — the board reference's centrepiece (a
     // circular fountain plaza): a dressed-stone basin ring with a
@@ -5174,13 +5315,13 @@ async function initWorld(){
       disc.position.set(az.x+isl[0], .1, az.z+isl[1]); disc.name='ground'; scene.add(disc);
       if(ii<2){ var pg=new THREE.Group(); var pt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,2.2,6), woodD); pt.rotation.z=.18; pt.position.y=1.1; pg.add(pt); for(var lf=0; lf<4; lf++){ var fr=new THREE.Mesh(new THREE.ConeGeometry(.32,2.0,5), new THREE.MeshLambertMaterial({color:0x3f9e57})); var fa3=lf/4*Math.PI*2; fr.position.set(Math.cos(fa3)*.8, 2.5, Math.sin(fa3)*.8); fr.rotation.set(Math.sin(fa3)*.9, 0, Math.cos(fa3)*.9); pg.add(fr); } pg.position.set(az.x+isl[0]+2, .6, az.z+isl[1]-1); scene.add(pg); }
     });
-    // Waterfalls — Mosslight Falls on Greenhollow's river, and Stonefall's cliff fall
-    var fallM=ART.std(0xbfe6ff, {rough:.15, transparent:true, opacity:.75, side:THREE.DoubleSide, env:1.1});
-    var fall1=new THREE.Mesh(new THREE.PlaneGeometry(3.0,6.5), fallM); fall1.position.set(-279, groundY(-279,6)+2.2, 6); fall1.rotation.y=Math.PI/2; scene.add(fall1);
-    var foam1=new THREE.Mesh(new THREE.CircleGeometry(2.2,12), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.5})); foam1.rotation.x=-Math.PI/2; foam1.position.set(-279,.12,6); foam1.name='ground'; scene.add(foam1);
+    // Waterfalls — Mosslight Falls on Greenhollow's river, and Stonefall's cliff fall.
+    // Batch D: the old static flat planes are now the same layered
+    // sheets as the animated falls, without scroll (proof §3).
+    waterfall(-279, 6, 3.0, 6.5, Math.PI/2, false, -1.05);
     var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-279, groundY(-279,6)+6.4, 6); scene.add(fallLab);
     var sf=regionById('stonefall');
-    var fall2=new THREE.Mesh(new THREE.PlaneGeometry(3.4,11), fallM); fall2.position.set(sf.x+120, groundY(sf.x+120,sf.z+24)+3.4, sf.z+24); fall2.rotation.y=-Math.PI/2; scene.add(fall2);
+    waterfall(sf.x+120, sf.z+24, 3.4, 11, -Math.PI/2, false, -2.1);
     // Stonefall's cliffs — a wall of tall rock pillars along the
     // mesa's southern face, so the region reads as big tall cliffs
     // from the road, not gentle hills.
@@ -5806,6 +5947,43 @@ async function initWorld(){
       bi2++;
     }
     bushIMs.forEach(function(m,i){ m.count=bushCounts[i]; m.castShadow=true; scene.add(m); VEG_DENSITY_IMS.push({im:m, full:bushCounts[i]}); });
+    // Batch D: painted flower cards + a few leaf cards on the bushes,
+    // replacing the pastel-ball flower read (proof §1). Bush points
+    // were collected in window.__bushPts in placement order.
+    if(window.LivingWorld && window.__bushPts && window.__bushPts.length){
+      var bmats=lwCardMats(), bdummy=new THREE.Object3D(), btmp=new THREE.Color();
+      var bLeaf=[], bFlower=[];
+      window.__bushPts.forEach(function(bp, bi){
+        var brnd=vegRng(9100+bi*57), bgy=groundY(bp[0],bp[1]), bs=.7+((bi*29)%13)/13*1.0;
+        for(var bk=0; bk<5; bk++){
+          var bth=brnd()*Math.PI*2, bph=Math.acos(2*brnd()-1);
+          bLeaf.push({x:bp[0]+Math.sin(bph)*Math.cos(bth)*.78*bs, y:bgy+.45*bs+Math.cos(bph)*.5*bs, z:bp[1]+Math.sin(bph)*Math.sin(bth)*.78*bs,
+            rx:(brnd()-.5)*.9, ry:brnd()*6.28, rz:(brnd()-.5)*.9, s:.62*bs*(0.8+brnd()*.5), tint:.85+brnd()*.3});
+        }
+        for(var bf=0; bf<3; bf++){
+          var bfa=brnd()*Math.PI*2;
+          bFlower.push({x:bp[0]+Math.cos(bfa)*.8*bs, y:bgy+(.55+brnd()*.45)*bs, z:bp[1]+Math.sin(bfa)*.8*bs,
+            rx:-.3, ry:brnd()*6.28, rz:0, s:1.05*bs, tint:1});
+        }
+      });
+      function bemit(items, geo, mat, name){
+        if(!items.length) return 0;
+        var im=new THREE.InstancedMesh(geo, mat, items.length);
+        items.forEach(function(cd, i){
+          bdummy.position.set(cd.x, cd.y, cd.z); bdummy.rotation.set(cd.rx, cd.ry, cd.rz);
+          bdummy.scale.set(cd.s, cd.s, cd.s); bdummy.updateMatrix(); im.setMatrixAt(i, bdummy.matrix);
+          btmp.setHSL(.29, .2, .5*cd.tint+.28); im.setColorAt(i, btmp);
+        });
+        im.name=name; if(im.computeBoundingSphere) im.computeBoundingSphere();
+        scene.add(im); VEG_DENSITY_IMS.push({im:im, full:items.length});
+        return items.length;
+      }
+      var bLeafN=bemit(bLeaf, new THREE.PlaneGeometry(1.0,1.0), bmats.leaf, 'lw-bush-leafcards');
+      var bFlowerN=bemit(bFlower, new THREE.PlaneGeometry(.9,.9), bmats.flower, 'lw-bush-flowercards');
+      window.__lwCards=window.__lwCards||{leaf:0,flower:0};
+      window.__lwCards.leaf+=bLeafN; window.__lwCards.flower+=bFlowerN;
+      window.__lwCards.bushes=window.__bushPts.length;
+    }
     // Wildflower meadows continent-wide — region-tinted drifts
     var wfIM=new THREE.InstancedMesh(vegFlowerGeometry(), vegGroundMaterial(), 1250); wfIM.name='veg-wildflowers';
     var wi2=0, wg2=0;
@@ -5912,7 +6090,7 @@ async function initWorld(){
     {name:'Sella the Herbalist', role:'sella', x:gh.x-27, z:gh.z+90, skin:0xf2c9a0, tunic:0x33565e, hair:0x8a5a2b},
     {name:'Crosshaven Keeper', role:'keeper', x:15, z:18, skin:0xe0ac7e, tunic:0x6b4a8a, hair:0xb8b0a4},
     {name:'Unity Trials Herald', role:'herald', x:-18, z:-15, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d},
-    {name:'Elder Kaen', role:'kaen', x:ec.x+9, z:ec.z+30, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
+    {name:'Elder Kaen', role:'kaen', hero:'kaen', x:ec.x+9, z:ec.z+30, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
   ];
   REGIONS.forEach(function(r){
     if(r.id==='greenhollow' || r.id==='embercrag') return;
@@ -5928,7 +6106,7 @@ async function initWorld(){
       var hdx=n.x-hpList[hpi][0], hdz=n.z-hpList[hpi][1];
       if(hdx*hdx+hdz*hdz<64){ n.x+= (hdx>=0?9.5:-9.5); n.z+= (hdz>=0?5:-5); var nd3=findDry(n.x, n.z, nearR.x, nearR.z); n.x=nd3[0]; n.z=nd3[1]; }
     }
-    var m=humanoid(n.skin, n.tunic, n.hair, 'short', 'standard', 'none', {name:n.name, role:n.role});
+    var m=humanoid(n.skin, n.tunic, n.hair, 'short', 'standard', 'none', {name:n.name, role:n.role, hero:n.hero});
     m.position.set(n.x,groundY(n.x,n.z),n.z); m.rotation.y=Math.atan2(-n.x,-n.z);
     var label=labelSprite(n.name, '#ffe9a3', 6.5); label.position.y=2.7; m.add(label);
     scene.add(m); npcs.push({mesh:m, name:n.name, role:n.role, region:n.region, x:n.x, z:n.z});
@@ -6402,6 +6580,8 @@ function bondWild(method){
   checkAchievements();
   var homeR=(destId==='crosshaven') ? {name:'Crosshaven Great'} : regionById(destId);
   spawnPortal(w.mesh.position.x, w.mesh.position.z, k.color, 1.9);
+  /* V2.6.3 Batch E: bond sparkle burst around the newly bonded Kinari. */
+  if(window.EoUEffects) EoUEffects.burst(w.mesh.position.x, w.mesh.position.y+1.0, w.mesh.position.z, k.color, 1);
   w.departing=true;
   departures.push({w:w, t:0, dur:1.5, species:w.species, instanceId:inst.id});
   toast('Bonded! '+k.name+' joins your collection ('+player.collection.length+' Kinari) · +10 Coins', 4200);
@@ -7467,6 +7647,8 @@ function gather(res){
   tone(res.type==='tree'?300:180,.08);
   var k=getKinari();
   if(res.hp<=0){
+    /* V2.6.3 Batch E: gather puff as the node gives way. */
+    if(window.EoUEffects) EoUEffects.puff(res.x, (typeof groundY==='function'?groundY(res.x,res.z):0)+1.0, res.z, res.type==='tree'?0x69b455:0xc9b18a);
     res.mesh.visible=false;
     if(res.type==='tree'){ player.wood++; player.gathered.wood++; gainXP(12); toast('You felled '+(res.label?('a '+res.label):'a tree')+'. +1 Wood · +12 XP'); }
     else { player.stone++; player.gathered.stone++; gainXP(12); if(res.bonus==='essence'){ player.essence+=1; toast('You split the '+(res.label||'rock')+'. +1 Stone · +1 Essence · +12 XP'); } else { toast('You split the '+(res.label||'rock')+'. +1 Stone · +12 XP'); } }
@@ -7554,6 +7736,8 @@ function nearestShade(maxD){
   return best;
 }
 function damageShade(sh, dmg, label){
+  /* V2.6.3 Batch E: hit sparks at the strike point. */
+  if(window.EoUEffects) EoUEffects.hit(sh.position.x, sh.position.y+1.2, sh.position.z, sh.userData.b5kind?0xd9a4ff:0xb9a7ff);
   sh.userData.hp-=dmg;
   if(typeof showDamageNumber==='function') showDamageNumber(dmg, false);
   sh.position.x += (sh.position.x-playerMesh.position.x)*.1;
@@ -8053,13 +8237,14 @@ function loop(){
 
   // Sanctuary crystals idle animation + shard spin
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
-  (window.__fallTexs||[]).forEach(function(ftx){ ftx.offset.y -= dt*.85; }); // waterfalls actually fall: their stripe textures scroll downward
+  (window.__fallTexs||[]).forEach(function(ftx){ if(ftx && ftx.t) ftx.t.offset.y -= dt*(ftx.sp||.85); else if(ftx) ftx.offset.y -= dt*.85; }); // waterfalls fall: each sheet layer scrolls at its own speed (Batch D)
   // Water motion — one shared system: wave textures drift on every
   // water surface, the sea and moat swell on their vertices, and the
   // foam rings/discs breathe, so shorelines lap instead of sitting
   // still. All cheap: texture offsets, ~3k vertices, opacity values.
   WATER_T += dt;
   if(typeof VEG_TIME!=='undefined') VEG_TIME.value=WATER_T;
+  if(typeof window!=='undefined' && window.LivingWorld) window.LivingWorld.time.value=WATER_T;
   for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
   for(var wai=0; wai<WATER_ANIMS.length; wai++){
     var wa2=WATER_ANIMS[wai], wp3=wa2.mesh.geometry.attributes.position;
@@ -9610,8 +9795,8 @@ function buildProfileAchievements(){
    ============================================================ */
 function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
-var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette']; // device-wide; all other settings are per character
-var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true};
+var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette','effects']; // device-wide; all other settings are per character
+var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true,effects:'full'};
 function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
 function ensureBatch2(p){
   if(!p) return p;
@@ -10173,6 +10358,7 @@ var SETTING_DEFS=[
  {cat:'Gameplay',key:'confirmLeaving',label:'Confirm Before Discarding',desc:'Ask before discarding items.',type:'toggle'},
  {cat:'Graphics',key:'quality',label:'Quality Preset',desc:'Performance / Balanced / Quality — pixel ratio, shadows, reflections and texture sharpness. Phones target 30fps.',type:'select',opts:[['performance','Performance'],['balanced','Balanced'],['quality','Quality']]},
  {cat:'Graphics',key:'vignette',label:'Vignette',desc:'Gentle darkening at the screen edges over the world. HUD stays clear.',type:'toggle'},
+ {cat:'Graphics',key:'effects',label:'Effects',desc:'Particle magic — portal swirls, bond sparkles, living flames and abomination crack-glow. Reduced halves the particle rates; Off hides them (flames return to their simple cones).',type:'select',opts:[['full','Full'],['reduced','Reduced'],['off','Off']]},
  {cat:'Graphics',key:'compass',label:'Compass Strip',desc:'Cardinal markers and objective distance at the top.',type:'toggle'},
  {cat:'Graphics',key:'quickSlots',label:'Item Quick Slots',desc:'Favourite consumables on the HUD, tap to use.',type:'toggle'},
  {cat:'Graphics',key:'scanCard',label:'Kinari Scan Card',desc:'Temperament, size and bond potential near wild Kinari.',type:'toggle'},
@@ -11437,8 +11623,12 @@ function buildBatch4World(){
     ring.position.y=3.1; ring.rotation.x=Math.PI/2.4; g.add(ring);
     var lb=labelSprite('◇ '+w.name.replace(' Resonance Waypoint',' Waypoint'),'#ffe9a3',7); lb.position.y=5.6; g.add(lb);
     archTag(g); scene.add(g);
-    colliders.push({x:w.x,z:w.z,r:2.2});
+    colliders.push({x:w.x,z:w.z,r:3.4});
     window.__b4Waypoints.push(w);
+    /* V2.5.14: Blender waypoint exterior swaps into this group;
+       ids, positions, travel, labels unchanged. */
+    (window.__waypointSpots = window.__waypointSpots || []).push(
+      {group:g, id:w.id, region:w.region, x:w.x, z:w.z});
     window.__b4Interact.push({x:w.x,z:w.z,kind:'waypoint',ref:w,icon:'◇',
       label:function(){ return b4().waypoints[w.id]?'Resonance travel':'Activate waypoint'; },
       sub:function(){ return w.name+(b4().waypoints[w.id]?' — activated':' — free, reveals '+(w.region?regionById(w.region).name:'Crosshaven')+' on your map'); }});
@@ -11458,6 +11648,10 @@ function buildBatch4World(){
     var lb=labelSprite('🕊 '+f.name,'#bfe8ff',7); lb.position.y=6.0; g.add(lb);
     archTag(g); scene.add(g);
     colliders.push({x:f.x,z:f.z,r:1.4});
+    /* V2.5.17: Blender roost exterior swaps into this group;
+       keeper, label, interact and collider unchanged. */
+    (window.__portSpots = window.__portSpots || []).push(
+      {group:g, kind:'roost', region:f.region||'crosshaven', id:f.id});
     window.__b4Flights.push(f);
     // keeper stands beside the roost (talk opens the flight cards)
     var kd=b4Dry(f.x+2.6,f.z+1.6);
@@ -11482,11 +11676,27 @@ function buildBatch4World(){
     b4Cyl(g,B4_STONE,1.6,1.9,.45,12,0,.22,0);
     var lb=labelSprite('🎈 '+p.name,'#ffd9a3',7); lb.position.y=8.6; g.add(lb);
     archTag(g); scene.add(g); colliders.push({x:p.x,z:p.z,r:1.2});
+    /* V2.5.17: Blender airship port swaps into this group;
+       label, interact and collider unchanged. */
+    (window.__portSpots = window.__portSpots || []).push(
+      {group:g, kind:'airship', region:p.region||'crosshaven', id:p.id});
     window.__b4Interact.push({x:p.x,z:p.z,kind:'airship',ref:p,icon:'🎈',
       label:function(){ return 'Board airship'; }, sub:function(){ return p.name+' — routes from 18 silver coins'; }});
   });
   SEA_PORTS.forEach(function(p){
+    var ox=p.x, oz=p.z;
     var d=b4Dry(p.x,p.z); p.x=d[0]; p.z=d[1];
+    /* V2.5.17: heading toward the water (for the Blender pier):
+       back toward the original offshore point, else the lowest
+       ground within 8 units. */
+    var hx=ox-p.x, hz=oz-p.z;
+    if(Math.hypot(hx,hz)<0.5){
+      hx=0; hz=1; var bestG=1e9;
+      for(var si=0;si<16;si++){ var sa=si/16*Math.PI*2;
+        var sg=groundY(p.x+Math.sin(sa)*8,p.z+Math.cos(sa)*8);
+        if(sg<bestG){ bestG=sg; hx=Math.sin(sa); hz=Math.cos(sa); } }
+    }
+    var hl=Math.hypot(hx,hz)||1; hx/=hl; hz/=hl;
     var g=new THREE.Group(); g.position.set(p.x,groundY(p.x,p.z),p.z);
     b4Box(g,B4_WOOD,3.6,.28,1.8,0,.55,0);
     [-1.5,1.5].forEach(function(off){ b4Cyl(g,B4_WOOD_D,.14,.14,1.6,7,off,.1,.7); b4Cyl(g,B4_WOOD_D,.14,.14,1.6,7,off,.1,-.7); });
@@ -11494,6 +11704,10 @@ function buildBatch4World(){
     b4Box(g,b4Mat(0x2196c9,{rough:.8}),1.3,.8,.06,2.35,3.55,0);
     var lb=labelSprite('⛵ '+p.name,'#bff0dd',7); lb.position.y=5.0; g.add(lb);
     archTag(g); scene.add(g); colliders.push({x:p.x,z:p.z,r:1.3});
+    /* V2.5.17: Blender sea port swaps into this group (pier aimed
+       along hx/hz); label, interact and collider unchanged. */
+    (window.__portSpots = window.__portSpots || []).push(
+      {group:g, kind:'sea', region:p.region||'crosshaven', id:p.id, hx:hx, hz:hz});
     window.__b4Interact.push({x:p.x,z:p.z,kind:'sea',ref:p,icon:'⛵',
       label:function(){ return 'Board boat'; }, sub:function(){ return p.name+' — sea routes from 8 silver coins'; }});
   });
@@ -11931,7 +12145,7 @@ function b5NPC(def,x,z){
   var hpList=window.__housePts||[];
   for(var i=0;i<hpList.length;i++){ var dx=x-hpList[i][0],dz=z-hpList[i][1];
     if(dx*dx+dz*dz<64){ x+=(dx>=0?9.5:-9.5); z+=(dz>=0?5:-5); var d2=findDry(x,z,x,z); x=d2[0]; z=d2[1]; } }
-  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none',{name:def.name||'',role:(def.role||def.b5kind||def.kind||'')+' '+(def.name||'')});
+  var m=humanoid(def.skin||0xc9976f,def.tunic||0x2e4a6b,def.hair||0x201612,def.hairStyle||'short','standard','none',{name:def.name||'',role:(def.role||def.b5kind||def.kind||'')+' '+(def.name||''),hero:(def.b5kind==='chairman'?'chairman':undefined)});
   m.position.set(x,standY(x,z),z); m.rotation.y=def.ry!=null?def.ry:Math.atan2(-x,-z);
   var lb=labelSprite(def.name,def.labelColor||'#ffe9a3',6.5); lb.position.y=2.7; m.add(lb);
   scene.add(m); if(typeof enableShadows==='function') enableShadows(m);
@@ -12421,6 +12635,14 @@ function spawnBatch5Shade(x,z,opts){
     crackedDiamond(sh,0,2.5,0,1.1);
   }
   scene.add(sh); shades.push(sh);
+  /* V2.6.3 Batch E: abominations and Project Unity wear pulsing
+     cracked-glow seams (emissive crack map + seam sparks). */
+  if((opts.kind==='abomination'||opts.kind==='projectunity') && window.EoUEffects){
+    var fxCol = opts.kind==='projectunity' ? 0x9a6aff
+      : (opts.region && typeof regionById==='function' && typeof KINARI!=='undefined' && KINARI[regionById(opts.region).kinari]
+         ? KINARI[regionById(opts.region).kinari].color : 0xff5a26);
+    EoUEffects.crackify(sh, fxCol);
+  }
   return sh;
 }
 function removeBatch5Shade(sh){
@@ -13588,7 +13810,7 @@ function makeInterior(building){
   var floorM=b6Mat(0x9a7a52,{rough:.88,map:ART.plankTex}), wallM=b6Mat(0xe8dcc2,{rough:.95,map:ART.plasterTex,emissive:0x5c4a2a,ei:.28});
   var timber=b6Mat(0x6b4a2a,{rough:.9,map:ART.woodTex}), warm=b6Mat(0xffc98a,{rough:.5,emissive:0xa86f14,ei:.9});
   b6Box(g,floorM,B6_ROOM_W,.3,B6_ROOM_D,0,-.15,0);
-  b6Box(g,b6Mat(accent,{rough:.98,map:ART.fabricTex}),7.5,.06,5.2,0,.04,.6); /* rug */
+  var rugMesh=b6Box(g,b6Mat(accent,{rough:.98,map:ART.fabricTex}),7.5,.06,5.2,0,.04,.6); /* rug */
   b6Box(g,wallM,B6_ROOM_W,4.4,.4,0,2.2,-B6_ROOM_D/2);
   b6Box(g,wallM,.4,4.4,B6_ROOM_D,-B6_ROOM_W/2,2.2,0);
   b6Box(g,wallM,.4,4.4,B6_ROOM_D,B6_ROOM_W/2,2.2,0);
@@ -13605,44 +13827,106 @@ function makeInterior(building){
   [-5,0,5].forEach(function(wx){ b6Box(g,warm,1.5,1.7,.12,wx,2.7,-B6_ROOM_D/2+.25); b6Box(g,timber,1.7,.14,.16,wx,3.6,-B6_ROOM_D/2+.25); });
   /* hanging lanterns (emissive only — no new point lights) */
   [-4.5,4.5].forEach(function(lx){ b6Cyl(g,timber,.05,.05,1.0,6,lx,4.0,0); var lamp=new THREE.Mesh(new THREE.OctahedronGeometry(.34),warm); lamp.position.set(lx,3.35,0); g.add(lamp); });
-  function table(x,z,w){ b6Box(g,timber,w||2.2,.16,1.3,x,.95,z); [[-1,-.5],[1,-.5],[-1,.5],[1,.5]].forEach(function(c){ b6Box(g,timber,.14,.95,.14,x+c[0]*((w||2.2)/2-.15),.48,z+c[1]); }); colliders.push({x:ox+x,z:oz+z,r:1.25}); }
-  function stool(x,z){ b6Cyl(g,timber,.42,.48,.55,9,x,.28,z); }
-  function bed(x,z,blanket){ b6Box(g,timber,2.0,.5,3.4,x,.35,z); b6Box(g,b6Mat(0xf2ead6,{rough:.95}),1.85,.32,3.25,x,.72,z); b6Box(g,b6Mat(blanket||accent,{rough:.95}),1.9,.2,2.1,x,.82,z+.5); b6Box(g,b6Mat(0xffffff,{rough:.95}),1.2,.22,.8,x,.9,z-1.25); colliders.push({x:ox+x,z:oz+z,r:1.6}); }
-  function counter(x,z,w){ b6Box(g,timber,w,1.15,1.1,x,.58,z); b6Box(g,b6Mat(0x8a6a3d,{rough:.8}),w+.3,.14,1.35,x,1.22,z); colliders.push({x:ox+x,z:oz+z,r:1.5}); }
-  function shelf(x,z,ry){ var sg=new THREE.Group(); sg.position.set(x,0,z); sg.rotation.y=ry||0; for(var s2=0;s2<3;s2++){ b6Box(sg,timber,3.2,.12,.6,0,.7+s2*.85,0); for(var j2=0;j2<4;j2++) b6Box(sg,b6Mat([0xb8432c,0x2e6b4f,0x2e5f8a,0xd9a441][(s2+j2)%4],{rough:.8}),.42,.62,.42,-1.2+j2*.8,1.05+s2*.85,0); } g.add(sg); colliders.push({x:ox+x,z:oz+z,r:1.2}); }
-  function fireplace(x,z){ b6Box(g,b6Mat(0x7a6a5c,{rough:.95,map:ART.stoneTex}),2.6,3.0,1.0,x,1.5,z); b6Box(g,b6Mat(0x2a1c12,{rough:1}),1.5,1.3,.3,x,.85,z+.45); var fire=new THREE.Mesh(new THREE.ConeGeometry(.55,1.15,8),b6Mat(0xff8a3c,{rough:.4,emissive:0xd9541e,ei:1.1,flat:true})); fire.position.set(x,.75,z+.55); g.add(fire); colliders.push({x:ox+x,z:oz+z,r:1.5}); }
-  function barrel(x,z){ b6Cyl(g,timber,.55,.62,1.15,10,x,.58,z); colliders.push({x:ox+x,z:oz+z,r:.75}); }
+  function table(x,z,w){ b6Box(g,timber,w||2.2,.16,1.3,x,.95,z); b6Box(g,b6Mat(0x8a6a3d,{rough:.8}),(w||2.2)+.18,.07,1.44,x,1.06,z); [[-1,-.5],[1,-.5],[-1,.5],[1,.5]].forEach(function(c){ b6Box(g,timber,.14,.95,.14,x+c[0]*((w||2.2)/2-.15),.48,z+c[1]); }); colliders.push({x:ox+x,z:oz+z,r:1.25}); }
+  function stool(x,z){ b6Cyl(g,timber,.42,.48,.55,9,x,.28,z); b6Cyl(g,b6Mat(accent,{rough:.95}),.4,.4,.09,9,x,.6,z); }
+  function bed(x,z,blanket){ b6Box(g,timber,2.0,.5,3.4,x,.35,z); b6Box(g,timber,2.15,1.5,.16,x,1.0,z-1.72); b6Box(g,timber,2.15,.8,.14,x,.62,z+1.72);
+    [[-1,-1],[1,-1]].forEach(function(c){ var s=new THREE.Mesh(new THREE.SphereGeometry(.13,7,5),b6Mat(0xd9a441,{rough:.4,metal:.5})); s.position.set(x+c[0]*1.02,1.82,z-1.72); g.add(s); });
+    b6Box(g,b6Mat(0xf2ead6,{rough:.95}),1.85,.32,3.25,x,.72,z); b6Box(g,b6Mat(blanket||accent,{rough:.95}),1.9,.2,2.1,x,.82,z+.5); b6Box(g,b6Mat(blanket||accent,{rough:.95}),1.94,.14,.5,x,.86,z+1.32); b6Box(g,b6Mat(0xffffff,{rough:.95}),1.2,.22,.8,x,.9,z-1.25); colliders.push({x:ox+x,z:oz+z,r:1.6}); }
+  function counter(x,z,w){ b6Box(g,timber,w,1.15,1.1,x,.58,z); b6Box(g,b6Mat(0x8a6a3d,{rough:.8}),w+.3,.14,1.35,x,1.22,z);
+    var np=Math.max(2,Math.round(w/2.2)); for(var pi=0;pi<np;pi++){ var px=x-w/2+(pi+.5)*(w/np); b6Box(g,b6Mat(0x7a5a33,{rough:.85}),w/np-.5,.78,.06,px,.58,z+.57); b6Box(g,b6Mat(0x5c4023,{rough:.85}),w/np-.7,.6,.03,px,.58,z+.6); }
+    colliders.push({x:ox+x,z:oz+z,r:1.5}); }
+  function shelf(x,z,ry){ var sg=new THREE.Group(); sg.position.set(x,0,z); sg.rotation.y=ry||0; for(var s2=0;s2<3;s2++){ b6Box(sg,timber,3.2,.12,.6,0,.7+s2*.85,0); for(var j2=0;j2<4;j2++) b6Box(sg,b6Mat([0xb8432c,0x2e6b4f,0x2e5f8a,0xd9a441][(s2+j2)%4],{rough:.8}),.42,.62,.42,-1.2+j2*.8,1.05+s2*.85,0); } b6Box(sg,timber,.14,2.6,.55,-1.62,1.3,0); b6Box(sg,timber,.14,2.6,.55,1.62,1.3,0); g.add(sg); colliders.push({x:ox+x,z:oz+z,r:1.2}); }
+  function fireplace(x,z){ b6Box(g,b6Mat(0x7a6a5c,{rough:.95,map:ART.stoneTex}),2.6,3.0,1.0,x,1.5,z); b6Box(g,b6Mat(0x2a1c12,{rough:1}),1.5,1.3,.3,x,.85,z+.45); b6Box(g,b6Mat(0x8a7a68,{rough:.95,map:ART.stoneTex}),2.9,.22,1.2,x,3.05,z); b6Box(g,timber,2.2,.14,.3,x,2.15,z+.5); var fire=new THREE.Mesh(new THREE.ConeGeometry(.55,1.15,8),b6Mat(0xff8a3c,{rough:.4,emissive:0xd9541e,ei:1.1,flat:true})); fire.position.set(x,.75,z+.55); g.add(fire); /* V2.6.3 Batch E: effects.js hides this cone and runs sprite flames here (cone stays as the Effects=Off / load-failure fallback). */ (window.__fxFlames=window.__fxFlames||[]).push({mesh:fire,x:ox+x,y:.5,z:oz+z+.55,scale:1.1,done:false}); b6Cyl(g,b6Mat(0x4a3220,{rough:1}),.14,.14,1.3,6,x-.3,.18,z+.55).rotation.z=Math.PI/2; colliders.push({x:ox+x,z:oz+z,r:1.5}); }
+  function barrel(x,z){ b6Cyl(g,timber,.55,.62,1.15,10,x,.58,z); [.25,.9].forEach(function(by){ var t=new THREE.Mesh(new THREE.TorusGeometry(.6,.045,6,14),b6Mat(0x4a3a28,{rough:.6,metal:.4})); t.rotation.x=Math.PI/2; t.position.set(x,by,z); g.add(t); }); colliders.push({x:ox+x,z:oz+z,r:.75}); }
+  /* ---- Batch F production kit pieces (shared per type) ---- */
+  var brass=b6Mat(0xd9a441,{rough:.35,metal:.6});
+  function chair(x,z,ry){ var cg=new THREE.Group(); cg.position.set(x,0,z); cg.rotation.y=ry||0;
+    b6Box(cg,timber,.95,.13,.9,0,.62,0); b6Box(cg,b6Mat(accent,{rough:.95}),.85,.12,.8,0,.72,0);
+    [[-.4],[ .4]].forEach(function(px){ b6Box(cg,timber,.11,1.5,.11,px[0],1.05,-.4); });
+    b6Box(cg,timber,.9,.16,.1,0,1.72,-.4); b6Box(cg,timber,.9,.12,.08,0,1.3,-.4);
+    [[-.4,-.35],[.4,-.35],[-.4,.35],[.4,.35]].forEach(function(c){ b6Box(cg,timber,.11,.62,.11,c[0],.31,c[1]); });
+    g.add(cg); }
+  function dressTable(x,z,seed){ b6Cyl(g,b6Mat(0xf2ead6,{rough:.7}),.27,.27,.05,10,x+.45,1.16,z-.2); b6Cyl(g,b6Mat(0xe8dcc2,{rough:.7}),.2,.2,.05,10,x-.5,1.16,z+.28);
+    b6Cyl(g,b6Mat(0xf6e8c8,{rough:.6}),.07,.09,.22,7,x-((seed||0)%3)*.3,1.24,z-.35); var fl=new THREE.Mesh(new THREE.OctahedronGeometry(.07),warm); fl.scale.y=1.6; fl.position.set(x-((seed||0)%3)*.3,1.42,z-.35); g.add(fl); }
+  function barTaps(z){ [-1.8,0,1.8].forEach(function(mx){ b6Cyl(g,brass,.06,.08,.5,8,mx,1.55,z); b6Box(g,brass,.09,.09,.42,mx,1.78,z+.14); b6Box(g,b6Mat(0x7a3b2e,{rough:.6}),.12,.2,.12,mx,1.92,z); }); }
+  function bottleShelf(x,z,w){ b6Box(g,timber,w,.1,.42,x,2.0,z); b6Box(g,timber,w,.1,.42,x,2.62,z);
+    for(var bi=0;bi<Math.floor(w/.55);bi++){ var bx=x-w/2+.35+bi*.55, bh=.5+((bi*37)%3)*.14;
+      b6Cyl(g,b6Mat([0x2e6b4f,0x7a3b2e,0x2e5f8a,0x8a6a1e][bi%4],{rough:.3}),.11,.13,bh,7,bx,2.05+bh/2,z); b6Cyl(g,b6Mat(0xe8dcc2,{rough:.5}),.05,.05,.14,6,bx,2.1+bh,z); }
+    for(var bj=0;bj<Math.floor(w/.7);bj++){ b6Cyl(g,b6Mat([0x2e5f8a,0xb8432c,0x2e6b4f][bj%3],{rough:.3}),.12,.14,.44,7,x-w/2+.45+bj*.7,2.9,z); } }
+  function footRail(x,z,w){ var r=b6Cyl(g,brass,.05,.05,w,8,x,.32,z+.78); r.rotation.z=Math.PI/2; }
+  function nest(x,z){ b6Cyl(g,b6Mat(0x9a7a4a,{rough:.95,map:ART.fabricTex}),1.15,1.3,.45,12,x,.23,z);
+    var rim=new THREE.Mesh(new THREE.TorusGeometry(1.12,.09,6,16),b6Mat(0x7a5c33,{rough:.9})); rim.rotation.x=Math.PI/2; rim.position.set(x,.46,z); g.add(rim);
+    b6Cyl(g,b6Mat(accent,{rough:.98}),.95,.95,.16,12,x,.48,z);
+    [[-.3,-.15],[.28,.18]].forEach(function(e){ var egg=new THREE.Mesh(new THREE.SphereGeometry(.17,7,5),b6Mat(0xf2ead6,{rough:.6})); egg.scale.y=1.25; egg.position.set(x+e[0],.6,z+e[1]); g.add(egg); }); }
+  function perch(x,z){ b6Cyl(g,timber,.07,.09,1.7,7,x,.85,z); b6Cyl(g,timber,.05,.05,1.15,7,x,1.72,z).rotation.z=Math.PI/2; b6Cyl(g,timber,.3,.36,.12,8,x,.06,z); }
+  function hayBale(x,z,ry){ var hb=b6Box(g,b6Mat(0xd9b95c,{rough:.98,map:ART.fabricTex}),1.15,.55,.7,x,.28,z,ry||0); b6Box(g,b6Mat(0x8a6a3d,{rough:.9}),.08,.57,.72,x-.3,.28,z,ry||0); b6Box(g,b6Mat(0x8a6a3d,{rough:.9}),.08,.57,.72,x+.3,.28,z,ry||0); return hb; }
+  function herbRack(x,z,w){ b6Box(g,timber,w,.09,.09,x,2.72,z);
+    for(var hi=0;hi<Math.floor(w/.6);hi++){ var hx=x-w/2+.35+hi*.6; b6Cyl(g,timber,.02,.02,.3,5,hx,2.55,z);
+      var bun=new THREE.Mesh(new THREE.ConeGeometry(.16,.5,7),b6Mat(hi%2?0x5c8a3c:0x7fae56,{rough:.95})); bun.rotation.x=Math.PI; bun.position.set(hx,2.15,z); g.add(bun); } }
+  function screen(x,z,ry){ var sg2=new THREE.Group(); sg2.position.set(x,0,z); sg2.rotation.y=ry||0;
+    [-1.05,0,1.05].forEach(function(px,pi){ b6Box(sg2,b6Mat(0xf2ead6,{rough:.92,map:ART.fabricTex}),1.0,2.1,.07,px,1.15,pi===1?0:.12); b6Box(sg2,timber,1.06,.12,.1,px,2.24,pi===1?0:.12); b6Box(sg2,timber,1.06,.12,.1,px,.08,pi===1?0:.12); });
+    g.add(sg2); colliders.push({x:ox+x,z:oz+z,r:1.1}); }
+  function desk(x,z,w){ b6Box(g,timber,w,1.05,.95,x,.53,z); b6Box(g,b6Mat(0x8a6a3d,{rough:.8}),w+.24,.12,1.1,x,1.12,z);
+    b6Box(g,b6Mat(0xf6efdc,{rough:.9}),.85,.03,.6,x-.5,1.2,z,0.12); b6Box(g,b6Mat(0xf6efdc,{rough:.9}),.7,.03,.5,x+.55,1.2,z+0.05,-0.08);
+    var sc=b6Cyl(g,b6Mat(0xe8dcc2,{rough:.8}),.09,.09,.8,7,x+1.1,1.22,z); sc.rotation.z=Math.PI/2;
+    b6Cyl(g,b6Mat(0x2a2a3a,{rough:.5}),.11,.13,.16,7,x+.1,1.26,z-.25);
+    b6Box(g,b6Mat(0x7a3b2e,{rough:.85}),.34,.4,.12,x-.1,1.38,z+.28); colliders.push({x:ox+x,z:oz+z,r:1.3}); }
+  function noticeBoard(x,z,ry){ var ng=new THREE.Group(); ng.position.set(x,0,z); ng.rotation.y=ry||0;
+    b6Box(ng,timber,2.5,1.7,.1,0,1.8,0);
+    [[-.6,.25],[.15,-.2],[.65,.3],[-.2,.45]].forEach(function(p,pi){ b6Box(ng,b6Mat(pi%2?0xf6efdc:0xe8d8ae,{rough:.9}),.5,.62,.03,p[0],1.75+p[1]*.6,.07); });
+    g.add(ng); }
+  function rugMotif(kind){ var cv=document.createElement('canvas'); cv.width=cv.height=128; var c=cv.getContext('2d');
+    c.fillStyle='#7a6248'; c.fillRect(0,0,128,128); c.strokeStyle='#e8dcc2'; c.lineWidth=5; c.strokeRect(8,8,112,112);
+    c.strokeStyle='rgba(232,220,194,.55)'; c.lineWidth=2; c.strokeRect(18,18,92,92);
+    var ac='#'+new THREE.Color(accent).getHexString(); c.fillStyle=ac; c.strokeStyle=ac;
+    if(kind==='med'){ c.fillRect(56,34,16,60); c.fillRect(34,56,60,16); }
+    else if(kind==='kinari'){ c.beginPath(); c.arc(64,74,15,0,7); c.fill(); [[38,44],[56,34],[76,36],[92,48]].forEach(function(t){ c.beginPath(); c.arc(t[0],t[1],8,0,7); c.fill(); }); }
+    else if(kind==='home'||kind==='guild'){ c.beginPath(); for(var sp=0;sp<8;sp++){ var a=sp*Math.PI/4, r1=sp%2?10:26; c.lineTo(64+Math.cos(a)*r1,64+Math.sin(a)*r1); } c.closePath(); c.fill(); }
+    else { c.beginPath(); c.moveTo(64,30); c.lineTo(98,64); c.lineTo(64,98); c.lineTo(30,64); c.closePath(); c.lineWidth=6; c.stroke(); c.beginPath(); c.arc(64,64,9,0,7); c.fill(); }
+    var tx=new THREE.CanvasTexture(cv); tx.colorSpace=THREE.SRGBColorSpace; return tx; }
   var type=building.kind;
   if(type==='tavern'){
-    counter(0,-4.6,7); shelf(-6.2,-5.6,0); barrel(5.8,-5.2); barrel(6.9,-4.2);
-    table(-4.4,-.6); stool(-5.6,-.6); stool(-3.2,-.6); table(4.4,-.6); stool(3.2,-.6); stool(5.6,-.6);
-    table(-4.6,3.4); stool(-5.8,3.4); table(4.6,3.4); stool(5.8,3.4);
+    counter(0,-4.6,7); footRail(0,-4.6,6.4); barTaps(-4.85); bottleShelf(0,-5.92,6.6);
+    shelf(-6.2,-5.6,0); barrel(5.8,-5.2); barrel(6.9,-4.2); barrel(5.2,-4.0);
+    stool(-2.4,-3.55); stool(-.8,-3.55); stool(.8,-3.55); stool(2.4,-3.55);
+    table(-4.4,-.6); chair(-5.7,-.6,Math.PI/2); chair(-3.1,-.6,-Math.PI/2); table(4.4,-.6); chair(3.1,-.6,Math.PI/2); chair(5.7,-.6,-Math.PI/2);
+    table(-4.6,3.4); chair(-5.8,3.4,Math.PI/2); table(4.6,3.4); chair(5.8,3.4,-Math.PI/2);
+    dressTable(-4.4,-.6,0); dressTable(4.4,-.6,1); dressTable(-4.6,3.4,2); dressTable(4.6,3.4,3);
     fireplace(-7.2,1.6);
     [-1.8,0,1.8].forEach(function(mx){ b6Cyl(g,b6Mat(0xd9a441,{rough:.4,metal:.5}),.16,.13,.3,8,mx,1.45,-4.6); });
   } else if(type==='guild'||type==='townhall'){
-    table(0,-1.6,6.5); stool(-2.4,-.2); stool(0,-.2); stool(2.4,-.2);
+    table(0,-1.6,6.5); chair(-2.4,-.2,0); chair(0,-.2,0); chair(2.4,-.2,0); chair(-1.2,-3.1,Math.PI); chair(1.2,-3.1,Math.PI);
+    desk(4.6,-4.9,3.2);
     shelf(-6.4,-5.4,0); shelf(6.4,-5.4,0);
+    noticeBoard(-8.18,1.2,Math.PI/2);
     var disc=b6Cyl(g,b6Mat(0xd9a441,{rough:.35,metal:.6,emissive:0x7a5516,ei:.4}),1.25,1.25,.16,24,0,3.1,-B6_ROOM_D/2+.45); disc.rotation.x=Math.PI/2;
     var star=new THREE.Mesh(new THREE.OctahedronGeometry(.8),b6Mat(0xf2c96b,{rough:.3,emissive:0xd9a441,ei:.65,flat:true})); star.scale.set(1,1.5,.3); star.position.set(0,3.1,-B6_ROOM_D/2+.62); g.add(star);
     b6Box(g,b6Mat(accent,{rough:.92}),1.6,3.0,.1,-6.8,2.2,-2); b6Box(g,b6Mat(accent,{rough:.92}),1.6,3.0,.1,6.8,2.2,-2);
     fireplace(7.2,2.6);
   } else if(type==='kinari'){
-    counter(0,-4.6,6);
+    counter(0,-4.6,6); herbRack(0,-5.95,5.2);
     var cry=new THREE.Mesh(new THREE.OctahedronGeometry(.7),b6Mat(accent,{rough:.25,emissive:accent,ei:.7,flat:true})); cry.scale.y=1.5; cry.position.set(0,2.6,-5.4); g.add(cry);
-    [[-4.6,-.8],[4.6,-.8],[-4.6,2.8],[4.6,2.8]].forEach(function(c){ b6Cyl(g,b6Mat(accent,{rough:.95}),1.15,1.3,.45,12,c[0],.23,c[1]); });
-    shelf(-6.4,-5.4,0); shelf(6.4,-5.4,0); table(0,1.2,3.2);
+    [[-4.6,-.8],[4.6,-.8],[-4.6,2.8],[4.6,2.8]].forEach(function(c){ nest(c[0],c[1]); });
+    perch(-6.6,.6); perch(6.6,.6);
+    hayBale(-6.3,4.6,.3); hayBale(6.3,4.6,-.2); hayBale(6.3,3.85,-.2);
+    shelf(-6.4,-5.4,0); shelf(6.4,-5.4,0); table(0,1.2,3.2); dressTable(0,1.2,1);
   } else if(type==='med'){
     bed(-5.4,-3.4,0x7fc9c9); bed(-5.4,1.6,0x7fc9c9); bed(5.4,-3.4,0x7fc9c9);
+    screen(-2.6,-.9,0.5); screen(2.6,-3.4,-0.4);
     counter(3.8,3.8,4.2); shelf(6.4,-5.4,0); shelf(-6.4,-5.4,0);
     b6Box(g,b6Mat(0xf2ead6,{rough:.8}),2.2,2.4,.12,0,1.5,-1.8);
     b6Box(g,b6Mat(0xb8432c,{rough:.7}),.5,1.4,.14,0,1.9,-1.7); b6Box(g,b6Mat(0xb8432c,{rough:.7}),1.4,.5,.14,0,1.9,-1.7);
-    table(-1.8,3.6,2.6);
+    table(-1.8,3.6,2.6); stool(-3.1,3.6); stool(-.5,3.6);
+    herbRack(-3.4,-5.95,3.6);
   } else if(type==='home'){
-    bed(-5.6,-3.6,accent); fireplace(7.2,-1.4); table(1.8,1.4,3.0); stool(.4,1.4); stool(3.2,1.4);
+    bed(-5.6,-3.6,accent); fireplace(7.2,-1.4); table(1.8,1.4,3.0); chair(.2,1.4,Math.PI/2); chair(3.4,1.4,-Math.PI/2); dressTable(1.8,1.4,2);
     shelf(-6.4,2.6,Math.PI/2);
-    var chest=b6Box(g,timber,2.2,1.05,1.2,5.6,.55,-5.2); b6Box(g,b6Mat(0xd9a441,{rough:.4,metal:.6}),.4,.4,.16,5.6,.75,-4.55);
+    var chest=b6Box(g,timber,2.2,1.05,1.2,5.6,.55,-5.2);
+    var lid=new THREE.Mesh(new THREE.CylinderGeometry(.62,.62,2.2,10,1,false,0,Math.PI),timber); lid.rotation.z=Math.PI/2; lid.rotation.y=Math.PI/2; lid.position.set(5.6,1.07,-5.2); g.add(lid);
+    [-0.6,0.6].forEach(function(off){ b6Box(g,b6Mat(0x4a3a28,{rough:.6,metal:.4}),.14,1.1,1.26,5.6+off,.6,-5.2); });
+    b6Box(g,b6Mat(0xd9a441,{rough:.4,metal:.6}),.4,.4,.16,5.6,.75,-4.55);
     colliders.push({x:ox+5.6,z:oz-5.2,r:1.2});
-    b6Cyl(g,b6Mat(accent,{rough:.95}),1.2,1.35,.45,12,-2.2,2.9? .23:.23,3.6); /* companion cushion */
+    b6Cyl(g,b6Mat(accent,{rough:.95}),1.2,1.35,.45,12,-2.2,.23,3.6); /* companion cushion */
     /* sigil display: eight discs, lit per sigil held (synced on entry) */
     building.sigilDiscs=[];
     REGIONS.forEach(function(r,i){
@@ -13651,8 +13935,11 @@ function makeInterior(building){
       building.sigilDiscs.push({mesh:d,region:r.id});
     });
   } else {
-    counter(0,-4.6,6); table(-4.4,0); table(4.4,0); shelf(6.4,-5.4,0); fireplace(-7.2,1.6);
+    counter(0,-4.6,6); table(-4.4,0); table(4.4,0); chair(-5.7,0,Math.PI/2); chair(5.7,0,-Math.PI/2); shelf(6.4,-5.4,0); fireplace(-7.2,1.6); barrel(6.6,-4.4);
   }
+  /* Batch F motif rug (painted canvas, per type) */
+  g.traverse(function(m){});
+  if(typeof rugMesh!=='undefined'&&rugMesh){ rugMesh.material=b6Mat(0xffffff,{rough:.98,map:rugMotif(type)}); }
   /* V3 interior dressing: ceiling beams, skirting, accent wall
      banners, rug border, counter jars/books, table mugs — merged
      with the room, colliders and layout unchanged */
@@ -13939,6 +14226,14 @@ function buildBatch6World(){
         (window.__houseSpots = window.__houseSpots || []).push(
           {group:g, region:'crosshaven', mi:1, scale:1.02, kind:'home'});
       }
+      /* V2.5.13: Blender Your Home exterior (home-v4.js) re-swaps
+         this group after house-v4; interior (bed/storage/sigil
+         wall), door, label and colliders unchanged. The garden
+         prop set is placement-checked at runtime in home-v4.js. */
+      if(slot.kind==='home'){
+        (window.__homeSpots = window.__homeSpots || []).push(
+          {group:g, settlement:sid});
+      }
       /* V2.5.2: Blender tavern exterior swaps into this group;
          interior, innkeeper, drink shop, door and label unchanged. */
       if(slot.kind==='tavern'){
@@ -13957,9 +14252,59 @@ function buildBatch6World(){
         (window.__kinariCentreSpots = window.__kinariCentreSpots || []).push(
           {group:g, settlement:sid});
       }
+      /* V2.5.9: Blender Med Centre exterior swaps into this
+         group; interior, healer, door and label unchanged. */
+      if(slot.kind==='med'){
+        (window.__medCentreSpots = window.__medCentreSpots || []).push(
+          {group:g, settlement:sid});
+      }
+      /* V2.5.10: Blender Workshop exterior swaps into this
+         group; shop, door and label unchanged (no interior). */
+      if(slot.kind==='workshop'){
+        (window.__workshopSpots = window.__workshopSpots || []).push(
+          {group:g, settlement:sid});
+      }
+      /* V2.5.11: Blender Watchtower exterior swaps into this
+         group; label and layout unchanged (non-enterable). */
+      if(slot.kind==='watchtower'){
+        (window.__watchtowerSpots = window.__watchtowerSpots || []).push(
+          {group:g, settlement:sid});
+      }
+      /* V2.5.12: Blender Guild Hall exterior swaps into this
+         group (Crosshaven signature slot only); id, interior
+         (Warden/Bram/Guild Clerk), door and label unchanged. */
+      if(building.kind==='guild'){
+        (window.__guildhallSpots = window.__guildhallSpots || []).push(
+          {group:g, settlement:sid, x:x, z:z, ry:ry,
+           doorX:building.doorX, doorZ:building.doorZ});
+      }
+      /* V2.5.15: Blender signature exterior swaps into this
+         group (regional slots only — Crosshaven's slot is the
+         Guild Hall above); id, door, label and colliders
+         unchanged. */
+      if(slot.kind==='signature'&&sid!=='crosshaven'){
+        (window.__signatureSpots = window.__signatureSpots || []).push(
+          {group:g, settlement:sid});
+      }
       var towerLike=slot.kind==='watchtower'||(slot.kind==='signature'&&
         (sid==='skyridge'||sid==='azure'||sid==='greenhollow'));
-      if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
+      if(slot.kind==='watchtower'){
+        /* V2.5.11 Blender Watchtower (0.9 scale): plinth r3.02,
+           so the centre collider grows slightly; porch posts,
+           lantern posts on the front path, barrels/crates and
+           bushes at the sides, and the back landing/stair are
+           solid. Local [px,pz,r], front is +z; door point at
+           4.6 stays clear between the porch posts and lanterns. */
+        colliders.push({x:x,z:z,r:3.1,kind:'building'});
+        [[-0.97,3.62,.18],[0.97,3.62,.18],[-2.97,5.31,.30],[2.97,5.31,.30],
+         [3.47,1.04,.50],[3.47,0.18,.50],[3.38,-0.95,.55],
+         [-2.97,2.12,.50],[3.02,2.30,.50],[-3.11,-1.67,.45],[2.66,-2.84,.45],
+         [0,-3.10,.85],[1.60,-3.20,.55],[3.20,-3.25,.55],[4.85,-3.50,.45]].forEach(function(off){
+          colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                          z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'watchtowerprop'});
+        });
+      }
+      else if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
       else{
         if(slot.kind==='townhall'){
           /* V2.5.6 Blender town hall (0.68 scale) is grander than the
@@ -13988,6 +14333,55 @@ function buildBatch6World(){
            [-4.18,2.65,.55],[-2.14,2.62,.45],[2.14,2.62,.45]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'kinariprop'});
+          });
+        } else if(slot.kind==='med'){
+          /* V2.5.9 Blender Med Centre (0.68 scale): same footprint
+             family as the Kinari Centre — deeper OBB; banner poles,
+             lantern posts, both benches, barrels, crates and front
+             bushes are solid. Local [px,pz,r], front is +z; door
+             point at 4.6 stays clear between the lantern posts.
+             Herb garden colliders are added by med-centre-v4.js
+             only in towns where the garden fits. */
+          colliders.push({x:x,z:z,r:5.0,obb:true,hw:3.75,hd:3.35,ry:ry,kind:'building'});
+          [[-0.99,3.04,.18],[0.99,3.04,.18],[-3.98,3.54,.30],[3.98,3.54,.30],
+           [-2.31,4.35,.30],[2.31,4.35,.30],[-3.09,3.09,.70],[3.09,3.09,.70],
+           [-4.01,1.50,.40],[-4.01,0.85,.40],[-3.98,-0.07,.45],
+           [-4.18,2.65,.55],[-2.14,2.62,.45],[2.14,2.62,.45]].forEach(function(off){
+            colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                            z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'medprop'});
+          });
+        } else if(slot.kind==='workshop'){
+          /* V2.5.10 Blender Workshop (0.68 scale): same footprint
+             family — deeper OBB; porch posts, banner poles,
+             lantern posts, both benches, the forge chimney,
+             barrels, crates and the outer front bush are solid.
+             Local [px,pz,r], front is +z; door point at 4.6
+             stays clear between the lantern posts. Work yard
+             colliders are added by workshop-v4.js only in towns
+             where the yard fits. */
+          colliders.push({x:x,z:z,r:5.0,obb:true,hw:3.75,hd:3.35,ry:ry,kind:'building'});
+          [[-0.99,3.03,.18],[0.99,3.03,.18],[-3.98,3.54,.30],[3.98,3.54,.30],
+           [-2.31,4.35,.30],[2.31,4.35,.30],[-3.09,3.09,.70],[3.09,3.09,.70],
+           [3.91,0,.95],[4.05,1.56,.40],[4.05,0.92,.40],[4.01,-1.36,.55],
+           [-4.18,2.65,.55]].forEach(function(off){
+            colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                            z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'workshopprop'});
+          });
+        } else if(slot.kind==='signature'&&sid==='crosshaven'){
+          /* V2.5.12 Blender Guild Hall (0.68 scale): body is
+             wider than the kit hall (13.0 authored -> 8.84), so
+             a wider, shallower OBB; its two notice boards,
+             banner poles and door pillars are solid. Local
+             [px,pz,r], front is +z; door point at 4.6 stays
+             clear (boards reach 4.49 at x +-2.65). Placement
+             checked: signature slot row neighbours (Med Centre
+             and Your Home slots) are 9.5 away centre-to-centre;
+             body halfwidth 4.42 + their 3.6 leaves ~1.5 clear. */
+          colliders.push({x:x,z:z,r:5.2,obb:true,hw:4.45,hd:2.62,ry:ry,kind:'building'});
+          [[-2.65,3.94,.55],[2.65,3.94,.55],[-5.37,3.85,.30],[5.37,3.85,.30],
+           [-0.94,2.68,.20],[0.94,2.68,.20]].forEach(function(off){
+            colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                            z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'guildprop'});
           });
         } else {
         colliders.push({x:x,z:z,r:4.7,obb:true,hw:3.75,hd:3.15,ry:ry,kind:'building'});

@@ -1,5 +1,10 @@
 /* ============================================================
    Echoes of Unity — Blender V4 Kinari (V2.4.0 rollout)
+   V2.6.0: Batch B poster pass — layered painted card features
+   (cards / cards1 / cards2 zones, stage-toggled like evo1/evo2),
+   glossy-eye face system, per-form painted markings and a
+   per-species painted texture (tex-kinari-poster-<base>) that
+   replaces the shared detail textures on fur/tail/feature/wings.
    assets/kinari-v4.js (loaded last, after v6.js)
 
    All 78 canonical forms from 32 Blender archetype GLBs (one per
@@ -31,8 +36,15 @@ if(window.EoUAssets && EoUAssets.manifest){
       url:'assets/models/kinari-'+b+'.glb.b64', label:'Blender V4 Kinari '+b };
   });
 }
-var TEX = { fur:'kinari-fur', tail:'kinari-fur', feature:'kinari-leaf',
-            wings:'kinari-leaf', hard:'kinari-hard' };
+/* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
+   painted texture; hard keeps the shared stone/metal detail texture;
+   eye/glow/cards materials carry no map (cards use 'feature'). */
+function texNameFor(name, base){
+  if(name === 'hard') return 'kinari-hard';
+  if(name === 'fur' || name === 'tail' || name === 'feature' ||
+     name === 'wings') return 'kinari-poster-' + base;
+  return null;
+}
 var templates = {}, waiters = {}, textures = {};
 var stats = {built:0, swapped:0, fallback:0, outlines:0};
 var gradientMap = null;
@@ -72,7 +84,7 @@ function loadTemplate(base){
   templates[base] = 'loading';
   var url = (window.EoUAssets && EoUAssets.manifest['kinari-'+base] || {}).url
     || ('assets/models/kinari-'+base+'.glb.b64');
-  var texLoads = ['kinari-fur','kinari-leaf','kinari-hard'].map(loadTexture);
+  var texLoads = ['kinari-poster-'+base,'kinari-hard'].map(loadTexture);
   return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.scene.traverse(function(o){
@@ -93,15 +105,15 @@ function loadTemplate(base){
 
 /* ---------- toon materials (cached by material name + tint) ---------- */
 var matCache = {};
-function zoneMaterial(name, tint){
-  var key = name+'|'+(tint ? tint.join(',') : '');
+function zoneMaterial(name, tint, base){
+  var texName = texNameFor(name, base);
+  var key = name+'|'+(tint ? tint.join(',') : '')+'|'+(texName || '');
   if(matCache[key]) return matCache[key];
   var color = new THREE.Color(0xffffff);
   if(tint) color.setRGB(tint[0], tint[1], tint[2]);
   color.multiplyScalar(0.52); // toon diffuse vs world light sum, as humanoids-v4
   var o = { color:color, gradientMap:getGradient(), vertexColors:true,
             side:THREE.DoubleSide };
-  var texName = TEX[name];
   if(texName && textures[texName]) o.map = textures[texName];
   if(name === 'glow') o.emissive = new THREE.Color(0x665522);
   if(name === 'eye'){ o.vertexColors = true; }
@@ -155,7 +167,9 @@ function applyVariant(group, tpl, k, base, stage){
     var zone = (o.parent && o.parent.name) || o.name;
     if(zone === 'evo1') o.visible = stage >= 1;
     if(zone === 'evo2') o.visible = stage >= 2;
-    o.material = zoneMaterial((o.material && o.material.name) || 'fur', tint);
+    if(zone === 'cards1') o.visible = stage >= 1;
+    if(zone === 'cards2') o.visible = stage >= 2;
+    o.material = zoneMaterial((o.material && o.material.name) || 'fur', tint, base);
     o.castShadow = true; o.receiveShadow = true;
     if(o.visible){
       var hull = new THREE.SkinnedMesh(o.geometry, getOutlineMat());

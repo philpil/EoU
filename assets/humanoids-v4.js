@@ -14,6 +14,9 @@
    Customisation: zone material tints (skin/hair/jacket/shirt/
    trousers/boots/gloves), hair-style + accessory zone visibility,
    face texture per face style, height/build scaling.
+   V2.6.2 (Batch C): 1024px painted textures (mitigation set),
+   clump-hair player/keeper/apron GLBs, Fresnel rim in zoneMaterial,
+   hero-kaen / hero-chairman variants (opts.hero).
    ============================================================ */
 (function(){
 'use strict';
@@ -22,7 +25,7 @@ var fallbackBuild = window.EoUHumanoid.build;
 
 var VARIANTS = ['player-boy','player-girl','npc-explorer','npc-innkeeper',
   'npc-gardener','npc-healer','npc-keeper','npc-warden','npc-robe',
-  'npc-apron','npc-severance'];
+  'npc-apron','npc-severance','hero-kaen','hero-chairman'];
 if(window.EoUAssets && EoUAssets.manifest){
   VARIANTS.forEach(function(v){
     EoUAssets.manifest['humanoid-'+v] = {
@@ -119,6 +122,24 @@ function zoneMaterial(zone, pal, face){
   if(zone === 'gem'){ o.emissive = new THREE.Color(0x1a7a96); }
   if(zone === 'severanceGem'){ o.emissive = new THREE.Color(0x5a2a96); }
   var m = new THREE.MeshToonMaterial(o);
+  /* Batch C (V2.6.2): Fresnel rim term from PEOPLE-PROOF.md — one extra
+     fresnel evaluation per fragment, no new lights or draw calls.
+     Strength per zone: 0.12 skin, 0.30 gold, 0.22 cloth/other. */
+  var rimStrength = (zone === 'head' || zone === 'handL' || zone === 'handR') ? 0.12
+    : (zone === 'gold' ? 0.30 : 0.22);
+  m.onBeforeCompile = function(sh){
+    sh.uniforms.uRimColor = { value: new THREE.Color(0xfff2d6) };
+    sh.uniforms.uRimStrength = { value: rimStrength };
+    sh.vertexShader = ('varying vec3 vEouViewPos;\n' + sh.vertexShader)
+      .replace('#include <project_vertex>',
+        '#include <project_vertex>\n vEouViewPos = -mvPosition.xyz;');
+    sh.fragmentShader = ('varying vec3 vEouViewPos;\nuniform vec3 uRimColor;\nuniform float uRimStrength;\n' + sh.fragmentShader)
+      .replace('#include <dithering_fragment>',
+        ['float rimF = pow(1.0 - saturate(dot(normalize(normal), normalize(vEouViewPos))), 3.0);',
+         'gl_FragColor.rgb += uRimColor * rimF * uRimStrength;',
+         '#include <dithering_fragment>'].join('\n'));
+  };
+  m.customProgramCacheKey = function(){ return 'eou-rim1'; };
   m.userData.shared = true;
   matCache[key] = m;
   return m;
@@ -214,6 +235,7 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
     if(!o.isMesh) return;
     var zone = (o.parent && o.parent.name) || o.name; // GLB node name = zone (mesh data name is Blender-internal)
     var matZone = zone;
+    if(zone === 'beard') matZone = 'hair'; // hero-kaen beard: hair texture + tint
     if(zone.indexOf('hair') === 0 && zone !== 'hairCap') matZone = 'hair';
     if(zone === 'hairCap') matZone = 'jacket';
     if(zone === 'hairPonytailTie') matZone = 'shirt';
@@ -281,6 +303,9 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   if(opts.player){
     family = 'explorer';
     variant = (opts.gender === 'girl') ? 'player-girl' : 'player-boy';
+  } else if(opts.hero){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    variant = 'hero-' + opts.hero;
   } else {
     family = window.EoUHumanoid.outfitFor(opts);
     variant = 'npc-' + family;

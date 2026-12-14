@@ -1337,6 +1337,8 @@ function performEvolution(instId,force){
   if(!player.codex) player.codex={}; player.codex[to]='bonded'; if(typeof dexNoteBonded==='function') dexNoteBonded(to);
   if(inst.id===player.activeKinariId){ player.atk+=2; player.def+=1; player.spd+=1; if(typeof refreshCompanionMesh==='function') refreshCompanionMesh(); }
   if(typeof spawnPortal==='function'&&typeof playerMesh!=='undefined'&&playerMesh) spawnPortal(playerMesh.position.x,playerMesh.position.z,newDef.color,2.2);
+  /* V2.6.3 Batch E: Resonance Shift gets the bigger sparkle burst. */
+  if(window.EoUEffects&&typeof kinariMesh!=='undefined'&&kinariMesh) EoUEffects.burst(kinariMesh.position.x,kinariMesh.position.y+1.2,kinariMesh.position.z,newDef.color,1.5);
   if(inst.id===player.activeKinariId&&typeof kinariAction==='function') kinariAction('surge',1.1); /* Resonance Shift flourish */
   if(typeof syncResidents==='function'){ /* rebuild resident mesh in new form */
     for(var i=residents.length-1;i>=0;i--) if(residents[i].instanceId===inst.id){ scene.remove(residents[i].mesh); residents.splice(i,1); }

@@ -810,6 +810,7 @@ body.joy-right #sprintBtn{left:auto;right:26px}
 body{font-family:"Lato","Source Sans 3",system-ui,sans-serif}
 .crest{width:118px;height:118px;margin:0 auto 10px;filter:drop-shadow(0 6px 22px rgba(217,164,65,.35))}
 .crest svg{width:100%;height:100%;display:block}
+.crest img{width:100%;height:100%;display:block}
 .crest-small{width:72px;height:72px}
 .crest-inline{color:var(--gold2)}
 .modal-card{border-color:rgba(217,164,65,.5);box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 0 0 1px rgba(242,231,201,.06)}
@@ -1006,3 +1007,219 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
   .fullmap-legend{font-size:11px}
   .fm-sanct-pop{left:50%;right:auto;transform:translateX(-50%);width:min(380px,calc(100% - 12px))}
 }
+
+/* ---------- BATCH G: UI + BRANDING (approved design proof 2026-12-13) ----------
+   Tokens per brand board; parchment pause/Band suite, navy-glass in-world
+   family. Paint only — structure, buttons and handlers unchanged. */
+:root{--ocean:#0B1F2B;--navy2:#10293A;--gold:#C9A962;--gold-hi:#EBD08A;--gold-deep:#9A7B3F;
+  --ivory:#F4EFE6;--sand:#D6C39F;--earth:#5A432E;--parch-lo:#F1E5C8;--parch-hi:#E7D6AC;
+  --parch-edge:#CBB27F;--glass:rgba(11,31,43,.86);--cyan:#7FD4E8}
+/* Ink (dark text) tokens are PARCHMENT-ONLY. Defining them on :root overrode
+   the game's global light --ink (#eef3ec), turning every var(--ink) label on
+   dark surfaces — main-menu title, menu buttons, character-slot buttons —
+   dark-on-dark. Scoped here, they cascade only inside the parchment suite. */
+#bandMenuSheet,#fullMap{--ink:#2E2417;--ink-soft:#5A4A30;--muted:#5A4A30}
+.aff-ico{width:1.15em;height:1.15em;display:inline-block;vertical-align:-.22em;margin-right:.18em}
+.bm-emblem{width:30px;height:30px;display:inline-block;vertical-align:-8px;margin-right:7px}
+/* Band suite = parchment */
+#bandMenuSheet{background:linear-gradient(160deg,var(--parch-lo),var(--parch-hi));color:var(--ink);
+  border-top:2px solid var(--gold-deep);position:relative;isolation:isolate}
+#bandMenuSheet::before{content:"";position:absolute;inset:-5px -3px auto -3px;height:calc(100% + 8px);
+  background:linear-gradient(160deg,var(--parch-lo),var(--parch-hi));filter:url(#eou-torn);z-index:-1;border-radius:6px}
+#bandMenuSheet .bm-toprow{background:linear-gradient(180deg,var(--navy2),var(--ocean));margin:-14px -16px 12px;
+  padding:14px 16px 12px;border-radius:14px 14px 0 0;border-bottom:2px solid var(--gold)}
+#bandMenuSheet .bm-toprow h2{color:var(--gold-hi)}
+#bandMenuSheet .bm-toprow p{color:var(--sand) !important}
+#bandMenuSheet .bm-bubble{background:rgba(244,239,230,.12);color:var(--ivory);border:1px solid rgba(201,169,98,.5)}
+#bandMenuSheet .bm-subhead h3{font-family:Cinzel,serif;color:var(--ink);letter-spacing:.02em}
+#bandMenuSheet .bm-back{background:var(--ocean);color:var(--ivory);border:1px solid var(--gold-deep)}
+#bandMenuSheet .bm-panel-hint{color:var(--ink-soft)}
+#bandMenuSheet .bm-home-btn{background:rgba(244,239,230,.55);border:1px solid var(--parch-edge);color:var(--ink)}
+#bandMenuSheet .bm-home-btn:active{border-color:var(--gold-deep)}
+#bandMenuSheet .bm-home-name{color:var(--ink)}
+#bandMenuSheet .bm-home-desc{color:var(--ink-soft)}
+#bandMenuSheet .bm-home-arrow{color:var(--gold-deep)}
+#bandMenuSheet .bag-item{background:rgba(244,239,230,.5);border-color:var(--parch-edge);color:var(--ink)}
+#bandMenuSheet .bag-item b{color:var(--gold-deep)}
+#bandMenuSheet .btn{background:var(--ocean);color:var(--ivory);border:1px solid var(--gold-deep)}
+#bandMenuSheet .btn.primary{background:linear-gradient(180deg,var(--gold-hi),var(--gold));color:var(--ink);border-color:var(--gold-deep)}
+#bandMenuSheet h3{color:var(--ink)}
+/* In-world family = navy glass + cyan */
+.modal-card{background:var(--glass);border:1px solid rgba(201,169,98,.45)}
+.modal-card h2{font-family:Cinzel,serif;color:var(--gold-hi)}
+#compassStrip{background:var(--glass);border-color:rgba(127,212,232,.35)}
+#scanCard{background:var(--glass);border:1px solid rgba(127,212,232,.4);box-shadow:0 6px 24px rgba(0,0,0,.4),0 0 14px rgba(127,212,232,.12)}
+.quest-box{background:var(--glass);border-color:rgba(201,169,98,.35)}
+/* Full map = parchment frame, canvas art unchanged */
+#fullMap{background:linear-gradient(160deg,var(--parch-lo),var(--parch-hi));color:var(--ink)}
+#fullMap .fullmap-legend{color:var(--ink-soft)}
+#fullMap .fullmap-legend b{color:var(--earth)}
+
+/* ---------- V2.6.9: Batch G completion (Phil playtest of V2.6.8, 2026-12-14) ----------
+   1) Main menu + character creation get the mock's scenic backdrop (sky, sun,
+      layered ranges, lake) instead of the old near-black green.
+   2) Phone portrait: the Band sheet and the big menu modals get a definite
+      full height (~95% of the viewport) instead of content height — before,
+      the sheet was bottom-anchored with only a max-height, so its top slid
+      off-screen and sub-pages/modals sat at content height (~40% for short
+      pages). Content still scrolls internally.
+   3) Missed backgrounds reskinned: Profile, Kinari detail, Collection,
+      pause, World/Lore, How to Play, Band transport and the small menu
+      confirms join the parchment suite; HUD vitals, dialogue, toast,
+      tutorial card, sprint and quest pill join the navy-glass family.
+   4) Contrast: small gold-on-parchment text (gold-deep #9A7B3F = 2.8–3.2:1,
+      gold2 #F2C96B = ~1.4:1) moves to Earth #5A432E (5.9–7.4:1); light text
+      left on the parchment map frame (title, waypoint status, hint line)
+      moves to ink / ink-soft. Paint only — no structure or handler changes. */
+
+/* --- 1) Scenic menu backdrop (mock: main-menu.png) --- */
+#menuScreen,#createScreen{background:
+  radial-gradient(320px 320px at 79% 13%, rgba(255,240,190,.95), rgba(255,240,190,0) 70%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 400' preserveAspectRatio='none'%3E%3Cpolygon fill='%238ea6b5' points='0,238 120,150 235,215 380,120 520,200 700,84 830,185 985,110 1130,205 1265,130 1440,190 1440,400 0,400'/%3E%3Cpolygon fill='%23ffffff' points='664,114 700,84 738,115 722,109 708,122 694,107 680,118'/%3E%3Cpolygon fill='%23ffffff' points='352,142 380,120 407,143 394,137 383,148 372,135 362,146'/%3E%3Cpolygon fill='%23ffffff' points='957,132 985,110 1013,133 1000,127 988,139 977,126 966,137'/%3E%3Cpath fill='%232c4a3e' d='M690,236 v-24 h9 v-8 h6 v8 h13 v-13 h8 v13 h13 v8 h6 v24 z'/%3E%3Cpolygon fill='%2340684d' points='0,318 170,252 340,318 540,238 740,322 930,258 1120,326 1290,272 1440,312 1440,358 0,358'/%3E%3Crect y='356' width='1440' height='44' fill='%2379a9cc'/%3E%3Crect y='356' width='1440' height='6' fill='%239dc3e0' opacity='.7'/%3E%3C/svg%3E") bottom center / 100% 47% no-repeat,
+  linear-gradient(180deg,#6fb1dd 0%,#a5d2f0 30%,#d9eef3 50%,#f6e8c4 62%,#eecf92 74%,#79a9cc 100%)}
+#menuScreen::before{background-image:none}
+#menuScreen .game-title{color:#fff;text-shadow:0 2px 0 rgba(38,74,99,.35),0 6px 26px rgba(38,74,99,.5)}
+#menuScreen .tagline{display:block;width:fit-content;margin:12px auto 4px;padding:7px 20px;border-radius:999px;background:rgba(244,239,230,.94);color:var(--earth);font-family:Georgia,'Times New Roman',serif;font-style:italic;text-transform:none;letter-spacing:.02em;font-size:17px;box-shadow:0 3px 14px rgba(38,74,99,.25)}
+#menuScreen .menu-sub{color:#2E2417;text-shadow:0 1px 10px rgba(244,239,230,.65)}
+#menuScreen .menu-btns .btn{background:rgba(11,31,43,.62);border-color:rgba(201,169,98,.85);color:var(--ivory)}
+#menuScreen .menu-btns .btn:hover{background:rgba(11,31,43,.78)}
+#menuScreen .menu-btns .btn.primary{background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806;border-color:#f2c96b}
+#menuScreen .char-slots-title{color:#2E2417;text-shadow:0 1px 10px rgba(244,239,230,.55)}
+#menuScreen .btn:disabled{opacity:.75}
+#menuScreen .char-slot-btns .btn{background:rgba(11,31,43,.62);border-color:rgba(201,169,98,.7);color:var(--ivory)}
+#menuScreen .char-slot{background:rgba(11,31,43,.78);border-color:rgba(201,169,98,.5)}
+#menuScreen .save-note{background:rgba(11,31,43,.55);color:var(--ivory);border-radius:10px;padding:6px 12px}
+#menuScreen .menu-foot{color:#223140}
+#menuScreen .menu-foot b{color:var(--earth)}
+#worldLoading{background:linear-gradient(180deg,var(--ocean),var(--navy2))}
+/* Character creation rides the same backdrop; its cards go navy glass */
+#createScreen .card{background:var(--glass);border-color:rgba(201,169,98,.45)}
+#createScreen .editor-tab{background:rgba(11,31,43,.72);color:var(--ivory)}
+#createScreen .editor-tab.sel{background:var(--gold);color:#231806}
+#createScreen .choice{background:rgba(16,41,58,.85)}
+#createScreen input[type=text]{background:var(--ocean)}
+
+/* --- 2) Full-height menus on phone portrait --- */
+@media (max-width:640px) and (orientation:portrait){
+  #bandMenuSheet{top:calc(12px + env(safe-area-inset-top,0px));bottom:auto;height:calc(100vh - 24px - var(--bottom-pad));height:calc(100dvh - 24px - var(--bottom-pad));max-height:none}
+  .modal{padding:12px}
+  #profileModal .modal-card,#kinariDetailModal .modal-card,#collectionModal .modal-card,
+  #worldModal .modal-card,#howModal .modal-card,#b5Modal .modal-card,#bandModal .modal-card{
+    height:calc(100vh - 24px);height:calc(100dvh - 24px);max-height:none}
+}
+
+/* --- 3a) Parchment suite: the modals Batch G missed --- */
+#profileModal,#kinariDetailModal,#collectionModal,#pauseModal,#worldModal,#howModal,
+#bandModal,#newJourneyModal,#deleteSlotModal,#transferModal{
+  --ink:#2E2417;--ink-soft:#5A4A30;--muted:#5A4A30;
+  --panel:rgba(244,239,230,.55);--panel2:rgba(244,239,230,.5);--line:rgba(154,123,63,.55)}
+#profileModal .modal-card,#kinariDetailModal .modal-card,#collectionModal .modal-card,
+#pauseModal .modal-card,#worldModal .modal-card,#howModal .modal-card,#bandModal .modal-card,
+#newJourneyModal .modal-card,#deleteSlotModal .modal-card,#transferModal .modal-card{
+  background:linear-gradient(160deg,var(--parch-lo),var(--parch-hi));color:var(--ink);border:1px solid var(--gold-deep)}
+#profileModal .modal-card h2,#kinariDetailModal .modal-card h2,#collectionModal .modal-card h2,
+#pauseModal .modal-card h2,#worldModal .modal-card h2,#howModal .modal-card h2,#bandModal .modal-card h2,
+#newJourneyModal .modal-card h2,#deleteSlotModal .modal-card h2,#transferModal .modal-card h2{color:var(--ink)}
+#profileModal .modal-card h3,#kinariDetailModal .modal-card h3,#collectionModal .modal-card h3,
+#pauseModal .modal-card h3,#worldModal .modal-card h3,#howModal .modal-card h3,#bandModal .modal-card h3{color:var(--earth)}
+#profileModal .modal-card p,#profileModal .modal-card li,#kinariDetailModal .modal-card p,#kinariDetailModal .modal-card li,
+#collectionModal .modal-card p,#collectionModal .modal-card li,#pauseModal .modal-card p,#worldModal .modal-card p,
+#worldModal .modal-card li,#howModal .modal-card p,#howModal .modal-card li,#bandModal .modal-card p,
+#newJourneyModal .modal-card p,#deleteSlotModal .modal-card p,#transferModal .modal-card p{color:var(--ink)}
+#profileModal .btn,#kinariDetailModal .btn,#collectionModal .btn,#pauseModal .btn,#worldModal .btn,
+#howModal .btn,#bandModal .btn,#newJourneyModal .btn,#deleteSlotModal .btn,#transferModal .btn{
+  background:var(--ocean);color:var(--ivory);border:1px solid var(--gold-deep)}
+#profileModal .btn.primary,#kinariDetailModal .btn.primary,#collectionModal .btn.primary,#pauseModal .btn.primary,
+#worldModal .btn.primary,#howModal .btn.primary,#bandModal .btn.primary,#newJourneyModal .btn.primary,
+#deleteSlotModal .btn.primary,#transferModal .btn.primary{
+  background:linear-gradient(180deg,var(--gold-hi),var(--gold));color:var(--ink);border-color:var(--gold-deep)}
+#worldModal .region h3{color:var(--ink)}
+#worldModal .region .lock{color:var(--earth);border-color:var(--line)}
+#profileModal .err,#kinariDetailModal .err,#collectionModal .err,#worldModal .err,#howModal .err,#bandModal .err{color:#B03A26}
+#howModal .controls-grid dt,#worldModal .controls-grid dt{color:var(--earth)}
+#howModal .controls-grid dd,#worldModal .controls-grid dd{color:var(--ink)}
+/* Profile components on parchment */
+#profileModal .prof-stat b{color:var(--ink)}
+#profileModal .bar-label{color:var(--ink) !important}
+#profileModal .prof-vital .bar-label span:last-child{color:var(--ink)}
+#profileModal #profXpText{color:var(--ink) !important}
+#profileModal .prof-comp-meta{color:var(--ink)}
+#profileModal .prof-comp-main b.comp-name{color:var(--ink)}
+#profileModal .prof-nav-btn{background:rgba(244,239,230,.55);color:var(--ink-soft);border-color:var(--line)}
+#profileModal .prof-nav-btn.sel{background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806;border-color:#f2c96b}
+#profileModal .seg button{background:rgba(244,239,230,.55);color:var(--ink);border-color:var(--line)}
+#profileModal .seg button.sel{background:var(--gold);color:#231806}
+#profileModal input[type=text]{background:#F4EFE6;color:var(--ink);border-color:var(--line)}
+/* Collection + Kinari detail components on parchment */
+#collectionModal .coll-head b,#kinariDetailModal .coll-head b{color:var(--ink)}
+#collectionModal .coll-meta,#kinariDetailModal .coll-meta{color:var(--ink)}
+#collectionModal .coll-badge,#kinariDetailModal .coll-badge{color:var(--earth);border-color:var(--line)}
+#collectionModal .coll-badge.live,#kinariDetailModal .coll-badge.live{background:var(--gold);color:#231806}
+#collectionModal .coll-viewhint,#kinariDetailModal .coll-viewhint{color:var(--earth)}
+#collectionModal .coll-empty,#kinariDetailModal .coll-empty{border-color:var(--line)}
+#kinariDetailBody h2{color:var(--ink) !important}
+#kinariDetailBody .coll-meta b{color:var(--ink) !important}
+#kinariDetailBody p[style]{color:var(--ink) !important}
+
+/* --- 3b) Band sheet: old dark-teal component islands on parchment --- */
+#bandMenuSheet{--panel:rgba(244,239,230,.5);--panel2:rgba(244,239,230,.55);--line:rgba(154,123,63,.5)}
+#bandMenuSheet .sanct-head b{color:var(--ink)}
+#bandMenuSheet .sanct-kinari{color:var(--ink)}
+#bandMenuSheet .sanct-kinari b{color:var(--earth)}
+#bandMenuSheet .sanct-pill{border-color:rgba(90,67,46,.4)}
+#bandMenuSheet .sanct-view-hint{color:var(--earth)}
+#bandMenuSheet .bm-panel-hint b{color:var(--earth) !important}
+#bandMenuSheet .bm-kin-tile{color:var(--ink)}
+#bandMenuSheet .bag-item b{color:var(--earth)}
+#bandMenuSheet .quest-row{background:rgba(244,239,230,.5);color:var(--ink)}
+#bandMenuSheet .journal-entry{background:rgba(244,239,230,.5)}
+#bandMenuSheet .journal-entry b{color:var(--earth)}
+#bandMenuSheet .journal-entry p{color:var(--ink)}
+#bandMenuSheet .dex-detail{color:var(--ink)}
+#bandMenuSheet .trial-row{color:var(--ink)}
+
+/* --- 3c) Shared b2 components on parchment (sheet + parchment modals) --- */
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-head{color:var(--earth)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-tab,
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-chip{background:rgba(244,239,230,.55);color:var(--ink);border-color:var(--line)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-tab.sel,
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-chip.sel{background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-detail{background:rgba(244,239,230,.5);border-color:var(--line)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-detail h4{color:var(--earth)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-detail p{color:var(--ink)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-stats span{background:rgba(244,239,230,.55);color:var(--ink-soft);border-color:var(--line)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-stats b{color:var(--ink)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-move{background:rgba(244,239,230,.55);color:var(--ink);border-color:var(--line)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-move span{color:var(--ink-soft)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-bar{background:rgba(90,67,46,.28)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-quote{color:var(--earth) !important}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-controls{color:var(--ink-soft)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-controls select,
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .setting-row select{background:#F4EFE6;color:var(--ink);border-color:var(--line)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-toggle{background:rgba(244,239,230,.55);color:var(--ink-soft);border-color:var(--line)}
+:where(#bandMenuSheet,#profileModal,#kinariDetailModal,#collectionModal,#worldModal,#howModal,#bandModal) .b2-toggle.on{background:linear-gradient(180deg,#e7b954,#b9822a);color:#231806}
+
+/* --- 3d) Full map frame: light text left on parchment --- */
+#fullMap{--muted:#5A4A30}
+#fullMap .fullmap-head h2{color:var(--ink)}
+#fullMap .fullmap-head p b{color:var(--earth) !important}
+#fullMap .wp-status{color:var(--ink-soft)}
+#fullMap .fullmap-wpbar button,#fullMap .fullmap-zoom button{background:var(--ocean);color:var(--ivory);border:1px solid var(--gold-deep)}
+#fullMap .fm-quest-panel{background:linear-gradient(160deg,var(--parch-lo),var(--parch-hi));color:var(--ink);border-color:var(--gold-deep)}
+#fullMap .fm-quest-panel h3{color:var(--earth)}
+#fullMap .fm-quest-panel .fm-q b{color:var(--ink)}
+#fullMap .fm-quest-panel .fm-goal b{color:var(--earth)}
+#fullMap .fm-sanct-pop{background:linear-gradient(160deg,var(--parch-lo),var(--parch-hi));color:var(--ink)}
+#fullMap .fm-sanct-pop p{color:var(--ink)}
+#fullMap .fm-sanct-pop h3{color:var(--earth)}
+#fullMap .fm-sanct-close{background:var(--ocean);color:var(--ivory);border-color:var(--gold-deep)}
+
+/* --- 3e) In-world family: finish the navy-glass conversion --- */
+.hud-topleft{background:var(--glass);border-color:rgba(201,169,98,.45)}
+.dialogue{background:var(--glass)}
+.toast{background:rgba(11,31,43,.94);color:var(--ivory);border-color:var(--gold)}
+#tutCard{background:var(--glass)}
+#sprintBtn{background:rgba(11,31,43,.88)}
+.inv{background:var(--glass)}
+#questMini,.quest-mini{background:var(--glass)}
+#questToggleBtn{background:rgba(11,31,43,.86)}

@@ -7532,7 +7532,7 @@ function contextAction(){
   var shard=nearestShard(3.2);
   if(shard) return {icon:'◆', label:'Collect', sub:'Ember Shard', kind:'shard', target:shard};
   if(typeof nearestVeil==='function'){ var veil=nearestVeil(5.2); if(veil) return {icon:'◈', label:'Pass Veil', sub:'Veilwalk / Veil Sense', kind:'veil', target:veil}; }
-  if(typeof nearestTalent==='function'){ var tspot=nearestTalent(5.2); if(tspot) return {icon:TALENT_DEFS[tspot.talent].icon, label:TALENT_DEFS[tspot.talent].verb, sub:tspot.talent+' · '+getCompanionDef().name, kind:'talent', target:tspot}; }
+  if(typeof nearestTalent==='function'){ var tspot=nearestTalent(5.2); if(tspot) return {icon:affIcon(TALENT_AFF[tspot.talent]||''), label:TALENT_DEFS[tspot.talent].verb, sub:tspot.talent+' · '+getCompanionDef().name, kind:'talent', target:tspot}; }
   if(typeof mountState!=='undefined' && mountState.mounted) return {icon:'🐾', label:(mountAbility()==='Power Leap'?'Power Leap':'Dismount'), sub:getCompanionDef().name+' · '+mountAbility(), kind:'mount', target:null};
   // Gathering vs combat: whichever is genuinely nearer wins. A shade
   // only steals the button when it is right on top of you (within 2.6);
@@ -9532,6 +9532,7 @@ function buildProfileCompanion(){
     + '<p style="margin:4px 0 0;color:#d7e4d7;font-size:14px;line-height:1.55">'+def.desc+'</p>'
     + batch3BondHTML(inst)
     + '<div class="prof-comp-actions"><button class="btn" id="profCompCollection" type="button">🎒 Kinari Collection</button>'
+    + '<button class="btn" id="profCompFeed" type="button" data-feed-companion="1" data-feed-inst="'+inst.id+'"'+(kinariTreatCount()>0?'':' disabled')+'>'+(kinariTreatCount()>0?'🍪 Feed ('+kinariTreatCount()+' treats)':'🍪 Feed — no treats')+'</button>'
     + '<button class="btn primary" id="profCompHeal" type="button" '+(inst.hp>=inst.maxHp?'disabled':'')+'>'+(inst.hp>=inst.maxHp?'♥ Fully Healed':'✚ Heal — 12 Coins')+'</button></div>'
     + '</div></div>';
   refreshPortraits(false);
@@ -10151,12 +10152,10 @@ function wireKinariDetail(wrap,sel){
   }); });
   wrap.querySelectorAll('[data-bond-act]').forEach(function(b){ b.addEventListener('click',function(){
     var act=b.getAttribute('data-bond-act');
+    if(act==='feed'){ feedCompanionInstance(sel); renderKinariMenu(true); return; } /* V2.6.7: shared with Profile > Companion */
     if(!player.bondActivities[sel.id]) player.bondActivities[sel.id]={};
     var rec=player.bondActivities[sel.id];
-    if(act==='feed'){
-      if(player.items.trailTreat<=0){ toast('No Trail Treats left — sanctuary Garden jobs and bonding restock your pack.'); return; }
-      player.items.trailTreat--; sel.hp=Math.min(sel.maxHp,sel.hp+20); gainBondXP(sel,8);
-    } else if(act==='rest'){ sel.hp=Math.min(sel.maxHp,sel.hp+10); gainBondXP(sel,3); }
+    if(act==='rest'){ sel.hp=Math.min(sel.maxHp,sel.hp+10); gainBondXP(sel,3); }
     else gainBondXP(sel,act==='play'?6:4);
     rec[act]=(rec[act]||0)+1; applyBondActivity(sel,act);
     triggerCharAction('bond'); tone(840,.18);
@@ -10883,6 +10882,8 @@ function kinariAction(name,dur){
 
 /* ---------- World talents + veil barriers ---------- */
 var TALENT_SPOTS=[], VEIL_BARRIERS=[], talentBuilt=false;
+function affIcon(aff){ return '<svg class="aff-ico" aria-hidden="true"><use href="#eou-'+String(aff||'').toLowerCase()+'"/></svg>'; }
+var TALENT_AFF={'Flame':'Ember','Water Jet':'Tide','Grow':'Verdant','Electric Bolt':'Storm','Smash':'Terra','Freeze':'Frost','Gust':'Gale','Veil Sense':'Umbral'};
 var TALENT_DEFS={
  'Flame':{icon:'🔥',verb:'Burn bramble',done:'The bramble burns away, revealing essence beneath.'},
  'Water Jet':{icon:'💧',verb:'Water the dry bed',done:'Water soaks the dry bed — shoots spring up around a gift of essence.'},
@@ -10989,7 +10990,9 @@ function mountEligible(inst){
   var need=(def.stage>=2)?3:5;
   if((inst.bondLevel||1)<need) return {ok:false,reason:def.name+' will carry you at Bond Level '+need+' (now '+(inst.bondLevel||1)+')'};
   if(inst.hp<=0) return {ok:false,reason:def.name+' is exhausted'};
-  if((inst.energy==null?80:inst.energy)<15) return {ok:false,reason:def.name+' is too tired to carry you — Feed or Rest first'};
+  /* V2.6.7 (Phil, 2026-12-14): no Energy/tiredness gate on mounting — a
+     Kinari never gets too tired to be a mount. Energy still exists for
+     jobs/surge, it just never blocks riding. */
   return {ok:true,ability:mountAbility(),def:def};
 }
 function toggleMount(force){
@@ -11155,6 +11158,30 @@ window.__testRoster=function(){
   return {ok:failures.length===0&&built===ids.length,species:ids.length,built:built,distinctDesigns:Object.keys(distinct).length,failures:failures,pools:pools,
     legacyInWorld:ids.filter(function(id){return SPECIES_MIGRATION[id];})};
 };
+/* V2.6.7: the one Feed action, shared by the Kinari menu Bond tab and the
+   Profile > Companion Feed button (Phil, 2026-12-14). Consumes one Trail
+   Treat from the bag: +20 Kinari Health, +8 bond XP, and the 'feed' bond
+   activity (mood +6, energy +18 via applyBondActivity). Returns false with
+   a toast when the bag holds no treats. */
+function kinariTreatCount(){ return (player&&player.items)?(player.items.trailTreat||0):0; }
+function feedCompanionInstance(inst){
+  if(!inst||!player) return false;
+  if(typeof ensureBatch2==='function') ensureBatch2(player);
+  if(typeof ensureBatch3==='function') ensureBatch3(player);
+  if(kinariTreatCount()<=0){ toast('No Trail Treats left — sanctuary Garden jobs and bonding restock your pack.'); return false; }
+  player.items.trailTreat--;
+  inst.hp=Math.min(inst.maxHp,inst.hp+20);
+  if(typeof gainBondXP==='function') gainBondXP(inst,8);
+  if(!player.bondActivities||typeof player.bondActivities!=='object') player.bondActivities={};
+  if(!player.bondActivities[inst.id]) player.bondActivities[inst.id]={};
+  player.bondActivities[inst.id].feed=(player.bondActivities[inst.id].feed||0)+1;
+  if(typeof applyBondActivity==='function') applyBondActivity(inst,'feed');
+  if(typeof triggerCharAction==='function') triggerCharAction('bond');
+  tone(840,.18);
+  toast(KINARI[inst.species].name+' munches happily. +20 Health, bond grows.',2200);
+  updateHUD(); saveGame(false);
+  return true;
+}
 function batch3BondHTML(inst){
   if(!inst||typeof companionStatus!=='function') return '';
   var st=companionStatus(inst), ev=evolutionState(inst), def=KINARI[inst.species];
@@ -11180,15 +11207,18 @@ function batch3BondHTML(inst){
    places: the Kinari menu Bond tab and Profile > Companion. One delegated
    handler wires both — the old per-render binding in wireKinariDetail never
    reached the profile copy, so its Evolve button did nothing when tapped
-   (Phil, 2026-12-11). Delegation also survives panel re-renders. */
+   (Phil, 2026-12-11). Delegation also survives panel re-renders.
+   V2.6.7: the Profile > Companion Feed button (data-feed-companion, rendered
+   by buildProfileCompanion) rides the same delegated handler. */
 if(!window.__b3BondDelegated){
   window.__b3BondDelegated=true;
   document.addEventListener('click',function(e){
     if(!e.target||!e.target.closest||!player) return;
     var eb=e.target.closest('[data-evolve]');
     var mb=eb?null:e.target.closest('[data-mount-companion]');
-    if(!eb&&!mb) return;
-    var id=(eb||mb).getAttribute(eb?'data-evolve-inst':'data-mount-inst');
+    var fb=(eb||mb)?null:e.target.closest('[data-feed-companion]');
+    if(!eb&&!mb&&!fb) return;
+    var id=(eb||mb||fb).getAttribute(eb?'data-evolve-inst':mb?'data-mount-inst':'data-feed-inst');
     var inst=(id&&typeof findInstance==='function')?findInstance(id):null;
     if(!inst&&typeof getActiveInstance==='function') inst=getActiveInstance();
     if(!inst) return;
@@ -11202,6 +11232,8 @@ if(!window.__b3BondDelegated){
         else if(st&&st.req) toast('Resonance has not aligned yet — Experience '+Math.min(st.have.exp,st.req.exp)+'/'+st.req.exp+' · Bond Lv '+st.have.bond+'/'+st.req.bond+' · Essence '+st.have.essence+'/'+st.req.essence+'.',4600);
         else toast('Resonance Shift could not start — try again from Band → Kinari → Bond.',4200);
       }
+    } else if(fb){
+      feedCompanionInstance(inst);
     } else {
       var mel=(typeof mountEligible==='function')?mountEligible(inst):{ok:false,reason:'not yet'};
       if(!mel.ok){ toast('Mount — '+mel.reason,3600); return; }
@@ -13034,7 +13066,7 @@ function renderDex(force){
     +'<div class="journal-secs">'+REGIONS.map(function(r){
         var rs=all.filter(function(sp){ return map[sp]===r.id; });
         var rb=rs.filter(function(sp){ return dexStateOf(sp,owned)==='bonded'; }).length;
-        return '<button type="button" class="b2-chip'+(dexUI.region===r.id?' sel':'')+'" data-dex-region="'+r.id+'">'+r.name+' '+rb+'/'+rs.length+'</button>';
+        return '<button type="button" class="b2-chip'+(dexUI.region===r.id?' sel':'')+'" data-dex-region="'+r.id+'">'+affIcon(r.affinity)+r.name+' '+rb+'/'+rs.length+'</button>';
       }).join('')+'</div>'
     +'<p class="bm-panel-hint">'+regionById(dexUI.region).name+' — '+regionBonded+' / '+regionSpecies.length+' bonded ('
     +Math.round(regionBonded/Math.max(1,regionSpecies.length)*100)+'%). ??? = unseen · greyed = scanned · colour = bonded. Counts show held now / ever bonded / transferred.</p>'
@@ -13058,7 +13090,7 @@ function renderDex(force){
     var url2=st2!=='unseen'&&typeof kinariPortraitURLFor==='function'?kinariPortraitURLFor(sp2):null;
     html+='<div class="dex-detail">'+(url2?'<img src="'+url2+'" alt="">':'')
       +'<b>'+(st2==='unseen'?'???':b2esc(k2.name))+'</b> — '+b2esc(k2.species)+'<br>'
-      +'Affinity: <b>'+k2.element+'</b> · Home region: <b>'+regionById(map[sp2]||dexUI.region).name+'</b><br>'
+      +'Affinity: '+affIcon(k2.element)+' <b>'+k2.element+'</b> · Home region: <b>'+regionById(map[sp2]||dexUI.region).name+'</b><br>'
       +'Resonance Shift line: '+line.map(function(id){ return id===sp2?'<b>'+KINARI[id].name+'</b>':KINARI[id].name; }).join(' → ')+'<br>'
       +(st2==='unseen'?'<i>Scan this Kinari in the wild to reveal its behaviour and bond approach.</i>'
         :'<b>Behaviour:</b> '+b2esc(info?info.behaviour:k2.desc)+'<br><b>Bond approach:</b> '+(info?info.approach:'care')+' — '+b2esc(info?info.clue:'')+'<br>')

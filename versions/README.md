@@ -112,6 +112,7 @@ Plus the Resonance Shift button fix (delegated handler).
 - V2.5.5 Blender arena rollout and interior battles; main link copies V2.5.5.
 - V2.5.6 Blender town hall rollout; main link copies V2.5.6.
 - V2.5.7 Procedural terrain textures; main link copies V2.5.7.
+- V2.5.8 Blender Kinari Centre rollout: new Kinari Centre model at all 9 centres (paw-and-leaf crest, hanging paw sign, arched windows, porch); fenced run excluded from the game model due to per-town footprint clashes; interiors, keepers, doors, colliders and labels preserved; main link copies V2.5.8.
 - V1.0.1: Unity Band press opens radial menu only; midway menu removed.
 - V1.0.0 created for the 3D visual overhaul; foundations stage landed
   (sculpting library, GLB loader, environment lighting, Leafkit/cottage/tree

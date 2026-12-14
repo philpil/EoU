@@ -13951,6 +13951,12 @@ function buildBatch6World(){
         (window.__townhallSpots = window.__townhallSpots || []).push(
           {group:g, settlement:sid});
       }
+      /* V2.5.8: Blender Kinari Centre exterior swaps into this
+         group; interior, keeper, door and label unchanged. */
+      if(slot.kind==='kinari'){
+        (window.__kinariCentreSpots = window.__kinariCentreSpots || []).push(
+          {group:g, settlement:sid});
+      }
       var towerLike=slot.kind==='watchtower'||(slot.kind==='signature'&&
         (sid==='skyridge'||sid==='azure'||sid==='greenhollow'));
       if(towerLike) colliders.push({x:x,z:z,r:3.05,kind:'building'});
@@ -13966,6 +13972,22 @@ function buildBatch6World(){
            [-4.32,3.09,.55],[4.32,3.09,.55]].forEach(function(off){
             colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
                             z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'townhallprop'});
+          });
+        } else {
+        if(slot.kind==='kinari'){
+          /* V2.5.8 Blender Kinari Centre (0.68 scale): porch/steps
+             reach 3.24 in front, so a deeper OBB; banner poles,
+             lantern posts, bench, barrels, crates and front bushes
+             are solid. Local [px,pz,r], front is +z; door point
+             at 4.6 stays clear between the lantern posts. The
+             proof's fenced run is excluded (cottage-row clash). */
+          colliders.push({x:x,z:z,r:5.0,obb:true,hw:3.75,hd:3.35,ry:ry,kind:'building'});
+          [[-0.99,3.04,.18],[0.99,3.04,.18],[-3.98,3.54,.30],[3.98,3.54,.30],
+           [-2.31,4.35,.30],[2.31,4.35,.30],[-3.09,3.09,.70],
+           [-4.01,1.50,.40],[-4.01,0.85,.40],[-3.98,-0.07,.45],
+           [-4.18,2.65,.55],[-2.14,2.62,.45],[2.14,2.62,.45]].forEach(function(off){
+            colliders.push({x:x+Math.cos(ry)*off[0]+Math.sin(ry)*off[1],
+                            z:z-Math.sin(ry)*off[0]+Math.cos(ry)*off[1],r:off[2],kind:'kinariprop'});
           });
         } else {
         colliders.push({x:x,z:z,r:4.7,obb:true,hw:3.75,hd:3.15,ry:ry,kind:'building'});
@@ -13984,6 +14006,7 @@ function buildBatch6World(){
             colliders.push({x:x+Math.cos(ry)*px+Math.sin(ry)*4.15,
                             z:z-Math.sin(ry)*px+Math.cos(ry)*4.15,r:.18,kind:'porch'});
           });
+        }
         }
         }
       }

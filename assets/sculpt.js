@@ -424,6 +424,29 @@ function parseGLB(arrayBuffer){
   return {json:json, bin:bin};
 }
 
+/* V2.6.26 P3: embedded-image texture dedup. Identical image bytes
+   across GLBs share one THREE.Texture (one GPU upload, one decode).
+   This loader applies no per-material texture transforms (no
+   offset/repeat anywhere), so byte-identical images are always
+   interchangeable. Key: byte length + FNV-1a hash + mime. */
+var __texCache = {}, __texHits = 0;
+function __dedupTexture(bytes, mime){
+  var h = 2166136261 >>> 0;
+  for(var i = 0; i < bytes.length; i++){ h ^= bytes[i]; h = Math.imul(h, 16777619); }
+  var key = bytes.length + ':' + (h >>> 0).toString(36) + ':' + (mime || '');
+  var hit = __texCache[key];
+  if(hit){ __texHits++; return hit; }
+  var url = URL.createObjectURL(new Blob([bytes], { type: mime || 'image/png' }));
+  var tex = new THREE.Texture();
+  tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  var image = new Image();
+  image.onload = function(){ tex.image = image; tex.needsUpdate = true; };
+  image.src = url;
+  __texCache[key] = tex;
+  return tex;
+}
+window.__texDedupAudit = function(){ var n = 0; for(var k in __texCache) n++; return { uniqueTextures: n, sharedHits: __texHits }; };
+
 function buildGLBScene(parsed, baseUrl){
   var gltf=parsed.json, bin=parsed.bin;
   var buffers=(gltf.buffers||[]).map(function(b,i){
@@ -461,13 +484,7 @@ function buildGLBScene(parsed, baseUrl){
     if(!img || img.bufferView===undefined) return null;
     var bv=gltf.bufferViews[img.bufferView];
     var bytes=new Uint8Array(buffers[bv.buffer||0], bv.byteOffset||0, bv.byteLength);
-    var url=URL.createObjectURL(new Blob([bytes],{type:img.mimeType||'image/png'}));
-    var tex=new THREE.Texture();
-    tex.colorSpace=THREE.SRGBColorSpace; tex.flipY=false; tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
-    var image=new Image();
-    image.onload=function(){ tex.image=image; tex.needsUpdate=true; };
-    image.src=url;
-    return tex;
+    return __dedupTexture(bytes, img.mimeType);
   });
   var materials=(gltf.materials||[]).map(function(m){
     var pbr=m.pbrMetallicRoughness||{};
@@ -543,7 +560,10 @@ function buildGLBScene(parsed, baseUrl){
       var mesh=skinned ? new THREE.SkinnedMesh(geo,mat) : new THREE.Mesh(geo,mat);
       mesh.name=(meshDef.name||'mesh')+(meshDef.primitives.length>1?'_prim':'');
       mesh.castShadow=true; mesh.receiveShadow=true;
-      if(skinned) mesh.frustumCulled=false; // bones move verts outside the bind sphere
+      if(skinned){ // V2.6.26 P1: padded bind-pose sphere — r160 culls SkinnedMesh by its own boundingSphere; padding covers pose extremes the bind sphere misses
+        var __bs2 = geo.boundingSphere;
+        mesh.boundingSphere = new THREE.Sphere(__bs2.center.clone(), __bs2.radius*1.45 + 0.35);
+      }
       mesh.userData.skinIndex=n.skin;
       nodes[i].add(mesh);
     });

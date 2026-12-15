@@ -1178,7 +1178,7 @@ function gBump(u, centre, width){ var d=angWrap(u-centre); return Math.exp(-(d*d
    stride: heel strike → loading dip → mid-stance extension →
    push-off bend, then a high swing-through flexion that clears
    the ground and reaches forward for the next strike. */
-function legPose(u, A, runF, envF){
+function legPose(u, A, runF, envF, out){ legPose.__out = out;
   var cyc=((u%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
   var HS=Math.PI*1.5, TO=Math.PI*.5, HALF=Math.PI;
   var inStance = (cyc>=HS || cyc<=TO);
@@ -1197,8 +1197,9 @@ function legPose(u, A, runF, envF){
   if(inStance) foot += (.50+.32*runF)*envF*Math.pow(Math.min(1, Math.max(0,(sf-.52)/.48)), 1.6); // heel rise → toe drive
   foot += (.20+.13*runF)*envF*gBump(u, TO+.34, .36);                      // plantarflexion carried out of toe-off
   foot += -.13*envF*gBump(u, TO+1.15, .55);                               // dorsiflex to clear the ground mid-swing
-  return { hip:A*Math.sin(u), knee:knee, foot:foot };
+  var __o = legPose.__out; __o.hip = A*Math.sin(u); __o.knee = knee; __o.foot = foot; return __o;
 }
+var __legScratchL = {}, __legScratchR = {}, __poseT = {};
 function animateHumanoid(mesh, dt, o){
   var rig = mesh && mesh.userData && mesh.userData.rig; if(!rig) return;
   o = o || {};
@@ -1214,28 +1215,27 @@ function animateHumanoid(mesh, dt, o){
   var A = gait.amp * envF;                        // hip swing amplitude for this stride
   var sw = Math.sin(ph), cw = Math.cos(ph);
   var breath = Math.sin(t*1.7 + (o.seed||0));
-  var legL = legPose(ph, A, runF, envF), legR = legPose(ph+Math.PI, A, runF, envF);
+  var legL = legPose(ph, A, runF, envF, __legScratchL), legR = legPose(ph+Math.PI, A, runF, envF, __legScratchR);
   var bobAmp = (.045 + .04*runF) * envF;
   // Locomotion targets — legs from the gait solver above; arms
   // counter-swing against the same-side leg, elbows pumping more
   // and holding a runner's bend as speed builds; pelvis rolls and
   // rotates with the stride while the torso counter-rotates and
   // leans into the run.
-  var T = {
-    hipL: legL.hip, hipR: legR.hip,
-    kneeL: legL.knee + .04, kneeR: legR.knee + .04,
-    footL: legL.foot, footR: legR.foot,
-    shL: -sw*(.50+.38*runF)*envF, shR: sw*(.50+.38*runF)*envF,
-    elL: -.30 - .18*envF - .52*runF - Math.max(0,-sw)*(.28+.25*runF)*envF,
-    elR: -.30 - .18*envF - .52*runF - Math.max(0, sw)*(.28+.25*runF)*envF,
-    shLz: .10 + .05*envF, shRz: -.10 - .05*envF,
-    torsoX: .04*envF + runF*.13 + .02*Math.sin(ph*2)*envF + breath*.012*(1-amp),
-    torsoY: sw*.06*envF, torsoZ: Math.sin(t*.45+(o.seed||0))*.028*(1-amp) + cw*.03*envF,
-    headX: -.03*envF - runF*.05 + breath*.01, headY: -sw*.05*envF,
-    hipsY: rig.hipsBaseY - bobAmp*Math.abs(sw) - .05*runF + breath*.008*(1-amp),
-    hipsRotY: -.09*sw*envF, hipsRotZ: .05*Math.sin(ph+.6)*envF,
-    rootY: 0
-  };
+  var T = __poseT;
+  T.hipL = legL.hip; T.hipR = legR.hip;
+  T.kneeL = legL.knee + .04; T.kneeR = legR.knee + .04;
+  T.footL = legL.foot; T.footR = legR.foot;
+  T.shL = -sw*(.50+.38*runF)*envF; T.shR = sw*(.50+.38*runF)*envF;
+  T.elL = -.30 - .18*envF - .52*runF - Math.max(0,-sw)*(.28+.25*runF)*envF;
+  T.elR = -.30 - .18*envF - .52*runF - Math.max(0, sw)*(.28+.25*runF)*envF;
+  T.shLz = .10 + .05*envF; T.shRz = -.10 - .05*envF;
+  T.torsoX = .04*envF + runF*.13 + .02*Math.sin(ph*2)*envF + breath*.012*(1-amp);
+  T.torsoY = sw*.06*envF; T.torsoZ = Math.sin(t*.45+(o.seed||0))*.028*(1-amp) + cw*.03*envF;
+  T.headX = -.03*envF - runF*.05 + breath*.01; T.headY = -sw*.05*envF;
+  T.hipsY = rig.hipsBaseY - bobAmp*Math.abs(sw) - .05*runF + breath*.008*(1-amp);
+  T.hipsRotY = -.09*sw*envF; T.hipsRotZ = .05*Math.sin(ph+.6)*envF;
+  T.rootY = 0;
   // Seated rider pose (Phil 2026-12-12): mounted characters SIT
   // astride the Kinari — thighs forward and spread, knees bent,
   // hands forward holding on, pelvis settled — never walking in
@@ -2962,7 +2962,14 @@ window.__dryAudit=function(){
   (window.__lampPts||[]).forEach(function(p){ if(!p.platform) chk('lamp',p.x,p.z); });
   return {checked:tot, wet:bad.length, bad:bad.slice(0,24)};
 };
-function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh && !o.userData.noCast){ o.castShadow=true; } }); }
+function __castFor(o){ // V2.6.26 P2: characters always cast; genuinely tiny fittings (world radius < ~0.3) do not — their shadows are unreadable at gameplay distance
+  if(o.isSkinnedMesh) return true;
+  var g=o.geometry; if(!g) return true;
+  if(!g.boundingSphere) g.computeBoundingSphere();
+  var sc=Math.max(Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z));
+  return g.boundingSphere.radius * sc >= 0.3;
+}
+function enableShadows(root){ if(!root) return; root.traverse(function(o){ if(o.isMesh && !o.userData.noCast){ o.castShadow=__castFor(o); } }); }
 function scatterPos(minR, maxR){
   ensureSolids();
   for(var tries=0; tries<26; tries++){
@@ -4620,7 +4627,7 @@ async function initWorld(){
   sun.position.set(120,180,80);
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
-  sun.shadow.camera.left=-70; sun.shadow.camera.right=70; sun.shadow.camera.top=70; sun.shadow.camera.bottom=-70;
+  sun.shadow.camera.left=-55; sun.shadow.camera.right=55; sun.shadow.camera.top=55; sun.shadow.camera.bottom=-55; // V2.6.26 P2: tighter box, sharper shadows
   sun.shadow.camera.near=10; sun.shadow.camera.far=420; sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.6; sun.shadow.radius=4;
   scene.add(sun); scene.add(sun.target);
   window.__sun=sun;
@@ -6180,7 +6187,7 @@ async function initWorld(){
   });
 
   // Soft shadows on everything solid built so far (ground & water excluded)
-  scene.traverse(function(o){ if(o.isMesh && o.name!=='ground' && o.name!=='sea' && !o.userData.noCast) o.castShadow=true; });
+  scene.traverse(function(o){ if(o.isMesh && o.name!=='ground' && o.name!=='sea' && !o.userData.noCast) o.castShadow=__castFor(o); });
 
   // Player + Kinari spawn on the Meadow Trail, Greenhollow
   if(player) ensureCollection();
@@ -8022,6 +8029,123 @@ function updateDayNight(dt){
   var dh = Math.abs(t - lastTimeSaveH); if(dh > 12) dh = 24 - dh;
   if(dh >= 1){ lastTimeSaveH = t; if(playerMesh) saveGame(false); }
 }
+
+/* ================================================================
+   V2.6.26 P0 — dev performance overlay + audit hook.
+   window.__perfAudit() returns a JSON snapshot (frame stats,
+   renderer.info, heap, scene counts, player position, quality).
+   The overlay is a DOM panel toggled by Settings -> Graphics ->
+   Performance Overlay (default off) or ?perf=1. It updates at
+   2 Hz from cached counters; when off it costs one boolean check
+   per frame. Dev tool only — not a player feature.
+   ================================================================ */
+var __perfRing = [];           // last 240 raw frame times (ms)
+var __perfCounts = null, __perfCountsAt = 0;
+var __perfOverlayEl = null, __perfOverlayAt = 0;
+var __perfForced = /[?&]perf=1/.test(location.search);
+function __perfFrame(ms){
+  if(ms > 250) ms = 250;
+  __perfRing.push(ms);
+  if(__perfRing.length > 240) __perfRing.shift();
+}
+function __perfSceneCounts(){
+  var now = performance.now();
+  if(__perfCounts && now - __perfCountsAt < 2000) return __perfCounts;
+  __perfCountsAt = now;
+  var c = { objects:0, meshes:0, skinned:0, mixers:0, casters:0, lights:0 };
+  if(typeof scene !== 'undefined' && scene){
+    scene.traverse(function(o){
+      c.objects++;
+      if(o.isLight) c.lights++;
+      if(o.userData && o.userData.v4anim) c.mixers++;
+      if(o.isMesh || o.isSkinnedMesh){
+        c.meshes++;
+        if(o.isSkinnedMesh) c.skinned++;
+        if(o.castShadow) c.casters++;
+      }
+    });
+  }
+  __perfCounts = c;
+  return c;
+}
+window.__perfAudit = function(){
+  var sorted = __perfRing.slice().sort(function(a,b){ return a-b; });
+  var avg = sorted.length ? sorted.reduce(function(a,b){ return a+b; }, 0) / sorted.length : 0;
+  var p95 = sorted.length ? sorted[Math.min(sorted.length-1, Math.floor(sorted.length*.95))] : 0;
+  var s = (typeof player !== 'undefined' && player && player.settings) ? player.settings : {};
+  var counts = __perfSceneCounts();
+  var out = {
+    version: 'V2.6.26',
+    fps: avg ? +(1000/avg).toFixed(1) : null,
+    frameAvgMs: +avg.toFixed(2), frameP95Ms: +p95.toFixed(2),
+    framesSampled: sorted.length,
+    calls: null, triangles: null, geometries: null, textures: null, programs: null,
+    heapMB: (performance && performance.memory) ? +(performance.memory.usedJSHeapSize/1048576).toFixed(1) : null,
+    objects: counts.objects, meshes: counts.meshes, skinned: counts.skinned,
+    v4AnimRoots: counts.mixers, shadowCasters: counts.casters, lights: counts.lights,
+    player: (typeof playerMesh !== 'undefined' && playerMesh) ? { x:+playerMesh.position.x.toFixed(1), z:+playerMesh.position.z.toFixed(1) } : null,
+    quality: s.quality || null,
+    pixelRatio: (typeof renderer !== 'undefined' && renderer) ? renderer.getPixelRatio() : null
+  };
+  if(typeof renderer !== 'undefined' && renderer){
+    out.calls = renderer.info.render.calls;
+    out.triangles = renderer.info.render.triangles;
+    out.geometries = renderer.info.memory.geometries;
+    out.textures = renderer.info.memory.textures;
+    out.programs = (renderer.info.programs || []).length;
+  }
+  return out;
+};
+/* V2.6.26 P5: adaptive quality (balanced only). If the rolling
+   frame p95 stays above 40 ms for 5 s, step the pixel ratio down
+   (x0.85, x0.7, x0.55 of the preset base), min 10 s between steps.
+   Never steps up mid-session; any manual settings change re-applies
+   the full preset ratio via applySettings. */
+var __adLevel = 0, __adBadSince = 0, __adLastStep = 0, __adLastEval = 0;
+var __AD_SCALE = [1, .85, .7, .55];
+function __adaptiveTick(){
+  var now = performance.now();
+  if(now - __adLastEval < 1000) return;
+  __adLastEval = now;
+  if(document.hidden) return;
+  if(typeof player === 'undefined' || !player || !player.settings) return;
+  if(player.settings.quality !== 'balanced') { __adLevel = 0; __adBadSince = 0; return; }
+  if(__perfRing.length < 40 || __adLevel >= 3) return;
+  var sorted = __perfRing.slice().sort(function(a,b){ return a-b; });
+  var p95 = sorted[Math.min(sorted.length-1, Math.floor(sorted.length*.95))];
+  if(p95 > 40){
+    if(!__adBadSince) __adBadSince = now;
+    else if(now - __adBadSince > 5000 && now - __adLastStep > 10000){
+      __adLevel++;
+      __adLastStep = now; __adBadSince = 0;
+      var narrow = innerWidth < 700;
+      var base = Math.min(devicePixelRatio || 1, narrow ? 1.6 : 1.75);
+      try { renderer.setPixelRatio(Math.max(.6, base * __AD_SCALE[__adLevel])); } catch(e){}
+    }
+  } else __adBadSince = 0;
+}
+function __perfTick(){
+  var on = __perfForced;
+  if(!on && typeof player !== 'undefined' && player && player.settings) on = !!player.settings.perfOverlay;
+  if(!on){ if(__perfOverlayEl) __perfOverlayEl.style.display = 'none'; return; }
+  var now = performance.now();
+  if(now - __perfOverlayAt < 500) return;
+  __perfOverlayAt = now;
+  if(!__perfOverlayEl){
+    __perfOverlayEl = document.createElement('div');
+    __perfOverlayEl.id = 'perfOverlay';
+    __perfOverlayEl.style.cssText = 'position:fixed;top:6px;left:6px;z-index:9999;pointer-events:none;font:11px/1.5 monospace;color:#d8f3d0;background:rgba(10,16,10,.62);padding:6px 8px;border-radius:6px;white-space:pre;';
+    document.body.appendChild(__perfOverlayEl);
+  }
+  __perfOverlayEl.style.display = '';
+  var a = window.__perfAudit();
+  __perfOverlayEl.textContent =
+    'fps ' + a.fps + '  avg ' + a.frameAvgMs + 'ms  p95 ' + a.frameP95Ms + 'ms\n' +
+    'calls ' + a.calls + '  tris ' + (a.triangles != null ? (a.triangles/1000000).toFixed(2) + 'M' : '-') + '\n' +
+    'tex ' + a.textures + '  geo ' + a.geometries + '  heap ' + a.heapMB + 'MB\n' +
+    'mesh ' + a.meshes + '  skin ' + a.skinned + '  cast ' + a.shadowCasters + '\n' +
+    'q ' + a.quality + '  pr ' + a.pixelRatio;
+}
 function startGameLoop(){ if(!animId && worldBuilt){ clock.getDelta(); animId=requestAnimationFrame(loop); } }
 function stopGameLoop(){ if(animId){ cancelAnimationFrame(animId); animId=null; } }
 var walkPhase=0, miniT=0, posSaveT=0, cdUiT=0, animMove=0;
@@ -8073,6 +8197,7 @@ function loop(){
   var dtRaw=clock.getDelta();
   var dt=Math.min(dtRaw, .05);
   var t=clock.elapsedTime;
+  __perfFrame(dtRaw*1000); __perfTick(); __adaptiveTick();
   if(!playerMesh){ renderer.render(scene,camera); return; }
 
   // Cooldowns tick down independently
@@ -8144,7 +8269,13 @@ function loop(){
   animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, seated:(typeof mountState!=='undefined'&&mountState.mounted), action: charAction.name? charAction : null});
   playerMesh.position.y=(typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(playerMesh.position.x, playerMesh.position.z);
   npcs.forEach(function(n, ni){
-    if(n.wander) updateWanderer(n, dt);
+    if(n.wander){
+      var __wdx = n.mesh.position.x - playerMesh.position.x, __wdz = n.mesh.position.z - playerMesh.position.z;
+      if(__wdx*__wdx + __wdz*__wdz > 3600){
+        n.__steerAcc = (n.__steerAcc || 0) + dt;
+        if(n.__steerAcc >= .2){ updateWanderer(n, n.__steerAcc); n.__steerAcc = 0; }
+      } else updateWanderer(n, dt);
+    }
     if(n.stallholder){
       var present=(timeHours>=6&&timeHours<22)||n.stall.kind==='food';
       n.away=!present;
@@ -8247,7 +8378,15 @@ function loop(){
   if(typeof window!=='undefined' && window.LivingWorld) window.LivingWorld.time.value=WATER_T;
   for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
   for(var wai=0; wai<WATER_ANIMS.length; wai++){
-    var wa2=WATER_ANIMS[wai], wp3=wa2.mesh.geometry.attributes.position;
+    var wa2=WATER_ANIMS[wai];
+    if(wa2.mesh.visible===false) continue;
+    if(playerMesh){ // V2.6.26 P8: freeze vertex waves on water far beyond sight (sphere-aware: the sea still animates at its shores)
+      if(!wa2.mesh.geometry.boundingSphere) wa2.mesh.geometry.computeBoundingSphere();
+      var __wdx=wa2.mesh.position.x-playerMesh.position.x, __wdz=wa2.mesh.position.z-playerMesh.position.z;
+      var __wr=wa2.mesh.geometry.boundingSphere.radius*Math.max(Math.abs(wa2.mesh.scale.x), Math.abs(wa2.mesh.scale.z)) + 240;
+      if(__wdx*__wdx + __wdz*__wdz > __wr*__wr) continue;
+    }
+    var wp3=wa2.mesh.geometry.attributes.position;
     for(var wvi=0; wvi<wp3.count; wvi++){
       var wx3=wa2.base[wvi*3], wy3=wa2.base[wvi*3+1];
       wp3.setZ(wvi, Math.sin(wx3*wa2.f+WATER_T*1.25+wa2.ph)*wa2.amp + Math.cos(wy3*wa2.f*.9+WATER_T*.85)*wa2.amp*.7);
@@ -9899,8 +10038,8 @@ function buildProfileAchievements(){
    ============================================================ */
 function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
-var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette','effects','explorerModel']; // device-wide; all other settings are per character
-var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true,effects:'full',explorerModel:'ours'};
+var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette','effects','explorerModel','perfOverlay']; // device-wide; all other settings are per character
+var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true,effects:'full',explorerModel:'ours',perfOverlay:false};
 function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
 function ensureBatch2(p){
   if(!p) return p;
@@ -10459,6 +10598,7 @@ var SETTING_DEFS=[
  {cat:'Gameplay',key:'questTracker',label:'Show Quest Tracker',desc:'Quest panel on the HUD. The ✦ Quest button on the HUD toggles it too.',type:'toggle'},
  {cat:'Gameplay',key:'confirmLeaving',label:'Confirm Before Discarding',desc:'Ask before discarding items.',type:'toggle'},
  {cat:'Graphics',key:'quality',label:'Quality Preset',desc:'Performance / Balanced / Quality — pixel ratio, shadows, reflections and texture sharpness. Phones target 30fps.',type:'select',opts:[['performance','Performance'],['balanced','Balanced'],['quality','Quality']]},
+ {cat:'Graphics',key:'perfOverlay',label:'Performance Overlay',desc:'Dev overlay: frame rate, draw calls, triangles, textures and memory. Off by default.',type:'toggle'},
  {cat:'Graphics',key:'vignette',label:'Vignette',desc:'Gentle darkening at the screen edges over the world. HUD stays clear.',type:'toggle'},
  {cat:'Graphics',key:'effects',label:'Effects',desc:'Particle magic — portal swirls, bond sparkles, living flames and abomination crack-glow. Reduced halves the particle rates; Off hides them (flames return to their simple cones).',type:'select',opts:[['full','Full'],['reduced','Reduced'],['off','Off']]},
  {cat:'Graphics',key:'compass',label:'Compass Strip',desc:'Cardinal markers and objective distance at the top.',type:'toggle'},
@@ -10498,11 +10638,11 @@ function applySettings(){
     qtb.style.display=s.questGuidance?'':'none'; }
   if(typeof renderer!=='undefined'&&renderer){
     var narrow=innerWidth<700;
-    var pr=s.quality==='performance'?1:(s.quality==='quality'?Math.min(devicePixelRatio||1,2):Math.min(devicePixelRatio||1,narrow?1.6:2));
+    var pr=s.quality==='performance'?1:(s.quality==='quality'?Math.min(devicePixelRatio||1,2):Math.min(devicePixelRatio||1,narrow?1.6:1.75)); // V2.6.26 P5: balanced desktop cap 1.75
     try{ renderer.setPixelRatio(pr); renderer.shadowMap.enabled=s.quality!=='performance';
       var envScale=s.quality==='performance'?.55:(s.quality==='quality'?1.15:1);
       var aniso=s.quality==='performance'?2:(s.quality==='quality'?8:4);
-      if(window.__sun){ var sm=s.quality==='performance'?1024:2048;
+      if(window.__sun){ var sm=(s.quality==='performance'||(s.quality==='balanced'&&innerWidth<700))?1024:2048; // V2.6.26 P2
         if(window.__sun.shadow.mapSize.x!==sm){ window.__sun.shadow.mapSize.set(sm,sm);
           if(window.__sun.shadow.map){ window.__sun.shadow.map.dispose(); window.__sun.shadow.map=null; } }
         window.__sun.shadow.radius=s.quality==='quality'?5:3; }

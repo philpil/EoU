@@ -132,7 +132,12 @@ function loadTemplate(variant, attempt){
   return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.scene.traverse(function(o){
-      if(o.isMesh){ o.geometry.userData.shared = true; o.frustumCulled = false; }
+      if(o.isMesh){ o.geometry.userData.shared = true;
+        if(o.isSkinnedMesh){
+          if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          var __bs = o.geometry.boundingSphere;
+          o.boundingSphere = new THREE.Sphere(__bs.center.clone(), __bs.radius*1.45 + 0.35);
+        } }
     });
     /* V2.6.12/V2.6.15: Meshy-generated player models keep their own
        baked PBR material/texture instead of the zone toon materials
@@ -467,7 +472,20 @@ window.animateHumanoid = function(mesh, dt, o){
   } else if((want === 'Walk' || want === 'Run') && va.actions[want]){
     va.actions[want].setEffectiveTimeScale(Math.max(.55, Math.min(1.7, speed/4.6)));
   }
-  if(mesh.visible !== false) va.mixer.update(Math.min(dt || .016, .05));
+  var __mdt = Math.min(dt || .016, .05);
+  if(mesh.visible !== false){
+    if(va.isPlayer || typeof playerMesh === 'undefined' || !playerMesh || mesh === playerMesh){
+      va.mixer.update(__mdt);
+    } else {
+      var __pdx = mesh.position.x - playerMesh.position.x, __pdz = mesh.position.z - playerMesh.position.z;
+      var __pd2 = __pdx*__pdx + __pdz*__pdz;
+      if(__pd2 < 1600){ va.mixer.update(__mdt); }
+      else if(__pd2 < 14400){
+        va.__mixAcc = (va.__mixAcc || 0) + __mdt;
+        if(va.__mixAcc >= .1){ va.mixer.update(va.__mixAcc); va.__mixAcc = 0; }
+      }
+    }
+  }
   // outlines: player always; NPCs only when near the player
   va.outlineCheck -= dt || .016;
   if(va.outlineCheck <= 0){

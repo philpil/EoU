@@ -76,11 +76,57 @@ function loadTexture(name){
     return tex;
   }).catch(function(){ return null; });
 }
+/* V2.6.26 P4: species proximity gate (600 m preload ring). */
+function __refPos(){
+  if(typeof playerMesh !== 'undefined' && playerMesh) return playerMesh.position;
+  if(typeof SPAWN !== 'undefined' && SPAWN && SPAWN.x !== undefined) return SPAWN;
+  try {
+    var r = REGIONS.find(function(x){ return x.id === draft.homeRegion; });
+    if(r) return r;
+  } catch(e){}
+  return null;
+}
+function __speciesNear(base){
+  var __rp = __refPos();
+  if(!__rp) return true;
+  try {
+    if(typeof getCompanionDef === 'function'){
+      var cd = getCompanionDef();
+      if(cd && baseOf(cd) === base) return true;
+    }
+  } catch(e){}
+  var px = __rp.x, pz = __rp.z, near = false;
+  function chk(x, z){ if(x === undefined) return; var dx = x - px, dz = z - pz; if(dx*dx + dz*dz < 360000) near = true; }
+  (window.wildKinari || []).forEach(function(w){ if(w.species === base) chk(w.ax, w.az); });
+  (window.residents || []).forEach(function(r){ if(r.species === base) chk(r.ax, r.az); });
+  return near;
+}
+var __gateSet = {}, __gateTimer = null;
+function __watchGate(base){
+  __gateSet[base] = true;
+  if(__gateTimer) return;
+  __gateTimer = setInterval(function(){
+    var any = false;
+    Object.keys(__gateSet).forEach(function(b){
+      any = true;
+      if(__speciesNear(b)){
+        delete __gateSet[b];
+        templates[b] = undefined;
+        loadTemplate(b);
+      }
+    });
+    if(!any){ clearInterval(__gateTimer); __gateTimer = null; }
+  }, 2000);
+}
 function loadTemplate(base){
   if(templates[base] && templates[base] !== 'loading')
     return Promise.resolve(templates[base] === 'failed' ? null : templates[base]);
   if(templates[base] === 'loading')
     return new Promise(function(res){ (waiters[base] = waiters[base]||[]).push(res); });
+  if(!__speciesNear(base)){
+    templates[base] = 'loading';
+    return new Promise(function(res){ (waiters[base] = waiters[base]||[]).push(res); __watchGate(base); });
+  }
   templates[base] = 'loading';
   var url = (window.EoUAssets && EoUAssets.manifest['kinari-'+base] || {}).url
     || ('assets/models/kinari-'+base+'.glb.b64');
@@ -88,7 +134,12 @@ function loadTemplate(base){
   return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.scene.traverse(function(o){
-      if(o.isMesh){ o.geometry.userData.shared = true; o.frustumCulled = false; }
+      if(o.isMesh){ o.geometry.userData.shared = true;
+        if(o.isSkinnedMesh){
+          if(!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          var __bs = o.geometry.boundingSphere;
+          o.boundingSphere = new THREE.Sphere(__bs.center.clone(), __bs.radius*1.45 + 0.35);
+        } }
     });
     templates[base] = tpl;
     (waiters[base]||[]).forEach(function(f){ f(tpl); });
@@ -293,7 +344,18 @@ updateKinariGait = function(mesh, dt, t){
   } else if((want === 'Walk' || want === 'Run') && va.actions[want]){
     va.actions[want].setEffectiveTimeScale(Math.max(.55, Math.min(1.7, spd/3.2)));
   }
-  va.mixer.update(Math.min(dt || .016, .05));
+  var __kdt = Math.min(dt || .016, .05);
+  if((typeof kinariMesh !== 'undefined' && mesh === kinariMesh) || typeof playerMesh === 'undefined' || !playerMesh){
+    va.mixer.update(__kdt);
+  } else {
+    var __kdx = mesh.position.x - playerMesh.position.x, __kdz = mesh.position.z - playerMesh.position.z;
+    var __kd2 = __kdx*__kdx + __kdz*__kdz;
+    if(__kd2 < 1600){ va.mixer.update(__kdt); }
+    else if(__kd2 < 14400){
+      va.__mixAcc = (va.__mixAcc || 0) + __kdt;
+      if(va.__mixAcc >= .1){ va.mixer.update(va.__mixAcc); va.__mixAcc = 0; }
+    }
+  }
   if(va.hoverH) mesh.position.y += va.hoverH * (0.65 + 0.35*Math.sin(t*2.4 + (u.gSeed||0)));
   /* Outlines: companion always; others only near the player. */
   va.outlineCheck -= dt || .016;

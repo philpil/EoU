@@ -56,13 +56,13 @@ if(window.EoUAssets && EoUAssets.manifest){
    so the GLBs are byte-identical to the V2.6.22 single files. */
 if(window.EoUAssets && EoUAssets.manifest){
   EoUAssets.manifest['humanoid-player-boy-meshy'] = {
-    parts:['assets/models/humanoid-player-boy-meshy-v2623.glb.b64.part1',
-           'assets/models/humanoid-player-boy-meshy-v2623.glb.b64.part2'],
+    parts:['assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part1',
+           'assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part2'],
     label:'Meshy-rigged humanoid player-boy (V2.6.23, chunked)' };
   EoUAssets.manifest['humanoid-player-girl-meshy'] = {
-    parts:['assets/models/humanoid-player-girl-meshy-v2623.glb.b64.part1',
-           'assets/models/humanoid-player-girl-meshy-v2623.glb.b64.part2',
-           'assets/models/humanoid-player-girl-meshy-v2623.glb.b64.part3'],
+    parts:['assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part1',
+           'assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part2',
+           'assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part3'],
     label:'Meshy-rigged humanoid player-girl (V2.6.23, chunked)' };
 }
 var TEX_ZONES = ['jacket','shirt','trousers','boots','hair','pack','leather','dark','apron'];

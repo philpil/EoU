@@ -304,6 +304,12 @@
   .editor-tab.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
   .editor-panel{display:none}
   .editor-panel.active{display:block}
+  /* V2.6.21: Face/Hair/Outfit panels for the finished Meshy explorers —
+     the old colour/style controls only restyled the retired stand-in
+     model, so they are hidden; the panels now just explain the fixed
+     look. The (hidden) control containers stay in the DOM because the
+     choice-builder writes into them. */
+  .editor-panel.fixed-look .seg,.editor-panel.fixed-look .swatches,.editor-panel.fixed-look label.field{display:none}
   input[type=range]{width:100%;min-height:44px;accent-color:var(--gold);cursor:pointer}
   .range-val{color:var(--gold2);font-weight:700}
   .range-scale{display:flex;justify-content:space-between;color:var(--muted);font-size:12px;margin-top:-4px}
@@ -314,6 +320,7 @@
   .pv-anim-row button{border:1px solid rgba(255,255,255,.2);background:#10241d;color:var(--ink);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;min-height:40px}
   .pv-anim-row button.sel{background:var(--gold);color:#231806;border-color:var(--gold)}
   .pv-drag-hint{font-size:12px;color:var(--muted);text-align:center;margin-top:6px}
+  .pv-model-status{font-size:12.5px;color:var(--gold2,#f2c96b);text-align:center;margin-top:4px;line-height:1.45}
   /* ---------- Kinari Collection (remote bag) ---------- */
   .coll-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
   .coll-card{background:var(--panel2);border:1px solid rgba(255,255,255,.13);border-radius:14px;padding:13px 14px}

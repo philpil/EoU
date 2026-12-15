@@ -23,7 +23,7 @@
 if(typeof THREE==='undefined' || !window.EoUHumanoid || !window.EoUGLB) return;
 var fallbackBuild = window.EoUHumanoid.build;
 
-var VARIANTS = ['player-boy','player-girl','npc-explorer','npc-innkeeper',
+var VARIANTS = ['npc-explorer','npc-innkeeper',
   'npc-gardener','npc-healer','npc-keeper','npc-warden','npc-robe',
   'npc-apron','npc-severance','hero-kaen','hero-chairman'];
 if(window.EoUAssets && EoUAssets.manifest){
@@ -31,6 +31,28 @@ if(window.EoUAssets && EoUAssets.manifest){
     EoUAssets.manifest['humanoid-'+v] = {
       url:'assets/models/humanoid-'+v+'.glb.b64', label:'Blender V4 humanoid '+v };
   });
+}
+/* V2.6.15/16 rig comparison (RETIRED in V2.6.20): the Meshy characters
+   shipped on both our 16-bone rig and Meshy's own 24-bone meshyrig
+   (Idle/Walk/Run clips only), switchable in Settings -> Graphics ->
+   Explorer Model. V2.6.20: Phil picked the Meshy rig — the player is
+   ALWAYS the Meshy variant for boy and girl, the Ours player models
+   (humanoid-player-boy / humanoid-player-girl) are no longer loaded,
+   and the Settings switch is gone. A stored explorerModel value in an
+   old save/settings blob is simply ignored. */
+/* V2.6.21: the player models ship under VERSIONED filenames. The
+   V2.6.20 build re-used the previous generation's filenames, so
+   devices that had cached those files kept serving the old models
+   (and the pre-load stand-in read as "the old editable-clothes
+   model"). New name = no cache anywhere can serve the old bytes.
+   V2.6.22: renamed AGAIN (v2622) — the v2621 delivery still reached
+   Phil's phone as the stand-in, so no URL from the previous build
+   is re-used for the player models or for any game script. */
+if(window.EoUAssets && EoUAssets.manifest){
+  EoUAssets.manifest['humanoid-player-boy-meshy'] = {
+    url:'assets/models/humanoid-player-boy-meshy-v2622.glb.b64', label:'Meshy-rigged humanoid player-boy (V2.6.22)' };
+  EoUAssets.manifest['humanoid-player-girl-meshy'] = {
+    url:'assets/models/humanoid-player-girl-meshy-v2622.glb.b64', label:'Meshy-rigged humanoid player-girl (V2.6.22)' };
 }
 var TEX_ZONES = ['jacket','shirt','trousers','boots','hair','pack','leather','dark','apron'];
 var templates = {};   // variant -> {scene, clips} | 'loading' | 'failed'
@@ -67,7 +89,18 @@ function loadTexture(name){
     return tex;
   }).catch(function(){ return null; });
 }
-function loadTemplate(variant){
+function isPlayerVariant(variant){
+  return variant === 'player-boy-meshy' || variant === 'player-girl-meshy';
+}
+function notifyPlayerReady(variant){
+  if(!isPlayerVariant(variant)) return;
+  var gender = variant === 'player-girl-meshy' ? 'girl' : 'boy';
+  if(typeof window.__eouOnPlayerModelReady === 'function'){
+    try { window.__eouOnPlayerModelReady(gender); } catch(e){}
+  }
+}
+var bgRetries = {};   // variant -> background retry count (player variants)
+function loadTemplate(variant, attempt){
   if(templates[variant] && templates[variant] !== 'loading')
     return Promise.resolve(templates[variant] === 'failed' ? null : templates[variant]);
   if(templates[variant] === 'loading')
@@ -75,23 +108,82 @@ function loadTemplate(variant){
   templates[variant] = 'loading';
   var url = (window.EoUAssets && EoUAssets.manifest['humanoid-'+variant] || {}).url
     || ('assets/models/humanoid-'+variant+'.glb.b64');
-  var texLoads = TEX_ZONES.concat(['face-bright','face-calm','face-bold']).map(loadTexture);
+  /* V2.6.22: the Meshy player models keep their own baked material —
+     the twelve zone/face textures are NEVER used for them. The old
+     code still gated the player swap on all twelve texture fetches
+     resolving (Promise.all): on a phone busy building the world, one
+     stalled texture fetch left the template 'loading' forever and
+     the procedural stand-in on screen permanently, with no error.
+     Player variants now wait for their GLB only. */
+  var texLoads = isPlayerVariant(variant) ? []
+    : TEX_ZONES.concat(['face-bright','face-calm','face-bold']).map(loadTexture);
   return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.scene.traverse(function(o){
       if(o.isMesh){ o.geometry.userData.shared = true; o.frustumCulled = false; }
     });
+    /* V2.6.12/V2.6.15: Meshy-generated player models keep their own
+       baked PBR material/texture instead of the zone toon materials
+       (honoured in applyVariant). */
+    tpl.meshy = (variant === 'player-boy' || variant === 'player-boy-meshy'
+      || variant === 'player-girl' || variant === 'player-girl-meshy');
+    /* The Meshy-rig GLBs are authored 1.80 units tall, ours 2.05 — scale
+       the Meshy variants up so both stand the same height in game. */
+    if(variant === 'player-boy-meshy' || variant === 'player-girl-meshy')
+      tpl.heightFix = 2.05/1.80;
     templates[variant] = tpl;
+    bgRetries[variant] = 0;
     (waiters[variant]||[]).forEach(function(f){ f(tpl); });
     waiters[variant] = [];
+    notifyPlayerReady(variant);
     return tpl;
   }).catch(function(err){
+    /* V2.6.21: a player model that fails to fetch (slow/flaky
+       connection on a phone) used to leave the procedural stand-in
+       on screen forever, silently. Retry the player variants once
+       before giving up and keeping the fallback. */
+    if(isPlayerVariant(variant) && !attempt){
+      templates[variant] = undefined;
+      if(window.console) console.warn('[V4 humanoid] '+variant+' GLB failed ('+err.message+') — retrying once.');
+      return new Promise(function(res){
+        setTimeout(function(){ loadTemplate(variant, 1).then(res); }, 2000);
+      });
+    }
     templates[variant] = 'failed';
     if(window.console) console.warn('[V4 humanoid] '+variant+' GLB failed ('+err.message+') — procedural fallback kept.');
     (waiters[variant]||[]).forEach(function(f){ f(null); });
     waiters[variant] = [];
+    notifyPlayerReady(variant);
+    /* V2.6.22: 'failed' used to be terminal for the whole session —
+       one transient failure on a phone (network stall, memory
+       pressure during the world build) meant the stand-in stayed
+       forever. Player variants now clear the failed state and retry
+       in the background (up to 6 times, 20s apart); when a retry
+       lands, notifyPlayerReady fires again and the world/preview
+       rebuild hooks swap the real model in wherever the stand-in
+       is still standing. */
+    if(isPlayerVariant(variant)){
+      bgRetries[variant] = (bgRetries[variant]||0) + 1;
+      if(bgRetries[variant] <= 6){
+        var failedVariant = variant, retryNo = bgRetries[variant];
+        setTimeout(function(){
+          if(templates[failedVariant] === 'failed'){
+            templates[failedVariant] = undefined;
+            if(window.console) console.warn('[V4 humanoid] '+failedVariant+' background retry '+retryNo+'/6.');
+            loadTemplate(failedVariant);
+          }
+        }, 20000);
+      }
+    }
     return null;
   });
+}
+function templateState(variant){
+  var t = templates[variant];
+  if(!t) return 'idle';
+  if(t === 'loading') return 'loading';
+  if(t === 'failed') return 'failed';
+  return 'loaded';
 }
 
 /* ---------- toon materials (cached by zone+tint+face) ---------- */
@@ -243,7 +335,7 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
     if(zone === 'accFeather') matZone = 'shirt';
     if(zone === 'accBandana') matZone = 'bandana'; // clean solid cloth, no painted jacket texture (V2.4.3 patches fix)
     if(zone === 'accPendant') matZone = 'gold';
-    o.material = zoneMaterial(matZone, pal, face);
+    if(!tpl.meshy) o.material = zoneMaterial(matZone, pal, face); // Meshy models keep their baked material
     o.castShadow = true; o.receiveShadow = true;
     if(opts.player){
       if(zone.indexOf('hair') === 0 && showHair.indexOf(zone) < 0) o.visible = false;
@@ -267,7 +359,7 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
   var buildF = typeof opts.build === 'number' ? opts.build
     : (opts.player ? 1 : [.9,1,1.12][Math.floor(seed*7)%3]);
   var bf = (bodyId === 'slim' ? .88 : bodyId === 'sturdy' ? 1.16 : 1) * buildF;
-  var S = 1.14;
+  var S = 1.14 * (tpl.heightFix || 1);
   model.scale.set(S*bf, S*height, S*bf);
   group.add(model);
   var mixer = new THREE.AnimationMixer(model);
@@ -302,7 +394,9 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   var family, variant;
   if(opts.player){
     family = 'explorer';
-    variant = (opts.gender === 'girl') ? 'player-girl' : 'player-boy';
+    if(opts.gender === 'girl')
+      variant = 'player-girl-meshy';
+    else variant = 'player-boy-meshy';
   } else if(opts.hero){
     family = window.EoUHumanoid.outfitFor(opts); // palette family only
     variant = 'hero-' + opts.hero;
@@ -346,6 +440,10 @@ window.animateHumanoid = function(mesh, dt, o){
   if(o.seated) want = 'Seated';
   else if(o.action && o.action.name) want = ACTION_CLIP[o.action.name] || 'Idle';
   else if(move > .05) want = (speed > 7.2 || move > .92) ? 'Run' : 'Walk';
+  /* V2.6.15: a variant without the wanted clip (the Meshy rig ships
+     Idle/Walk/Run only — no Seated/Gather/Attack/...) falls back to
+     Idle rather than freezing on a finished or missing action. */
+  if(!va.actions[want]) want = va.actions.Idle ? 'Idle' : va.current;
   if(want !== va.current && va.actions[want]){
     var next = va.actions[want], prev = va.actions[va.current];
     next.reset(); next.setEffectiveWeight(1);
@@ -376,6 +474,19 @@ window.animateHumanoid = function(mesh, dt, o){
 window.EoUHumanoid.build = buildV4;
 window.EoUHumanoidV4 = {
   build:buildV4, loadTemplate:loadTemplate,
+  templateState:templateState,
+  playerTemplateState:function(gender){
+    return templateState(gender === 'girl' ? 'player-girl-meshy' : 'player-boy-meshy');
+  },
+  /* V2.6.22: kick (or re-kick) a player model load and resolve true
+     once it is usable, false if the attempt failed. A 'failed' state
+     is cleared first so an explicit ensure can always retry — the
+     creation gate and Continue both call this. */
+  ensurePlayerModel:function(gender){
+    var variant = gender === 'girl' ? 'player-girl-meshy' : 'player-boy-meshy';
+    if(templates[variant] === 'failed') templates[variant] = undefined;
+    return loadTemplate(variant).then(function(tpl){ return !!tpl; });
+  },
   audit:function(){
     var loaded = Object.keys(templates).filter(function(k){
       return templates[k] !== 'loading' && templates[k] !== 'failed'; });
@@ -385,4 +496,14 @@ window.EoUHumanoidV4 = {
   }
 };
 window.__v4HumanoidAudit = window.EoUHumanoidV4.audit;
+/* V2.6.21: start loading BOTH player models as soon as this file
+   has run (just after the menu paints). Previously the fetch only
+   began when a character was first built, so the procedural
+   stand-in stood in the creation preview and the world for the
+   whole download — and read as "the old model". Preloaded, the
+   swap lands before or moments after a character appears. */
+setTimeout(function(){
+  loadTemplate('player-boy-meshy');
+  loadTemplate('player-girl-meshy');
+}, 600);
 })();

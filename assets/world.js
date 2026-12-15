@@ -9267,6 +9267,25 @@ function buildPvModel(){
   pvModel=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   pvModel.rotation.y=pvRotY;
   pvScene.add(pvModel);
+  updatePvModelStatus();
+}
+/* V2.6.22: honest preview status — while the finished explorer
+   model is still downloading, the preview necessarily shows the
+   procedural stand-in; say so under the preview instead of letting
+   the stand-in pass as the character. Clears itself the moment
+   the real model is the one standing there. */
+var _pvStatusText=null;
+function updatePvModelStatus(){
+  var el=byId('pvModelStatus'); if(!el) return;
+  var txt='';
+  if(typeof pvModel!=='undefined' && pvModel && pvModel.userData && pvModel.userData.v4 && pvModel.userData.v4.blender){
+    txt='';
+  } else if(window.EoUHumanoidV4 && EoUHumanoidV4.playerTemplateState){
+    var st=EoUHumanoidV4.playerTemplateState(draft.gender);
+    if(st==='failed') txt='The finished explorer model could not be downloaded — check your connection. The game keeps retrying in the background.';
+    else txt='Loading the finished explorer model… the preview swaps to the real model the moment it arrives.';
+  }
+  if(txt!==_pvStatusText){ _pvStatusText=txt; el.textContent=txt; el.style.display=txt?'block':'none'; }
 }
 function startPvLoop(){
   if(pvAnimId || !pvRenderer) return;
@@ -9372,6 +9391,17 @@ function _disposeGroup(root){
 }
 function captureCharPortrait(){
   var r=_portraitStage(); if(!r || typeof humanoid!=='function') return null;
+  /* V2.6.21: never bake the procedural stand-in into the saved
+     character portrait. While the real (Meshy) player model is
+     still loading, return null — refreshPortraits keeps the ✦
+     placeholder and retries on its next tick, and the ready hook
+     below forces a fresh capture the moment the model lands. If
+     the model genuinely failed to load, fall through and portrait
+     the stand-in rather than leaving the avatar blank forever. */
+  if(window.EoUHumanoidV4 && EoUHumanoidV4.playerTemplateState){
+    var pst=EoUHumanoidV4.playerTemplateState(draft.gender);
+    if(pst==='loading' || pst==='idle') return null;
+  }
   var sc=new THREE.Scene();
   _portraitRig(r, sc);
   var disc=new THREE.Mesh(new THREE.CircleGeometry(1.45, 36), new THREE.MeshLambertMaterial({color:0x7fae62}));
@@ -9452,6 +9482,31 @@ setInterval(function(){
   var gs=byId('gameScreen');
   if(player && gs && gs.classList.contains('active')) refreshPortraits(false);
 }, 1400);
+// V2.6.21: humanoids-v4 calls this when a player model finishes
+// loading (or finally fails) — force the next portrait capture to
+// use the real model instead of any stand-in portrait taken while
+// it was still downloading.
+// V2.6.22: ALSO rebuild any character that is still showing the
+// procedural stand-in — the creation preview and the in-world
+// player — so a model that arrives late (slow phone download, or a
+// background retry after a failed first attempt) swaps in wherever
+// the stand-in is standing, instead of the stand-in being kept for
+// the whole session. The per-group swap in humanoids-v4 covers the
+// group that was built while loading; this covers every other path
+// (a swap that threw, a mesh built before the preload started).
+window.__eouOnPlayerModelReady=function(gender){
+  _charPortraitSig='__model_ready__';
+  if(gender && typeof draft!=='undefined' && draft && gender!==draft.gender) return;
+  try{
+    if(typeof pvScene!=='undefined' && pvScene && typeof pvModel!=='undefined' && pvModel
+       && pvModel.userData && pvModel.userData.v4 && !pvModel.userData.v4.blender
+       && typeof buildPvModel==='function') buildPvModel();
+    if(typeof updatePvModelStatus==='function') updatePvModelStatus();
+    if(typeof playerMesh!=='undefined' && playerMesh && playerMesh.userData
+       && playerMesh.userData.v4 && !playerMesh.userData.v4.blender
+       && typeof refreshPlayerMeshInWorld==='function') refreshPlayerMeshInWorld();
+  }catch(e){ if(window.console) console.warn('[player model ready] rebuild skipped: '+e.message); }
+};
 
 function refreshPlayerMeshInWorld(){
   if(typeof scene==='undefined' || !scene || !playerMesh || typeof humanoid!=='function') return;
@@ -9470,7 +9525,7 @@ function onProfileAppearanceChange(){
   if(typeof refreshPreview==='function') refreshPreview();
   renderProfile(true);
   if(typeof saveGame==='function') saveGame(true);
-  if(typeof toast==='function') toast('Outfit updated — your explorer in the world is wearing it now.', 2200);
+  if(typeof toast==='function') toast('Explorer updated — your new explorer is in the world now.', 2200);
 }
 function buildProfileAppearance(){
   var wrap=byId('profAppearance'); if(!wrap) return;
@@ -9498,7 +9553,7 @@ function buildProfileAppearance(){
     });
     parent.appendChild(row);
   }
-  (function(){ // Boy / Girl — sets canon defaults, everything stays adjustable
+  (function(){ // Boy / Girl — the one appearance choice the finished models support
     var row=document.createElement('div'); row.className='seg';
     GENDERS.forEach(function(it){
       var b=document.createElement('button'); b.type='button'; b.textContent=it.name;
@@ -9511,12 +9566,15 @@ function buildProfileAppearance(){
     });
     group('Explorer').appendChild(row);
   })();
-  swatches(group('Outfit colour'), TUNICS, 'tunic');
-  swatches(group('Hair colour'), HAIR_COLORS, 'hairColor');
-  swatches(group('Skin tone'), SKINS, 'skin');
-  seg(group('Hair style'), HAIR_STYLES, 'hairStyle');
-  seg(group('Face'), FACES, 'face');
-  seg(group('Accessory'), ACCESSORIES, 'accessory');
+  /* V2.6.21: the old colour/style controls (outfit, hair, skin,
+     face, accessory) are gone from here — they only ever restyled
+     the retired procedural stand-in. The boy and girl explorers
+     are finished models whose face, hair and outfit are part of
+     the model, so there is nothing honest left for those controls
+     to change. */
+  var note=document.createElement('p'); note.className='hint';
+  note.textContent='The boy and girl explorers are finished models — face, hair and outfit are part of each model, so there are no colour or style swaps for them. The boy wears his orange tee and cargo shorts; the girl her teal jacket, as designed.';
+  wrap.appendChild(note);
 }
 function buildProfileSkills(){
   var wrap=byId('profSkills'); if(!wrap || !player) return;
@@ -9836,8 +9894,8 @@ function buildProfileAchievements(){
    ============================================================ */
 function b2esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var B2_SETTINGS_KEY='echoes-of-unity-settings-v1';
-var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette','effects']; // device-wide; all other settings are per character
-var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true,effects:'full'};
+var GLOBAL_SETTING_KEYS=['quality','largeText','reduceMotion','vibration','vignette','effects','explorerModel']; // device-wide; all other settings are per character
+var B2_DEFAULT_SETTINGS={music:true,kinariSounds:true,attackSounds:true,interactSounds:true,masterVolume:.8,hints:true,autosaveIndicator:true,questGuidance:true,minimapRotation:true,vibration:true,damageNumbers:true,confirmLeaving:true,cameraFollow:true,cameraSensitivity:1,quality:'balanced',compass:true,questTracker:true,quickSlots:true,scanCard:true,difficulty:'normal',largeText:false,reduceMotion:false,joystickSide:'left',vignette:true,effects:'full',explorerModel:'ours'};
 function b2Settings(){ if(player){ ensureBatch2(player); return player.settings; } try{ var s=JSON.parse(localStorage.getItem(B2_SETTINGS_KEY)); if(s) return Object.assign({},B2_DEFAULT_SETTINGS,s); }catch(e){} return Object.assign({},B2_DEFAULT_SETTINGS); }
 function ensureBatch2(p){
   if(!p) return p;
@@ -10476,7 +10534,8 @@ function renderSettings(force){
     saveSettings(); applySettings(); renderSettings(true); updateHUD();
   }); });
   wrap.querySelectorAll('[data-setting-select]').forEach(function(sel){ sel.addEventListener('change',function(){
-    player.settings[sel.getAttribute('data-setting-select')]=sel.value;
+    var sk=sel.getAttribute('data-setting-select');
+    player.settings[sk]=sel.value;
     saveSettings(); applySettings(); renderSettings(true);
   }); });
   wrap.querySelectorAll('[data-setting-range]').forEach(function(r){ r.addEventListener('input',function(){

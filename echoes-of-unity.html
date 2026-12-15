@@ -16,8 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Lato:wght@400;700;900&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <!-- Three.js is vendored locally (assets/three.min.js) so the whole
      project runs offline from a folder or GitHub Pages — no CDN needed. -->
-<script src="assets/three.min.js"></script>
-<link rel="stylesheet" href="assets/game.css" />
+<script src="assets/three.min.js?v=2622"></script>
+<link rel="stylesheet" href="assets/game.css?v=2622" />
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="eou-torn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.09" numOctaves="3" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter><symbol id="eou-ember" viewBox="0 0 48 48"><path fill="#E05B2B" d="M24 2c1 8-8 12-8 21a8.5 8.5 0 0 0 17 0c0-3-1.6-5.2-3.2-7.4C31.6 18.4 34 21.6 34 26a10 10 0 0 1-20 0C14 14 22 10 24 2z"/><path fill="#F2A03D" d="M24 20c.6 4.4-4 6.4-4 10.4a4.2 4.2 0 0 0 8.4 0C28.4 26.4 23.4 24.4 24 20z"/></symbol><symbol id="eou-tide" viewBox="0 0 48 48"><path fill="#2F7FB8" d="M24 3S10 19.6 10 29a14 14 0 0 0 28 0C38 19.6 24 3 24 3z"/><path fill="#7FC4E8" d="M17 30.5c.8 3.4 3.4 5.7 7 6.2-4.6 1.3-9.4-1.4-10.4-5.9-.2-1.1.4-2.2 1.4-2.4 1-.2 1.9.5 2 1.6z"/></symbol><symbol id="eou-verdant" viewBox="0 0 48 48"><path fill="#4E9B47" d="M42 6C24 7 10 16 7 34c-.4 2.4-.8 5.4-2 7 1.8-.4 4-1 6.4-1.4C29 37 40 26 42 6z"/><path fill="none" stroke="#2F6B2C" stroke-width="2.4" stroke-linecap="round" d="M11 37C18 27 28 17 38 10"/></symbol><symbol id="eou-storm" viewBox="0 0 48 48"><path fill="#E9B44C" stroke="#7A4FA3" stroke-width="2.5" stroke-linejoin="round" d="M27 3 11 27h9l-3 18 19-26h-10l4-16z"/></symbol><symbol id="eou-terra" viewBox="0 0 48 48"><path fill="#8A6B4F" d="M2 42 17 13l8 12 6-9 15 26z"/><path fill="#F4EFE6" d="M17 13l5.4 8.1-2.7-1.4-2.5 2-2.4-2.4L12.4 21zM31 16l4.4 7.6-4.4-2.4-3.4 2.6L29.4 19z"/></symbol><symbol id="eou-frost" viewBox="0 0 48 48"><g stroke="#5FA8C9" stroke-width="3.4" stroke-linecap="round"><path d="M24 5v38M6.5 13.5l35 21M41.5 13.5l-35 21"/><path d="M24 5l-5 6M24 5l5 6M24 43l-5-6M24 43l5-6M6.5 13.5l7.6.6M6.5 13.5l.6 7.6M41.5 34.5l-7.6-.6M41.5 34.5l-.6-7.6M41.5 13.5l-7.6.6M41.5 13.5l-.6 7.6M6.5 34.5l7.6-.6M6.5 34.5l.6-7.6"/></g><circle cx="24" cy="24" r="3.4" fill="#BFE6F5"/></symbol><symbol id="eou-gale" viewBox="0 0 48 48"><g fill="none" stroke="#3FA08C" stroke-width="4" stroke-linecap="round"><path d="M8 20h17a6 6 0 1 0-6-6"/><path d="M5 28h24a6.5 6.5 0 1 1-6.5 6.5"/><path d="M12 36h10"/></g></symbol><symbol id="eou-umbral" viewBox="0 0 48 48"><path fill="#5B4390" d="M31.5 3.5A19.5 19.5 0 1 0 45 32 15.5 15.5 0 0 1 31.5 3.5z"/><path fill="#C9A962" d="M36 8l1.3 3.2L40.5 12.5l-3.2 1.3L36 17l-1.3-3.2-3.2-1.3 3.2-1.3z"/></symbol><symbol id="eou-emblem" viewBox="0 0 240 240"><defs>
@@ -124,25 +124,27 @@
           <div class="range-scale"><span>Leaner</span><span>Broader</span></div>
         </div>
 
-        <div class="card editor-panel" data-panel="face">
+        <div class="card editor-panel fixed-look" data-panel="face">
           <h3>Face &amp; Skin</h3>
-          <p class="hint">Expression and skin tone — both are built into the 3D model's face.</p>
+          <p class="hint">The boy and girl explorers are finished models — their face and skin are part of the model itself, so there are no face or skin-tone swaps. The explorer in the preview is exactly who enters the world.</p>
           <label class="field">Face</label>
           <div class="seg" id="faceRow"></div>
           <label class="field" style="margin-top:14px">Skin tone</label>
           <div class="swatches" id="skinRow"></div>
         </div>
 
-        <div class="card editor-panel" data-panel="hair">
+        <div class="card editor-panel fixed-look" data-panel="hair">
           <h3>Hair</h3>
+          <p class="hint">Hair style and colour are part of each finished model — the boy's dark tousled hair and the girl's own style are theirs, and can't be restyled or recoloured.</p>
           <label class="field">Hair style</label>
           <div class="seg" id="hairStyleRow" style="margin-bottom:14px"></div>
           <label class="field">Hair colour</label>
           <div class="swatches" id="hairColorRow"></div>
         </div>
 
-        <div class="card editor-panel" data-panel="outfit">
+        <div class="card editor-panel fixed-look" data-panel="outfit">
           <h3>Outfit &amp; Accessory</h3>
+          <p class="hint">Each explorer's outfit is part of their finished model — the boy wears his orange tee and cargo shorts, the girl her teal jacket — so there are no outfit colour swaps.</p>
           <label class="field">Outfit colour</label>
           <div class="swatches" id="tunicRow"></div>
           <label class="field">Accessory</label>
@@ -176,6 +178,7 @@
             <button type="button" data-pvanim="bond">Bond</button>
           </div>
           <p class="pv-drag-hint">Live 3D model — drag to turn · this is the character you play</p>
+          <p class="pv-model-status" id="pvModelStatus" role="status" style="display:none"></p>
           <div class="preview-name" id="pvName">Unnamed Explorer</div>
           <div class="preview-sub" id="pvSub">Explorer of Greenhollow · Bonded to Leafkit</div>
           <div class="band-pips" id="pvBand" aria-label="Unity Band segments"></div>
@@ -562,7 +565,7 @@
       <dt>Full map</dt><dd>Tap or click the minimap (or press M) to open the full Continent 1 map — every region, sub-location, sanctuary, landmark and road is labelled, with your position marked. Tap a sanctuary's diamond for travel options; tap anywhere else to set your waypoint. Use Close or press Esc to return</dd>
       <dt>Waypoint</dt><dd>On the full map, tap any spot to set a gold waypoint (tap elsewhere to move it, tap the waypoint itself or Clear to remove it). It shows as a diamond on the minimap — on the rim when it is off the edge of the close view — as a gold beacon in the world, and as a distance + direction pill under the minimap. It is saved with your journey, and clears itself when you arrive</dd>
       <dt>Health &amp; Unity numbers</dt><dd>The two slim bars at the top left are labelled as you play — Health (red) and Unity (blue), each with its exact current / max value beside it, like 100/100</dd>
-      <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel with your Health and Unity bars) at the top left to open your profile: your character with name, level and XP, outfit changing that applies in the world at once, your skills tree, and your active companion with its picture, Bond level, health and stats. The Unity Band menu doesn't hold your profile — it's just for Sanctuaries, Kinari, Bag, Quest and the Map</dd>
+      <dt>Player profile</dt><dd>Tap your character picture (or the vitals panel with your Health and Unity bars) at the top left to open your profile: your character with name, level and XP, switching between the boy and girl explorer (applied in the world at once), your skills tree, and your active companion with its picture, Bond level, health and stats. The Unity Band menu doesn't hold your profile — it's just for Sanctuaries, Kinari, Bag, Quest and the Map</dd>
       <dt>Scan &amp; Bond</dt><dd>Wild Kinari roam every road out of Crosshaven and every region — four to a road, plus more in the wilds. Walk up and use Interact: scan with the Unity Band to learn its behaviour (recorded in the World Codex), then bond by care/food, a friendly challenge, or helping it — never by combat alone. The moment you bond, the Unity Band opens a portal and your new Kinari steps through to your home region's sanctuary, where it lives — and a fresh wild Kinari of the same species wanders in about 20 seconds later, so the world never empties</dd>
       <dt>Duplicates</dt><dd>You can bond more than one of the same species — a second or third Leafkit is its own Kinari, with its own Bond level and health, listed separately in your collection</dd>
       <dt>Kinari Collection</dt><dd>Unity Band menu (gold ✦ button) → Kinari → View Kinari Collection: your whole bag, from anywhere — every bonded Kinari with its picture (a render of its own 3D model), species, affinity, home region, Bond level, health and where it lives. The Kinari page of the Band menu shows the same pictures as tiles. Tap any Kinari's picture to see it up close, with its description, moves and bond gift. From there you can Heal a Kinari back to full health for 12 coins, Transfer one away (with a confirmation; your first bond can never be transferred), and choose your one active companion — the Kinari who travels and fights beside you. Shades knock your companion's health down alongside yours, so keep an eye on it</dd>
@@ -660,8 +663,8 @@
 
     <section class="prof-section active" data-prof-panel="appearance" aria-label="Appearance">
       <div id="profAppearanceMeta"></div>
-      <h3>Outfit &amp; Appearance</h3>
-      <p class="hint">The same choices as the character editor — change anything here and your explorer in the world changes with it, straight away, and it is saved with your journey.</p>
+      <h3>Explorer &amp; Appearance</h3>
+      <p class="hint">Switch between the boy and girl explorer here and your explorer in the world changes straight away, saved with your journey. Their face, hair and outfit are part of each finished model, so there are no colour or style swaps.</p>
       <div id="profAppearance"></div>
     </section>
 
@@ -750,39 +753,39 @@
   </div>
 </div>
 
-<script src="assets/game.js"></script>
+<script src="assets/game.js?v=2622"></script>
 
-<script src="assets/sculpt.js"></script>
-<script src="assets/humanoids.js"></script>
-<script src="assets/kinari.js"></script>
+<script src="assets/sculpt.js?v=2622"></script>
+<script src="assets/humanoids.js?v=2622"></script>
+<script src="assets/kinari.js?v=2622"></script>
 
-<script src="assets/terrain-textures.js"></script>
-<script src="assets/living-world.js"></script>
-<script src="assets/world.js"></script>
-<script src="assets/humanoids-v4.js"></script>
-<script src="assets/tutorial.js"></script>
-<script src="assets/v220.js"></script>
-<script src="assets/v6.js"></script>
-<script src="assets/kinari-v4.js"></script>
-<script src="assets/house-v4.js"></script>
-<script src="assets/stall-v4.js"></script>
-<script src="assets/tavern-v4.js"></script>
-<script src="assets/sanctuary-v4.js"></script>
-<script src="assets/research-v4.js"></script>
-<script src="assets/arena-v4.js"></script>
-<script src="assets/townhall-v4.js"></script>
-<script src="assets/kinari-centre-v4.js"></script>
-<script src="assets/med-centre-v4.js"></script>
-<script src="assets/effects.js"></script>
-<script src="assets/workshop-v4.js"></script>
-<script src="assets/watchtower-v4.js"></script>
-<script src="assets/guildhall-v4.js"></script>
-<script src="assets/home-v4.js"></script>
-<script src="assets/waypoint-v4.js"></script>
-<script src="assets/signatures-v4.js"></script>
-<script src="assets/castle-v4.js"></script>
-<script src="assets/ports-v4.js"></script>
-<script src="assets/fullscreen.js"></script>
+<script src="assets/terrain-textures.js?v=2622"></script>
+<script src="assets/living-world.js?v=2622"></script>
+<script src="assets/world.js?v=2622"></script>
+<script src="assets/humanoids-v4.js?v=2622"></script>
+<script src="assets/tutorial.js?v=2622"></script>
+<script src="assets/v220.js?v=2622"></script>
+<script src="assets/v6.js?v=2622"></script>
+<script src="assets/kinari-v4.js?v=2622"></script>
+<script src="assets/house-v4.js?v=2622"></script>
+<script src="assets/stall-v4.js?v=2622"></script>
+<script src="assets/tavern-v4.js?v=2622"></script>
+<script src="assets/sanctuary-v4.js?v=2622"></script>
+<script src="assets/research-v4.js?v=2622"></script>
+<script src="assets/arena-v4.js?v=2622"></script>
+<script src="assets/townhall-v4.js?v=2622"></script>
+<script src="assets/kinari-centre-v4.js?v=2622"></script>
+<script src="assets/med-centre-v4.js?v=2622"></script>
+<script src="assets/effects.js?v=2622"></script>
+<script src="assets/workshop-v4.js?v=2622"></script>
+<script src="assets/watchtower-v4.js?v=2622"></script>
+<script src="assets/guildhall-v4.js?v=2622"></script>
+<script src="assets/home-v4.js?v=2622"></script>
+<script src="assets/waypoint-v4.js?v=2622"></script>
+<script src="assets/signatures-v4.js?v=2622"></script>
+<script src="assets/castle-v4.js?v=2622"></script>
+<script src="assets/ports-v4.js?v=2622"></script>
+<script src="assets/fullscreen.js?v=2622"></script>
 <script>
 /* Logo loader: Phil's crest + favicon ship base64-encoded (.png.b64, the
    same text-only pattern as the .glb.b64 models) because the GitHub write

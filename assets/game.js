@@ -528,6 +528,11 @@ function continueJourney(slot){
   byId('charName').value = draft.name;
   syncSliders();
   buildAllChoices(); refreshPreview();
+  /* V2.6.22: re-kick this character's finished model load before
+     entering the world — if an earlier attempt failed, Continue is
+     a fresh chance, and the world.js ready hook rebuilds the
+     in-world explorer the moment the real model lands. */
+  if(window.EoUHumanoidV4 && EoUHumanoidV4.ensurePlayerModel) EoUHumanoidV4.ensurePlayerModel(draft.gender);
   var sp = s.player;
   player = { name: sp.name, gender: draft.gender, level: sp.level, xp: sp.xp, hp: sp.hp, maxHp: sp.maxHp,
              unity: sp.unity, maxUnity: sp.maxUnity, atk: sp.atk, def: sp.def, spd: sp.spd,
@@ -733,7 +738,55 @@ byId('btnEditChar').addEventListener('click', function(){
   if(!startCreation(null)) toast('All character slots are full — delete a character to make room.');
 });
 byId('btnQuitMenu').addEventListener('click', function(){ if(player) saveGame(false); closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); if(typeof toggleRadial==='function') toggleRadial(false); byId('dialogue').classList.remove('open'); if(typeof closeFullMap==='function') closeFullMap(); if(typeof tutorialOnQuitToMenu==='function') tutorialOnQuitToMenu(); stopGameLoop(); refreshMenuSaveUI(); showScreen('menuScreen'); });
-byId('btnEnterWorld').addEventListener('click', function(){
+byId('btnEnterWorld').addEventListener('click', function(){ gateEnterWorld(); });
+/* V2.6.22: never start a journey on the procedural stand-in because
+   the finished explorer model is still downloading. The previous
+   builds let the game start immediately and swapped the model in
+   whenever it arrived — on Phil's phone it effectively never
+   arrived in view, so the "old editable-clothes model" is what he
+   kept seeing. Now the button waits (with an honest label) until
+   the chosen boy/girl model is actually loaded; only a download
+   that fails outright, or takes over 90 seconds, starts the game
+   anyway — and the background retry + in-world rebuild in
+   humanoids-v4 / world.js still swap the real model in the moment
+   it lands. */
+var _enterGateTimer=null;
+function gateEnterWorld(){
+  var btn=byId('btnEnterWorld');
+  if(!window.EoUHumanoidV4 || !EoUHumanoidV4.playerTemplateState || !EoUHumanoidV4.ensurePlayerModel){ enterWorldNow(); return; }
+  var gender=draft.gender || 'boy';
+  if(EoUHumanoidV4.playerTemplateState(gender)==='loaded'){ enterWorldNow(); return; }
+  EoUHumanoidV4.ensurePlayerModel(gender);
+  var oldLabel=btn.textContent;
+  btn.disabled=true; btn.textContent='Loading your explorer model…';
+  byId('createErr').textContent='Downloading the finished '+(gender==='girl'?'girl':'boy')+' explorer model — your journey starts as soon as it is ready.';
+  var waited=0, failedKicks=0;
+  if(_enterGateTimer) clearInterval(_enterGateTimer);
+  _enterGateTimer=setInterval(function(){
+    waited+=400;
+    var st=EoUHumanoidV4.playerTemplateState(gender);
+    if(st==='loaded'){
+      clearInterval(_enterGateTimer); _enterGateTimer=null;
+      btn.disabled=false; btn.textContent=oldLabel; byId('createErr').textContent='';
+      enterWorldNow();
+    } else if(st==='failed'){
+      failedKicks++;
+      if(failedKicks<=1){ EoUHumanoidV4.ensurePlayerModel(gender); }
+      else {
+        clearInterval(_enterGateTimer); _enterGateTimer=null;
+        btn.disabled=false; btn.textContent=oldLabel; byId('createErr').textContent='';
+        toast('The finished explorer model could not be downloaded — check your connection. The game keeps retrying and swaps the real model in as soon as it arrives.', 4600);
+        enterWorldNow();
+      }
+    } else if(waited>90000){
+      clearInterval(_enterGateTimer); _enterGateTimer=null;
+      btn.disabled=false; btn.textContent=oldLabel; byId('createErr').textContent='';
+      toast('The explorer model is taking a long time to download — starting now; it swaps in as soon as it arrives.', 4600);
+      enterWorldNow();
+    }
+  }, 400);
+}
+function enterWorldNow(){
   var name=draft.name.trim();
   // An empty name is not a dead end: the explorer simply sets out as the
   // Unnamed Explorer, exactly as the preview card already promises.
@@ -782,7 +835,7 @@ byId('btnEnterWorld').addEventListener('click', function(){
   if(typeof tutorialOnEnterWorld === 'function') tutorialOnEnterWorld(true);
   var _town = getRegion().subs[getRegion().townSub || 0][0];
   toast('Welcome to ' + getRegion().name + ', ' + name + '. ' + getKinari().name + ' walks beside you now. You stand at the edge of ' + _town + ', your home town.');
-});
+}
 
 function bandCount(){ var n=0; if(player) for(var k in player.band) if(player.band[k]) n++; return n; }
 function openBandModal(){

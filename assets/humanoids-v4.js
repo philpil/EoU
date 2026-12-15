@@ -47,12 +47,23 @@ if(window.EoUAssets && EoUAssets.manifest){
    model"). New name = no cache anywhere can serve the old bytes.
    V2.6.22: renamed AGAIN (v2622) — the v2621 delivery still reached
    Phil's phone as the stand-in, so no URL from the previous build
-   is re-used for the player models or for any game script. */
+   is re-used for the player models or for any game script.
+   V2.6.23: the two player models ship CHUNKED — each .b64 is split
+   into <=4 MB ordered parts (see EoUGLB.fetchAssetParts in
+   sculpt.js) because the GitHub push route rejects single request
+   bodies over ~5 MB and both models exceed that (6.7 / 10.2 MB).
+   The loader concatenates the parts' base64 text and decodes once,
+   so the GLBs are byte-identical to the V2.6.22 single files. */
 if(window.EoUAssets && EoUAssets.manifest){
   EoUAssets.manifest['humanoid-player-boy-meshy'] = {
-    url:'assets/models/humanoid-player-boy-meshy-v2622.glb.b64', label:'Meshy-rigged humanoid player-boy (V2.6.22)' };
+    parts:['assets/models/humanoid-player-boy-meshy-v2623.glb.b64.part1',
+           'assets/models/humanoid-player-boy-meshy-v2623.glb.b64.part2'],
+    label:'Meshy-rigged humanoid player-boy (V2.6.23, chunked)' };
   EoUAssets.manifest['humanoid-player-girl-meshy'] = {
-    url:'assets/models/humanoid-player-girl-meshy-v2622.glb.b64', label:'Meshy-rigged humanoid player-girl (V2.6.22)' };
+    parts:['assets/models/humanoid-player-girl-meshy-v2623.glb.b64.part1',
+           'assets/models/humanoid-player-girl-meshy-v2623.glb.b64.part2',
+           'assets/models/humanoid-player-girl-meshy-v2623.glb.b64.part3'],
+    label:'Meshy-rigged humanoid player-girl (V2.6.23, chunked)' };
 }
 var TEX_ZONES = ['jacket','shirt','trousers','boots','hair','pack','leather','dark','apron'];
 var templates = {};   // variant -> {scene, clips} | 'loading' | 'failed'
@@ -106,7 +117,8 @@ function loadTemplate(variant, attempt){
   if(templates[variant] === 'loading')
     return new Promise(function(res){ (waiters[variant] = waiters[variant]||[]).push(res); });
   templates[variant] = 'loading';
-  var url = (window.EoUAssets && EoUAssets.manifest['humanoid-'+variant] || {}).url
+  var entry = (window.EoUAssets && EoUAssets.manifest['humanoid-'+variant]) || {};
+  var url = entry.parts || entry.url
     || ('assets/models/humanoid-'+variant+'.glb.b64');
   /* V2.6.22: the Meshy player models keep their own baked material —
      the twelve zone/face textures are NEVER used for them. The old

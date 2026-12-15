@@ -588,16 +588,39 @@ function buildGLBScene(parsed, baseUrl){
   return {scene:root, clips:clips, nodes:nodes, skeletons:skeletons};
 }
 
-function loadGLB(url){
+function b64ToBuffer(t){
+  var bin=atob(t.replace(/\s+/g,'')), buf=new ArrayBuffer(bin.length), u8=new Uint8Array(buf);
+  for(var i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+  return buf;
+}
+function fetchAsset(url){
   return fetch(url).then(function(r){
     if(!r.ok) throw new Error('HTTP '+r.status+' for '+url);
-    if(/\.b64($|\?)/.test(url)) return r.text().then(function(t){
-      var bin=atob(t.replace(/\s+/g,'')), buf=new ArrayBuffer(bin.length), u8=new Uint8Array(buf);
-      for(var i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
-      return buf;
-    });
+    if(/\.b64($|\?)/.test(url)) return r.text().then(b64ToBuffer);
     return r.arrayBuffer();
-  }).then(function(buf){ return buildGLBScene(parseGLB(buf), url); });
+  });
+}
+/* V2.6.23: chunked delivery. A manifest entry may list `parts`
+   (an ordered array of .b64 chunk URLs) instead of a single `url`:
+   the chunks are fetched, their base64 text is concatenated in
+   order, and the result is decoded exactly as a single .b64 file —
+   the GLB bytes are identical. This exists because the GitHub push
+   route rejects request bodies over ~5 MB, so the large Meshy
+   player models (6.7 / 10.2 MB of base64) ship as <=4 MB parts.
+   Any asset may use `parts`; only the two player models do. */
+function fetchAssetParts(urls){
+  return Promise.all(urls.map(function(u){
+    return fetch(u).then(function(r){
+      if(!r.ok) throw new Error('HTTP '+r.status+' for '+u);
+      return r.text();
+    });
+  })).then(function(texts){ return b64ToBuffer(texts.join('')); });
+}
+function loadGLB(url){
+  var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
+  return p.then(function(buf){
+    return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
+  });
 }
 window.EoUGLB={ parseGLB:parseGLB, buildGLBScene:buildGLBScene, loadGLB:loadGLB };
 
@@ -618,7 +641,7 @@ var EoUAssets={
   state:{},
   load:function(name, fallbackBuilder, urlOverride){
     var entry=this.manifest[name]||{};
-    var url=urlOverride||entry.url;
+    var url=urlOverride||entry.parts||entry.url;
     var self=this;
     function useFallback(reason){
       var g=fallbackBuilder?fallbackBuilder():new THREE.Group();

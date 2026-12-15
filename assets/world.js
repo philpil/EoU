@@ -8368,7 +8368,12 @@ function loop(){
   var ctxNow=contextAction();
   var ibEl=byId('interactBtn'), icEl=byId('interactIcon'), ilEl=byId('interactLabel'), isEl=byId('interactSub');
   if(ibEl && icEl && ilEl){
-    icEl.textContent=ctxNow.icon; ilEl.textContent=ctxNow.label;
+    // ctxNow.icon is a plain glyph for most actions, but the talent branch
+    // supplies affinity SVG markup (affIcon) — markup must be set as HTML,
+    // not textContent, or it spills across the screen as raw text. Only
+    // touch the icon node when the icon actually changes (per-frame block).
+    if(icEl._eouIcon!==ctxNow.icon){ icEl._eouIcon=ctxNow.icon; if(ctxNow.icon && ctxNow.icon.charAt(0)==='<') icEl.innerHTML=ctxNow.icon; else icEl.textContent=ctxNow.icon; }
+    ilEl.textContent=ctxNow.label;
     if(isEl) isEl.textContent=ctxNow.sub||'';
     ibEl.classList.toggle('ready', ctxNow.kind!=='none');
   }

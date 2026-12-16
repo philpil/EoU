@@ -83,10 +83,10 @@ if(window.EoUAssets && EoUAssets.manifest){
            'assets/models/humanoid-npc-marketgirl-meshy-v2627.glb.b64.part3'],
     label:'Meshy-rigged market girl stallholder (V2.6.27, chunked)' };
   EoUAssets.manifest['humanoid-hero-kaen-meshy'] = {
-    parts:['assets/models/humanoid-hero-kaen-meshy-v2627.glb.b64.part1',
-           'assets/models/humanoid-hero-kaen-meshy-v2627.glb.b64.part2',
-           'assets/models/humanoid-hero-kaen-meshy-v2627.glb.b64.part3'],
-    label:'Meshy-rigged Elder Kaen (V2.6.27, chunked)' };
+    parts:['assets/models/humanoid-hero-kaen-meshy-v2628.glb.b64.part1',
+           'assets/models/humanoid-hero-kaen-meshy-v2628.glb.b64.part2',
+           'assets/models/humanoid-hero-kaen-meshy-v2628.glb.b64.part3'],
+    label:'Meshy-rigged Elder Kaen (V2.6.28, chunked)' };
 }
 function isMeshyVariant(variant){
   return isPlayerVariant(variant) || MESHY_NPC_VARIANTS.indexOf(variant) >= 0;

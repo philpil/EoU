@@ -143,6 +143,14 @@ var STARTER_GEAR = [
   ['Multi-Tool','Knife, flint, awl and hook — fixes most things, opens the rest.']
 ];
 var SKINS = ['#f2c9a0','#e0ac7e','#c9976f','#a06a42','#7a4b2a','#54331d'];
+/* V2.6.30: eye colours for the creation customise step, the approved
+   Embercrag-first carousel order (REGIONS itself is NOT reordered —
+   too much else indexes into it), and each Meshy model's native skin
+   tone (measured from its own atlas) so the default look is exactly
+   the shipped look and skin tints ratio from native. */
+var EYE_COLORS = ['#4a3220','#2e6da4','#3f8a4f','#b8862e','#7a4a9a','#565661'];
+var CREATE_REGION_ORDER = ['embercrag','azure','greenhollow','stormvale','stonefall','frostmere','skyridge','duskmire'];
+var NATIVE_SKIN = { boy:'#f6ccb4', girl:'#ecb699' };
 var HAIR_COLORS = ['#201612','#4a2f1d','#8a5a2b','#c98a3d','#b8b0a4','#7a2e2e','#2e4a6b'];
 var TUNICS = ['#2e6b4f','#7a2e2e','#2e4a6b','#6b4a8a','#8a6a2a','#33565e','#d96c2c','#2e7f86']; // last two: canon boy orange / girl teal jackets
 var HAIR_STYLES = [{id:'short',name:'Short'},{id:'long',name:'Long'},{id:'knot',name:'Topknot'},{id:'ponytail',name:'Ponytail'},{id:'cap',name:'Explorer Cap'}];
@@ -152,12 +160,16 @@ var GENDERS = [{id:'boy',name:'♂ Boy'},{id:'girl',name:'♀ Girl'}];
    gender sets these defaults; every slider/swatch/style
    stays adjustable afterwards. */
 var GENDER_DEFAULTS = {
-  boy:  { hairStyle:'cap',      tunic:'#d96c2c', face:'bold',   build:1.05, height:1.0 },
+  boy:  { hairStyle:'short',    tunic:'#d96c2c', face:'bold',   build:1.05, height:1.0 }, /* V2.6.30: the Meshy boy's own hair is the default (approved mock-ups show him bare-headed); 'cap' remains a selectable style that adds a cap prop */
   girl: { hairStyle:'ponytail', tunic:'#2e7f86', face:'bright', build:0.92, height:0.98 }
 };
 function applyGender(g){
   if(g!=='boy' && g!=='girl') g='boy';
   draft.gender=g;
+  /* V2.6.30: an untouched skin choice follows the gender's native
+     tone, so the default look is always the model's own; a skin the
+     player actually picked is left alone. */
+  if(draft.skin===NATIVE_SKIN.boy || draft.skin===NATIVE_SKIN.girl || draft.skin==='#c9976f') draft.skin=NATIVE_SKIN[g];
   var d=GENDER_DEFAULTS[g];
   draft.hairStyle=d.hairStyle; draft.tunic=d.tunic; draft.face=d.face;
   draft.build=d.build; draft.height=d.height;
@@ -189,8 +201,9 @@ window.__testGender=function(opts){
 };
 
 // ---------- CHARACTER STATE ----------
-var draft = { name:'', gender:'boy', homeRegion:'greenhollow', body:'standard', face:'bold', accessory:'pendant',
-              skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'cap', tunic:'#d96c2c', height:1, build:1.05 };
+var draft = { name:'', gender:'boy', homeRegion:'embercrag', body:'standard', face:'bold', accessory:'pendant',
+              skin:NATIVE_SKIN.boy, hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:'#d96c2c', height:1, build:1.05,
+              eyeColor:EYE_COLORS[0], glasses:false };
 var player = null;
 var SPAWN = {x:-426, z:114}; // the Meadow Trail, Greenhollow — every journey starts here
 
@@ -455,14 +468,17 @@ function startCreation(slot){
   }
   pendingSlot = target;
   // Fresh draft for a fresh Explorer (never inherit the last character).
-  draft = { name:'', gender:'boy', homeRegion:'greenhollow', body:'standard', face:'bold', accessory:'pendant',
-            skin:SKINS[2], hairColor:HAIR_COLORS[1], hairStyle:'cap', tunic:'#d96c2c', height:1, build:1.05 };
+  // V2.6.30: approved creation defaults — boy + Embercrag (was Greenhollow).
+  draft = { name:'', gender:'boy', homeRegion:'embercrag', body:'standard', face:'bold', accessory:'pendant',
+            skin:NATIVE_SKIN.boy, hairColor:HAIR_COLORS[1], hairStyle:'short', tunic:'#d96c2c', height:1, build:1.05,
+            eyeColor:EYE_COLORS[0], glasses:false };
   var cn = byId('charName'); if(cn) cn.value = '';
   var tut = byId('tutOptIn'); if(tut) tut.checked = true;
   var slotNote = byId('createSlotNote');
   if(slotNote) slotNote.textContent = 'New character — slot ' + target + ' of ' + SLOT_COUNT + '.';
   syncSliders(); buildAllChoices(); refreshPreview();
   showScreen('createScreen');
+  if(typeof create2630Init==='function') create2630Init();
   return true;
 }
 function saveGame(showIndicator){
@@ -477,7 +493,8 @@ function saveGame(showIndicator){
       version: 3, slot: activeSlot, savedAt: Date.now(),
       draft: { name: draft.name || player.name, gender: draft.gender || 'boy', homeRegion: draft.homeRegion, body: draft.body, face: draft.face,
                accessory: draft.accessory, skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic,
-               height: draft.height || 1, build: draft.build || 1 },
+               height: draft.height || 1, build: draft.build || 1,
+               eyeColor: draft.eyeColor || EYE_COLORS[0], glasses: !!draft.glasses, appearanceV: 2630 },
       player: { name: player.name, level: player.level, xp: player.xp, hp: player.hp, maxHp: player.maxHp,
                 unity: player.unity, maxUnity: player.maxUnity, atk: player.atk, def: player.def, spd: player.spd,
                 wood: player.wood, stone: player.stone, essence: player.essence, gold: player.gold,
@@ -524,7 +541,13 @@ function continueJourney(slot){
             homeRegion: s.draft.homeRegion, body: s.draft.body || 'standard', face: s.draft.face || 'bright',
             accessory: s.draft.accessory || 'pendant', skin: s.draft.skin, hairColor: s.draft.hairColor,
             hairStyle: s.draft.hairStyle, tunic: s.draft.tunic,
-            height: (typeof s.draft.height === 'number' ? s.draft.height : 1), build: (typeof s.draft.build === 'number' ? s.draft.build : 1) };
+            height: (typeof s.draft.height === 'number' ? s.draft.height : 1), build: (typeof s.draft.build === 'number' ? s.draft.build : 1),
+            eyeColor: s.draft.eyeColor || EYE_COLORS[0], glasses: !!s.draft.glasses };
+  /* V2.6.30 migration: saves written before appearanceV never had
+     their skin applied to the Meshy model (it kept its baked tone).
+     The old default '#c9976f' therefore maps to the model's native
+     tone, so existing characters look exactly as they always have. */
+  if(!s.draft.appearanceV && draft.skin==='#c9976f') draft.skin = NATIVE_SKIN[draft.gender] || draft.skin;
   byId('charName').value = draft.name;
   syncSliders();
   buildAllChoices(); refreshPreview();
@@ -629,10 +652,16 @@ function bandPipsHTML(band){
 }
 function buildAllChoices(){
   buildGenderRow();
-  buildChoices('regionRow', REGIONS, 'homeRegion', function(r){
+  /* V2.6.30: the region choice-grid is replaced by the creation
+     carousel (buildCarousel2630); keep the old builder only if some
+     other screen still hosts #regionRow. */
+  if(byId('regionRow')) buildChoices('regionRow', REGIONS, 'homeRegion', function(r){
     var k = KINARI[r.kinari];
     return '<b style="color:'+k.css+'">'+r.name+' · '+r.affinity+'</b><small>'+r.desc+'</small><span class="statline">First bond: '+k.name+', the '+k.species+'</span>';
   });
+  if(byId('eyeColorRow')) buildSwatches('eyeColorRow', EYE_COLORS, 'eyeColor');
+  if(typeof syncCarousel2630==='function') syncCarousel2630();
+  if(typeof syncGlasses2630==='function') syncGlasses2630();
   buildChoices('bodyRow', BODIES, 'body', function(p){ return '<b>'+p.name+'</b><small>'+p.desc+'</small><span class="statline">'+p.statline+'</span>'; });
   buildSeg('faceRow', FACES, 'face');
   buildSeg('hairStyleRow', HAIR_STYLES, 'hairStyle');
@@ -738,7 +767,7 @@ byId('btnEditChar').addEventListener('click', function(){
   if(!startCreation(null)) toast('All character slots are full — delete a character to make room.');
 });
 byId('btnQuitMenu').addEventListener('click', function(){ if(player) saveGame(false); closeModals(); if(typeof closeBandMenu==='function') closeBandMenu(); if(typeof toggleRadial==='function') toggleRadial(false); byId('dialogue').classList.remove('open'); if(typeof closeFullMap==='function') closeFullMap(); if(typeof tutorialOnQuitToMenu==='function') tutorialOnQuitToMenu(); stopGameLoop(); refreshMenuSaveUI(); showScreen('menuScreen'); });
-byId('btnEnterWorld').addEventListener('click', function(){ gateEnterWorld(); });
+byId('btnEnterWorld').addEventListener('click', function(){ _enterBtn=byId('btnEnterWorld'); gateEnterWorld(); });
 /* V2.6.22: never start a journey on the procedural stand-in because
    the finished explorer model is still downloading. The previous
    builds let the game start immediately and swapped the model in
@@ -751,8 +780,9 @@ byId('btnEnterWorld').addEventListener('click', function(){ gateEnterWorld(); })
    humanoids-v4 / world.js still swap the real model in the moment
    it lands. */
 var _enterGateTimer=null;
+var _enterBtn=null; /* V2.6.30: whichever button started entry (the creation Done button or the classic Enter World button) carries the gate's waiting label */
 function gateEnterWorld(){
-  var btn=byId('btnEnterWorld');
+  var btn=_enterBtn || byId('btnEnterWorld');
   if(!window.EoUHumanoidV4 || !EoUHumanoidV4.playerTemplateState || !EoUHumanoidV4.ensurePlayerModel){ enterWorldNow(); return; }
   var gender=draft.gender || 'boy';
   if(EoUHumanoidV4.playerTemplateState(gender)==='loaded'){ enterWorldNow(); return; }
@@ -1428,3 +1458,179 @@ function applyBondActivity(inst,act){
   if(player&&inst.id===player.activeKinariId&&typeof kinariAction==='function') kinariAction('bond',.9);
   return companionStatus(inst);
 }
+
+// ================= V2.6.30 CREATION FLOW =================
+// The redesigned creation screens (approved mock-ups): main view with
+// the explorer front and centre, boy/girl toggle at the top and the
+// region carousel along the bottom over a per-region backdrop; the
+// Customise step zooms the camera in and carries the name field plus
+// every appearance choice. On narrow screens the panels become a
+// bottom tray stepped through as a wizard.
+window.__eouAppearance = function(){
+  return { skin:draft.skin, hairColor:draft.hairColor, hairStyle:draft.hairStyle,
+           face:draft.face, eyeColor:draft.eyeColor || EYE_COLORS[0],
+           glasses:!!draft.glasses, gender:draft.gender };
+};
+
+/* ---------- region backdrops (lazy, cross-faded, prefetched) ---------- */
+var crBackdropCache = {};   // regionId -> data URL
+var crBackdropWanted = null;
+var crLayerFlip = false;
+function crSetLayer(id, url){
+  var a = byId('crBackdropA'), b = byId('crBackdropB'); if(!a || !b) return;
+  var showEl = crLayerFlip ? a : b, hideEl = crLayerFlip ? b : a;
+  showEl.style.backgroundImage = 'url("' + url + '")';
+  showEl.style.opacity = '1'; hideEl.style.opacity = '0';
+  crLayerFlip = !crLayerFlip;
+  crCurrentBackdrop = id;
+}
+var crCurrentBackdrop = null;
+var crBackdropInflight = {};
+function crFetchBackdrop(id, display){
+  if(crBackdropCache[id]){ if(display && crCurrentBackdrop !== id) crSetLayer(id, crBackdropCache[id]); return; }
+  if(crBackdropInflight[id]){ if(display) crBackdropInflight[id].display = true; return; }
+  var rec = { display: !!display }; crBackdropInflight[id] = rec;
+  fetch('assets/backdrops/backdrop-' + id + '.jpg.b64').then(function(r){ return r.text(); }).then(function(t){
+    var url = 'data:image/jpeg;base64,' + t.replace(/\s+/g, '');
+    crBackdropCache[id] = url;
+    var th = document.querySelector('.cr-card[data-region="' + id + '"] .cr-card-thumb');
+    if(th) th.style.backgroundImage = 'url("' + url + '")';
+    if(rec.display && crBackdropWanted === id && crCurrentBackdrop !== id) crSetLayer(id, url);
+    delete crBackdropInflight[id];
+  }).catch(function(){ delete crBackdropInflight[id]; /* backdrop is decoration; the stage gradient remains */ });
+}
+function setBackdrop2630(id){ crBackdropWanted = id; crFetchBackdrop(id, true); }
+function prefetchBackdrops2630(){
+  var i = 0;
+  function next(){
+    if(i >= CREATE_REGION_ORDER.length) return;
+    var id = CREATE_REGION_ORDER[i++];
+    crFetchBackdrop(id, false); /* cache + thumbnail only — never steals the displayed backdrop */
+    setTimeout(next, 400);
+  }
+  setTimeout(next, 900);
+}
+
+/* ---------- region carousel ---------- */
+function buildCarousel2630(){
+  var wrap = byId('crCarousel'); if(!wrap) return;
+  wrap.innerHTML = '';
+  CREATE_REGION_ORDER.forEach(function(id){
+    var r = regionById(id), k = KINARI[r.kinari];
+    var card = document.createElement('button');
+    card.type = 'button'; card.className = 'cr-card'; card.setAttribute('data-region', id);
+    card.setAttribute('role', 'option'); card.setAttribute('aria-label', r.name + ', ' + r.affinity);
+    card.innerHTML = '<span class="cr-card-thumb" style="background-color:#' + r.ground.toString(16).padStart(6, '0') + '"></span>' +
+      '<span class="cr-card-name">' + r.name + '</span>' +
+      '<span class="cr-card-aff" style="color:' + k.css + '">' + r.affinity + '</span>';
+    if(crBackdropCache[id]) card.querySelector('.cr-card-thumb').style.backgroundImage = 'url("' + crBackdropCache[id] + '")';
+    card.addEventListener('click', function(){ selectRegion2630(id); });
+    wrap.appendChild(card);
+  });
+  syncCarousel2630();
+}
+function syncCarousel2630(){
+  var wrap = byId('crCarousel'); if(!wrap) return;
+  var sel = null;
+  wrap.querySelectorAll('.cr-card').forEach(function(c){
+    var on = c.getAttribute('data-region') === draft.homeRegion;
+    c.classList.toggle('sel', on);
+    c.setAttribute('aria-selected', on ? 'true' : 'false');
+    if(on) sel = c;
+  });
+  var cap = byId('crRegionCaption');
+  if(cap){
+    var r = getRegion(), k = getKinari();
+    cap.innerHTML = '<b>' + r.name + '</b> · ' + r.affinity + ' — first bond: <b style="color:' + k.css + '">' + k.name + '</b>, the ' + k.species;
+  }
+  return sel;
+}
+function selectRegion2630(id){
+  if(draft.homeRegion !== id){ draft.homeRegion = id; buildAllChoices(); refreshPreview(); }
+  setBackdrop2630(id);
+  if(typeof window.__pvSetGround === 'function') window.__pvSetGround(regionById(id).ground);
+  var sel = syncCarousel2630();
+  if(sel && sel.scrollIntoView) sel.scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
+}
+
+/* ---------- views + wizard ---------- */
+var CR_STEPS = [
+  { id:'skin', title:'Skin Colour' }, { id:'face', title:'Face' },
+  { id:'hairColor', title:'Hair Colour' }, { id:'hairStyle', title:'Hair Style' },
+  { id:'eyeColor', title:'Eye Colour' }, { id:'glasses', title:'Glasses' },
+  { id:'body', title:'Body & Build' }, { id:'outfit', title:'Outfit & Accessory' },
+  { id:'bond', title:'Bond & Begin' }
+];
+var crWizStep = 0;
+function renderWizard2630(){
+  var panels = document.querySelectorAll('#crPanels .cust-panel');
+  panels.forEach(function(p){ p.classList.toggle('wiz-active', p.getAttribute('data-step') === CR_STEPS[crWizStep].id); });
+  var dots = byId('crDots');
+  if(dots){
+    dots.innerHTML = '';
+    CR_STEPS.forEach(function(s, i){
+      var d = document.createElement('span');
+      d.className = 'cr-dot' + (i === crWizStep ? ' on' : (i < crWizStep ? ' done' : ''));
+      dots.appendChild(d);
+    });
+  }
+  var t = byId('crStepTitle');
+  if(t) t.textContent = 'Step ' + (crWizStep + 1) + ' of ' + CR_STEPS.length + ' — ' + CR_STEPS[crWizStep].title;
+  var back = byId('crWizBack'), next = byId('crWizNext');
+  if(back) back.disabled = crWizStep === 0;
+  if(next) next.disabled = crWizStep === CR_STEPS.length - 1;
+}
+function showCreateView2630(v){
+  var main = byId('crMain'), cust = byId('crCustomise'); if(!main || !cust) return;
+  var toCust = (v === 'customise');
+  main.hidden = toCust; cust.hidden = !toCust;
+  if(typeof window.setPvZoom === 'function') window.setPvZoom(toCust ? 1 : 0);
+  if(toCust) renderWizard2630();
+}
+function syncGlasses2630(){
+  var t = byId('glassesToggle'); if(!t) return;
+  t.setAttribute('aria-checked', draft.glasses ? 'true' : 'false');
+  t.classList.toggle('on', !!draft.glasses);
+  var lbl = t.querySelector('.cr-switch-label');
+  if(lbl) lbl.textContent = draft.glasses ? 'On' : 'Off';
+}
+function create2630Init(){
+  var scr = byId('createScreen'); if(scr) scr.style.overflow = 'hidden';
+  crWizStep = 0;
+  buildCarousel2630();
+  showCreateView2630('main');
+  setBackdrop2630(draft.homeRegion);
+  if(typeof window.__pvSetGround === 'function') window.__pvSetGround(regionById(draft.homeRegion).ground);
+  syncGlasses2630();
+  renderWizard2630();
+  prefetchBackdrops2630();
+}
+(function bindCreate2630(){
+  var cust = byId('btnCustomise');
+  if(cust) cust.addEventListener('click', function(){ showCreateView2630('customise'); });
+  var back = byId('btnCustBack');
+  if(back) back.addEventListener('click', function(){ showCreateView2630('main'); });
+  var done = byId('btnDoneCreate');
+  if(done) done.addEventListener('click', function(){ _enterBtn = done; gateEnterWorld(); });
+  var gt = byId('glassesToggle');
+  if(gt) gt.addEventListener('click', function(){ draft.glasses = !draft.glasses; syncGlasses2630(); refreshPreview(); });
+  var wb = byId('crWizBack'), wn = byId('crWizNext');
+  if(wb) wb.addEventListener('click', function(){ if(crWizStep > 0){ crWizStep--; renderWizard2630(); } });
+  if(wn) wn.addEventListener('click', function(){ if(crWizStep < CR_STEPS.length - 1){ crWizStep++; renderWizard2630(); } });
+  var prev = byId('crPrev'), next = byId('crNext'), car = byId('crCarousel');
+  if(prev && car) prev.addEventListener('click', function(){ car.scrollBy({ left:-320, behavior:'smooth' }); });
+  if(next && car) next.addEventListener('click', function(){ car.scrollBy({ left:320, behavior:'smooth' }); });
+})();
+window.__testCreation2630 = function(){
+  return {
+    draft: { name:draft.name, gender:draft.gender, homeRegion:draft.homeRegion, skin:draft.skin,
+             hairColor:draft.hairColor, hairStyle:draft.hairStyle, face:draft.face,
+             eyeColor:draft.eyeColor, glasses:!!draft.glasses, tunic:draft.tunic, body:draft.body },
+    view: (byId('crCustomise') && !byId('crCustomise').hidden) ? 'customise' : 'main',
+    backdrop: crCurrentBackdrop,
+    backdropsLoaded: Object.keys(crBackdropCache),
+    wizardStep: crWizStep,
+    selectRegion: selectRegion2630, showView: showCreateView2630,
+    setStep: function(i){ crWizStep = Math.max(0, Math.min(CR_STEPS.length - 1, i)); renderWizard2630(); }
+  };
+};

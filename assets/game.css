@@ -1231,6 +1231,138 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
 #questMini,.quest-mini{background:var(--glass)}
 #questToggleBtn{background:rgba(11,31,43,.86)}
 
+/* ================= V2.6.30 CHARACTER CREATION REDESIGN =================
+   Full-stage creation: DOM region backdrops behind the transparent 3D
+   preview canvas, parchment-and-gold UI per the approved mock-ups.
+   PC: customise panels float in a right-hand column. Narrow screens:
+   the same panels become a bottom tray stepped through as a wizard. */
+#createScreen.create2630{overflow:hidden!important}
+.create2630 .cr-stage{position:absolute;inset:0;overflow:hidden;background:linear-gradient(180deg,#274b63 0%,#3d6a7a 45%,#20392e 100%)}
+.create2630 .cr-backdrop{position:absolute;inset:0;background-size:cover;background-position:center 38%;opacity:0;transition:opacity .7s ease;pointer-events:none}
+.create2630 #pv3dWrap{position:absolute;inset:0;background:transparent;border-radius:0;overflow:visible}
+.create2630 #pv3d{width:100%;height:100%;display:block;touch-action:none}
+.create2630 .cr-topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:12px 16px;pointer-events:none;z-index:5}
+.create2630 .cr-topbar>*{pointer-events:auto}
+.create2630 .cr-brand{display:flex;align-items:center;gap:9px;font-family:Cinzel,serif;font-size:21px;font-weight:700;color:#f7e7bd;text-shadow:0 2px 10px rgba(0,0,0,.55)}
+.create2630 .cr-brand-star{color:var(--gold2);font-size:24px}
+.create2630 .cr-menu-btn{background:rgba(13,28,24,.72)}
+.create2630 .cr-view{position:absolute;inset:0;pointer-events:none;z-index:4}
+.create2630 .cr-view>*{pointer-events:auto}
+.create2630 .cr-view[hidden]{display:none}
+/* gender toggle — the mock's gold/navy pill */
+.create2630 .cr-gender{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:flex;width:min(500px,74vw);background:rgba(16,32,54,.88);border:1.5px solid var(--gold);border-radius:999px;padding:4px;gap:4px;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.create2630 .cr-gender button{flex:1;border:1px solid transparent;background:transparent;color:#e9eef5;border-radius:999px;padding:9px 10px;font-family:Cinzel,serif;font-size:17px;min-height:44px}
+.create2630 .cr-gender button.sel{background:linear-gradient(180deg,#f2c96b,#d9a441);color:#231806;font-weight:700;border-color:#8a6420}
+.create2630 .cr-status{position:absolute;top:116px;left:50%;transform:translateX(-50%);max-width:88vw;background:rgba(13,28,24,.85);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13.5px;color:var(--ink);text-align:center}
+.create2630 .cr-anim{position:absolute;left:12px;top:46%;display:flex;flex-direction:column;gap:6px}
+.create2630 .cr-anim button{background:rgba(13,28,24,.66);color:var(--ink);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 13px;min-height:36px;font-size:13px}
+.create2630 .cr-anim button.sel{background:var(--gold);color:#231806;border-color:var(--gold);font-weight:700}
+/* bottom block: caption + carousel + customise button */
+.create2630 .cr-bottom{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;gap:9px;padding:26px 12px calc(12px + var(--bottom-pad));background:linear-gradient(180deg,transparent,rgba(6,16,13,.52) 34%);pointer-events:none}
+.create2630 .cr-bottom>*{pointer-events:auto}
+.create2630 .cr-caption{background:rgba(247,239,219,.95);color:#2b2118;border:1.5px solid #b98c3e;border-radius:999px;padding:6px 18px;font-size:14.5px;box-shadow:0 4px 16px rgba(0,0,0,.3);text-align:center;max-width:94vw}
+.create2630 .cr-carousel-wrap{display:flex;align-items:center;gap:8px;width:min(1080px,97vw)}
+.create2630 .cr-arrow{flex:0 0 auto;width:42px;height:42px;border-radius:50%;background:rgba(16,32,54,.9);color:var(--gold2);border:1.5px solid var(--gold);font-size:24px;line-height:1;min-height:42px}
+.create2630 .cr-carousel{flex:1;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding:10px;background:rgba(247,239,219,.94);border:1.5px solid #b98c3e;border-radius:16px;scrollbar-width:none;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.create2630 .cr-carousel::-webkit-scrollbar{display:none}
+.create2630 .cr-card{scroll-snap-align:center;flex:0 0 118px;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:6px;background:#fdf8ec;border:2px solid #cbb27a;border-radius:12px;min-height:0;cursor:pointer}
+.create2630 .cr-card-thumb{display:block;height:62px;border-radius:8px;background-size:cover;background-position:center;background-color:#888}
+.create2630 .cr-card-name{font-family:Cinzel,serif;font-weight:700;color:#22344d;font-size:13.5px;text-align:center;line-height:1.15}
+.create2630 .cr-card-aff{font-size:12px;text-align:center;font-weight:700}
+.create2630 .cr-card.sel{border-color:var(--gold);box-shadow:0 0 0 2px #8a6420,0 0 18px rgba(242,201,107,.8)}
+.create2630 .cr-customise-btn{font-family:Cinzel,serif;font-size:17px;padding:13px 36px;background:linear-gradient(180deg,#f2c96b,#d9a441);color:#231806;border:1.5px solid #8a6420;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+/* customise view */
+.create2630 .cr-namebar{position:absolute;top:54px;left:50%;transform:translateX(-50%);width:min(560px,94vw);background:linear-gradient(180deg,#f7efdb,#efe3c8);border:1.5px solid #b98c3e;border-radius:14px;padding:10px 18px 12px;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.create2630 .cr-namebar .field{font-family:Cinzel,serif;color:#22344d;font-size:17px;margin:0 0 6px}
+.create2630 .cr-namebar input[type=text]{width:100%;background:#fffdf6;color:#2b2118;border:1.5px solid #b98c3e;border-radius:9px;padding:10px 12px;text-align:center;font-size:16px}
+.create2630 .cr-slot-note{font-size:12.5px;color:#6b5a3a;margin-top:5px}
+.create2630 .cr-back-btn{position:absolute;top:58px;left:14px;background:rgba(13,28,24,.72)}
+.create2630 .cr-panels{position:absolute;top:148px;right:14px;bottom:88px;width:min(332px,36vw);overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:2px 4px 2px 2px;scrollbar-width:thin}
+.create2630 .cust-panel{background:linear-gradient(180deg,#f7efdb,#efe3c8);color:#2b2118;border:1.5px solid #b98c3e;border-radius:14px;padding:12px 14px;box-shadow:0 6px 20px rgba(0,0,0,.28)}
+.create2630 .cust-panel h3{font-family:Cinzel,serif;font-size:17px;color:#22344d;margin:0 0 8px}
+.create2630 .cust-panel .field{color:#4a3a20}
+.create2630 .cust-panel .hint{color:#6b5a3a}
+.create2630 .cust-panel .seg button{background:#e9dcbc;color:#2b2118;border-color:#b98c3e}
+.create2630 .cust-panel .seg button.sel{background:var(--gold);color:#231806;border-color:#8a6420}
+.create2630 .cust-panel .choice{background:#fdf8ec;color:#2b2118;border-color:#cbb27a}
+.create2630 .cust-panel .choice small{color:#6b5a3a}
+.create2630 .cust-panel .choice .statline{color:#8a6420}
+.create2630 .cust-panel .choice.sel{background:#f3e3b3;border-color:var(--gold)}
+.create2630 .cust-panel .preview-name{color:#22344d;margin-top:0}
+.create2630 .cust-panel .preview-sub{color:#6b5a3a}
+.create2630 .cust-panel .stat-table td{color:#2b2118;border-top-color:rgba(90,70,30,.25)}
+.create2630 .cust-panel .stat-table td:last-child{color:#22344d}
+.create2630 .cust-panel .bond-note{background:rgba(217,164,65,.16);color:#3d2f16;border-color:#cbb27a}
+.create2630 .cust-panel .bond-note [style*="color:#fff"]{color:#22344d!important}
+.create2630 .cust-panel .bond-note [style*="--gold2"]{color:#8a6420!important}
+.create2630 .cust-panel #kinariCard [style*="color:#fff"]{color:#22344d!important}
+.create2630 .cust-panel .gear-list li{background:#fdf8ec;border-color:#cbb27a}
+.create2630 .cust-panel .gear-list li b{color:#22344d}
+.create2630 .cust-panel .gear-list li span{color:#6b5a3a}
+.create2630 .cust-panel .tut-optin span{color:#3d2f16}
+.create2630 .cust-panel .range-scale{color:#6b5a3a}
+.create2630 .cust-panel .range-val{color:#8a6420}
+/* glasses switch */
+.create2630 .cr-switch{display:inline-flex;align-items:center;gap:10px;background:#e9dcbc;border:1.5px solid #b98c3e;border-radius:999px;padding:5px 14px 5px 5px;min-height:44px}
+.create2630 .cr-switch-knob{width:34px;height:24px;border-radius:999px;background:#8a94a4;position:relative;transition:background .15s;flex:0 0 auto}
+.create2630 .cr-switch-knob::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fdf8ec;transition:left .15s}
+.create2630 .cr-switch.on .cr-switch-knob{background:#2e7f86}
+.create2630 .cr-switch.on .cr-switch-knob::after{left:13px}
+.create2630 .cr-switch-label{font-weight:700;color:#2b2118}
+.create2630 .cr-done{position:absolute;right:14px;bottom:calc(16px + var(--bottom-pad));width:min(332px,36vw);font-family:Cinzel,serif;font-size:17px;padding:13px;background:linear-gradient(180deg,#f2c96b,#d9a441);color:#231806;border:1.5px solid #8a6420;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.create2630 .cr-create-err{position:absolute;right:14px;bottom:calc(70px + var(--bottom-pad));width:min(332px,36vw);text-align:center;background:rgba(247,239,219,.95);border-radius:8px;padding:4px 8px}
+.create2630 .cr-create-err:empty{background:transparent;padding:0}
+.create2630 .cr-wizard{display:none}
+/* ---------- narrow screens: bottom-tray wizard ---------- */
+@media (max-width:899px){
+  .create2630 .cr-brand{font-size:16px}
+  .create2630 .cr-gender{top:50px;width:80vw}
+  .create2630 .cr-gender button{font-size:15px;padding:7px 6px}
+  .create2630 .cr-status{top:102px;font-size:12.5px}
+  .create2630 .cr-anim{display:none}
+  .create2630 .cr-card{flex-basis:97px}
+  .create2630 .cr-card-thumb{height:50px}
+  .create2630 .cr-card-name{font-size:12px}
+  .create2630 .cr-arrow{display:none}
+  .create2630 .cr-namebar{top:92px;padding:6px 12px 7px}
+  .create2630 .cr-namebar input[type=text]{padding:8px 12px;min-height:42px}
+  .create2630 .cr-back-btn{top:50px;bottom:auto;left:10px;padding:8px 12px;min-height:38px;z-index:6}
+  .create2630 .cr-panels{top:auto;left:0;right:0;bottom:calc(178px + var(--bottom-pad));width:auto;max-height:34dvh;overflow-y:auto;padding:0 10px;display:block}
+  .create2630 .cust-panel{display:none}
+  .create2630 .cust-panel.wiz-active{display:block}
+  .create2630 .cr-wizard{display:flex;position:absolute;left:0;right:0;bottom:calc(66px + var(--bottom-pad));flex-direction:column;align-items:center;gap:5px;pointer-events:none}
+  .create2630 .cr-wizard>*{pointer-events:auto}
+  .create2630 .cr-dots{display:flex;gap:7px}
+  .create2630 .cr-dot{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--gold);background:rgba(13,28,24,.5)}
+  .create2630 .cr-dot.done{background:#2e7f86}
+  .create2630 .cr-dot.on{background:var(--gold);box-shadow:0 0 8px rgba(242,201,107,.9)}
+  .create2630 .cr-step-title{background:rgba(247,239,219,.95);color:#22344d;border:1.5px solid #b98c3e;border-radius:999px;padding:4px 16px;font-family:Cinzel,serif;font-weight:700;font-size:14.5px}
+  .create2630 .cr-wiz-btns{display:flex;gap:10px}
+  .create2630 .cr-wiz-btns .btn{min-width:110px}
+  .create2630 .cr-done{left:12px;right:12px;width:auto;bottom:calc(10px + var(--bottom-pad))}
+  .create2630 .cr-create-err{left:12px;right:12px;width:auto;bottom:calc(64px + var(--bottom-pad))}
+}
+@media (max-height:520px) and (min-width:900px){
+  .create2630 .cr-panels{top:118px}
+  .create2630 .cr-namebar{top:44px;padding:6px 14px 8px}
+  .create2630 .cr-gender{top:44px}
+}
+@media (max-height:520px) and (max-width:899px){
+  .create2630 .cr-panels{max-height:29dvh;bottom:calc(168px + var(--bottom-pad))}
+  .create2630 .cr-namebar{top:40px}
+  .create2630 .cr-gender{top:40px}
+}
+
+/* V2.6.30 specificity fix: older #createScreen-scoped rules (glass card,
+   ocean input, navy choices) outrank the class-only rules above, so the
+   parchment panel treatment is re-declared with the ID in scope. */
+#createScreen.create2630 .cust-panel{background:linear-gradient(180deg,#f7efdb,#efe3c8);color:#2b2118;border:1.5px solid #b98c3e}
+#createScreen.create2630 .cr-namebar input[type=text]{background:#fffdf6;color:#2b2118;border-color:#b98c3e}
+#createScreen.create2630 .cust-panel .choice{background:#fdf8ec;color:#2b2118;border-color:#cbb27a}
+#createScreen.create2630 .cust-panel .choice.sel{background:#f3e3b3;border-color:var(--gold)}
+#createScreen.create2630 .cust-panel .seg button{background:#e9dcbc;color:#2b2118;border-color:#b98c3e}
+#createScreen.create2630 .cust-panel .seg button.sel{background:var(--gold);color:#231806;border-color:#8a6420}
+
 /* ---------- V2.6.29: Warband-style campsite character select (PROOF) ----------
    The menu's flat slot list becomes a small 3D campsite: every saved
    Explorer stands around the campfire with their active Kinari, name

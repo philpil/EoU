@@ -17,7 +17,7 @@
 <!-- Three.js is vendored locally (assets/three.min.js) so the whole
      project runs offline from a folder or GitHub Pages — no CDN needed. -->
 <script src="assets/three.min.js?v=2624"></script>
-<link rel="stylesheet" href="assets/game.css?v=2624" />
+<link rel="stylesheet" href="assets/game.css?v=2630" />
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="eou-torn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.09" numOctaves="3" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter><symbol id="eou-ember" viewBox="0 0 48 48"><path fill="#E05B2B" d="M24 2c1 8-8 12-8 21a8.5 8.5 0 0 0 17 0c0-3-1.6-5.2-3.2-7.4C31.6 18.4 34 21.6 34 26a10 10 0 0 1-20 0C14 14 22 10 24 2z"/><path fill="#F2A03D" d="M24 20c.6 4.4-4 6.4-4 10.4a4.2 4.2 0 0 0 8.4 0C28.4 26.4 23.4 24.4 24 20z"/></symbol><symbol id="eou-tide" viewBox="0 0 48 48"><path fill="#2F7FB8" d="M24 3S10 19.6 10 29a14 14 0 0 0 28 0C38 19.6 24 3 24 3z"/><path fill="#7FC4E8" d="M17 30.5c.8 3.4 3.4 5.7 7 6.2-4.6 1.3-9.4-1.4-10.4-5.9-.2-1.1.4-2.2 1.4-2.4 1-.2 1.9.5 2 1.6z"/></symbol><symbol id="eou-verdant" viewBox="0 0 48 48"><path fill="#4E9B47" d="M42 6C24 7 10 16 7 34c-.4 2.4-.8 5.4-2 7 1.8-.4 4-1 6.4-1.4C29 37 40 26 42 6z"/><path fill="none" stroke="#2F6B2C" stroke-width="2.4" stroke-linecap="round" d="M11 37C18 27 28 17 38 10"/></symbol><symbol id="eou-storm" viewBox="0 0 48 48"><path fill="#E9B44C" stroke="#7A4FA3" stroke-width="2.5" stroke-linejoin="round" d="M27 3 11 27h9l-3 18 19-26h-10l4-16z"/></symbol><symbol id="eou-terra" viewBox="0 0 48 48"><path fill="#8A6B4F" d="M2 42 17 13l8 12 6-9 15 26z"/><path fill="#F4EFE6" d="M17 13l5.4 8.1-2.7-1.4-2.5 2-2.4-2.4L12.4 21zM31 16l4.4 7.6-4.4-2.4-3.4 2.6L29.4 19z"/></symbol><symbol id="eou-frost" viewBox="0 0 48 48"><g stroke="#5FA8C9" stroke-width="3.4" stroke-linecap="round"><path d="M24 5v38M6.5 13.5l35 21M41.5 13.5l-35 21"/><path d="M24 5l-5 6M24 5l5 6M24 43l-5-6M24 43l5-6M6.5 13.5l7.6.6M6.5 13.5l.6 7.6M41.5 34.5l-7.6-.6M41.5 34.5l-.6-7.6M41.5 13.5l-7.6.6M41.5 13.5l-.6 7.6M6.5 34.5l7.6-.6M6.5 34.5l.6-7.6"/></g><circle cx="24" cy="24" r="3.4" fill="#BFE6F5"/></symbol><symbol id="eou-gale" viewBox="0 0 48 48"><g fill="none" stroke="#3FA08C" stroke-width="4" stroke-linecap="round"><path d="M8 20h17a6 6 0 1 0-6-6"/><path d="M5 28h24a6.5 6.5 0 1 1-6.5 6.5"/><path d="M12 36h10"/></g></symbol><symbol id="eou-umbral" viewBox="0 0 48 48"><path fill="#5B4390" d="M31.5 3.5A19.5 19.5 0 1 0 45 32 15.5 15.5 0 0 1 31.5 3.5z"/><path fill="#C9A962" d="M36 8l1.3 3.2L40.5 12.5l-3.2 1.3L36 17l-1.3-3.2-3.2-1.3 3.2-1.3z"/></symbol><symbol id="eou-emblem" viewBox="0 0 240 240"><defs>
@@ -94,128 +94,135 @@
   </div>
 </section>
 
-<!-- ================= CHARACTER CREATION ================= -->
-<section id="createScreen" class="screen" aria-label="Character creation">
-  <div class="create-wrap">
-    <div class="create-head">
-      <div>
-        <h2>Create Your Explorer</h2>
-        <p>Every Pathfinder starts somewhere. Choose your home region — and the Kinari who will answer its call.</p>
-      </div>
-      <button class="btn ghost" id="btnBackMenu">← Back to Menu</button>
+<!-- ================= CHARACTER CREATION (V2.6.30 redesign) ================= -->
+<section id="createScreen" class="screen create2630" aria-label="Character creation">
+  <div class="cr-stage" id="crStage">
+    <div class="cr-backdrop" id="crBackdropA" aria-hidden="true"></div>
+    <div class="cr-backdrop" id="crBackdropB" aria-hidden="true"></div>
+    <div id="pv3dWrap">
+      <canvas id="pv3d" aria-label="Live 3D preview of your explorer"></canvas>
     </div>
-    <nav class="editor-tabs" aria-label="Character editor sections">
-      <button type="button" class="editor-tab sel" data-tab="region">🌍 Region &amp; Name</button>
-      <button type="button" class="editor-tab" data-tab="body">🧍 Body</button>
-      <button type="button" class="editor-tab" data-tab="face">🙂 Face</button>
-      <button type="button" class="editor-tab" data-tab="hair">💇 Hair</button>
-      <button type="button" class="editor-tab" data-tab="outfit">👕 Outfit</button>
-      <button type="button" class="editor-tab" data-tab="bond">✦ Bond &amp; Gear</button>
-    </nav>
-    <div class="create-grid">
-      <div>
-        <div class="card editor-panel active" data-panel="region">
-          <h3>Name &amp; Home Region</h3>
-          <p class="hint">Your home region shapes who you are — and which Kinari first bonds with you. Your journey begins at the edge of your home town, in your own region. <span id="createSlotNote"></span></p>
-          <label class="field">Explorer</label>
-          <div class="seg" id="genderRow" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
-          <label class="field" for="charName">Explorer name</label>
-          <input type="text" id="charName" maxlength="18" placeholder="e.g. Kael, Wren, Asha…" autocomplete="off">
-          <div class="err" id="nameErr"></div>
-          <label class="field" style="margin-top:8px">Home region</label>
-          <div class="choice-grid" id="regionRow"></div>
-        </div>
 
-        <div class="card editor-panel" data-panel="body">
-          <h3>Explorer / Pathfinder — Body</h3>
-          <p class="hint">You are an Explorer — a Pathfinder of the Unity Band. Your build shapes your strengths in the wilds, and the sliders fine-tune the model itself.</p>
+    <header class="cr-topbar">
+      <div class="cr-brand"><span class="cr-brand-star" aria-hidden="true">✦</span><span class="cr-brand-name">Echoes of Unity</span></div>
+      <button class="btn ghost cr-menu-btn" id="btnBackMenu" type="button">← Back to Menu</button>
+    </header>
+
+    <!-- ===== MAIN VIEW: gender toggle + region carousel ===== -->
+    <div class="cr-view cr-main" id="crMain">
+      <div class="seg cr-gender" id="genderRow" role="group" aria-label="Choose boy or girl"></div>
+      <p class="pv-model-status cr-status" id="pvModelStatus" role="status" style="display:none"></p>
+      <div class="pv-anim-row cr-anim" role="group" aria-label="Preview animation">
+        <button type="button" data-pvanim="idle" class="sel">Idle</button>
+        <button type="button" data-pvanim="walk">Walk</button>
+        <button type="button" data-pvanim="strike">Strike</button>
+        <button type="button" data-pvanim="gather">Gather</button>
+        <button type="button" data-pvanim="bond">Bond</button>
+      </div>
+      <div class="cr-bottom">
+        <div class="cr-caption" id="crRegionCaption" aria-live="polite"></div>
+        <div class="cr-carousel-wrap">
+          <button class="cr-arrow" id="crPrev" type="button" aria-label="Previous regions">‹</button>
+          <div class="cr-carousel" id="crCarousel" role="listbox" aria-label="Choose your home region"></div>
+          <button class="cr-arrow" id="crNext" type="button" aria-label="More regions">›</button>
+        </div>
+        <button class="btn primary cr-customise-btn" id="btnCustomise" type="button">Customise Character</button>
+      </div>
+    </div>
+
+    <!-- ===== CUSTOMISE VIEW: name + appearance panels / wizard ===== -->
+    <div class="cr-view cr-customise" id="crCustomise" hidden>
+      <div class="cr-namebar">
+        <label class="field" for="charName">Name</label>
+        <input type="text" id="charName" maxlength="18" placeholder="Enter your name" autocomplete="off">
+        <div class="err" id="nameErr"></div>
+        <div class="cr-slot-note" id="createSlotNote"></div>
+      </div>
+      <button class="btn ghost cr-back-btn" id="btnCustBack" type="button">← Back</button>
+
+      <div class="cr-panels" id="crPanels">
+        <div class="card cust-panel" data-step="skin">
+          <h3>Skin Colour</h3>
+          <div class="swatches" id="skinRow"></div>
+        </div>
+        <div class="card cust-panel" data-step="face">
+          <h3>Face</h3>
+          <div class="seg" id="faceRow"></div>
+          <p class="hint">Bright, calm or bold — the set of your explorer's expression.</p>
+        </div>
+        <div class="card cust-panel" data-step="hairColor">
+          <h3>Hair Colour</h3>
+          <div class="swatches" id="hairColorRow"></div>
+        </div>
+        <div class="card cust-panel" data-step="hairStyle">
+          <h3>Hair Style</h3>
+          <div class="seg" id="hairStyleRow"></div>
+        </div>
+        <div class="card cust-panel" data-step="eyeColor">
+          <h3>Eye Colour</h3>
+          <div class="swatches" id="eyeColorRow"></div>
+        </div>
+        <div class="card cust-panel" data-step="glasses">
+          <h3>Glasses</h3>
+          <button type="button" class="cr-switch" id="glassesToggle" role="switch" aria-checked="false" aria-label="Glasses on or off">
+            <span class="cr-switch-knob" aria-hidden="true"></span><span class="cr-switch-label">Off</span>
+          </button>
+        </div>
+        <div class="card cust-panel" data-step="body">
+          <h3>Body &amp; Build</h3>
           <label class="field">Explorer</label>
-          <div class="seg" id="genderRowBody" style="margin-bottom:14px" role="group" aria-label="Choose boy or girl"></div>
+          <div class="seg" id="genderRowBody" style="margin-bottom:12px" role="group" aria-label="Choose boy or girl"></div>
           <label class="field">Body type</label>
           <div class="choice-row" id="bodyRow"></div>
-          <label class="field" for="heightRange" style="margin-top:16px">Height — <span class="range-val" id="heightVal">Average · 100%</span></label>
+          <label class="field" for="heightRange" style="margin-top:14px">Height — <span class="range-val" id="heightVal">Average · 100%</span></label>
           <input type="range" id="heightRange" min="92" max="108" step="1" value="100" aria-label="Character height">
           <div class="range-scale"><span>Shorter</span><span>Taller</span></div>
           <label class="field" for="buildRange" style="margin-top:10px">Build — <span class="range-val" id="buildVal">Average · 100%</span></label>
           <input type="range" id="buildRange" min="85" max="120" step="1" value="100" aria-label="Character build width">
           <div class="range-scale"><span>Leaner</span><span>Broader</span></div>
         </div>
-
-        <div class="card editor-panel fixed-look" data-panel="face">
-          <h3>Face &amp; Skin</h3>
-          <p class="hint">The boy and girl explorers are finished models — their face and skin are part of the model itself, so there are no face or skin-tone swaps. The explorer in the preview is exactly who enters the world.</p>
-          <label class="field">Face</label>
-          <div class="seg" id="faceRow"></div>
-          <label class="field" style="margin-top:14px">Skin tone</label>
-          <div class="swatches" id="skinRow"></div>
-        </div>
-
-        <div class="card editor-panel fixed-look" data-panel="hair">
-          <h3>Hair</h3>
-          <p class="hint">Hair style and colour are part of each finished model — the boy's dark tousled hair and the girl's own style are theirs, and can't be restyled or recoloured.</p>
-          <label class="field">Hair style</label>
-          <div class="seg" id="hairStyleRow" style="margin-bottom:14px"></div>
-          <label class="field">Hair colour</label>
-          <div class="swatches" id="hairColorRow"></div>
-        </div>
-
-        <div class="card editor-panel fixed-look" data-panel="outfit">
+        <div class="card cust-panel" data-step="outfit">
           <h3>Outfit &amp; Accessory</h3>
-          <p class="hint">Each explorer's outfit is part of their finished model — the boy wears his orange tee and cargo shorts, the girl her teal jacket — so there are no outfit colour swaps.</p>
           <label class="field">Outfit colour</label>
           <div class="swatches" id="tunicRow"></div>
-          <label class="field">Accessory</label>
+          <label class="field" style="margin-top:12px">Accessory</label>
           <div class="seg" id="accessoryRow"></div>
-          <p class="hint" style="margin-top:12px">Whatever you wear, the Unity Band stays on your left wrist — its eight segments light as you attune each region's sanctuary.</p>
+          <p class="hint" style="margin-top:10px">Whatever you wear, the Unity Band stays on your left wrist — its eight segments light as you attune each region's sanctuary.</p>
         </div>
-
-        <div class="card editor-panel" data-panel="bond">
-          <h3>Your First Kinari Bond</h3>
-          <p class="hint">A Kinari is not a pet — it is a partner who chooses you back. Your first bond answers the call of your home region, and it is for life.</p>
-          <div id="kinariCard"></div>
-        </div>
-
-        <div class="card editor-panel" data-panel="bond">
-          <h3>Starter Gear &amp; the Unity Band</h3>
-          <p class="hint">Every Explorer sets out with the same trusted kit — and the Unity Band on their wrist, its eight segments dark until each region's sanctuary rekindles them.</p>
+        <div class="card cust-panel" data-step="bond">
+          <h3>Your First Bond</h3>
+          <div class="preview-name" id="pvName">Unnamed Explorer</div>
+          <div class="preview-sub" id="pvSub">Explorer of Embercrag · Bonded to Cinderpup</div>
+          <div class="band-pips" id="pvBand" aria-label="Unity Band segments" style="margin-top:8px"></div>
+          <div id="kinariCard" style="margin-top:10px"></div>
+          <table class="stat-table" style="margin-top:10px">
+            <tr><td>Health</td><td id="stHp">110</td></tr>
+            <tr><td>Attack</td><td id="stAtk">14</td></tr>
+            <tr><td>Defence</td><td id="stDef">7</td></tr>
+            <tr><td>Speed</td><td id="stSpd">10</td></tr>
+            <tr><td>Unity (bond energy)</td><td id="stUnity">60</td></tr>
+          </table>
+          <div class="bond-note" id="bondNote"></div>
+          <h3 style="margin-top:14px">Starter Gear</h3>
           <ul class="gear-list" id="gearList"></ul>
+          <label class="tut-optin" for="tutOptIn">
+            <input type="checkbox" id="tutOptIn" checked>
+            <span><b>Guided tutorial</b> — a step-by-step tour of your home region. You can skip it at any time, and replay it from How to Play.</span>
+          </label>
+          <button class="btn primary" id="btnEnterWorld" type="button" style="width:100%;margin-top:14px">Forge the Bond &amp; Enter Your Home Region</button>
         </div>
       </div>
 
-      <aside class="card preview-card">
-        <div class="preview-stage">
-          <div id="pv3dWrap">
-            <canvas id="pv3d" width="340" height="300" aria-label="Live 3D preview of your explorer"></canvas>
-          </div>
-          <div class="pv-anim-row" role="group" aria-label="Preview animation">
-            <button type="button" data-pvanim="idle" class="sel">Idle</button>
-            <button type="button" data-pvanim="walk">Walk</button>
-            <button type="button" data-pvanim="strike">Strike</button>
-            <button type="button" data-pvanim="gather">Gather</button>
-            <button type="button" data-pvanim="bond">Bond</button>
-          </div>
-          <p class="pv-drag-hint">Live 3D model — drag to turn · this is the character you play</p>
-          <p class="pv-model-status" id="pvModelStatus" role="status" style="display:none"></p>
-          <div class="preview-name" id="pvName">Unnamed Explorer</div>
-          <div class="preview-sub" id="pvSub">Explorer of Greenhollow · Bonded to Leafkit</div>
-          <div class="band-pips" id="pvBand" aria-label="Unity Band segments"></div>
-          <div class="band-pips-label">Unity Band — 8 segments, lit as each region's sanctuary is attuned</div>
+      <div class="cr-wizard" id="crWizard" aria-label="Customise steps">
+        <div class="cr-dots" id="crDots" aria-hidden="true"></div>
+        <div class="cr-step-title" id="crStepTitle">Step 1 of 9 — Skin Colour</div>
+        <div class="cr-wiz-btns">
+          <button class="btn ghost" id="crWizBack" type="button">Back</button>
+          <button class="btn" id="crWizNext" type="button">Next ›</button>
         </div>
-        <table class="stat-table">
-          <tr><td>Health</td><td id="stHp">110</td></tr>
-          <tr><td>Attack</td><td id="stAtk">14</td></tr>
-          <tr><td>Defence</td><td id="stDef">7</td></tr>
-          <tr><td>Speed</td><td id="stSpd">10</td></tr>
-          <tr><td>Unity (bond energy)</td><td id="stUnity">60</td></tr>
-        </table>
-        <div class="bond-note" id="bondNote"></div>
-        <label class="tut-optin" for="tutOptIn">
-          <input type="checkbox" id="tutOptIn" checked>
-          <span><b>Guided tutorial</b> — a step-by-step tour of your home region: moving, the Unity Band, the map, your town, sanctuary and first wild Kinari. You can skip it at any time, and replay it from How to Play.</span>
-        </label>
-        <button class="btn primary" id="btnEnterWorld" style="width:100%;margin-top:16px">Forge the Bond &amp; Enter Your Home Region</button>
-        <div class="err" id="createErr"></div>
-      </aside>
+      </div>
+      <button class="btn primary cr-done" id="btnDoneCreate" type="button">Done</button>
+      <div class="err cr-create-err" id="createErr"></div>
     </div>
   </div>
 </section>
@@ -770,7 +777,7 @@
   </div>
 </div>
 
-<script src="assets/game.js?v=2624"></script>
+<script src="assets/game.js?v=2630"></script>
 
 <script src="assets/sculpt.js?v=2626"></script>
 <script src="assets/humanoids.js?v=2624"></script>
@@ -778,8 +785,8 @@
 
 <script src="assets/terrain-textures.js?v=2624"></script>
 <script src="assets/living-world.js?v=2624"></script>
-<script src="assets/world.js?v=2626"></script>
-<script src="assets/humanoids-v4.js?v=2628"></script>
+<script src="assets/world.js?v=2630"></script>
+<script src="assets/humanoids-v4.js?v=2630"></script>
 <script src="assets/tutorial.js?v=2624"></script>
 <script src="assets/v220.js?v=2624"></script>
 <script src="assets/v6.js?v=2624"></script>

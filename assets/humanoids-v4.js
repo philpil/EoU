@@ -56,14 +56,15 @@ if(window.EoUAssets && EoUAssets.manifest){
    so the GLBs are byte-identical to the V2.6.22 single files. */
 if(window.EoUAssets && EoUAssets.manifest){
   EoUAssets.manifest['humanoid-player-boy-meshy'] = {
-    parts:['assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part1',
-           'assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part2'],
-    label:'Meshy-rigged humanoid player-boy (V2.6.23, chunked)' };
+    parts:['assets/models/humanoid-player-boy-meshy-v2630.glb.b64.part1',
+           'assets/models/humanoid-player-boy-meshy-v2630.glb.b64.part2'],
+    label:'Meshy-rigged humanoid player-boy (V2.6.30, chunked, appearance masks)' };
   EoUAssets.manifest['humanoid-player-girl-meshy'] = {
-    parts:['assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part1',
-           'assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part2',
-           'assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part3'],
-    label:'Meshy-rigged humanoid player-girl (V2.6.23, chunked)' };
+    parts:['assets/models/humanoid-player-girl-meshy-v2630.glb.b64.part1',
+           'assets/models/humanoid-player-girl-meshy-v2630.glb.b64.part2',
+           'assets/models/humanoid-player-girl-meshy-v2630.glb.b64.part3',
+           'assets/models/humanoid-player-girl-meshy-v2630.glb.b64.part4'],
+    label:'Meshy-rigged humanoid player-girl (V2.6.30, chunked, appearance masks + ponytail split)' };
 }
 /* V2.6.27: three Meshy NPCs join the players — the market stallholder
    boy and girl (Phil's reference art, distinct characters) and Elder
@@ -430,7 +431,177 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
     var blob = makeBlobShadow(1.3); blob.position.y = .045;
     group.add(blob); group.userData.v4blob = blob;
   }
+  /* V2.6.30: player-only appearance (tints, glasses, hair pieces) on
+     the Meshy models; NPC Meshy variants are never touched. */
+  if(opts.player && tpl.meshy){
+    try { applyMeshyAppearance(group, model, opts, skin, hairColor, hairStyle, pal.jacket); }
+    catch(e){ if(window.console) console.warn('[V2.6.30 appearance] ' + e.message); }
+  }
   stats.swapped++;
+}
+
+/* ---------- V2.6.30: real appearance on the Meshy player models ----------
+   The v2630 player GLBs carry a COLOR_0 mask (R skin, G hair, B iris;
+   painted face features — brows/mouth/lashes — encoded as a 0.55 band
+   in R). The EoUGLB loader maps COLOR_0 to the 'color' attribute and
+   sets vertexColors=true, so the stock shader would multiply the mask
+   straight into the diffuse. For the PLAYER's Meshy instances only,
+   the material is cloned and its colour step replaced with mask-driven
+   tints: skin tone by ratio against the model's native skin, hair and
+   iris by luminance-preserving colourise, face (bright/calm/bold) by
+   strengthening/softening the feature band. Glasses and hair-style
+   pieces are small props parented to the Head bone. Calibration values
+   were measured from the shipped GLBs' own atlases (offline bake). */
+var MESHY_APP = {
+  boy:  { skinBase:'#f6ccb4', hairBase:'#2c2829', irisBase:'#3d332d',
+          eye:[0.001,0.143,0.152], eyeSpan:0.066, top:0.401, pony:false },
+  girl: { skinBase:'#ecb699', hairBase:'#6f3119', irisBase:'#6c473f',
+          eye:[0.000,0.123,0.102], eyeSpan:0.0715, top:0.362, pony:true }
+};
+function appLum(c){ return 0.299*c.r + 0.587*c.g + 0.114*c.b; }
+function patchMeshyMaterial(mat, app, cal){
+  var m = mat.clone();
+  var skinBase = new THREE.Color(cal.skinBase), hairBase = new THREE.Color(cal.hairBase), irisBase = new THREE.Color(cal.irisBase);
+  var skinT = new THREE.Color(app.skin), hairT = new THREE.Color(app.hairColor), eyeT = new THREE.Color(app.eyeColor);
+  function ratio(t, b){ return Math.min(1.7, Math.max(0.3, t / Math.max(b, 0.02))); }
+  var U = {
+    uSkinRatio: { value: new THREE.Vector3(ratio(skinT.r, skinBase.r), ratio(skinT.g, skinBase.g), ratio(skinT.b, skinBase.b)) },
+    uHairColor: { value: hairT },
+    uHairBaseLum: { value: Math.max(appLum(hairBase), 0.03) },
+    uEyeColor: { value: eyeT },
+    uEyeBaseLum: { value: Math.max(appLum(irisBase), 0.05) },
+    uFaceAmt: { value: app.face === 'bold' ? 0.38 : (app.face === 'calm' ? -0.55 : 0.10) }
+  };
+  m.userData.eouApp = U;
+  m.onBeforeCompile = function(sh){
+    Object.keys(U).forEach(function(k){ sh.uniforms[k] = U[k]; });
+    sh.fragmentShader = ('uniform vec3 uSkinRatio;\nuniform vec3 uHairColor;\nuniform float uHairBaseLum;\nuniform vec3 uEyeColor;\nuniform float uEyeBaseLum;\nuniform float uFaceAmt;\n' + sh.fragmentShader)
+      .replace('#include <color_fragment>', [
+        '{',
+        ' vec3 eouTex = diffuseColor.rgb;',
+        ' float eouLum = dot(eouTex, vec3(0.299, 0.587, 0.114));',
+        ' float skinW = smoothstep(0.78, 0.95, vColor.r);',
+        ' float featW = smoothstep(0.34, 0.48, vColor.r) * (1.0 - smoothstep(0.62, 0.78, vColor.r));',
+        ' vec3 eouCol = mix(eouTex, eouTex * uSkinRatio, skinW);',
+        ' vec3 eouHair = uHairColor * clamp(eouLum / uHairBaseLum, 0.12, 2.8);',
+        ' eouCol = mix(eouCol, eouHair, clamp(vColor.g, 0.0, 1.0));',
+        ' vec3 eouEye = uEyeColor * clamp(eouLum / uEyeBaseLum, 0.10, 2.2);',
+        ' eouCol = mix(eouCol, eouEye, clamp(vColor.b, 0.0, 1.0));',
+        ' eouCol *= (1.0 - uFaceAmt * featW * (1.0 - vColor.b));',
+        ' diffuseColor.rgb = eouCol;',
+        '}'
+      ].join('\n'));
+  };
+  m.customProgramCacheKey = function(){ return 'eou-app2630'; };
+  return m;
+}
+function appPropMat(color, rough){
+  return new THREE.MeshStandardMaterial({ color:color, roughness:(rough == null ? 0.55 : rough), metalness:0.05, envMapIntensity:0.55 });
+}
+function buildGlasses(cal){
+  var g = new THREE.Group();
+  var frame = appPropMat(0x2e2019, 0.35);
+  var lensM = new THREE.MeshStandardMaterial({ color:0xd8eef2, roughness:0.08, metalness:0, transparent:true, opacity:0.14, envMapIntensity:0.8, depthWrite:false });
+  [-1, 1].forEach(function(s){
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(0.0435, 0.0055, 8, 24), frame);
+    rim.scale.set(1.12, 0.82, 1);
+    rim.position.set(s * (cal.eyeSpan + 0.004), 0, 0.004);
+    g.add(rim);
+    var lens = new THREE.Mesh(new THREE.CircleGeometry(0.040, 24), lensM);
+    lens.scale.set(1.12, 0.82, 1);
+    lens.position.copy(rim.position);
+    g.add(lens);
+    var temple = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.007, 0.19), frame);
+    temple.position.set(s * (cal.eyeSpan + 0.046), 0.012, -0.085);
+    g.add(temple);
+  });
+  var bridge = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.006, 0.006), frame);
+  bridge.position.set(0, 0.010, 0.004); g.add(bridge);
+  g.position.set(cal.eye[0], cal.eye[1], cal.eye[2]);
+  return g;
+}
+function buildHairProps(cal, hairMat, capMat){
+  var out = {};
+  var cap = new THREE.Group();
+  var dome = new THREE.Mesh(new THREE.SphereGeometry(0.150, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), capMat);
+  dome.scale.set(1.0, 0.80, 1.06); dome.position.set(0, cal.top - 0.055, -0.008);
+  cap.add(dome);
+  var brim = new THREE.Mesh(new THREE.BoxGeometry(0.150, 0.009, 0.088), capMat);
+  brim.position.set(0, cal.top - 0.085, 0.128); brim.rotation.x = -0.16;
+  cap.add(brim);
+  var btn = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), capMat);
+  btn.position.set(0, cal.top + 0.062, -0.008); cap.add(btn);
+  out.cap = cap;
+  var knot = new THREE.Group();
+  var kb = new THREE.Mesh(new THREE.SphereGeometry(0.053, 14, 10), hairMat);
+  kb.position.set(0, cal.top + 0.034, -0.018); kb.scale.set(1, 0.85, 1); knot.add(kb);
+  var stub = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.020, 0.030, 10), hairMat);
+  stub.position.set(0, cal.top + 0.062, -0.018); knot.add(stub);
+  out.knot = knot;
+  var pony = new THREE.Group();
+  [[0.052, 0.000, -0.118], [0.047, -0.085, -0.148], [0.038, -0.170, -0.162], [0.026, -0.245, -0.160]].forEach(function(sg){
+    var s = new THREE.Mesh(new THREE.SphereGeometry(sg[0], 12, 10), hairMat);
+    s.position.set(0, cal.top + sg[1], sg[2]); s.scale.set(0.82, 1.35, 0.82); pony.add(s);
+  });
+  out.ponytail = pony;
+  var lng = new THREE.Group();
+  [-1, 1].forEach(function(s){
+    var p = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), hairMat);
+    p.scale.set(0.88, 3.6, 0.36); p.position.set(s * 0.058, cal.top - 0.205, -0.118); p.rotation.x = 0.05;
+    lng.add(p);
+  });
+  var sheet = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), hairMat);
+  sheet.scale.set(1.0, 1.85, 0.34); sheet.position.set(0, cal.top - 0.185, -0.128);
+  lng.add(sheet);
+  out.long = lng;
+  return out;
+}
+function applyMeshyAppearance(group, model, opts, skin, hairColor, hairStyle, tunicHex){
+  var app = { skin:skin, hairColor:hairColor, face:(opts && opts.face) || 'bright',
+              eyeColor:'#4a3220', glasses:false, hairStyle:hairStyle };
+  if(typeof window !== 'undefined' && typeof window.__eouAppearance === 'function'){
+    var live = null;
+    try { live = window.__eouAppearance(); } catch(e){ live = null; }
+    if(live){
+      if(live.eyeColor) app.eyeColor = live.eyeColor;
+      app.glasses = !!live.glasses;
+      if(live.face) app.face = live.face;
+      if(live.hairStyle) app.hairStyle = live.hairStyle;
+      if(live.skin) app.skin = live.skin;
+      if(live.hairColor) app.hairColor = live.hairColor;
+    }
+  }
+  var gender = (opts && opts.gender) || 'boy';
+  var cal = MESHY_APP[gender] || MESHY_APP.boy;
+  var ponyMesh = null;
+  model.traverse(function(o){
+    if(o.isMesh){
+      if(/Outline$/.test(o.name)) return; // outline hulls keep their basic material
+      if(o.name === 'ponytail') ponyMesh = o;
+      o.material = patchMeshyMaterial(o.material, app, cal);
+    }
+  });
+  var head = null;
+  model.traverse(function(o){ if(o.isBone && o.name === 'Head') head = o; });
+  if(head){
+    model.updateMatrixWorld(true);
+    var hq = new THREE.Quaternion(); head.getWorldQuaternion(hq); hq.invert();
+    var wrap = new THREE.Group(); wrap.quaternion.copy(hq);
+    head.add(wrap);
+    var glasses = buildGlasses(cal); glasses.visible = !!app.glasses; wrap.add(glasses);
+    var hairMat = appPropMat(new THREE.Color(app.hairColor).getHex(), 0.5);
+    var capMat = appPropMat(tunicHex, 0.8);
+    var props = buildHairProps(cal, hairMat, capMat);
+    Object.keys(props).forEach(function(k){ props[k].visible = false; props[k].traverse(function(x){ x.castShadow = false; }); wrap.add(props[k]); });
+    glasses.traverse(function(x){ x.castShadow = false; });
+    var style = app.hairStyle || 'short';
+    if(style === 'cap') props.cap.visible = true;
+    else if(style === 'knot') props.knot.visible = true;
+    else if(style === 'long') props.long.visible = true;
+    else if(style === 'ponytail' && !cal.pony) props.ponytail.visible = true;
+    if(ponyMesh) ponyMesh.visible = (style === 'ponytail' || style === 'cap');
+    group.userData.v4app = { wrap:wrap, glasses:glasses, props:props, ponyMesh:ponyMesh, hairMat:hairMat, app:app };
+  }
 }
 
 function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){

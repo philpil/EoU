@@ -9362,24 +9362,35 @@ function closeFullMap(){
 // you see in the editor is exactly who walks the continent.
 var pvRenderer=null, pvScene=null, pvCamera=null, pvModel=null, pvClock2=null, pvAnimId=null;
 var pvMode='idle', pvPhase=0, pvRotY=.5, pvDrag=false, pvAction={name:null,t:0,dur:0}, pvRebuildT=null;
+/* V2.6.30: the creation stage is full-screen now — the camera has two
+   framings (main: full body; customise: closer on the face) and lerps
+   between them; the scene background stays transparent so the DOM
+   region backdrops show through the canvas. */
+var pvZoomCur=0, pvZoomTgt=0, pvDisc=null;
+var PV_CAM_A={pos:new THREE.Vector3(0, 1.66, 4.7), look:new THREE.Vector3(0, 1.00, 0)};
+var PV_CAM_B={pos:new THREE.Vector3(0.85, 1.58, 3.9), look:new THREE.Vector3(0.85, 1.36, 0)}; /* x-offset keeps the explorer left of the PC panel column AND clear of the centred name bar; heights are in preview-group units (the model stands ~2.35 tall there) */
+var PV_CAM_BP={pos:new THREE.Vector3(0, 1.5, 5.6), look:new THREE.Vector3(0, 1.42, 0)}; /* portrait customise framing */
+window.setPvZoom=function(z){ pvZoomTgt = z ? 1 : 0; };
+window.__pvSetGround=function(hex){ if(pvDisc) pvDisc.material.color.set(hex); };
 function initPreview3D(){
   var cv=byId('pv3d'); if(!cv) return;
   if(pvRenderer){ updatePreviewModel(); startPvLoop(); return; }
   try{
     pvRenderer=new THREE.WebGLRenderer({canvas:cv, antialias:true, alpha:true});
     pvRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
-    pvRenderer.setSize(cv.clientWidth||340, 300, false);
+    pvRenderer.setSize(cv.clientWidth||340, cv.clientHeight||300, false);
     // V2.6.10: same bright portrait rig as the menu portraits —
     // ACES tone mapping at world exposure, world-sum lights, PMREM
     // bounce and the scenic backdrop (was the same dim stage that
     // made the menu portraits murky).
     if('toneMapping' in pvRenderer){ pvRenderer.toneMapping=THREE.ACESFilmicToneMapping; pvRenderer.toneMappingExposure=1.2; }
     pvScene=new THREE.Scene();
-    pvCamera=new THREE.PerspectiveCamera(38, (cv.clientWidth||340)/300, .1, 50);
-    pvCamera.position.set(0, 1.75, 4.6); pvCamera.lookAt(0, 1.05, 0);
+    pvCamera=new THREE.PerspectiveCamera(38, (cv.clientWidth||340)/Math.max(cv.clientHeight||300,1), .1, 50);
+    pvCamera.position.copy(PV_CAM_A.pos); pvCamera.lookAt(PV_CAM_A.look);
     _portraitRig(pvRenderer, pvScene);
+    pvScene.background=null; // V2.6.30: DOM region backdrop shows through
     var disc=new THREE.Mesh(new THREE.CircleGeometry(1.5, 36), new THREE.MeshLambertMaterial({color:0x7fae62}));
-    disc.rotation.x=-Math.PI/2; pvScene.add(disc);
+    disc.rotation.x=-Math.PI/2; pvScene.add(disc); pvDisc=disc;
     var ringP=new THREE.Mesh(new THREE.TorusGeometry(1.5,.03,8,40), new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x4a3200}));
     ringP.rotation.x=Math.PI/2; ringP.position.y=.01; pvScene.add(ringP);
     var lastX=0;
@@ -9435,10 +9446,34 @@ function startPvLoop(){
   if(pvAnimId || !pvRenderer) return;
   if(!pvClock2) pvClock2=new THREE.Clock();
   pvClock2.getDelta();
+  var _pvLook=new THREE.Vector3().copy(PV_CAM_A.look);
+  var _pvCamBPos=new THREE.Vector3(), _pvCamBLook=new THREE.Vector3();
+  var _pvLastW=0, _pvLastH=0;
   function tick(){
     pvAnimId=requestAnimationFrame(tick);
     if(!byId('createScreen').classList.contains('active')){ pvAnimId=null; return; }
     var dt=Math.min(pvClock2.getDelta(), .05), t=pvClock2.elapsedTime;
+    // V2.6.30: keep the stage fitted to its CSS box, and ease the
+    // camera between the main and customise framings.
+    var cv2=pvRenderer.domElement;
+    if(cv2 && cv2.clientWidth>0 && cv2.clientHeight>0 &&
+       (Math.abs(cv2.clientWidth-_pvLastW)>2 || Math.abs(cv2.clientHeight-_pvLastH)>2)){
+      _pvLastW=cv2.clientWidth; _pvLastH=cv2.clientHeight;
+      pvRenderer.setSize(_pvLastW, _pvLastH, false);
+      pvCamera.aspect=_pvLastW/_pvLastH; pvCamera.updateProjectionMatrix();
+    }
+    pvZoomCur += (pvZoomTgt - pvZoomCur) * Math.min(1, dt*5);
+    if(Math.abs(pvZoomTgt - pvZoomCur) < 0.001) pvZoomCur = pvZoomTgt;
+    /* Portrait stages use their own centred, further-back framing:
+       the narrow aspect shrinks the horizontal view, and the head
+       must clear the name bar at the top. Wide screens offset the
+       explorer left of the panel column instead. */
+    var _pvB = pvCamera.aspect > 1.05 ? PV_CAM_B : PV_CAM_BP;
+    _pvCamBPos.copy(_pvB.pos);
+    _pvCamBLook.copy(_pvB.look);
+    pvCamera.position.lerpVectors(PV_CAM_A.pos, _pvCamBPos, pvZoomCur);
+    _pvLook.lerpVectors(PV_CAM_A.look, _pvCamBLook, pvZoomCur);
+    pvCamera.lookAt(_pvLook);
     if(pvModel){
       if(pvMode==='walk') pvPhase+=phaseForDistance(5.2*dt, 5.2);
       if(pvAction.name){

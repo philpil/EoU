@@ -65,6 +65,32 @@ if(window.EoUAssets && EoUAssets.manifest){
            'assets/models/humanoid-player-girl-meshy-v2624.glb.b64.part3'],
     label:'Meshy-rigged humanoid player-girl (V2.6.23, chunked)' };
 }
+/* V2.6.27: three Meshy NPCs join the players — the market stallholder
+   boy and girl (Phil's reference art, distinct characters) and Elder
+   Kaen. Same delivery pattern as the players: chunked .b64 parts,
+   baked Meshy materials kept, procedural/Blender fallback retained
+   until the template lands. */
+var MESHY_NPC_VARIANTS = ['npc-marketboy-meshy','npc-marketgirl-meshy','hero-kaen-meshy'];
+if(window.EoUAssets && EoUAssets.manifest){
+  EoUAssets.manifest['humanoid-npc-marketboy-meshy'] = {
+    parts:['assets/models/humanoid-npc-marketboy-meshy-v2627.glb.b64.part1',
+           'assets/models/humanoid-npc-marketboy-meshy-v2627.glb.b64.part2',
+           'assets/models/humanoid-npc-marketboy-meshy-v2627.glb.b64.part3'],
+    label:'Meshy-rigged market boy stallholder (V2.6.27, chunked)' };
+  EoUAssets.manifest['humanoid-npc-marketgirl-meshy'] = {
+    parts:['assets/models/humanoid-npc-marketgirl-meshy-v2627.glb.b64.part1',
+           'assets/models/humanoid-npc-marketgirl-meshy-v2627.glb.b64.part2',
+           'assets/models/humanoid-npc-marketgirl-meshy-v2627.glb.b64.part3'],
+    label:'Meshy-rigged market girl stallholder (V2.6.27, chunked)' };
+  EoUAssets.manifest['humanoid-hero-kaen-meshy'] = {
+    parts:['assets/models/humanoid-hero-kaen-meshy-v2627.glb.b64.part1',
+           'assets/models/humanoid-hero-kaen-meshy-v2627.glb.b64.part2',
+           'assets/models/humanoid-hero-kaen-meshy-v2627.glb.b64.part3'],
+    label:'Meshy-rigged Elder Kaen (V2.6.27, chunked)' };
+}
+function isMeshyVariant(variant){
+  return isPlayerVariant(variant) || MESHY_NPC_VARIANTS.indexOf(variant) >= 0;
+}
 var TEX_ZONES = ['jacket','shirt','trousers','boots','hair','pack','leather','dark','apron'];
 var templates = {};   // variant -> {scene, clips} | 'loading' | 'failed'
 var waiters = {};     // variant -> [fn]
@@ -127,7 +153,7 @@ function loadTemplate(variant, attempt){
      stalled texture fetch left the template 'loading' forever and
      the procedural stand-in on screen permanently, with no error.
      Player variants now wait for their GLB only. */
-  var texLoads = isPlayerVariant(variant) ? []
+  var texLoads = isMeshyVariant(variant) ? []
     : TEX_ZONES.concat(['face-bright','face-calm','face-bold']).map(loadTexture);
   return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
     var tpl = res[0];
@@ -143,10 +169,12 @@ function loadTemplate(variant, attempt){
        baked PBR material/texture instead of the zone toon materials
        (honoured in applyVariant). */
     tpl.meshy = (variant === 'player-boy' || variant === 'player-boy-meshy'
-      || variant === 'player-girl' || variant === 'player-girl-meshy');
+      || variant === 'player-girl' || variant === 'player-girl-meshy'
+      || isMeshyVariant(variant));
     /* The Meshy-rig GLBs are authored 1.80 units tall, ours 2.05 — scale
        the Meshy variants up so both stand the same height in game. */
-    if(variant === 'player-boy-meshy' || variant === 'player-girl-meshy')
+    if(variant === 'player-boy-meshy' || variant === 'player-girl-meshy'
+      || isMeshyVariant(variant))
       tpl.heightFix = 2.05/1.80;
     templates[variant] = tpl;
     bgRetries[variant] = 0;
@@ -416,7 +444,16 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
     else variant = 'player-boy-meshy';
   } else if(opts.hero){
     family = window.EoUHumanoid.outfitFor(opts); // palette family only
-    variant = 'hero-' + opts.hero;
+    /* V2.6.27: Elder Kaen is a Meshy character now; other heroes keep
+       their Blender V4 models. */
+    variant = opts.hero === 'kaen' ? 'hero-kaen-meshy' : 'hero-' + opts.hero;
+  } else if(opts.role && opts.role.indexOf('stallkeeper') === 0){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.27: market stallholders are the two Meshy trader characters,
+       assigned deterministically per stall (name includes settlement)
+       so each stall keeps the same keeper across visits. */
+    variant = seedOf(opts.name || '') < 0.5
+      ? 'npc-marketboy-meshy' : 'npc-marketgirl-meshy';
   } else {
     family = window.EoUHumanoid.outfitFor(opts);
     variant = 'npc-' + family;

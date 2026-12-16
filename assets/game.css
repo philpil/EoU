@@ -1230,3 +1230,42 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
 .inv{background:var(--glass)}
 #questMini,.quest-mini{background:var(--glass)}
 #questToggleBtn{background:rgba(11,31,43,.86)}
+
+/* ---------- V2.6.29: Warband-style campsite character select (PROOF) ----------
+   The menu's flat slot list becomes a small 3D campsite: every saved
+   Explorer stands around the campfire with their active Kinari, name
+   plates overhead, a gold ring at the chosen one's feet. The slot
+   cards remain as the side list — same buttons, same handlers — and
+   now also mirror the 3D selection both ways. Paint/layout only in
+   this block; behaviour lives in assets/camp-select.js. */
+#menuScreen .menu-inner{max-width:1180px}
+.camp-layout{display:grid;grid-template-columns:minmax(0,1fr) 348px;gap:20px;align-items:start;text-align:left;margin-top:6px}
+@media(max-width:920px){.camp-layout{grid-template-columns:1fr}}
+.camp-stage-col{min-width:0}
+#campStage{position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(201,169,98,.65);box-shadow:0 10px 34px rgba(11,31,43,.35);aspect-ratio:16/10;background:linear-gradient(180deg,#79b4e0,#dceefb 55%,#f6e3b4)}
+#camp3d{display:block;width:100%;height:100%;touch-action:manipulation}
+#campPlates{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.camp-plate{position:absolute;left:0;top:0;text-align:center;background:rgba(11,31,43,.78);border:1px solid rgba(201,169,98,.55);border-radius:10px;padding:4px 12px 5px;white-space:nowrap;will-change:transform}
+.camp-plate b{display:block;font-family:Cinzel,serif;font-size:16px;color:#fff;line-height:1.15}
+.camp-plate span{display:block;font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--gold2)}
+.camp-plate.sel{background:linear-gradient(180deg,#e7b954,#b9822a);border-color:#f2c96b}
+.camp-plate.sel b{color:#231806}
+.camp-plate.sel span{color:#5A432E}
+.camp-plate.kin{padding:2px 9px 3px;border-radius:8px;background:rgba(11,31,43,.62)}
+.camp-plate.kin b{font-family:inherit;font-size:12.5px;font-weight:800}
+.camp-plate.kin span{font-size:10.5px}
+#campEmpty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;padding:20px;background:rgba(11,31,43,.38)}
+#campEmpty[hidden]{display:none}
+.camp-empty-title{font-family:Cinzel,serif;font-size:24px;color:#fff;margin:0}
+.camp-empty-sub{color:#eef3e6;max-width:38ch;line-height:1.5;margin:0 0 8px;text-shadow:0 1px 8px rgba(11,31,43,.6)}
+.camp-enter{width:100%;margin-top:12px;font-size:19px;padding:14px 20px}
+.camp-hint{color:#2E2417;text-shadow:0 1px 10px rgba(244,239,230,.55);font-size:13.5px;text-align:center;margin:8px 0 0}
+.camp-side .menu-btns{max-width:none;margin:0 auto}
+.camp-side .char-slots{grid-template-columns:1fr;max-width:none}
+.camp-side .char-slot.camp-pick{cursor:pointer}
+.camp-side .char-slot.sel{border-color:#f2c96b;box-shadow:0 0 0 2px rgba(242,201,107,.55),0 6px 18px rgba(11,31,43,.35)}
+@media(max-width:560px){
+  .camp-plate b{font-size:13.5px}
+  .camp-plate span{font-size:10.5px}
+  .camp-plate.kin b{font-size:11px}
+}

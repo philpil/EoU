@@ -62,16 +62,33 @@
     <h1 class="game-title">ECHOES<br>of <em>UNITY</em></h1>
     <p class="tagline">Different by nature · United by bond</p>
     <p class="menu-sub">The land is fractured into eight regions around Crosshaven, and Severance works to keep them apart. Take up the Unity Band, bond with your Kinari, and reconnect the continent — region by region.</p>
-    <div class="menu-btns">
-      <button class="btn primary" id="btnNewGame">Create New Character</button>
-      <button class="btn" id="btnContinue" disabled>Continue</button>
-    </div>
-    <h2 class="char-slots-title">Your Explorers</h2>
-    <div id="charSlots" class="char-slots" aria-label="Character slots"></div>
-    <p class="save-note" id="saveNote">No saved journey yet</p>
-    <div class="menu-btns" style="margin-top:14px">
-      <button class="btn ghost" id="btnWorld">World of Kinari — Regions &amp; Lore</button>
-      <button class="btn ghost" id="btnHow">How to Play</button>
+    <div class="camp-layout">
+      <div class="camp-stage-col">
+        <div id="campStage">
+          <canvas id="camp3d"></canvas>
+          <div id="campPlates" aria-hidden="true"></div>
+          <div id="campEmpty" hidden>
+            <p class="camp-empty-title">The campfire is lit…</p>
+            <p class="camp-empty-sub">No Explorers yet. Create your first character and they will be waiting here, by the fire, with their Kinari.</p>
+            <button class="btn primary" id="btnCampCreate" type="button">Create Your First Explorer</button>
+          </div>
+        </div>
+        <button class="btn primary camp-enter" id="btnCampEnter" type="button" disabled>Enter World</button>
+        <p class="camp-hint" id="campHint">Tap a character by the fire — or a name in the list — to choose your Explorer.</p>
+      </div>
+      <div class="camp-side">
+        <div class="menu-btns">
+          <button class="btn primary" id="btnNewGame">Create New Character</button>
+          <button class="btn" id="btnContinue" disabled>Continue</button>
+        </div>
+        <h2 class="char-slots-title">Your Explorers</h2>
+        <div id="charSlots" class="char-slots" aria-label="Character slots"></div>
+        <p class="save-note" id="saveNote">No saved journey yet</p>
+        <div class="menu-btns" style="margin-top:14px">
+          <button class="btn ghost" id="btnWorld">World of Kinari — Regions &amp; Lore</button>
+          <button class="btn ghost" id="btnHow">How to Play</button>
+        </div>
+      </div>
     </div>
     <p class="menu-foot">Prototype build · Continent 1: <b>Crosshaven &amp; the eight regions</b> · Every journey begins in your <b>home region</b><br>Runs in the browser with WebGL — no install needed.</p>
   </div>
@@ -786,6 +803,7 @@
 <script src="assets/castle-v4.js?v=2624"></script>
 <script src="assets/ports-v4.js?v=2624"></script>
 <script src="assets/fullscreen.js?v=2624"></script>
+<script src="assets/camp-select.js?v=2629"></script>
 <script>
 /* Logo loader: Phil's crest + favicon ship base64-encoded (.png.b64, the
    same text-only pattern as the .glb.b64 models) because the GitHub write

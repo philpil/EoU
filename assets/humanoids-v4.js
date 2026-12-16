@@ -71,7 +71,37 @@ if(window.EoUAssets && EoUAssets.manifest){
    Kaen. Same delivery pattern as the players: chunked .b64 parts,
    baked Meshy materials kept, procedural/Blender fallback retained
    until the template lands. */
-var MESHY_NPC_VARIANTS = ['npc-marketboy-meshy','npc-marketgirl-meshy','hero-kaen-meshy'];
+var MESHY_NPC_VARIANTS = ['npc-marketboy-meshy','npc-marketgirl-meshy','hero-kaen-meshy',
+  'npc-tila-meshy','npc-sella-meshy','npc-keeper-meshy','npc-herald-meshy',
+  'hero-chairman-meshy','npc-fen-meshy','npc-pell-meshy','npc-mira-meshy',
+  'npc-joren-meshy','npc-alba-meshy','npc-fenwick-meshy','npc-tamsin-meshy',
+  'npc-wren-meshy','npc-rurik-meshy','npc-nia-meshy','npc-cole-meshy',
+  'npc-haldor-meshy','npc-petra-meshy'];
+/* V2.6.31: the 18 named NPCs are Meshy characters too, routed by their
+   exact in-game name (opts.name) ahead of the family/hero routing, so
+   each named NPC keeps its existing identity, position and dialogue —
+   only the body changes. The Chairman arrives via opts.hero='chairman'
+   but is caught here by name first. */
+var NAMED_MESHY_NPCS = {
+  'Warden Tila':'npc-tila-meshy',
+  'Sella the Herbalist':'npc-sella-meshy',
+  'Crosshaven Keeper':'npc-keeper-meshy',
+  'Unity Trials Herald':'npc-herald-meshy',
+  'The Chairman':'hero-chairman-meshy',
+  'Scout Fen':'npc-fen-meshy',
+  'Pell the Cartographer':'npc-pell-meshy',
+  'Mira the Trader':'npc-mira-meshy',
+  'Joren the Scout':'npc-joren-meshy',
+  'Sister Alba':'npc-alba-meshy',
+  'Old Fenwick':'npc-fenwick-meshy',
+  'Tamsin the Bard':'npc-tamsin-meshy',
+  'Wren the Courier':'npc-wren-meshy',
+  'Rurik the Smith':'npc-rurik-meshy',
+  'Nia the Fisher':'npc-nia-meshy',
+  'Brother Cole':'npc-cole-meshy',
+  'Haldor the Pilgrim':'npc-haldor-meshy',
+  'Petra the Herbalist':'npc-petra-meshy'
+};
 if(window.EoUAssets && EoUAssets.manifest){
   EoUAssets.manifest['humanoid-npc-marketboy-meshy'] = {
     parts:['assets/models/humanoid-npc-marketboy-meshy-v2627.glb.b64.part1',
@@ -88,6 +118,23 @@ if(window.EoUAssets && EoUAssets.manifest){
            'assets/models/humanoid-hero-kaen-meshy-v2628.glb.b64.part2',
            'assets/models/humanoid-hero-kaen-meshy-v2628.glb.b64.part3'],
     label:'Meshy-rigged Elder Kaen (V2.6.28, chunked)' };
+  /* V2.6.31: the 18 named NPCs, same chunked delivery pattern. The 7
+     caped NPCs (tila/fen/joren/alba/fenwick/wren/haldor) carry their
+     cape as a separate spine-weighted mesh inside the same GLB, and
+     Haldor's staff is a rigid hand-bone prop inside his GLB. */
+  ['tila','sella','keeper','herald','fen','pell','mira','joren','alba',
+   'fenwick','tamsin','wren','rurik','nia','cole','haldor','petra'].forEach(function(s){
+    EoUAssets.manifest['humanoid-npc-'+s+'-meshy'] = {
+      parts:['assets/models/humanoid-npc-'+s+'-meshy-v2631.glb.b64.part1',
+             'assets/models/humanoid-npc-'+s+'-meshy-v2631.glb.b64.part2',
+             'assets/models/humanoid-npc-'+s+'-meshy-v2631.glb.b64.part3'],
+      label:'Meshy-rigged named NPC '+s+' (V2.6.31, chunked)' };
+  });
+  EoUAssets.manifest['humanoid-hero-chairman-meshy'] = {
+    parts:['assets/models/humanoid-hero-chairman-meshy-v2631.glb.b64.part1',
+           'assets/models/humanoid-hero-chairman-meshy-v2631.glb.b64.part2',
+           'assets/models/humanoid-hero-chairman-meshy-v2631.glb.b64.part3'],
+    label:'Meshy-rigged The Chairman (V2.6.31, chunked)' };
 }
 function isMeshyVariant(variant){
   return isPlayerVariant(variant) || MESHY_NPC_VARIANTS.indexOf(variant) >= 0;
@@ -613,6 +660,10 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
     if(opts.gender === 'girl')
       variant = 'player-girl-meshy';
     else variant = 'player-boy-meshy';
+  } else if(opts.name && NAMED_MESHY_NPCS[opts.name]){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.31: named NPCs are Meshy characters, routed by exact name. */
+    variant = NAMED_MESHY_NPCS[opts.name];
   } else if(opts.hero){
     family = window.EoUHumanoid.outfitFor(opts); // palette family only
     /* V2.6.27: Elder Kaen is a Meshy character now; other heroes keep

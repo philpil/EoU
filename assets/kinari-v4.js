@@ -351,7 +351,7 @@ updateKinariGait = function(mesh, dt, t){
     var __kdx = mesh.position.x - playerMesh.position.x, __kdz = mesh.position.z - playerMesh.position.z;
     var __kd2 = __kdx*__kdx + __kdz*__kdz;
     if(__kd2 < 1600){ va.mixer.update(__kdt); }
-    else if(__kd2 < 14400){
+    else if(__kd2 < 10000){ /* perf candidate: freeze radius aligned to Phil's ~100 m (was 120 m) */
       va.__mixAcc = (va.__mixAcc || 0) + __kdt;
       if(va.__mixAcc >= .1){ va.mixer.update(va.__mixAcc); va.__mixAcc = 0; }
     }

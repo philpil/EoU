@@ -739,7 +739,7 @@ window.animateHumanoid = function(mesh, dt, o){
       var __pdx = mesh.position.x - playerMesh.position.x, __pdz = mesh.position.z - playerMesh.position.z;
       var __pd2 = __pdx*__pdx + __pdz*__pdz;
       if(__pd2 < 1600){ va.mixer.update(__mdt); }
-      else if(__pd2 < 14400){
+      else if(__pd2 < 10000){ /* perf candidate: 10 Hz band now ends at Phil's ~100 m freeze radius (was 120 m) */
         va.__mixAcc = (va.__mixAcc || 0) + __mdt;
         if(va.__mixAcc >= .1){ va.mixer.update(va.__mixAcc); va.__mixAcc = 0; }
       }
@@ -757,6 +757,37 @@ window.animateHumanoid = function(mesh, dt, o){
     }
     va.outlines.forEach(function(h){ h.visible = show; });
     if(show) stats.outlines++;
+    /* PERF CANDIDATE (Phil's spec, 2026-12-17) — distance discipline for
+       world NPCs, evaluated on this same 2 Hz tick:
+       · beyond ~100 m the NPC is not rendered at all (visible=false);
+         hysteresis hide >105 m / show <95 m prevents boundary flicker.
+         Only visibility this block set (va.__culled) is ever restored, so
+         other systems' visibility (stallholder hours, quest states) is
+         never overridden.
+       · beyond ~45 m the NPC stops casting shadows (shadow-pass LOD);
+         hysteresis off >45 m / on <40 m.
+       Guards: never the player, never when there is no player (menus /
+       creation preview), and only for meshes that live in the main
+       world scene (previews/portraits use separate scenes). */
+    if(!va.isPlayer && typeof playerMesh !== 'undefined' && playerMesh && mesh !== playerMesh
+       && typeof scene !== 'undefined' && scene){
+      var anc = mesh, inWorld = false;
+      while(anc){ if(anc === scene){ inWorld = true; break; } anc = anc.parent; }
+      if(inWorld){
+        var cdx = mesh.position.x - playerMesh.position.x;
+        var cdz = mesh.position.z - playerMesh.position.z;
+        var cd2 = cdx*cdx + cdz*cdz;
+        if(va.__culled){ if(cd2 < 9025){ mesh.visible = true; va.__culled = false; } }
+        else if(cd2 > 11025){ mesh.visible = false; va.__culled = true; }
+        var wantShadow = (va.__shadowOn === false) ? (cd2 < 1600) : (cd2 < 2025);
+        if(va.__shadowOn !== wantShadow){
+          va.__shadowOn = wantShadow;
+          mesh.traverse(function(x){
+            if(x.isMesh && !/Outline$/.test(x.name || '')) x.castShadow = wantShadow;
+          });
+        }
+      }
+    }
   }
 };
 

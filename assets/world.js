@@ -2423,6 +2423,9 @@ function deckY(x, z){
   // Harbour docks — two wooden jetties on Crosshaven's south shore
   if(Math.abs(x+18)<=1.6 && Math.abs(z-198)<=10 && 0.475>best) best=0.475;
   if(Math.abs(x-21)<=1.6 && Math.abs(z-195)<=8 && 0.475>best) best=0.475;
+  // V2.6.35: flight dock decks + stair ramps (flight-dock-v4.js
+  // registers window.__dockDeckY once the docks are placed).
+  if(window.__dockDeckY){ var dk=window.__dockDeckY(x, z); if(dk>best) best=dk; }
   return best;
 }
 function standY(x, z){
@@ -11971,7 +11974,7 @@ function buildBatch4World(){
     var kl=labelSprite(f.keeper,'#bfe8ff',6.5); kl.position.y=2.7; m.add(kl);
     scene.add(m);
     npcs.push({mesh:m,name:f.keeper,role:'flightkeeper',flightId:f.id,region:f.region,x:kd[0],z:kd[1]});
-    colliders.push({x:kd[0],z:kd[1],r:.8});
+    colliders.push({x:kd[0],z:kd[1],r:.8,flightId:f.id,kind:'flightkeeper'});
     window.__b4Interact.push({x:f.x,z:f.z,kind:'flight',ref:f,icon:'🕊',
       label:function(){ return 'Flight network'; },
       sub:function(){ return f.name+' — 12 silver coins, express double'; }});

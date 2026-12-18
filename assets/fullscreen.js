@@ -45,7 +45,7 @@ function firstGesture(){
 doc.addEventListener('click',function(e){
   var t=e.target;
   if(!t||!t.closest) return;
-  if(t.closest('#btnEnterWorld,#btnContinue,.char-continue')) firstGesture();
+  if(t.closest('#btnEnterWorld,#btnCampEnter')) firstGesture();
 },true);
 function refreshBtn(){
   var b=doc.getElementById('bmFullscreen'); if(!b) return;

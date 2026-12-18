@@ -1,5 +1,7 @@
 /* ============================================================
-   Echoes of Unity — V2.6.29 campsite character select (PROOF)
+   Echoes of Unity — campsite character select
+   (V2.6.29 original; V2.6.47 full-screen layout, 10 slots,
+   face-forward Kinari, phone plate rules, flash-fix merge)
    assets/camp-select.js (loaded last, after world.js et al.)
 
    The main menu's flat slot list becomes a small 3D campsite in
@@ -34,7 +36,8 @@ var cv = null, renderer = null, scene = null, camera = null, clock = null;
 var animId = null, inited = false, failed = false;
 var chars = [];              // one entry per occupied slot, in slot order
 var hitProxies = [];
-var selectedSlot = null, lastSig = '__none__';
+var selectedSlot = null, lastSig = '__none__', lastCentredSlot = null;
+var lastPortraitPhone = null, lastPlateSlot = null;
 var flameCones = [], fireLight = null, glow = null;
 var embers = null, emberVel = null;
 var selRing = null;
@@ -75,7 +78,12 @@ function slotTunicHex(sv, d){
   return new THREE.Color(d.tunic).getHex();
 }
 function slotOptsOf(sv, d){
-  var o = { face:d.face, height:d.height, build:d.build, gender:d.gender, player:true };
+  /* hideStandinUntilReady (V2.6.45 flash fix, merged in V2.6.47): the
+     campsite is a display screen — never flash the procedural stand-in
+     before the real Meshy explorer model lands; the character simply
+     appears when its model is ready (and the stand-in still shows if
+     the model genuinely fails to load). */
+  var o = { face:d.face, height:d.height, build:d.build, gender:d.gender, player:true, hideStandinUntilReady:true };
   try {
     if(sv.player && sv.player.equipment && typeof equipmentDef === 'function'){
       var tr = equipmentDef(sv.player.equipment.trousers),
@@ -297,7 +305,83 @@ function buildFire(){
 }
 
 /* ---------- characters ---------- */
-var ARC = { 1:[0], 2:[-.55, .55], 3:[-.95, 0, .95], 4:[-1.15, -.4, .4, 1.15] };
+/* Camp arc (V2.6.47, Phil's 10-slot spec): up to 10 Explorers stand
+   around the fire on a single arc that widens and steps back as the
+   headcount grows. The SELECTED Explorer always holds the centre spot
+   (angle 0 — front of the arc, nearest the fire); the others fill
+   outward alternately (previous slot, next slot, …) in slot order.
+   layoutCamp() assigns TARGET positions/rotations and the tick eases
+   everyone toward them, so changing selection glides the camp into
+   its new arrangement instead of rebuilding the scene. */
+function arcSpots(n){
+  var step = n <= 2 ? .62 : n === 3 ? .95 : n === 4 ? .62 : n === 5 ? .55
+           : n === 6 ? .48 : n === 7 ? .43 : n === 8 ? .39 : n === 9 ? .36 : .33;
+  if(n > 2) step = Math.min(step, 1.25 / Math.ceil((n - 1) / 2)); // outermost stays beside the fire, never past it
+  var R = 4.35 + Math.max(0, n - 4) * .2;
+  var prio = [0], k = 1;
+  while(prio.length < n){ prio.push(-step * k); if(prio.length < n) prio.push(step * k); k++; }
+  return prio.map(function(a){ return { a:a, R:R }; });
+}
+function kinSpotFor(x, z){
+  var inw = Math.hypot(x, z) || 1;
+  return { x: x - (x / inw) * .55 - (z / inw) * .95, z: z - (z / inw) * .55 + (x / inw) * .95 };
+}
+function angDelta(a, b){
+  var d = (b - a) % (Math.PI * 2);
+  if(d > Math.PI) d -= Math.PI * 2;
+  if(d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+var layoutStart = 0;
+function layoutNow(){ return (typeof performance !== 'undefined' ? performance.now() : Date.now()); }
+function layoutCamp(){
+  if(!chars.length) return;
+  var n = chars.length, spots = arcSpots(n), selIdx = 0, i;
+  for(i = 0; i < n; i++) if(chars[i].slot === selectedSlot){ selIdx = i; break; }
+  var order = [chars[selIdx]], l = selIdx - 1, r = selIdx + 1;
+  while(order.length < n){
+    if(l >= 0) order.push(chars[l--]);
+    if(order.length < n && r < n) order.push(chars[r++]);
+  }
+  order.forEach(function(c, i){
+    var s = spots[Math.min(i, spots.length - 1)];
+    c.tx = Math.sin(s.a) * s.R; c.tz = -Math.cos(s.a) * s.R + .35;
+    c.tRotY = faceAngle(c.tx, c.tz);
+    if(c.kinari){
+      var ks = kinSpotFor(c.tx, c.tz);
+      c.kinTX = ks.x; c.kinTZ = ks.z;
+      /* Kinari rigs face +X, humanoids +Z — the −90° offset turns camp
+         companions to face the viewer instead of standing in profile
+         (Phil, 2026-12-18; same contract for every camp companion). */
+      c.kinTRotY = faceAngle(ks.x, ks.z) - Math.PI / 2;
+    }
+  });
+  /* The glide is wall-clock based (850 ms ease-out), so it completes
+     in real time even where frames are slow: record where everyone
+     currently stands and let the tick interpolate from there. */
+  layoutStart = layoutNow();
+  chars.forEach(function(c){
+    c.fx = c.group.position.x; c.fz = c.group.position.z; c.fRotY = c.group.rotation.y;
+    if(c.kinari){ c.kinFx = c.kinari.position.x; c.kinFz = c.kinari.position.z; c.kinFRotY = c.kinari.rotation.y; }
+  });
+}
+function snapCampLayout(){
+  chars.forEach(function(c){
+    if(c.tx === undefined) return;
+    c.group.position.set(c.tx, 0, c.tz);
+    c.group.rotation.y = c.tRotY;
+    c.x = c.tx; c.z = c.tz;
+    c.fx = c.tx; c.fz = c.tz; c.fRotY = c.tRotY;
+    if(c.proxy) c.proxy.position.set(c.tx, 1.15, c.tz);
+    if(c.kinari){
+      c.kinari.position.set(c.kinTX, 0, c.kinTZ);
+      c.kinari.rotation.y = c.kinTRotY;
+      c.kinX = c.kinTX; c.kinZ = c.kinTZ;
+      c.kinFx = c.kinTX; c.kinFz = c.kinTZ; c.kinFRotY = c.kinTRotY;
+    }
+  });
+  layoutStart = layoutNow() - 1000; // glide already complete
+}
 function disposeGroup(root){
   if(typeof _disposeGroup === 'function'){ _disposeGroup(root); return; }
   root.traverse(function(o){
@@ -325,11 +409,9 @@ function buildChars(force){
   if(!force && sig === lastSig){ updateSelUI(); return; }
   lastSig = sig;
   clearChars();
-  var angles = ARC[Math.max(1, Math.min(4, profiles.length))] || ARC[4];
   profiles.forEach(function(p, idx){
     var sv = p.sv, d = slotDraftOf(sv);
-    var a = angles[Math.min(idx, angles.length - 1)], R = 4.35;
-    var x = Math.sin(a) * R, z = -Math.cos(a) * R + .35;
+    var x = 0, z = -4; // provisional — layoutCamp() assigns the real spot below
     var grp = null;
     try {
       grp = humanoid(new THREE.Color(d.skin).getHex(), slotTunicHex(sv, d),
@@ -356,11 +438,9 @@ function buildChars(force){
     if(act && typeof makeKinariMesh === 'function'){
       try {
         var kin = makeKinariMesh(KINARI[act.species]);
-        var inw = Math.hypot(x, z) || 1;
-        var kx = x - (x / inw) * .55 - (z / inw) * .95;
-        var kz = z - (z / inw) * .55 + (x / inw) * .95;
+        var ks0 = kinSpotFor(x, z), kx = ks0.x, kz = ks0.z;
         kin.position.set(kx, 0, kz);
-        kin.rotation.y = faceAngle(kx, kz);
+        kin.rotation.y = faceAngle(kx, kz) - Math.PI / 2; // face the viewer, not profile (see layoutCamp)
         scene.add(kin);
         try { if(typeof enableShadows === 'function') enableShadows(kin); } catch(e){}
         var kb = new THREE.Box3().setFromObject(kin);
@@ -383,6 +463,8 @@ function buildChars(force){
     chars.push(entry);
   });
   if(!charBySlot(selectedSlot)) selectedSlot = defaultSlot(profiles);
+  layoutCamp();
+  snapCampLayout();
   measurePlates();
   updateSelUI();
 }
@@ -391,6 +473,7 @@ function buildChars(force){
 function campSelect(slot){
   if(typeof readSlot !== 'function' || !readSlot(slot)) return;
   selectedSlot = slot;
+  layoutCamp(); // the newly selected Explorer glides to the centre spot
   updateSelUI();
 }
 function updateSelUI(){
@@ -400,6 +483,14 @@ function updateSelUI(){
   });
   chars.forEach(function(c){ c.plateEl.classList.toggle('sel', c.slot === selectedSlot); });
   var sel = charBySlot(selectedSlot);
+  // keep the selected card in view in the scrollable Explorers list/strip
+  if(sel && sel.slot !== lastCentredSlot){
+    lastCentredSlot = sel.slot;
+    var card = document.querySelector('#charSlots .char-slot[data-slot-card="' + sel.slot + '"]');
+    if(card && card.scrollIntoView){
+      try { card.scrollIntoView({ behavior:'smooth', block:'nearest', inline:'center' }); } catch(e){}
+    }
+  }
   if(selRing) selRing.visible = !!sel;
   var b = el('btnCampEnter');
   if(b){
@@ -463,10 +554,10 @@ function init(){
   resize();
 }
 function frameForSize(){
-  // The stage is always 16:10, but on a portrait phone it is only
-  // ~360 CSS px wide: at the desktop framing the Explorers shrink
-  // to figurines and their HTML name plates collide. Move the
-  // camera in on narrow stages so the arc spreads across the
+  // V2.6.47: the stage is the full viewport. On a portrait phone it
+  // is only ~360 CSS px wide: at the desktop framing the Explorers
+  // shrink to figurines and their HTML name plates collide. Move
+  // the camera in on narrow stages so the arc spreads across the
   // frame and the plates separate.
   var st = el('campStage');
   var w = (st && st.clientWidth) || 800;
@@ -514,6 +605,20 @@ function measurePlates(){
 function updatePlates(){
   var w = cv.clientWidth, h = cv.clientHeight;
   if(!w || !h) return;
+  /* Phone portrait (V2.6.47, Phil's declutter): ONLY the selected
+     Explorer's plate and their Kinari's plate show — the other
+     Explorers are off-frame in portrait, so their plates were pure
+     noise and could overlap the selected one. Desktop (and landscape)
+     keeps a plate for every visible Explorer. */
+  var portraitPhone = w < 620 && h > w;
+  if(portraitPhone !== lastPortraitPhone || selectedSlot !== lastPlateSlot){
+    lastPortraitPhone = portraitPhone; lastPlateSlot = selectedSlot;
+    chars.forEach(function(c){
+      var show = !portraitPhone || c.slot === selectedSlot;
+      c.plateEl.style.display = show ? '' : 'none';
+      if(c.kinPlateEl) c.kinPlateEl.style.display = show ? '' : 'none';
+    });
+  }
   chars.forEach(function(c){
     placePlate(c.plateEl, c.x, c.plateY, c.z, w, h, c.plateW);
     if(c.kinPlateEl) placePlate(c.kinPlateEl, c.kinX, c.kinPlateY, c.kinZ, w, h, c.kinPlateW);
@@ -530,6 +635,22 @@ function tick(){
   camera.lookAt(CAM.lx, camFrame.ly, CAM.lz);
   for(var i = 0; i < chars.length; i++){
     var c = chars[i];
+    if(c.tx !== undefined){
+      // glide toward the layout target over 850 ms of wall-clock time
+      // (selection changes rearrange the camp, V2.6.47)
+      var p5 = Math.min(1, (layoutNow() - layoutStart) / 850);
+      var e5 = 1 - Math.pow(1 - p5, 3), gp = c.group.position;
+      gp.x = c.fx + (c.tx - c.fx) * e5; gp.z = c.fz + (c.tz - c.fz) * e5;
+      c.group.rotation.y = c.fRotY + angDelta(c.fRotY, c.tRotY) * e5;
+      c.x = gp.x; c.z = gp.z;
+      if(c.proxy){ c.proxy.position.x = gp.x; c.proxy.position.z = gp.z; }
+      if(c.kinari){
+        var kp = c.kinari.position;
+        kp.x = c.kinFx + (c.kinTX - c.kinFx) * e5; kp.z = c.kinFz + (c.kinTZ - c.kinFz) * e5;
+        c.kinari.rotation.y = c.kinFRotY + angDelta(c.kinFRotY, c.kinTRotY) * e5;
+        c.kinX = kp.x; c.kinZ = kp.z;
+      }
+    }
     if(typeof animateHumanoid === 'function')
       animateHumanoid(c.group, dt, { time:t, move:0, phase:0, speed:0, action:null, seed:c.seed });
     if(c.kinari && typeof updateKinariGait === 'function')
@@ -608,6 +729,30 @@ if(createBtn) createBtn.addEventListener('click', function(){
   if(typeof closeModals === 'function') closeModals();
   if(typeof requestNewJourney === 'function') requestNewJourney();
 });
+/* Phone Menu pill (V2.6.47): on phone the tagline, Regions & Lore and
+   How to Play live behind this one pill (Phil's decluttered rev 2).
+   The popover buttons simply click the real desktop buttons, so the
+   modal behaviour stays single-sourced in game.js. */
+var menuBtn = el('btnMenuPhone'), menuPop = el('menuPop');
+function closeMenuPop(){
+  if(menuPop) menuPop.hidden = true;
+  if(menuBtn) menuBtn.setAttribute('aria-expanded', 'false');
+}
+if(menuBtn && menuPop){
+  menuBtn.addEventListener('click', function(e){
+    e.stopPropagation();
+    var open = menuPop.hidden;
+    menuPop.hidden = !open;
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.addEventListener('click', function(e){
+    if(!menuPop.hidden && !menuPop.contains(e.target) && !menuBtn.contains(e.target)) closeMenuPop();
+  });
+  [['btnWorldP', 'btnWorld'], ['btnHowP', 'btnHow']].forEach(function(pair){
+    var b = el(pair[0]), src = el(pair[1]);
+    if(b && src) b.addEventListener('click', function(){ closeMenuPop(); src.click(); });
+  });
+}
 window.addEventListener('resize', function(){ if(inited && menuActive()) resize(); });
 
 if(typeof showScreen === 'function'){
@@ -615,7 +760,7 @@ if(typeof showScreen === 'function'){
   showScreen = function(id){
     _showScreen(id);
     if(id === 'menuScreen'){ campRefresh(); campStart(); }
-    else campStop();
+    else { campStop(); closeMenuPop(); }
   };
 }
 if(typeof refreshMenuSaveUI === 'function'){
@@ -641,6 +786,8 @@ window.EoUCamp = {
     return { chars:chars.length, selected:selectedSlot,
       slots:chars.map(function(c){ return c.slot; }),
       kinari:chars.map(function(c){ return !!c.kinari; }),
+      positions:chars.map(function(c){ return { slot:c.slot, x:+c.x.toFixed(2), z:+c.z.toFixed(2),
+        rot:+c.group.rotation.y.toFixed(3), kinRot:(c.kinari ? +c.kinari.rotation.y.toFixed(3) : null) }; }),
       calls:(renderer && renderer.info) ? renderer.info.render.calls : 0,
       tris:(renderer && renderer.info) ? renderer.info.render.triangles : 0,
       running:!!animId, failed:failed };

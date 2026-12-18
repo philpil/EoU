@@ -417,23 +417,14 @@ function showSavedIndicator(){
 }
 function refreshMenuSaveUI(){
   migrateLegacySave();
-  var meta = slotMeta();
-  var last = (meta.lastSlot && readSlot(meta.lastSlot)) ? meta.lastSlot : null;
-  if(!last){ for(var i=1;i<=SLOT_COUNT;i++) if(readSlot(i)){ last = i; break; } }
-  var cont = byId('btnContinue'), note = byId('saveNote');
-  if(cont){
-    if(last){
-      var ls = readSlot(last);
-      cont.disabled = false;
-      cont.textContent = 'Continue — ' + ls.player.name + ', Level ' + ls.player.level;
-      cont.setAttribute('data-slot', last);
-    } else { cont.disabled = true; cont.textContent = 'Continue'; cont.removeAttribute('data-slot'); }
-  }
+  var note = byId('saveNote');
   var wrap = byId('charSlots');
   if(wrap){
     // V2.6.47 (Phil's spec): ONLY occupied slots render — no empty-slot
     // cards anywhere. Creation happens solely through the Create button
-    // (btnNewGame / btnCampCreate), which disables itself at the cap.
+    // (btnNewGame, in the Explorers panel), which hides itself at the cap.
+    // V2.6.47 fix: no per-card Continue and no dock Continue — Enter World
+    // (btnCampEnter) is the single entry action; cards select, it enters.
     wrap.innerHTML = '';
     for(var n=1;n<=SLOT_COUNT;n++){
       (function(n){
@@ -449,14 +440,10 @@ function refreshMenuSaveUI(){
           + '<div class="char-slot-sub s1">' + gender + ' · ' + escHtml(r.name) + ' · Level ' + (sv.player.level || 1) + '</div>'
           + '<div class="char-slot-sub s2">Companion: ' + escHtml(comp) + ' · Played ' + played + '</div>'
           + '<div class="char-slot-sub combo">' + gender + ' · ' + escHtml(r.name) + ' · ' + escHtml(comp) + ' · ' + played + '</div>'
-          + '<div class="char-slot-btns"><button type="button" class="btn primary char-continue" data-slot="' + n + '">Continue</button>'
-          + '<button type="button" class="btn ghost char-delete" data-slot="' + n + '" aria-label="Delete ' + escHtml(sv.player.name) + '">Delete</button></div>';
+          + '<div class="char-slot-btns"><button type="button" class="btn ghost char-delete" data-slot="' + n + '" aria-label="Delete ' + escHtml(sv.player.name) + '">Delete</button></div>';
         wrap.appendChild(card);
       })(n);
     }
-    wrap.querySelectorAll('.char-continue').forEach(function(btn){
-      btn.addEventListener('click', function(){ closeModals(); continueJourney(parseInt(btn.getAttribute('data-slot'), 10)); });
-    });
     wrap.querySelectorAll('.char-delete').forEach(function(btn){
       btn.addEventListener('click', function(){ askDeleteSlot(parseInt(btn.getAttribute('data-slot'), 10)); });
     });
@@ -469,7 +456,7 @@ function refreshMenuSaveUI(){
                             : 'No saved journey yet — create your first Explorer to begin.';
   }
   var nb = byId('btnNewGame');
-  if(nb) nb.disabled = !firstFreeSlot();
+  if(nb){ var full = !firstFreeSlot(); nb.disabled = full; nb.style.display = full ? 'none' : ''; }
 }
 var pendingDeleteSlot = null;
 function askDeleteSlot(n){
@@ -787,7 +774,6 @@ function renderCodexKinari(){
 }
 byId('btnHow').addEventListener('click', function(){ openModal('howModal'); });
 byId('btnHow2').addEventListener('click', function(){ closeModals(); openModal('howModal'); });
-byId('btnContinue').addEventListener('click', function(){ closeModals(); continueJourney(); });
 byId('btnBand').addEventListener('click', function(){ openBandModal(); });
 byId('btnPause').addEventListener('click', function(){
   byId('pauseChar').textContent = player ? (player.name+' · Level '+player.level+' · '+getBody().name+' Explorer of '+getRegion().name+' · Bonded to '+getKinari().name) : '';

@@ -322,10 +322,12 @@ function syncResidentsListFromCollection(){
 // being resurrected from the backup, and a newer slot 1 is never
 // overwritten). All new saves go to the active slot key only.
 var SAVE_KEY = 'echoes-of-unity-save-v2'; // legacy single save — backup, never written or deleted now
-var SLOT_COUNT = 4;
+var SLOT_COUNT = 10; // V2.6.47: cap raised 4 -> 10 (Phil's spec). Keys are
+// per-index (slotKey(i)) and unchanged — slots 1..4 keep their existing
+// saves exactly as they are; 5..10 are simply new, empty indices.
 var SLOT_META_KEY = 'echoes-of-unity-slots-v1';
 function slotKey(i){ return 'echoes-of-unity-save-v2-slot' + i; }
-var activeSlot = null;   // slot the current player belongs to (1..4)
+var activeSlot = null;   // slot the current player belongs to (1..10)
 var pendingSlot = null;  // slot chosen for the character being created
 function slotMeta(){
   try{ var m = JSON.parse(localStorage.getItem(SLOT_META_KEY)); if(m && typeof m === 'object') return m; }catch(e){}
@@ -429,43 +431,42 @@ function refreshMenuSaveUI(){
   }
   var wrap = byId('charSlots');
   if(wrap){
+    // V2.6.47 (Phil's spec): ONLY occupied slots render — no empty-slot
+    // cards anywhere. Creation happens solely through the Create button
+    // (btnNewGame / btnCampCreate), which disables itself at the cap.
     wrap.innerHTML = '';
     for(var n=1;n<=SLOT_COUNT;n++){
       (function(n){
         var sv = readSlot(n);
+        if(!sv) return;
         var card = document.createElement('div');
-        card.className = 'char-slot' + (sv ? '' : ' empty');
+        card.className = 'char-slot';
         card.setAttribute('data-slot-card', n);
-        if(sv){
-          var r = regionById(sv.draft.homeRegion);
-          var gender = (sv.draft.gender === 'girl') ? '♀ Girl' : '♂ Boy';
-          card.innerHTML = '<div class="char-slot-head"><b>' + escHtml(sv.player.name) + '</b><span>Slot ' + n + '</span></div>'
-            + '<div class="char-slot-sub">' + gender + ' · ' + escHtml(r.name) + ' · Level ' + (sv.player.level || 1) + '</div>'
-            + '<div class="char-slot-sub">Companion: ' + escHtml(slotCompanionName(sv)) + ' · Played ' + slotPlayTime(sv.player.playSeconds) + '</div>'
-            + '<div class="char-slot-btns"><button type="button" class="btn primary char-continue" data-slot="' + n + '">Continue</button>'
-            + '<button type="button" class="btn ghost char-delete" data-slot="' + n + '">Delete</button></div>';
-        } else {
-          card.innerHTML = '<div class="char-slot-head"><b>Empty slot</b><span>Slot ' + n + '</span></div>'
-            + '<div class="char-slot-sub">A new Explorer, a new home region, a new first bond.</div>'
-            + '<div class="char-slot-btns"><button type="button" class="btn char-create" data-slot="' + n + '">Create new character</button></div>';
-        }
+        var r = regionById(sv.draft.homeRegion);
+        var gender = (sv.draft.gender === 'girl') ? '♀ Girl' : '♂ Boy';
+        var comp = slotCompanionName(sv), played = slotPlayTime(sv.player.playSeconds);
+        card.innerHTML = '<div class="char-slot-head"><b>' + escHtml(sv.player.name) + '</b><span class="slot-tag">Slot ' + n + '</span><span class="lv-tag">Lv ' + (sv.player.level || 1) + '</span></div>'
+          + '<div class="char-slot-sub s1">' + gender + ' · ' + escHtml(r.name) + ' · Level ' + (sv.player.level || 1) + '</div>'
+          + '<div class="char-slot-sub s2">Companion: ' + escHtml(comp) + ' · Played ' + played + '</div>'
+          + '<div class="char-slot-sub combo">' + gender + ' · ' + escHtml(r.name) + ' · ' + escHtml(comp) + ' · ' + played + '</div>'
+          + '<div class="char-slot-btns"><button type="button" class="btn primary char-continue" data-slot="' + n + '">Continue</button>'
+          + '<button type="button" class="btn ghost char-delete" data-slot="' + n + '" aria-label="Delete ' + escHtml(sv.player.name) + '">Delete</button></div>';
         wrap.appendChild(card);
       })(n);
     }
     wrap.querySelectorAll('.char-continue').forEach(function(btn){
       btn.addEventListener('click', function(){ closeModals(); continueJourney(parseInt(btn.getAttribute('data-slot'), 10)); });
     });
-    wrap.querySelectorAll('.char-create').forEach(function(btn){
-      btn.addEventListener('click', function(){ closeModals(); startCreation(parseInt(btn.getAttribute('data-slot'), 10)); });
-    });
     wrap.querySelectorAll('.char-delete').forEach(function(btn){
       btn.addEventListener('click', function(){ askDeleteSlot(parseInt(btn.getAttribute('data-slot'), 10)); });
     });
   }
+  var usedCount = 0; for(var k2=1;k2<=SLOT_COUNT;k2++) if(readSlot(k2)) usedCount++;
+  var scEl = byId('slotCount');
+  if(scEl) scEl.textContent = usedCount + ' / ' + SLOT_COUNT;
   if(note){
-    var used = 0; for(var k=1;k<=SLOT_COUNT;k++) if(readSlot(k)) used++;
-    note.textContent = used ? (used + ' of ' + SLOT_COUNT + ' character slots in use. Each journey is saved separately in this browser.')
-                            : 'No saved journey yet — create your first Explorer above.';
+    note.textContent = usedCount ? (usedCount + ' of ' + SLOT_COUNT + ' character slots in use. Each journey is saved separately in this browser.')
+                            : 'No saved journey yet — create your first Explorer to begin.';
   }
   var nb = byId('btnNewGame');
   if(nb) nb.disabled = !firstFreeSlot();
@@ -492,7 +493,7 @@ function startCreation(slot){
   var target = (slot && !readSlot(slot)) ? slot : firstFreeSlot();
   if(!target){
     var note = byId('saveNote');
-    if(note) note.textContent = 'All ' + SLOT_COUNT + ' character slots are full — delete a character below to make room for a new Explorer.';
+    if(note) note.textContent = 'All ' + SLOT_COUNT + ' character slots are full — delete a character from Your Explorers to make room for a new one.';
     toast('All character slots are full — delete a character to make room.');
     return false;
   }

@@ -44,7 +44,7 @@ var PALETTES = {
   skyridge:{ roof:[0.64,1.10,1.32],   banner:[0.7,1.05,1.25] },
   duskmire:{ roof:[0.84,0.96,1.22],   banner:[0.85,0.95,1.15] }
 };
-var stats = { spots:0, swapped:0, fallback:0, byKind:{},
+var stats = { spots:0, swapped:0, fallback:0, removed:0, byKind:{},
               trisPer:{}, meshesPer:{}, source:{} };
 var matCache = {};
 function tintedMaterial(src, kind, palKey){
@@ -162,6 +162,12 @@ function sweep(){
   stats.spots = spots.length;
   spots.forEach(function(spot){
     if(spot.swapped) return;
+    /* V2.6.38: flight roosts are never swapped — the old Blender
+       roost exterior is retired; the Meshy flight dock
+       (flight-dock-v4.js) is the flight point's structure now.
+       Count the spot resolved-as-removed so the sweep timer
+       still terminates. */
+    if(spot.kind==='roost'){ stats.removed++; spot.swapped='removed'; return; }
     if(loadFailed[spot.kind]){ stats.fallback++; spot.swapped='fallback'; return; }
     if(templates[spot.kind]) swapSpot(spot);
   });
@@ -173,7 +179,7 @@ window.__portsAudit = function(){
     byKind[s.kind] = (byKind[s.kind]||0)+1;
     if(s.region) byRegion[s.region] = (byRegion[s.region]||0)+1;
   });
-  return { spots:spots.length, swapped:stats.swapped, fallback:stats.fallback,
+  return { spots:spots.length, swapped:stats.swapped, fallback:stats.fallback, removed:stats.removed,
     source:stats.source, meshesPer:stats.meshesPer, trisPer:stats.trisPer,
     swappedByKind:stats.byKind, spotsByKind:byKind, byRegion:byRegion };
 };
@@ -181,7 +187,7 @@ Object.keys(MODELS).forEach(startLoad);
 /* Ports register as the world streams in; sweep until all swapped. */
 var timer = setInterval(function(){
   sweep();
-  var resolved = stats.swapped + stats.fallback;
+  var resolved = stats.swapped + stats.fallback + stats.removed;
   if(resolved >= 20) clearInterval(timer);
 }, 700);
 })();

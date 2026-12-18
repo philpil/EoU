@@ -7,7 +7,7 @@
    ============================================================ */
 var scene, camera, renderer, clock, animId=null, worldBuilt=false;
 var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
-var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.42, camDist=13;
+var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.30, camDist=8.5; // V2.6.39: closer, lower follow camera (was pitch 0.42 / dist 13 — Phil: "I feel like a bird following my character")
 // ---- Camera auto-follow: swing behind the direction of travel ----
 // When the player walks/runs steadily, camYaw eases toward directly
 // behind the character so the view faces the way they are moving and
@@ -5269,8 +5269,7 @@ async function initWorld(){
       archTag(cg); cg.position.set(cn2[0], groundY(cn2[0], cn2[1]), cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
     });
     // Crosshaven facilities — the places the key art names: market
-    // stalls on Market Street, the Research Hub tower, and the
-    // Airship Port's moored skyship over the Upper Terrace shore.
+    // stalls on Market Street and the Research Hub tower.
     [[15.5,8.6],[15.5,-8.6]].map(function(off){ return townPoint(townPlan('crosshaven'),off[0],off[1]); })
     .forEach(function(sp2, si2){
       var stall=new THREE.Group();
@@ -5299,13 +5298,11 @@ async function initWorld(){
                       z:78-Math.sin(hubRy)*off[0]+Math.cos(hubRy)*off[1],
                       r:off[2],kind:'researchprop'});
     });
-    var ship=new THREE.Group();
-    var balloon=new THREE.Mesh(new THREE.SphereGeometry(3.1,14,12), new THREE.MeshLambertMaterial({color:0xb8432c})); balloon.scale.set(1.45,.85,.85); balloon.position.y=6.4; ship.add(balloon);
-    var gondola=new THREE.Mesh(new THREE.BoxGeometry(4.6,.9,1.5), woodD); gondola.position.y=3.4; ship.add(gondola);
-    [-1.6,1.6].forEach(function(rx9){ var rope=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,2.6,5), woodD); rope.position.set(rx9,4.9,0); ship.add(rope); });
-    var mastP=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,3.2,6), woodD); mastP.position.y=1.6; ship.add(mastP);
-    archTag(ship); ship.position.set(-81, groundY(-81,-87), -87); scene.add(ship);
-    colliders.push({x:-81, z:-87, r:2.6});
+    /* V2.6.38: the old procedural moored skyship (sphere balloon +
+       gondola) that stood over the Upper Terrace shore by the
+       Crosshaven flight point is REMOVED — the Meshy balloon on
+       the flight dock replaces it, so the flight point no longer
+       shows two balloons. Its collider went with it. */
     // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
     CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : cs[0]==='Research Hub' ? groundY(cs[1], cs[2])+9.2 : 4.6, cs[2]); scene.add(lb); });
     // Skyridge — floating islands above the northern approach, bobbing gently
@@ -6379,7 +6376,7 @@ function bindWorldInput(){
       pitchBefore:before.pitch, pitchDuring:during.pitch, yawBefore:before.yaw, yawDuring:during.yaw,
       joyVec:during.joy, cam:window.__getCam() };
   };
-  renderer.domElement.addEventListener('wheel', function(e){ camDist=Math.min(22,Math.max(6,camDist+e.deltaY*.02)); }, {passive:true});
+  renderer.domElement.addEventListener('wheel', function(e){ camDist=Math.min(18,Math.max(5,camDist+e.deltaY*.02)); }, {passive:true}); // V2.6.39: zoom range re-centred on the new 8.5 default (was 6-22)
 
   // ---- Joystick: robust release — never gets stuck ----
   // Every end path (pointerup, pointercancel, lost capture, touch end/cancel,
@@ -8221,6 +8218,11 @@ function loop(){
   if(keys['a']||keys['arrowleft']) mx-=1;
   if(keys['d']||keys['arrowright']) mx+=1;
   if(joyVec.x||joyVec.y){ mx+=joyVec.x; mz+=joyVec.y; }
+  /* V2.6.38: balloon flight locks locomotion (flight-dock-v4.js
+     sets window.__flightLock while boarding/flying/disembarking).
+     Camera look-around and menus stay available; only movement
+     input and click-to-move are held. */
+  if(window.__flightLock){ mx=0; mz=0; moveTarget=null; }
   var moving=false;
   var preMoveX=playerMesh.position.x, preMoveZ=playerMesh.position.z;
   var sprint = ((keys['shift'] || sprintToggle) ? 1.55 : 1);
@@ -8251,7 +8253,7 @@ function loop(){
   // oriented building boxes, with a player radius. Flying mounts
   // (altitude > 2.2) pass over obstacles; ground mounts are wider.
   var flying=(typeof mountState!=='undefined'&&mountState.mounted&&(mountState.alt||0)>2.2);
-  if(!flying) resolveColliders(playerMesh.position,
+  if(!flying && !window.__flightLock) resolveColliders(playerMesh.position,
     (typeof mountState!=='undefined'&&mountState.mounted)?0.55:0.38);
   // Character animation — damped locomotion blend + timed action overlay.
   // The gait phase advances by the distance the character ACTUALLY
@@ -8312,7 +8314,7 @@ function loop(){
     knx=kDry[0]; knz=kDry[1];
   }
   kinariMesh.position.x=knx; kinariMesh.position.z=knz;
-  if(!(typeof mountState!=='undefined'&&mountState.mounted))
+  if(!(typeof mountState!=='undefined'&&mountState.mounted) && !window.__flightLock)
     resolveColliders(kinariMesh.position,0.34);
   kinariMesh.position.y=((typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(kinariMesh.position.x, kinariMesh.position.z))+.02;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2;
@@ -11844,12 +11846,20 @@ function openFlightUI(fromF){
       sub:here?'You are here':(un?'Available — keeper met':'🔒 Meet the flight keeper in '+(f.region?regionById(f.region).name:'Crosshaven')+' first'),
       fare:12,journey:un&&!here?fmtJourney(journeySeconds(playerMesh.position.x,playerMesh.position.z,f.x,f.z)):'',
       go:function(express){
-        if(startScenicTravel([f.x+3,f.z+3],'Flight to '+f.name,12,express,function(){
+        var arrive=function(){
           bumpStat('flights',1); b4().flightRoutes[f.id]=true; if(f.region) gainHonour(f.region,5,'flight'); checkAchievements();
-        })) saveGame(false);
+        };
+        /* V2.6.38: a standard flight is the real balloon journey
+           (flight-dock-v4.js) whenever it can run; express keeps
+           the instant teleport, and any balloon unavailability
+           falls back to the old scenic glide. */
+        if(!express && fromF && window.__balloonFlight){
+          if(window.__balloonFlight(fromF, f, arrive)){ saveGame(false); return; }
+        }
+        if(startScenicTravel([f.x+3,f.z+3],'Flight to '+f.name,12,express,arrive)) saveGame(false);
       }};
   });
-  openTravelUI('Flight Network','Fare 12 silver coins. Express is double and instant; standard flights are a short scenic ride.',cards);
+  openTravelUI('Flight Network','Fare 12 silver coins. Express is double and instant; a standard flight is the balloon journey itself — you ride in the basket with the keeper at the burner.',cards);
 }
 
 /* ---- 23. Airship + sea travel ---- */
@@ -11953,17 +11963,17 @@ function buildBatch4World(){
     var d=b4Dry(f.x,f.z); f.x=d[0]; f.z=d[1];
     var g=new THREE.Group(); g.position.set(f.x,groundY(f.x,f.z),f.z);
     var accent=B4_ACCENT[f.region||'crosshaven'];
-    b4Cyl(g,B4_WOOD_D,1.7,2.0,.4,12,0,.2,0);
-    b4Cyl(g,B4_WOOD,.16,.22,4.6,8,0,2.5,0);
-    b4Box(g,B4_WOOD,3.4,.18,.18,0,4.55,0);
-    b4Box(g,B4_WOOD,.18,.18,2.2,0,4.15,0);
-    var flag=b4Box(g,b4Mat(accent,{rough:.8}),1.5,.85,.06,.85,3.9,0); flag.rotation.z=.05;
-    b4Box(g,B4_WOOD_D,1.5,.8,.7,0,.8,1.25);
+    /* V2.6.38: the old roost structure (procedural platform/mast/
+       flag, and the V2.5.17 Blender roost exterior that ports-v4
+       swapped into this group) is REMOVED — the Meshy flight dock
+       (flight-dock-v4.js) is now the flight point's structure.
+       Only the floating name label stays; keeper, interact and
+       the flight network itself are unchanged. The old centre
+       collider went with the mast it belonged to. */
     var lb=labelSprite('🕊 '+f.name,'#bfe8ff',7); lb.position.y=6.0; g.add(lb);
     archTag(g); scene.add(g);
-    colliders.push({x:f.x,z:f.z,r:1.4});
-    /* V2.5.17: Blender roost exterior swaps into this group;
-       keeper, label, interact and collider unchanged. */
+    /* ports-v4 counts this spot resolved-as-removed and never
+       swaps a roost exterior in. */
     (window.__portSpots = window.__portSpots || []).push(
       {group:g, kind:'roost', region:f.region||'crosshaven', id:f.id});
     window.__b4Flights.push(f);
@@ -12216,6 +12226,10 @@ function doBatch4Interact(it){
 var b4TickT=0;
 function updateBatch4(dt,t){
   updateB4Travel(dt);
+  /* V2.6.38: the balloon flight controller (flight-dock-v4.js)
+     ticks here — after movement, colliders and the Kinari follow
+     have run, so its per-frame writes are what render. */
+  if(window.__flightTick){ try{ window.__flightTick(dt); }catch(e){} }
   b4TickT-=dt;
   if(b4TickT<=0){ b4TickT=1.2; syncBatch4Visuals(false); }
   // gentle crystal bob (transform only — no lights, no allocations)

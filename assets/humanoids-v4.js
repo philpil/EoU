@@ -76,7 +76,23 @@ var MESHY_NPC_VARIANTS = ['npc-marketboy-meshy','npc-marketgirl-meshy','hero-kae
   'hero-chairman-meshy','npc-fen-meshy','npc-pell-meshy','npc-mira-meshy',
   'npc-joren-meshy','npc-alba-meshy','npc-fenwick-meshy','npc-tamsin-meshy',
   'npc-wren-meshy','npc-rurik-meshy','npc-nia-meshy','npc-cole-meshy',
-  'npc-haldor-meshy','npc-petra-meshy'];
+  'npc-haldor-meshy','npc-petra-meshy',
+  /* V2.6.41: the 36 conversion designs — every remaining legacy NPC. */
+  'npc-flight-keeper-meshy',
+  'npc-rowan-greenhollow-meshy','npc-maren-azure-meshy','npc-bramwell-stonefall-meshy',
+  'npc-sable-stormvale-meshy','npc-asha-embercrag-meshy','npc-wrenna-skyridge-meshy',
+  'npc-ilya-frostmere-meshy','npc-odette-duskmire-meshy',
+  'npc-guide-azure-meshy','npc-guide-stonefall-meshy','npc-guide-stormvale-meshy',
+  'npc-guide-skyridge-meshy','npc-guide-frostmere-meshy','npc-guide-duskmire-meshy',
+  'npc-innkeeper-meshy','npc-kinari-centre-keeper-meshy','npc-healer-meshy',
+  'npc-trials-coordinator-meshy','npc-sanctuary-warden-meshy','npc-keeper-lira-meshy',
+  'npc-ranger-bram-meshy',
+  'npc-essence-researcher-meshy','npc-construct-engineer-meshy','npc-trial-observer-meshy',
+  'npc-containment-handler-meshy',
+  'npc-fern-greenhollow-meshy','npc-tomas-azure-meshy','npc-greta-stonefall-meshy',
+  'npc-vessa-stormvale-meshy','npc-hollis-embercrag-meshy','npc-sanna-frostmere-meshy',
+  'npc-moth-duskmire-meshy',
+  'npc-poppy-greenhollow-meshy','npc-bibi-azure-meshy','npc-ivo-stormvale-meshy'];
 /* V2.6.31: the 18 named NPCs are Meshy characters too, routed by their
    exact in-game name (opts.name) ahead of the family/hero routing, so
    each named NPC keeps its existing identity, position and dialogue —
@@ -100,7 +116,48 @@ var NAMED_MESHY_NPCS = {
   'Nia the Fisher':'npc-nia-meshy',
   'Brother Cole':'npc-cole-meshy',
   'Haldor the Pilgrim':'npc-haldor-meshy',
-  'Petra the Herbalist':'npc-petra-meshy'
+  'Petra the Herbalist':'npc-petra-meshy',
+  /* V2.6.41: trial keepers (TRIAL_DEFS keeper names), Crosshaven folk,
+     Severance agents, regional role NPCs and quest givers — routed by
+     their exact in-game name, same as the V2.6.31 batch. The Guild
+     Clerk shares the innkeeper model (Phil's interior-staff rule). */
+  'Keeper Rowan':'npc-rowan-greenhollow-meshy',
+  'Keeper Maren':'npc-maren-azure-meshy',
+  'Keeper Bramwell':'npc-bramwell-stonefall-meshy',
+  'Keeper Sable':'npc-sable-stormvale-meshy',
+  'Keeper Asha':'npc-asha-embercrag-meshy',
+  'Keeper Wrenna':'npc-wrenna-skyridge-meshy',
+  'Keeper Ilya':'npc-ilya-frostmere-meshy',
+  'Keeper Odette':'npc-odette-duskmire-meshy',
+  'Trials Coordinator':'npc-trials-coordinator-meshy',
+  'Sanctuary Warden':'npc-sanctuary-warden-meshy',
+  'Keeper Lira':'npc-keeper-lira-meshy',
+  'Ranger Bram':'npc-ranger-bram-meshy',
+  'Essence Researcher':'npc-essence-researcher-meshy',
+  'Construct Engineer':'npc-construct-engineer-meshy',
+  'Trial Observer':'npc-trial-observer-meshy',
+  'Containment Handler':'npc-containment-handler-meshy',
+  'Fern the Sanctuary Gardener':'npc-fern-greenhollow-meshy',
+  'Tomas the Harbour Keeper':'npc-tomas-azure-meshy',
+  'Greta the Stonemason':'npc-greta-stonefall-meshy',
+  'Vessa the Storm Warden':'npc-vessa-stormvale-meshy',
+  'Hollis the Forge Tender':'npc-hollis-embercrag-meshy',
+  'Sanna the Trail Guide':'npc-sanna-frostmere-meshy',
+  'Moth the Marsh Herbalist':'npc-moth-duskmire-meshy',
+  "Warden Tila's Gardener, Poppy":'npc-poppy-greenhollow-meshy',
+  'Harbour Cook, Bibi':'npc-bibi-azure-meshy',
+  'Stormglass Maker, Ivo':'npc-ivo-stormvale-meshy',
+  'Guild Clerk':'npc-innkeeper-meshy'
+};
+/* V2.6.41: region guides are unnamed in code ('<Region> Guide',
+   role 'guide') — one Meshy guide per region, routed by name. */
+var GUIDE_MESHY_NPCS = {
+  'Azure Reach Guide':'npc-guide-azure-meshy',
+  'Stonefall Guide':'npc-guide-stonefall-meshy',
+  'Stormvale Guide':'npc-guide-stormvale-meshy',
+  'Skyridge Guide':'npc-guide-skyridge-meshy',
+  'Frostmere Guide':'npc-guide-frostmere-meshy',
+  'Duskmire Guide':'npc-guide-duskmire-meshy'
 };
 if(window.EoUAssets && EoUAssets.manifest){
   EoUAssets.manifest['humanoid-npc-marketboy-meshy'] = {
@@ -135,6 +192,23 @@ if(window.EoUAssets && EoUAssets.manifest){
            'assets/models/humanoid-hero-chairman-meshy-v2631.glb.b64.part2',
            'assets/models/humanoid-hero-chairman-meshy-v2631.glb.b64.part3'],
     label:'Meshy-rigged The Chairman (V2.6.31, chunked)' };
+  /* V2.6.41: the 36 conversion models, same chunked delivery pattern
+     (3 parts each, roundtrip-verified at build time). */
+  ['flight-keeper','rowan-greenhollow','maren-azure','bramwell-stonefall',
+   'sable-stormvale','asha-embercrag','wrenna-skyridge','ilya-frostmere',
+   'odette-duskmire','guide-azure','guide-stonefall','guide-stormvale',
+   'guide-skyridge','guide-frostmere','guide-duskmire','innkeeper',
+   'kinari-centre-keeper','healer','trials-coordinator','sanctuary-warden',
+   'keeper-lira','ranger-bram','essence-researcher','construct-engineer',
+   'trial-observer','containment-handler','fern-greenhollow','tomas-azure',
+   'greta-stonefall','vessa-stormvale','hollis-embercrag','sanna-frostmere',
+   'moth-duskmire','poppy-greenhollow','bibi-azure','ivo-stormvale'].forEach(function(s){
+    EoUAssets.manifest['humanoid-npc-'+s+'-meshy'] = {
+      parts:['assets/models/humanoid-npc-'+s+'-meshy-v2641.glb.b64.part1',
+             'assets/models/humanoid-npc-'+s+'-meshy-v2641.glb.b64.part2',
+             'assets/models/humanoid-npc-'+s+'-meshy-v2641.glb.b64.part3'],
+      label:'Meshy-rigged NPC '+s+' (V2.6.41, chunked)' };
+  });
 }
 function isMeshyVariant(variant){
   return isPlayerVariant(variant) || MESHY_NPC_VARIANTS.indexOf(variant) >= 0;
@@ -676,6 +750,28 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
        so each stall keeps the same keeper across visits. */
     variant = seedOf(opts.name || '') < 0.5
       ? 'npc-marketboy-meshy' : 'npc-marketgirl-meshy';
+  } else if(opts.role === 'guide' && opts.name && GUIDE_MESHY_NPCS[opts.name]){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.41: region guides are Meshy characters, one per region. */
+    variant = GUIDE_MESHY_NPCS[opts.name];
+  } else if(opts.name === 'Flight Keeper'){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.41: one shared Meshy flight keeper staffs every dock, so the
+       keeper rotation on landing is seamless (Phil's direction). */
+    variant = 'npc-flight-keeper-meshy';
+  } else if(opts.name && opts.name.indexOf('Innkeeper ') === 0){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.41: one Meshy innkeeper staffs every tavern (b6NPC passes no
+       usable role for interior staff, so route on the name pattern). */
+    variant = 'npc-innkeeper-meshy';
+  } else if(opts.name && opts.name.indexOf('Kinari Keeper') >= 0){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.41: one Meshy keeper staffs every Kinari Centre. */
+    variant = 'npc-kinari-centre-keeper-meshy';
+  } else if(opts.name && opts.name.indexOf('Healer') >= 0){
+    family = window.EoUHumanoid.outfitFor(opts); // palette family only
+    /* V2.6.41: one Meshy healer staffs every Med Centre. */
+    variant = 'npc-healer-meshy';
   } else {
     family = window.EoUHumanoid.outfitFor(opts);
     variant = 'npc-' + family;

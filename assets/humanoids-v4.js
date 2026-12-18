@@ -56,9 +56,10 @@ if(window.EoUAssets && EoUAssets.manifest){
    so the GLBs are byte-identical to the V2.6.22 single files. */
 if(window.EoUAssets && EoUAssets.manifest){
   EoUAssets.manifest['humanoid-player-boy-meshy'] = {
-    parts:['assets/models/humanoid-player-boy-meshy-v2630.glb.b64.part1',
-           'assets/models/humanoid-player-boy-meshy-v2630.glb.b64.part2'],
-    label:'Meshy-rigged humanoid player-boy (V2.6.30, chunked, appearance masks)' };
+    parts:['assets/models/humanoid-player-boy-meshy-v2646.glb.b64.part1',
+           'assets/models/humanoid-player-boy-meshy-v2646.glb.b64.part2',
+           'assets/models/humanoid-player-boy-meshy-v2646.glb.b64.part3'],
+    label:'Meshy-rigged humanoid player-boy (V2.6.46 redesign, chunked, appearance masks)' };
   EoUAssets.manifest['humanoid-player-girl-meshy'] = {
     parts:['assets/models/humanoid-player-girl-meshy-v2630.glb.b64.part1',
            'assets/models/humanoid-player-girl-meshy-v2630.glb.b64.part2',
@@ -574,8 +575,8 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
    pieces are small props parented to the Head bone. Calibration values
    were measured from the shipped GLBs' own atlases (offline bake). */
 var MESHY_APP = {
-  boy:  { skinBase:'#f6ccb4', hairBase:'#2c2829', irisBase:'#3d332d',
-          eye:[0.001,0.143,0.152], eyeSpan:0.066, top:0.401, pony:false },
+  boy:  { skinBase:'#f6ccb4', hairBase:'#532311', irisBase:'#5f2716',
+          eye:[0.002,0.109,0.101], eyeSpan:0.050, top:0.353, pony:false },
   girl: { skinBase:'#ecb699', hairBase:'#6f3119', irisBase:'#6c473f',
           eye:[0.000,0.123,0.102], eyeSpan:0.0715, top:0.362, pony:true }
 };

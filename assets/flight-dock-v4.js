@@ -57,8 +57,11 @@
 
    Walkability: world.js deckY() consults window.__dockDeckY —
    the stair strip is a position ramp (the bridge pattern)
-   and the deck top is height-gated, so the stone base cannot
-   be entered through its sides.
+   fitted to the model's real staircase (V2.6.48), the deck
+   top is height-gated outside the stair corridor, and
+   fence-style segments ring the base at ground level
+   (V2.6.48), so the stone base cannot be entered through
+   its sides.
    ============================================================ */
 (function(){
 'use strict';
@@ -68,9 +71,19 @@ var S = 5.55;                        // dock placement scale (V2.6.35: 1.85, x3 
 var DECK_LIFT = (0.583 + 0.080) * S; // model base -> deck top = 3.68 m
 var DECK_HW = 0.698 * S;             // deck half width  (x)  = 3.87 m
 var DECK_BACK = -0.952 * S;          // deck back edge   (z)  = -5.28 m
-var DECK_FRONT = 0.530 * S;          // deck front edge  (z)  =  2.94 m
+/* V2.6.48: STAIR_TOP replaces the old DECK_FRONT (0.530*S = 2.94 m).
+   The V2.6.35 constants assumed the staircase topped out 2.94 m in
+   front of the dock centre; the V2.6.48 solidity audit measured the
+   placed model and found the treads climb the whole front of the
+   podium — 8 treads, ~0.44 m rise each — reaching the deck plateau
+   at lz = 1.00-1.25 m across the full width. The old short, steep
+   ramp (slope 1.57 over 2.34 m) left the player floating up to
+   1.77 m above the visible treads and put the deck seam halfway
+   up the staircase. */
+var STAIR_TOP = 0.198 * S;           // stair top / plateau front edge (z) = 1.10 m (measured)
 var STAIR_END = 0.952 * S;           // stair foot       (z)  =  5.28 m
 var STAIR_HW = 0.46 * S;             // stair half width       =  2.55 m
+var RAMP_FOOT_LIFT = 0.15;           // ramp meets the ground 0.15 m above baseY (fitted to the first tread)
 var BALLOON_S = 10.5;                // balloon scale (V2.6.35: 3.5, x3 per Phil)
 var BASKET_DROP = 0.952 * BALLOON_S; // model centre -> basket floor = 10.0 m
 var BASKET_LOCAL = [0, -1.44];       // basket centre on the deck (V2.6.35 local x3)
@@ -140,16 +153,42 @@ window.__dockDeckY = function(x, z){
   var best = -Infinity;
   for(var i=0;i<docks.length;i++){
     var d=docks[i], l=w2l(d, x, z), lx=l[0], lz=l[1];
-    if(lz>=DECK_FRONT && lz<=STAIR_END && Math.abs(lx)<=STAIR_HW){
-      // stair ramp: deck top at the front edge -> base ground at the foot
-      var t=(lz-DECK_FRONT)/(STAIR_END-DECK_FRONT);
-      var y=d.deckTopY + (d.baseY - d.deckTopY)*t;
+    if(Math.abs(lx)<=STAIR_HW && lz>=STAIR_TOP && lz<=STAIR_END){
+      // stair ramp, fitted to the model's real staircase (V2.6.48):
+      // deck top at STAIR_TOP, where the treads reach the plateau,
+      // down to just above the base ground at the foot. The drop is
+      // eased (steepest over the main flight, flattening onto the
+      // ground at the foot) so the line threads the measured tread
+      // centres — a straight slope floats up to ~0.34 m over the
+      // upper treads; the eased profile stays within ~0.15 m of
+      // the tread tops over the upper flight and ~0.36 m at the
+      // second tread's lower edge, where any smooth profile has
+      // to cut across the riser.
+      // No height gate — the ramp is the ground truth for the
+      // corridor at every step size.
+      var t=(lz-STAIR_TOP)/(STAIR_END-STAIR_TOP);
+      var drop=1-Math.pow(1-t, 1.35);
+      var y=d.deckTopY - (d.deckTopY - (d.baseY + RAMP_FOOT_LIFT))*drop;
       if(y>best) best=y;
-    } else if(Math.abs(lx)<=DECK_HW && lz>=DECK_BACK && lz<DECK_FRONT){
-      // deck top, height-gated so the base cannot be entered sideways
-      var py=(typeof playerMesh!=='undefined' && playerMesh) ? playerMesh.position.y : null;
-      if(py===null || Math.abs(py-d.deckTopY)<=0.65){
+    }
+    if(Math.abs(lx)<=DECK_HW && lz>=DECK_BACK && lz<STAIR_TOP){
+      if(Math.abs(lx)<=STAIR_HW){
+        // the deck lane behind the stair top: continuous with the
+        // ramp, so NO height gate. The pre-V2.6.48 gate (player y
+        // within 0.65 m of deckTopY) dropped anyone whose per-frame
+        // step up the ramp outran it — sprinting at the 0.05 s dt
+        // clamp steps 0.55 m (0.86 m of rise on the old ramp),
+        // a ground mount 0.91 m — through the deck at the seam,
+        // back to the ground inside the podium (Phil's playtest
+        // report, 2026-12-18).
         if(d.deckTopY>best) best=d.deckTopY;
+      } else {
+        // deck top away from the corridor, height-gated so the
+        // stone base cannot be entered through its sides.
+        var py=(typeof playerMesh!=='undefined' && playerMesh) ? playerMesh.position.y : null;
+        if(py===null || Math.abs(py-d.deckTopY)<=0.65){
+          if(d.deckTopY>best) best=d.deckTopY;
+        }
       }
     }
   }
@@ -240,7 +279,7 @@ function footprintCheck(cx, cz, ry, selfFlightId){
     for(var i=0;i<colliders.length;i++){
       var c=colliders[i];
       if(c.kind==='flightkeeper' && c.flightId===selfFlightId) continue;
-      if(c.kind==='dockprop' || c.kind==='dockballoon') continue;
+      if(c.kind==='dockprop' || c.kind==='dockballoon' || c.kind==='dockbase') continue;
       var l=w2l(probe, c.x, c.z);
       if(Math.abs(l[0])<=DECK_HW+0.4 && l[1]>=DECK_BACK-0.4 && l[1]<=STAIR_END+0.4) conflicts++;
     }
@@ -320,6 +359,40 @@ function installDock(npc){
   // fittings colliders (lantern post, mooring bollard)
   var lw=l2w(d, 0.58*S, 0.12*S);  colliders.push({x:lw[0], z:lw[1], r:0.4, kind:'dockprop'});
   var bw=l2w(d, -0.41*S, -0.79*S); colliders.push({x:bw[0], z:bw[1], r:0.4, kind:'dockprop'});
+
+  /* Base solidity (V2.6.48): the podium base previously had NO
+     colliders at all — a walker at ground level could stroll
+     straight through the stone from the side, the back or the
+     front cheeks and end up inside the podium, under the deck.
+     Fence-style segments (the game's fence convention) now ring
+     the base. The block ring sits 0.55 m OUTSIDE the measured
+     outline (block |lx| <= DECK_HW, lz DECK_BACK..STAIR_TOP): the
+     collider push range is r + player radius = 0.50 m, so the ring
+     can never nudge anyone standing on the deck or crossing its
+     edge — the deck stays shove-free — while a ground walker
+     stops about a metre from the stone, a slightly wider berth
+     than the game's fences give (0.7 m). The stair-cheek segments
+     hug the measured cheek faces (|lx| ~2.62) but start at the
+     second tread down (lz 1.9): at the top they would shove the
+     balloon hop-out landing spot (2.6, 1.2) sideways on every
+     arrival, and the ungated ramp already pops a top-cheek
+     wedge-climber back onto the stairs. The stair foot itself
+     stays open — it is the way up. */
+  var OFF=0.55, HWo=DECK_HW+OFF, BACKo=DECK_BACK-OFF, FRONTo=STAIR_TOP+OFF,
+      FOOTo=STAIR_END+OFF, CHEEK=2.62, CHEEK_TOP=1.9;
+  var ring=[
+    [-HWo, BACKo,     HWo, BACKo],            // back
+    [ HWo, BACKo,     HWo, FRONTo],           // block right side
+    [-HWo, BACKo,    -HWo, FRONTo],           // block left side
+    [ CHEEK+OFF, FRONTo,  HWo, FRONTo],       // block front, right of the stairs
+    [-HWo, FRONTo,   -CHEEK-OFF, FRONTo],     // block front, left of the stairs
+    [ CHEEK, CHEEK_TOP,  CHEEK, FOOTo],      // right stair cheek
+    [-CHEEK, CHEEK_TOP, -CHEEK, FOOTo]       // left stair cheek
+  ];
+  ring.forEach(function(sg){
+    var a=l2w(d, sg[0], sg[1]), b=l2w(d, sg[2], sg[3]);
+    colliders.push({x:a[0], z:a[1], x2:b[0], z2:b[1], r:0.12, seg:true, kind:'dockbase'});
+  });
 
   // keeper up on the deck, beside the basket
   var kp=l2w(d, KEEPER_LOCAL[0], KEEPER_LOCAL[1]);
@@ -651,7 +724,7 @@ window.__flightTick=function(dt){
 /* ---------- audits ---------- */
 window.__dockAudit=function(){
   return {
-    version:'2.6.38', scale:{ dockS:S, balloonS:BALLOON_S },
+    version:'2.6.48', scale:{ dockS:S, balloonS:BALLOON_S },
     installed:docks.length,
     source:{ dock: loadFailed.dock?'fallback':'glb', balloon: loadFailed.balloon?'fallback':'glb' },
     lamp:{ glow: lampGlowNow(), lightIntensity: lampLight?lampLight.intensity:0,
@@ -664,7 +737,7 @@ window.__dockAudit=function(){
         lamp:[+d.lampWorld[0].toFixed(1), +d.lampWorld[1].toFixed(2), +d.lampWorld[2].toFixed(1)],
         placement:d.placement,
         stairFoot:(function(){ var w=l2w(d,0,STAIR_END); return [+w[0].toFixed(1), +w[1].toFixed(1)]; })(),
-        stairTop:(function(){ var w=l2w(d,0,DECK_FRONT); return [+w[0].toFixed(1), +w[1].toFixed(1)]; })() };
+        stairTop:(function(){ var w=l2w(d,0,STAIR_TOP); return [+w[0].toFixed(1), +w[1].toFixed(1)]; })() };
     })
   };
 };

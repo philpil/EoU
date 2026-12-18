@@ -1401,3 +1401,11 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
   .camp-plate span{font-size:10.5px}
   .camp-plate.kin b{font-size:11px}
 }
+
+/* V2.6.41: locked face / hair-style pickers (see FACE_HAIR_LOCKED in game.js).
+   The choices stay visible so players can see what their explorer has, but
+   every button is disabled and greyed; the current default stays marked. */
+.create2630 .seg.locked button{opacity:.45;cursor:not-allowed}
+.create2630 .seg.locked button.sel{opacity:1}
+#createScreen.create2630 .seg.locked button{background:#e9dcbc;color:#2b2118;border-color:#b98c3e}
+#createScreen.create2630 .seg.locked button.sel{background:var(--gold);color:#231806;border-color:#8a6420}

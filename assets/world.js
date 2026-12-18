@@ -9424,16 +9424,24 @@ function updatePreviewModel(){
 function buildPvModel(){
   if(!pvScene) return;
   if(pvModel) pvScene.remove(pvModel);
-  pvModel=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
+  /* V2.6.45: the creation/customise preview never shows the
+     procedural stand-in (hideStandinUntilReady) — the stage stays
+     empty, with the loading note below it, until the real Meshy
+     explorer model swaps in; the stand-in still appears if the
+     model genuinely fails to load. */
+  var pvOpts=playerHumanoidOpts(); pvOpts.hideStandinUntilReady=true;
+  pvModel=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, pvOpts);
   pvModel.rotation.y=pvRotY;
   pvScene.add(pvModel);
   updatePvModelStatus();
 }
 /* V2.6.22: honest preview status — while the finished explorer
-   model is still downloading, the preview necessarily shows the
-   procedural stand-in; say so under the preview instead of letting
-   the stand-in pass as the character. Clears itself the moment
-   the real model is the one standing there. */
+   model is still downloading, say so under the preview. Clears
+   itself the moment the real model is the one standing there.
+   V2.6.45: the stand-in is no longer rendered in the preview at
+   all (buildPvModel passes hideStandinUntilReady), so the stage
+   stands empty under this note until the real model arrives; the
+   stand-in appears only if the download genuinely fails. */
 var _pvStatusText=null;
 function updatePvModelStatus(){
   var el=byId('pvModelStatus'); if(!el) return;

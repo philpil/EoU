@@ -1463,28 +1463,39 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
 #menuScreen .menu-panel .char-slots::-webkit-scrollbar-thumb{background:var(--gold);border-radius:3px}
 #menuScreen .menu-panel .char-slots::-webkit-scrollbar-track{background:rgba(11,31,43,.3)}
 .menu-panel .char-slot{position:relative;flex:0 0 auto}
+/* Selected Explorer's panel card carries the camp gold (V2.6.47
+   addition, Phil): the same #f2c96b as the 3D selection ring and the
+   selected name plate's border, so the panel card visibly matches the
+   character selected in the scene. Border colour + outer ring only —
+   the card's layout box never changes size, so the phone delete chip
+   and the Lv tag keep their clearances. Unselected cards keep the
+   muted rgba(201,169,98,.5) border from #menuScreen .char-slot. */
+#menuScreen .menu-panel .char-slot.sel{border-color:var(--gold2);
+  box-shadow:0 0 0 2px rgba(242,201,107,.55),0 6px 18px rgba(11,31,43,.35)}
 .char-slot .lv-tag{display:none}
 .char-slot-sub.combo{display:none}
 #menuScreen .menu-panel .save-note{background:none;border-radius:0;padding:0 2px;margin:9px 0 0;max-width:none;font-size:12px;color:#d8e2d2;text-align:left}
 
-/* bottom dock: Create (left) · hint + Enter (centre) · footer + Continue (right) */
-.menu-dock{position:absolute;left:24px;right:28px;bottom:26px;z-index:5;display:flex;align-items:flex-end;gap:20px}
-#menuScreen .camp-create{display:flex;align-items:center;gap:11px;height:56px;padding:0 22px 0 14px;
+/* Create sits at the top of the Explorers panel (V2.6.47 fix, Phil's
+   annotation); refreshMenuSaveUI hides it entirely at the 10 cap. */
+#menuScreen .menu-panel .camp-create{display:flex;align-items:center;gap:10px;width:100%;height:46px;padding:0 16px 0 9px;margin:0 0 10px;
   background:rgba(11,31,43,.66);border:1.5px solid var(--gold2);border-radius:12px;color:var(--ink);
-  font-weight:800;font-size:16.5px;letter-spacing:.02em;box-shadow:0 8px 22px rgba(11,31,43,.35)}
-#menuScreen .camp-create:hover{background:rgba(11,31,43,.8)}
-#menuScreen .camp-create:disabled{opacity:.45}
-.camp-create .plus{width:31px;height:31px;border-radius:50%;background:linear-gradient(180deg,#e7b954,#b9822a);
-  color:#231806;font-size:21px;font-weight:900;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  font-weight:800;font-size:15.5px;letter-spacing:.02em}
+#menuScreen .menu-panel .camp-create:hover{background:rgba(11,31,43,.84)}
+#menuScreen .menu-panel .camp-create:disabled{opacity:.45}
+.camp-create .plus{width:27px;height:27px;border-radius:50%;background:linear-gradient(180deg,#e7b954,#b9822a);
+  color:#231806;font-size:18px;font-weight:900;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+
+/* bottom dock: hint + Enter (centre) · footer (right). Enter World is the
+   single entry action — the old dock Continue button is gone (V2.6.47 fix). */
+.menu-dock{position:absolute;left:24px;right:28px;bottom:26px;z-index:5;display:flex;align-items:flex-end;gap:20px}
 .menu-centre{margin:0 auto;width:380px;text-align:center}
 #menuScreen .camp-hint{display:inline-block;background:rgba(11,31,43,.55);color:var(--ink);font-size:13.5px;
   border-radius:999px;padding:7px 18px;margin:0 0 10px;border:1px solid rgba(201,169,98,.35);text-shadow:none}
 #menuScreen .camp-enter{display:block;width:380px;height:57px;margin:0;font-size:19px;padding:12px 20px;box-shadow:0 10px 26px rgba(11,31,43,.4)}
 .menu-right{width:302px;text-align:right}
-#menuScreen .menu-foot{margin:0 0 12px;color:#26331f;font-size:11.5px;line-height:1.45;text-shadow:0 1px 8px rgba(244,239,230,.8)}
+#menuScreen .menu-foot{margin:0;color:#26331f;font-size:11.5px;line-height:1.45;text-shadow:0 1px 8px rgba(244,239,230,.8)}
 #menuScreen .menu-foot b{color:#4a3826}
-.menu-right .btn{width:100%;height:56px;font-size:16px;background:rgba(11,31,43,.62);border-color:rgba(201,169,98,.85);color:var(--ink)}
-.menu-right .btn:hover{background:rgba(11,31,43,.78)}
 
 /* ---------- phone (rev 2, decluttered): middle of the screen stays open ---------- */
 @media(max-width:700px){
@@ -1513,26 +1524,34 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
   .menu-panel .char-slot{flex:0 0 224px;scroll-snap-align:center;background:rgba(11,31,43,.82);padding:8px 12px 9px}
   .menu-panel .char-slot-head b{font-size:15.5px}
   .char-slot .slot-tag{display:none}
-  .char-slot .lv-tag{display:inline;color:var(--gold2);margin-right:16px}
+  .char-slot .lv-tag{display:inline;color:var(--gold2);margin-right:46px}
   .char-slot-sub.s1,.char-slot-sub.s2{display:none}
   .char-slot-sub.combo{display:block;font-size:11.5px;color:#cfdcc8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .menu-panel .char-slot.sel .char-slot-sub.combo{padding-right:44px}
+  /* selected card's gold on phone: same border + ring, but no drop
+     shadow — the horizontal strip clips it (overflow-y hidden) */
+  #menuScreen .menu-panel .char-slot.sel{box-shadow:0 0 0 2px rgba(242,201,107,.55)}
   .menu-panel .char-slot-btns{margin:0}
-  .menu-panel .char-continue{display:none}
-  /* delete: one quiet ✕ chip on the SELECTED card only (40px hit area) */
-  .menu-panel .char-delete{position:absolute;top:-9px;right:-7px;width:40px;height:40px;min-height:40px;
+  /* delete: one quiet ✕ chip on the SELECTED card only, sitting neatly
+     INSIDE the card's top-right corner with even padding (V2.6.47 fix —
+     it used to hang half off the card's right edge). 36px hit area,
+     26px disc centred in it; the lv-tag's 46px right margin and the
+     selected card's combo padding keep text clear of it. */
+  .menu-panel .char-delete{position:absolute;top:5px;right:6px;width:36px;height:36px;min-height:36px;
     padding:0;background:transparent;border:none;font-size:0;z-index:2}
-  .menu-panel .char-delete::after{content:"✕";position:absolute;right:0;top:0;width:24px;height:24px;border-radius:50%;
-    background:rgba(11,31,43,.92);border:1px solid rgba(201,169,98,.7);color:#e8b4a0;font-size:13px;line-height:22px;text-align:center}
+  .menu-panel .char-delete::after{content:"✕";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:26px;height:26px;border-radius:50%;
+    background:rgba(11,31,43,.92);border:1px solid rgba(201,169,98,.7);color:#e8b4a0;font-size:13px;line-height:24px;text-align:center}
   .menu-panel .char-slot:not(.sel) .char-delete{display:none}
   #menuScreen .menu-panel .save-note{display:none}
-  /* dock: Enter World primary, Create | Continue as one quieter row */
+  /* Create in the panel, under its header (V2.6.47 fix) */
+  #menuScreen .menu-panel .camp-create{height:44px;min-height:44px;justify-content:center;margin:0 2px 8px;padding:0 12px;
+    font-size:13.5px;white-space:nowrap;gap:8px;background:rgba(11,31,43,.82)}
+  .camp-create .plus{width:22px;height:22px;font-size:15px}
+  /* dock: Enter World only — no Create, no Continue down here any more */
   .menu-dock{left:12px;right:12px;bottom:10px;flex-wrap:wrap;gap:8px}
   .menu-centre{order:-1;flex:0 0 100%;width:100%;margin:0}
   #menuScreen .camp-hint{display:none}
   #menuScreen .camp-enter{width:100%;height:52px;font-size:17.5px}
-  #menuScreen .camp-create{flex:1.12;height:46px;min-height:46px;justify-content:center;padding:0 10px;font-size:13px;white-space:nowrap;gap:8px}
-  .camp-create .plus{width:22px;height:22px;font-size:15px}
-  .menu-right{flex:1;width:auto}
+  .menu-right{display:none}
   #menuScreen .menu-foot{display:none}
-  .menu-right .btn{height:46px;font-size:12.5px;padding:4px 8px;line-height:1.2}
 }

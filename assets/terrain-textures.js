@@ -27,14 +27,36 @@
      Same seed => same texture, every time.
 
    World-space scale (units per tile) lives in CONFIG.scale.
+
+   V2.6.37 GROUND PROOF (candidate only — Phil to review):
+   the ground material's shader hook grows from a tint blend into
+   a small procedural splat system, still with no painted splat
+   map and no new downloads:
+   - Two extra generator-family variants, 'dirt' (bare earth) and
+     'rock' (strata stone), generated at 512 from their own seeds
+     and blended over the ground in the fragment shader by slope
+     (world normal), height (world Y) and a noise field — soft
+     smoothstep transitions throughout.
+   - Repetition hiding on the base ground albedo: Inigo Quilez's
+     no-tile two-sample blend, indexed by a world-space noise
+     texture (textureGrad keeps the mip level honest).
+   - Dual-scale normals: the ground normal is also sampled at
+     1/6 scale and UDN-blended over the splat-blended detail
+     normal, for mid-range relief on slopes.
+   - Macro variation: one 512 world-space noise texture (fields
+     evaluated at 256, upscaled) sampled at ~260-unit scale,
+     drifting albedo tint/hue and roughness so the 14-unit tile
+     stops repeating visibly at landscape distance.
+   Path / road / pavement materials are untouched, as are the
+   day/night cycle, fog and every save key.
    ============================================================ */
 (function(){
 'use strict';
 var CONFIG={
-  scale:{ground:14,path:7,road:9,pavement:10},   // world units per texture tile
-  seeds:{ground:20261213,path:20261214,road:20261215,pavement:20261216},
-  normalStrength:{ground:.7,path:.9,road:1.6,pavement:1.1},
-  roughnessBase:{ground:.96,path:.97,road:.92,pavement:.9}
+  scale:{ground:14,path:7,road:9,pavement:10,dirt:9,rock:11},   // world units per texture tile
+  seeds:{ground:20261213,path:20261214,road:20261215,pavement:20261216,dirt:20261217,rock:20261218},
+  normalStrength:{ground:.7,path:.9,road:1.6,pavement:1.1,dirt:.8,rock:1.3},
+  roughnessBase:{ground:.96,path:.97,road:.92,pavement:.9,dirt:.94,rock:.9}
 };
 function tierSize(){
   try{
@@ -312,6 +334,118 @@ pavement:function(A,H,R,S,r,noise){
   for(i=0;i<Math.round(1400*k*k);i++){x=r()*S;y=r()*S;
     A.fillStyle=css(mixc([160,146,120],[246,238,218],r()),.35);
     wrapped(S,x,y,150*k,function(dx,dy){A.fillRect(x+dx,y+dy,Math.max(1,1.8*k),Math.max(1,1.4*k));});}
+},
+/* V2.6.37 ground proof variants — same generator family, own seeds.
+   'dirt': bare worn earth for splat patches and the waterline mud
+   band. 'rock': strata stone for slopes and high ground. Both are
+   sampled by the ground shader only; they are not world materials. */
+dirt:function(A,H,R,S,r,noise){
+  var dark=[104,78,50],mid=[138,106,70],light=[170,136,94],dry=[188,162,112];
+  baseFill(A,S,function(u,v){
+    var n=noise(u,v,4),n2=noise(u+.43,v+.17,3);
+    var c=mixc(dark,mid,Math.min(1,n*1.5));
+    c=mixc(c,light,Math.max(0,n2-.52)*1.15);
+    c=mixc(c,dry,Math.max(0,noise(u+.15,v+.83,2)-.66)*1.3);
+    return c;
+  });
+  baseFill(H,S,function(u,v){var v2=104+noise(u,v,4)*44;return[v2,v2,v2];});
+  baseFill(R,S,function(u,v){var v2=228+noise(u,v,3)*18;return[v2,v2,v2];});
+  var k=S/1024,i,x,y;
+  // clods: soft lumps with a lit top and their own height bump
+  for(i=0;i<Math.round(300*k*k);i++){x=r()*S;y=r()*S;var cr=(5+r()*r()*16)*k,crot=r()*3,ct=r();
+    wrapped(S,x,y,150*k,function(dx,dy){
+      A.fillStyle=css(mixc([96,70,44],[176,142,98],ct),.5);
+      A.beginPath();A.ellipse(x+dx,y+dy,cr,cr*.78,crot,0,7);A.fill();
+      A.fillStyle='rgba(255,240,210,.10)';
+      A.beginPath();A.ellipse(x+dx-cr*.2,y+dy-cr*.24,cr*.55,cr*.4,crot,0,7);A.fill();
+      var hg=H.createRadialGradient(x+dx,y+dy,1,x+dx,y+dy,cr);
+      hg.addColorStop(0,'rgba(228,228,228,.75)');hg.addColorStop(1,'rgba(110,110,110,0)');
+      H.fillStyle=hg;H.beginPath();H.ellipse(x+dx,y+dy,cr,cr*.78,crot,0,7);H.fill();
+    });}
+  // small embedded stones (sparser than the path's)
+  for(i=0;i<Math.round(150*k*k);i++){x=r()*S;y=r()*S;var sr=(2.5+r()*r()*9)*k,srot=r()*3;
+    var sc=mixc([134,124,108],[198,186,162],r());
+    wrapped(S,x,y,150*k,function(dx,dy){
+      A.fillStyle='rgba(74,56,34,.4)';
+      A.beginPath();A.ellipse(x+dx,y+dy+sr*.26,sr,sr*.72,srot,0,7);A.fill();
+      A.fillStyle=css(sc,.95);
+      A.beginPath();A.ellipse(x+dx,y+dy,sr,sr*.72,srot,0,7);A.fill();
+      var hg2=H.createRadialGradient(x+dx,y+dy,1,x+dx,y+dy,sr);
+      hg2.addColorStop(0,'rgba(232,232,232,.9)');hg2.addColorStop(1,'rgba(120,120,120,0)');
+      H.fillStyle=hg2;H.beginPath();H.ellipse(x+dx,y+dy,sr,sr*.72,srot,0,7);H.fill();
+    });}
+  // cracks
+  A.lineWidth=Math.max(1,1.3*k);
+  for(i=0;i<Math.round(26*k*k);i++){x=r()*S;y=r()*S;var a=r()*6.28,l=(16+r()*40)*k,cmid=(r()-.5)*8*k;
+    A.strokeStyle='rgba(78,56,32,.38)';H.strokeStyle='rgba(58,58,58,.5)';H.lineWidth=Math.max(1,1.6*k);
+    wrapped(S,x,y,150*k,function(dx,dy){
+      A.beginPath();A.moveTo(x+dx,y+dy);
+      A.lineTo(x+dx+Math.cos(a)*l*.5,y+dy+Math.sin(a)*l*.5+cmid);
+      A.lineTo(x+dx+Math.cos(a)*l,y+dy+Math.sin(a)*l);A.stroke();
+      H.beginPath();H.moveTo(x+dx,y+dy);H.lineTo(x+dx+Math.cos(a)*l,y+dy+Math.sin(a)*l);H.stroke();
+    });}
+  // grit speckle + sparse straw flecks
+  for(i=0;i<Math.round(3200*k*k);i++){x=r()*S;y=r()*S;
+    A.fillStyle=css(mixc([88,64,38],[216,188,142],r()),.5);
+    wrapped(S,x,y,150*k,function(dx,dy){A.fillRect(x+dx,y+dy,Math.max(1,2*k),Math.max(1,1.6*k));});}
+  A.lineWidth=Math.max(1,1.2*k);
+  for(i=0;i<Math.round(260*k*k);i++){x=r()*S;y=r()*S;var fl=(4+r()*8)*k,fa=(r()-.5)*1.2;
+    A.strokeStyle=css(mixc([168,138,84],[206,178,120],r()),.6);
+    wrapped(S,x,y,150*k,function(dx,dy){A.beginPath();A.moveTo(x+dx,y+dy);A.lineTo(x+dx+Math.cos(fa)*fl,y+dy+Math.sin(fa)*fl);A.stroke();});}
+},
+rock:function(A,H,R,S,r,noise){
+  var dark=[92,90,84],mid=[126,122,112],light=[166,160,146],warm=[148,136,114];
+  function strata(u,v){return .5+.5*Math.sin((v+noise(u,v,3)*.07)*25.13);}
+  baseFill(A,S,function(u,v){
+    var n=noise(u,v,4);
+    var c=mixc(dark,mid,Math.min(1,n*1.5));
+    c=mixc(c,light,Math.max(0,noise(u+.31,v+.67,3)-.55)*1.1);
+    c=mixc(c,warm,Math.max(0,noise(u+.77,v+.21,2)-.7)*1.1);
+    var s=1+(strata(u,v)-.5)*.26; // banded strata shading, ±13%
+    return [c[0]*s,c[1]*s,c[2]*s];
+  });
+  baseFill(H,S,function(u,v){var v2=96+noise(u,v,4)*52+(strata(u,v)-.5)*26;return[v2,v2,v2];});
+  baseFill(R,S,function(u,v){var v2=226+noise(u,v,3)*20;return[v2,v2,v2];});
+  var k=S/1024,i,x,y;
+  // slabs: irregular rounded stones, top-lit, strong height
+  for(i=0;i<Math.round(90*k*k);i++){x=r()*S;y=r()*S;
+    var sw=(20+r()*r()*46)*k,sh=sw*(.55+r()*.4),srot=(r()-.5)*.9;
+    var radii=[];for(var rp=0;rp<10;rp++)radii.push(.84+r()*.18);
+    var tone=mixc([110,106,96],[188,180,160],r());
+    if(r()<.3)tone=mixc(tone,[150,134,108],.45);
+    wrapped(S,x,y,200*k,function(dx,dy){
+      A.fillStyle=css(tone,1);
+      A.beginPath();
+      for(var p=0;p<=10;p++){var ang=p/10*6.283,rr=radii[p%10];
+        var px=x+dx+Math.cos(ang+srot)*sw/2*rr,py=y+dy+Math.sin(ang+srot)*sh/2*rr;
+        if(p===0)A.moveTo(px,py);else A.lineTo(px,py);}
+      A.closePath();A.fill();
+      A.strokeStyle='rgba(42,40,36,.38)';A.lineWidth=Math.max(1,1.6*k);A.stroke();
+      var g=A.createRadialGradient(x+dx-sw*.16,y+dy-sh*.2,2,x+dx,y+dy,sw*.62);
+      g.addColorStop(0,'rgba(255,248,228,.20)');g.addColorStop(.7,'rgba(255,248,228,0)');
+      g.addColorStop(1,'rgba(60,56,48,.22)');
+      A.fillStyle=g;A.beginPath();A.ellipse(x+dx,y+dy,sw/2,sh/2,srot,0,7);A.fill();
+      var hg=H.createRadialGradient(x+dx,y+dy,2,x+dx,y+dy,sw*.55);
+      hg.addColorStop(0,'rgba(240,240,240,.95)');hg.addColorStop(.75,'rgba(185,185,185,.85)');
+      hg.addColorStop(1,'rgba(70,70,70,0)');
+      H.fillStyle=hg;H.beginPath();H.ellipse(x+dx,y+dy,sw/2,sh/2,srot,0,7);H.fill();
+      R.fillStyle='rgba(206,206,206,.4)';
+      R.beginPath();R.ellipse(x+dx,y+dy,sw*.34,sh*.34,srot,0,7);R.fill();
+    });}
+  // cracks in albedo + height
+  A.lineWidth=Math.max(1,1.4*k);
+  for(i=0;i<Math.round(40*k*k);i++){x=r()*S;y=r()*S;var ca=r()*6.28,cl=(20+r()*52)*k,cmid=(r()-.5)*9*k;
+    A.strokeStyle='rgba(52,50,44,.45)';H.strokeStyle='rgba(48,48,48,.6)';H.lineWidth=Math.max(1,1.8*k);
+    wrapped(S,x,y,200*k,function(dx,dy){
+      A.beginPath();A.moveTo(x+dx,y+dy);
+      A.lineTo(x+dx+Math.cos(ca)*cl*.5,y+dy+Math.sin(ca)*cl*.5+cmid);
+      A.lineTo(x+dx+Math.cos(ca)*cl,y+dy+Math.sin(ca)*cl);A.stroke();
+      H.beginPath();H.moveTo(x+dx,y+dy);H.lineTo(x+dx+Math.cos(ca)*cl,y+dy+Math.sin(ca)*cl);H.stroke();
+    });}
+  // speckle grit
+  for(i=0;i<Math.round(2600*k*k);i++){x=r()*S;y=r()*S;
+    A.fillStyle=css(mixc([70,68,60],[226,220,200],r()),.45);
+    wrapped(S,x,y,200*k,function(dx,dy){A.fillRect(x+dx,y+dy,Math.max(1,2*k),Math.max(1,1.6*k));});}
 }
 };
 
@@ -362,6 +496,50 @@ function textures(name){
   cache[name]={gen:gen,map:tex(gen.albedo,true),normalMap:tex(gen.normal,false),roughnessMap:tex(gen.roughness,false)};
   return cache[name];
 }
+/* V2.6.37 ground proof: splat variants at a fixed 512 (they are
+   detail layers, not primary materials — half the phone tier is
+   plenty) and the shared world-space noise texture. The noise
+   texture packs three independent periodic fBm fields (R/G/B);
+   its fields are evaluated at 256 and upscaled, like baseFill. */
+var varCache={};
+function variantTextures(name){
+  if(varCache[name])return varCache[name];
+  var t0=performance.now(),gen=generate(name,512);
+  genMs[name]=Math.round(performance.now()-t0);
+  function tex(canvas,srgb){
+    var t=new THREE.CanvasTexture(canvas);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+    t.anisotropy=8;t.generateMipmaps=true;
+    t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+    if(srgb&&'colorSpace'in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+    t.userData.terrain=name;return t;
+  }
+  varCache[name]={gen:gen,map:tex(gen.albedo,true),normalMap:tex(gen.normal,false),roughnessMap:tex(gen.roughness,false)};
+  return varCache[name];
+}
+var macroTex=null;
+function macroTexture(){
+  if(macroTex)return macroTex;
+  var B=256,S=512;
+  var nA=makeNoise(20261219),nB=makeNoise(20261227),nC=makeNoise(20261303);
+  var tmp=document.createElement('canvas');tmp.width=tmp.height=B;
+  var tg=tmp.getContext('2d'),img=tg.createImageData(B,B),d=img.data;
+  for(var y=0;y<B;y++)for(var x=0;x<B;x++){
+    var i=(y*B+x)*4;
+    d[i]=nA(x/B,y/B,4)*255;
+    d[i+1]=nB(x/B,y/B,4)*255;
+    d[i+2]=nC(x/B,y/B,3)*255;
+    d[i+3]=255;
+  }
+  tg.putImageData(img,0,0);
+  var c=document.createElement('canvas');c.width=c.height=S;
+  var g=c.getContext('2d');g.imageSmoothingEnabled=true;g.drawImage(tmp,0,0,S,S);
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.generateMipmaps=true;
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  t.userData.terrain='macro';
+  macroTex=t;return t;
+}
 function cloneTex(t,rx,ry){
   var c=t.clone();c.needsUpdate=true;
   c.wrapS=c.wrapT=THREE.RepeatWrapping;c.repeat.set(rx,ry);c.anisotropy=t.anisotropy;
@@ -396,20 +574,94 @@ function material(name,tint,rx,ry,opts){
   if(opts.boost)m.color.setRGB(opts.boost[0],opts.boost[1],opts.boost[2]);
   if(opts.vertexColors)m.vertexColors=true;
   if(opts.groundBlend){
-    // Biome vertex colours rule: grassy vertices take the full
-    // ground albedo (boosted to its average), snow/sand/rock
-    // vertices take only its luminance detail, so Frostmere
-    // stays white and beaches stay sand.
+    // Biome vertex colours rule (unchanged): grassy vertices take
+    // the full ground albedo (boosted to its average), snow/sand/
+    // rock vertices take only its luminance detail, so Frostmere
+    // stays white and beaches stay sand. V2.6.37 ground proof:
+    // the texture that rule now reads is a procedural splat blend
+    // (ground / dirt / rock by slope, height and noise) with
+    // no-tile repetition hiding on the base layer, dual-scale
+    // UDN-blended normals, and a ~260-unit macro tint/roughness
+    // drift — see the header note. Added fragment cost over the
+    // old hook: +8 texture fetches (no-tile second sample, dirt
+    // and rock albedo+normal, two noise-texture samples, one
+    // large-scale normal sample); variant roughness is a constant
+    // per layer so it costs no fetches.
     var b=opts.boost||[1,1,1];
     m.onBeforeCompile=function(sh){
-      sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',
-        'vec4 eouTex=texture2D(map,vMapUv);'+
-        'float eouGrass=smoothstep(0.02,0.16,vColor.g-max(vColor.r,vColor.b));'+
-        'float eouLum=dot(eouTex.rgb,vec3(0.299,0.587,0.114));'+
-        'vec3 eouDetail=mix(vec3(0.72+eouLum*0.55),eouTex.rgb*vec3('+b[0]+','+b[1]+','+b[2]+'),eouGrass);'+
-        'diffuseColor.rgb*=eouDetail;');
+      var dv=variantTextures('dirt'),rv=variantTextures('rock');
+      sh.uniforms.uEouNoise={value:macroTexture()};
+      sh.uniforms.uEouDirtMap={value:dv.map};
+      sh.uniforms.uEouDirtNrm={value:dv.normalMap};
+      sh.uniforms.uEouRockMap={value:rv.map};
+      sh.uniforms.uEouRockNrm={value:rv.normalMap};
+      sh.vertexShader=('varying vec3 vEouWPos;\nvarying vec3 vEouWNrm;\n')+sh.vertexShader
+        .replace('#include <beginnormal_vertex>',
+          '#include <beginnormal_vertex>\nvEouWNrm=normalize(mat3(modelMatrix)*objectNormal);')
+        .replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nvEouWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
+      sh.fragmentShader=(
+        'varying vec3 vEouWPos;\n'+
+        'varying vec3 vEouWNrm;\n'+
+        'uniform sampler2D uEouNoise;\n'+
+        'uniform sampler2D uEouDirtMap;\n'+
+        'uniform sampler2D uEouDirtNrm;\n'+
+        'uniform sampler2D uEouRockMap;\n'+
+        'uniform sampler2D uEouRockNrm;\n'+
+        'vec3 eouNrmTS;\n'+
+        'float eouRghF;\n'+
+        'float eouSum3(vec3 v){return v.x+v.y+v.z;}\n'+
+        // Inigo Quilez no-tile: two hash-offset samples of the same
+        // tile, blended by a low-frequency noise index; textureGrad
+        // keeps the mip selection identical to the un-offset sample.
+        'vec4 eouNoTile(sampler2D samp,vec2 uv){\n'+
+        '  float k=texture2D(uEouNoise,vEouWPos.xz*0.006).r;\n'+
+        '  float l=k*8.0; float f=fract(l); float ia=floor(l); float ib=ia+1.0;\n'+
+        '  vec2 offa=sin(vec2(3.0,7.0)*ia)*0.4;\n'+
+        '  vec2 offb=sin(vec2(3.0,7.0)*ib)*0.4;\n'+
+        '  vec2 dx=dFdx(uv); vec2 dy=dFdy(uv);\n'+
+        '  vec3 ca=textureGrad(samp,uv+offa,dx,dy).rgb;\n'+
+        '  vec3 cb=textureGrad(samp,uv+offb,dx,dy).rgb;\n'+
+        '  return vec4(mix(ca,cb,smoothstep(0.2,0.8,f-0.1*eouSum3(ca-cb))),1.0);\n'+
+        '}\n'+
+        // UDN blend (Stephen Hill): detail normal n1 over broad n2.
+        'vec3 eouUDN(vec3 n1,vec3 n2){return normalize(vec3(n1.xy+n2.xy,n1.z*n2.z));}\n'
+      )+sh.fragmentShader
+        .replace('#include <map_fragment>',
+          'vec2 eouDirtUv=vMapUv*1.5556;\n'+           // dirt tile = 9 units (ground tile is 14)
+          'vec2 eouRockUv=vMapUv*1.2727;\n'+           // rock tile = 11 units
+          'vec4 eouMacro=texture2D(uEouNoise,vEouWPos.xz*0.003846);\n'+  // ~260-unit macro field
+          'vec4 eouPatch=texture2D(uEouNoise,vEouWPos.xz*0.02941+0.371);\n'+ // ~34-unit patch field
+          'float eouSlope=1.0-normalize(vEouWNrm).y;\n'+
+          'float eouRockW=smoothstep(0.13,0.30,eouSlope);\n'+
+          'eouRockW=max(eouRockW,smoothstep(5.5,9.5,vEouWPos.y)*smoothstep(0.05,0.16,eouSlope)*0.85);\n'+
+          'float eouGrass=smoothstep(0.02,0.16,vColor.g-max(vColor.r,vColor.b));\n'+
+          'float eouDirtW=smoothstep(0.57,0.70,eouPatch.g)*(1.0-eouRockW)*mix(0.30,1.0,eouGrass);\n'+
+          'float eouMud=smoothstep(1.15,0.30,vEouWPos.y)*smoothstep(0.47,0.60,eouPatch.b)*(1.0-eouRockW)*mix(0.40,1.0,eouGrass);\n'+
+          'eouDirtW=max(eouDirtW,eouMud*0.75);\n'+
+          'vec3 eouAlb=mix(eouNoTile(map,vMapUv).rgb,texture2D(uEouDirtMap,eouDirtUv).rgb,eouDirtW);\n'+
+          'eouAlb=mix(eouAlb,texture2D(uEouRockMap,eouRockUv).rgb,eouRockW);\n'+
+          'float eouLum=dot(eouAlb,vec3(0.299,0.587,0.114));\n'+
+          'vec3 eouDetail=mix(vec3(0.72+eouLum*0.55),eouAlb*vec3('+b[0]+','+b[1]+','+b[2]+'),eouGrass);\n'+
+          'eouDetail*=0.93+eouMacro.r*0.14;\n'+
+          'eouDetail*=mix(vec3(1.0),vec3(1.06,1.0,0.86),(eouMacro.g-0.5)*0.5);\n'+
+          'diffuseColor.rgb*=eouDetail;\n'+
+          'vec3 eouN=mix(texture2D(normalMap,vNormalMapUv).xyz*2.0-1.0,texture2D(uEouDirtNrm,eouDirtUv).xyz*2.0-1.0,eouDirtW);\n'+
+          'eouN=mix(eouN,texture2D(uEouRockNrm,eouRockUv).xyz*2.0-1.0,eouRockW);\n'+
+          'vec3 eouNL=texture2D(normalMap,vNormalMapUv*0.1667).xyz*2.0-1.0;\n'+
+          'eouNL.xy*=0.7;\n'+
+          'eouN=eouUDN(normalize(eouN),eouNL);\n'+
+          'eouN.xy*=normalScale;\n'+
+          'eouNrmTS=eouN;\n'+
+          'float eouR=mix(texture2D(roughnessMap,vRoughnessMapUv).g,0.94,eouDirtW);\n'+
+          'eouR=mix(eouR,0.90,eouRockW);\n'+
+          'eouRghF=clamp(eouR+(eouMacro.b-0.5)*0.08,0.05,1.0);')
+        .replace('#include <roughnessmap_fragment>',
+          'float roughnessFactor = roughness * eouRghF;')
+        .replace('#include <normal_fragment_maps>',
+          'normal = normalize( tbn * eouNrmTS );');
     };
-    m.customProgramCacheKey=function(){return 'eou-ground-blend';};
+    m.customProgramCacheKey=function(){return 'eou-ground-proof-2637';};
   }
   if(opts.featherU||opts.featherV){
     var f=feather().clone();f.needsUpdate=true;
@@ -428,6 +680,13 @@ function audit(){
     out.materials[n]={size:g.size,seed:g.seed,normalSize:g.normal.width,estMB:+mb.toFixed(1)};
     out.estGpuMB+=mb;
   });
+  Object.keys(varCache).forEach(function(n){
+    var g=varCache[n].gen;
+    var mb=(g.size*g.size*4*1.333 + 2*(g.normal.width*g.normal.height*4*1.333))/1048576;
+    out.materials[n+'(variant)']={size:g.size,seed:g.seed,normalSize:g.normal.width,estMB:+mb.toFixed(1)};
+    out.estGpuMB+=mb;
+  });
+  if(macroTex){ out.materials['macro-noise']={size:512,estMB:1.4}; out.estGpuMB+=1.4; }
   out.estGpuMB=+out.estGpuMB.toFixed(1);
   out.sharedMaterials=Object.keys(matCache).length;
   return out;
@@ -453,6 +712,8 @@ function testArea(scene,x,z,y){
   scene.add(g);return g;
 }
 window.EoUTerrain={config:CONFIG,testArea:testArea,tierSize:tierSize,generate:generate,textures:textures,
-  material:material,audit:audit,exportPNGs:exportPNGs,feather:feather};
+  material:material,audit:audit,exportPNGs:exportPNGs,feather:feather,
+  variantTextures:variantTextures,macroTexture:macroTexture};
 window.__terrainAudit=audit;
+window.__groundProof={variantTextures:variantTextures,macroTexture:macroTexture};
 })();

@@ -178,6 +178,36 @@ function applyGender(g){
   if(typeof refreshPreview==='function') refreshPreview();
   return draft.gender;
 }
+/* V2.6.41 (Phil, 2026-12-17): face style and hair style are LOCKED.
+   The modular-heads route is parked while Phil designs his own
+   solution, so for now every explorer keeps the default face and the
+   model's native/default hair for their gender. The pickers still
+   exist below (FACES / HAIR_STYLES and their panels) but render
+   locked, the wizard skips those steps, and lockFaceHair() forces
+   the gender defaults at every apply/save/load point — so even a
+   save written earlier, carrying other face/hair values, renders
+   with the defaults. No save keys change. To re-enable changing
+   them later: set FACE_HAIR_LOCKED=false, restore the two CR_STEPS
+   entries and the two buildSeg calls in buildAllChoices. */
+var FACE_HAIR_LOCKED = true;
+function lockFaceHair(){
+  if(!FACE_HAIR_LOCKED || typeof draft==='undefined' || !draft) return;
+  var d = GENDER_DEFAULTS[draft.gender==='girl' ? 'girl' : 'boy'];
+  draft.face = d.face; draft.hairStyle = d.hairStyle;
+}
+/* Locked stand-in for buildSeg: shows the choices greyed out with the
+   current (default) one marked, and no click handler — nothing a
+   player does can change the value while the lock is on. */
+function buildLockedSeg(containerId, items, key){
+  var wrap = byId(containerId); if(!wrap) return;
+  wrap.innerHTML=''; wrap.classList.add('locked');
+  items.forEach(function(it){
+    var b=document.createElement('button'); b.type='button'; b.textContent=it.name;
+    b.disabled = true; b.setAttribute('aria-disabled','true');
+    if(draft[key]===it.id) b.className='sel';
+    wrap.appendChild(b);
+  });
+}
 function buildGenderRow(){
   ['genderRow','genderRowBody'].forEach(function(id){
     var wrap=byId(id); if(!wrap) return;
@@ -483,6 +513,7 @@ function startCreation(slot){
 }
 function saveGame(showIndicator){
   if(!player) return;
+  lockFaceHair(); /* V2.6.41: saves written while locked record the default face/hair */
   try{
     var pos = null;
     if(typeof b6SavePos==='function' && b6SavePos()){ pos = b6SavePos(); } /* indoors: save the outdoor door spot, never strand a reload inside */
@@ -548,6 +579,7 @@ function continueJourney(slot){
      The old default '#c9976f' therefore maps to the model's native
      tone, so existing characters look exactly as they always have. */
   if(!s.draft.appearanceV && draft.skin==='#c9976f') draft.skin = NATIVE_SKIN[draft.gender] || draft.skin;
+  lockFaceHair(); /* V2.6.41: a save may carry older face/hair values — the character renders with the defaults while locked (and the next save records the defaults; no keys change) */
   byId('charName').value = draft.name;
   syncSliders();
   buildAllChoices(); refreshPreview();
@@ -663,8 +695,9 @@ function buildAllChoices(){
   if(typeof syncCarousel2630==='function') syncCarousel2630();
   if(typeof syncGlasses2630==='function') syncGlasses2630();
   buildChoices('bodyRow', BODIES, 'body', function(p){ return '<b>'+p.name+'</b><small>'+p.desc+'</small><span class="statline">'+p.statline+'</span>'; });
-  buildSeg('faceRow', FACES, 'face');
-  buildSeg('hairStyleRow', HAIR_STYLES, 'hairStyle');
+  /* V2.6.41: face + hair style render locked while FACE_HAIR_LOCKED. */
+  if(FACE_HAIR_LOCKED){ buildLockedSeg('faceRow', FACES, 'face'); buildLockedSeg('hairStyleRow', HAIR_STYLES, 'hairStyle'); }
+  else { buildSeg('faceRow', FACES, 'face'); buildSeg('hairStyleRow', HAIR_STYLES, 'hairStyle'); }
   buildSeg('accessoryRow', ACCESSORIES, 'accessory');
   buildSwatches('skinRow', SKINS, 'skin');
   buildSwatches('hairColorRow', HAIR_COLORS, 'hairColor');
@@ -686,6 +719,7 @@ function buildAllChoices(){
   });
 }
 function refreshPreview(){
+  lockFaceHair(); /* V2.6.41: self-heal any non-default face/hair before the preview (and the world build it feeds) reads the draft */
   var s=computedStats(), k=getKinari(), r=getRegion();
   byId('pvName').textContent = draft.name.trim() || 'Unnamed Explorer';
   byId('pvSub').textContent = 'Explorer of '+r.name+' · Bonded to '+k.name+' the '+k.species;
@@ -817,6 +851,7 @@ function gateEnterWorld(){
   }, 400);
 }
 function enterWorldNow(){
+  lockFaceHair(); /* V2.6.41: final force before the in-world explorer is built from the draft */
   var name=draft.name.trim();
   // An empty name is not a dead end: the explorer simply sets out as the
   // Unnamed Explorer, exactly as the preview card already promises.
@@ -1467,6 +1502,7 @@ function applyBondActivity(inst,act){
 // every appearance choice. On narrow screens the panels become a
 // bottom tray stepped through as a wizard.
 window.__eouAppearance = function(){
+  lockFaceHair(); /* V2.6.41: the Meshy appearance path always sees the default face/hair while locked */
   return { skin:draft.skin, hairColor:draft.hairColor, hairStyle:draft.hairStyle,
            face:draft.face, eyeColor:draft.eyeColor || EYE_COLORS[0],
            glasses:!!draft.glasses, gender:draft.gender };
@@ -1555,8 +1591,11 @@ function selectRegion2630(id){
 
 /* ---------- views + wizard ---------- */
 var CR_STEPS = [
-  { id:'skin', title:'Skin Colour' }, { id:'face', title:'Face' },
-  { id:'hairColor', title:'Hair Colour' }, { id:'hairStyle', title:'Hair Style' },
+  { id:'skin', title:'Skin Colour' },
+  /* V2.6.41: the { id:'face', title:'Face' } and { id:'hairStyle', title:'Hair Style' }
+     steps are removed while face/hair are locked — the phone wizard never lands on
+     them. Restore both entries here when FACE_HAIR_LOCKED is switched off. */
+  { id:'hairColor', title:'Hair Colour' },
   { id:'eyeColor', title:'Eye Colour' }, { id:'glasses', title:'Glasses' },
   { id:'body', title:'Body & Build' }, { id:'outfit', title:'Outfit & Accessory' },
   { id:'bond', title:'Bond & Begin' }

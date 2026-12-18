@@ -17,7 +17,7 @@
 <!-- Three.js is vendored locally (assets/three.min.js) so the whole
      project runs offline from a folder or GitHub Pages — no CDN needed. -->
 <script src="assets/three.min.js?v=2624"></script>
-<link rel="stylesheet" href="assets/game.css?v=2630" />
+<link rel="stylesheet" href="assets/game.css?v=2641" />
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><filter id="eou-torn" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.09" numOctaves="3" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7"/></filter><symbol id="eou-ember" viewBox="0 0 48 48"><path fill="#E05B2B" d="M24 2c1 8-8 12-8 21a8.5 8.5 0 0 0 17 0c0-3-1.6-5.2-3.2-7.4C31.6 18.4 34 21.6 34 26a10 10 0 0 1-20 0C14 14 22 10 24 2z"/><path fill="#F2A03D" d="M24 20c.6 4.4-4 6.4-4 10.4a4.2 4.2 0 0 0 8.4 0C28.4 26.4 23.4 24.4 24 20z"/></symbol><symbol id="eou-tide" viewBox="0 0 48 48"><path fill="#2F7FB8" d="M24 3S10 19.6 10 29a14 14 0 0 0 28 0C38 19.6 24 3 24 3z"/><path fill="#7FC4E8" d="M17 30.5c.8 3.4 3.4 5.7 7 6.2-4.6 1.3-9.4-1.4-10.4-5.9-.2-1.1.4-2.2 1.4-2.4 1-.2 1.9.5 2 1.6z"/></symbol><symbol id="eou-verdant" viewBox="0 0 48 48"><path fill="#4E9B47" d="M42 6C24 7 10 16 7 34c-.4 2.4-.8 5.4-2 7 1.8-.4 4-1 6.4-1.4C29 37 40 26 42 6z"/><path fill="none" stroke="#2F6B2C" stroke-width="2.4" stroke-linecap="round" d="M11 37C18 27 28 17 38 10"/></symbol><symbol id="eou-storm" viewBox="0 0 48 48"><path fill="#E9B44C" stroke="#7A4FA3" stroke-width="2.5" stroke-linejoin="round" d="M27 3 11 27h9l-3 18 19-26h-10l4-16z"/></symbol><symbol id="eou-terra" viewBox="0 0 48 48"><path fill="#8A6B4F" d="M2 42 17 13l8 12 6-9 15 26z"/><path fill="#F4EFE6" d="M17 13l5.4 8.1-2.7-1.4-2.5 2-2.4-2.4L12.4 21zM31 16l4.4 7.6-4.4-2.4-3.4 2.6L29.4 19z"/></symbol><symbol id="eou-frost" viewBox="0 0 48 48"><g stroke="#5FA8C9" stroke-width="3.4" stroke-linecap="round"><path d="M24 5v38M6.5 13.5l35 21M41.5 13.5l-35 21"/><path d="M24 5l-5 6M24 5l5 6M24 43l-5-6M24 43l5-6M6.5 13.5l7.6.6M6.5 13.5l.6 7.6M41.5 34.5l-7.6-.6M41.5 34.5l-.6-7.6M41.5 13.5l-7.6.6M41.5 13.5l-.6 7.6M6.5 34.5l7.6-.6M6.5 34.5l.6-7.6"/></g><circle cx="24" cy="24" r="3.4" fill="#BFE6F5"/></symbol><symbol id="eou-gale" viewBox="0 0 48 48"><g fill="none" stroke="#3FA08C" stroke-width="4" stroke-linecap="round"><path d="M8 20h17a6 6 0 1 0-6-6"/><path d="M5 28h24a6.5 6.5 0 1 1-6.5 6.5"/><path d="M12 36h10"/></g></symbol><symbol id="eou-umbral" viewBox="0 0 48 48"><path fill="#5B4390" d="M31.5 3.5A19.5 19.5 0 1 0 45 32 15.5 15.5 0 0 1 31.5 3.5z"/><path fill="#C9A962" d="M36 8l1.3 3.2L40.5 12.5l-3.2 1.3L36 17l-1.3-3.2-3.2-1.3 3.2-1.3z"/></symbol><symbol id="eou-emblem" viewBox="0 0 240 240"><defs>
@@ -148,7 +148,7 @@
         <div class="card cust-panel" data-step="face">
           <h3>Face</h3>
           <div class="seg" id="faceRow"></div>
-          <p class="hint">Bright, calm or bold — the set of your explorer's expression.</p>
+          <p class="hint">🔒 Locked for now — your explorer keeps their natural expression while a new way to change faces is designed.</p>
         </div>
         <div class="card cust-panel" data-step="hairColor">
           <h3>Hair Colour</h3>
@@ -157,6 +157,7 @@
         <div class="card cust-panel" data-step="hairStyle">
           <h3>Hair Style</h3>
           <div class="seg" id="hairStyleRow"></div>
+          <p class="hint">🔒 Locked for now — your explorer keeps their own hair while a new way to change styles is designed. Hair colour above still works.</p>
         </div>
         <div class="card cust-panel" data-step="eyeColor">
           <h3>Eye Colour</h3>
@@ -777,7 +778,7 @@
   </div>
 </div>
 
-<script src="assets/game.js?v=2630"></script>
+<script src="assets/game.js?v=2641"></script>
 
 <script src="assets/sculpt.js?v=2626"></script>
 <script src="assets/humanoids.js?v=2624"></script>

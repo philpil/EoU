@@ -782,10 +782,21 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
   try { fallback = fallbackBuild(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts); }
   catch(e){ fallback = new THREE.Group(); }
   group.add(fallback);
+  /* V2.6.45: preview displays (campsite character select, creation
+     preview) opt in via opts.hideStandinUntilReady — the procedural
+     stand-in is still built (rig, proportions, failure fallback) but
+     kept invisible until the real Meshy GLB swaps in, so the old
+     model never flashes on those screens (Phil, 2026-12-18). If the
+     load ultimately fails, swap(null) below reveals the stand-in: a
+     visible character beats an empty stage, and the failure stays
+     surfaced in the console as before. In-world builds and NPCs do
+     not pass the flag and are unchanged. */
+  var hideStandin = !!(opts.player && opts.hideStandinUntilReady);
+  if(hideStandin) fallback.visible = false;
   group.userData.rig = fallback.userData.rig;
   group.userData.v4 = { blender:false, family:family, pending:variant };
   function swap(tpl){
-    if(!tpl){ stats.fallback++; return; }
+    if(!tpl){ stats.fallback++; if(hideStandin) fallback.visible = true; return; }
     try {
       applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, accessory, opts, family);
       group.remove(fallback);

@@ -96,9 +96,64 @@
    • adoption now disposes the replaced waterMat() materials'
      exclusive cloned textures (~20 MB of GPU memory freed).
    The shoreline-glow system is unchanged from V2.6.51.
+
+   V2.6.56 PHONE/PC SPLIT (2026-12-20) — V2.6.53 still died on
+   Phil's iPhone, just more slowly. At Phil's direction the
+   module now splits by device class: on phone-class devices
+   (the SAME predicate the V2.6.53 lite shader used — touch +
+   short screen side < 500 CSS px; Phil's iPhone is 402) the
+   module is COMPLETELY INERT: a single gate at the top of this
+   file returns before any module state, timer, render hook or
+   scene change exists, so the phone runs the game's original
+   waterMat() water and original grass exactly as in V2.6.49 —
+   the last build Phil played on his phone without these
+   crashes. Desktop and iPad (short side >= 500) run the module
+   exactly as in V2.6.53. The gate leaves only an inert
+   window.__stylizedFX stub behind (stats() reports
+   inert/phoneSplit; ripple()/maskAudit() are no-ops) so any
+   present or future caller is safe — the game itself never
+   calls the module (audit in the candidate notes: the only
+   reference in the whole tree is this file's <script> tag).
+   The V2.6.53 phone-lite shader trims remain in the code but
+   are unreachable on phones now (the gate fires first); they
+   stay as defence-in-depth if the gate predicate is ever
+   narrowed. Saves and settings are untouched on both paths.
    ============================================================ */
 (function(){
 'use strict';
+
+/* ---------------- V2.6.56 phone/PC split gate ----------------
+   Computed ONCE, with the exact predicate V2.6.53 used for its
+   lite shader: a touch device whose physical screen's short
+   side is under 500 CSS px is a phone. Detection is by touch +
+   physical screen size, NOT viewport width, so a narrow desktop
+   window never triggers it and an iPad (768/820) stays full. */
+var SFX_PHONE_CLASS = false;
+try { SFX_PHONE_CLASS = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+if (SFX_PHONE_CLASS){
+  /* Phone: the module does not exist. No state, no boot poll,
+     no rAF loop, no renderer hook, no water adoption, no
+     pre-pass, no ripples, no grass — the game runs its original
+     water and grass untouched. The stub keeps the module's
+     public surface safe for any caller and lets diagnostics
+     positively confirm the inert state. */
+  var SFX_INERT = {
+    inert: true,
+    phoneSplit: true,
+    stats: function(){
+      return { inert: true, phoneSplit: true, ready: false,
+        bodies: {}, bodiesTotal: 0, activeRadius: 0,
+        depthPasses: 0, depthOff: true, depthErrs: 0, ripplesEmitted: 0,
+        grassBlades: 0, grassChunks: 0, phoneLite: true, time: 0 };
+    },
+    ripple: function(){},
+    maskAudit: function(){ return { ready: false, inert: true }; },
+    state: null
+  };
+  window.__stylizedFX = SFX_INERT;
+  window.StylizedFX = SFX_INERT;
+  return;
+}
 
 /* ---------------- shared state ---------------- */
 var SFX = {
@@ -125,9 +180,12 @@ for (var ri = 0; ri < 8; ri++) SFX.ripUniforms.push(new THREE.Vector4(0, 0, -100
    variant of the water shader: same cel Voronoi pattern, cheaper
    foam noise and one fewer ripple ring. Detection is by touch +
    physical screen size, NOT viewport width, so a narrow desktop
-   window never triggers it and an iPad (768) stays full-fat. */
-var SFX_PHONE_LITE = false;
-try { SFX_PHONE_LITE = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+   window never triggers it and an iPad (768) stays full-fat.
+   V2.6.56: the predicate is computed once by the split gate at
+   the top of this file (SFX_PHONE_CLASS). Phones return at the
+   gate, so this flag is only ever read on devices that run the
+   full module — the lite trims stay as defence-in-depth. */
+var SFX_PHONE_LITE = SFX_PHONE_CLASS;
 
 function sfxRng(seed){ var a = seed >>> 0 || 1; return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function globalsReady(){

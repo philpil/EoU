@@ -25,15 +25,81 @@
 if(typeof THREE==='undefined' || !window.EoUGLB || typeof makeKinariMesh!=='function') return;
 var fallbackMake = makeKinariMesh;
 
-var BASES = ['breezebeak','chillchick','cinderpup','claycub','coalnip','cragkid',
-  'driftkit','drizzlet','dustillo','flurrynx','glimbug','gloamlet','hushhare',
-  'kilncalf','kitelet','leafkit','mirekip','mossfawn','nibbleclaw','pebblit',
-  'pondleap','puffpearl','ripplekin','rumblecalf','seedbug','shoalback',
+var BASES = ['acornuff','berrybandit','breezebeak','budwing','capkin','chillchick',
+  'cinderpup','claycub','coalnip','cragkid','driftkit','drizzlet','dustillo',
+  'fernbun','flurrynx','glimbug','gloamlet','hushhare','kilncalf','kitelet',
+  'leafkit','mirekip','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
+  'pondleap','puffpearl','ripplekin','rootsnout','rumblecalf','seedbug','shoalback',
   'sparkmew','sporebud','tuftstep','tusklet','velvkit','warmole'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
     EoUAssets.manifest['kinari-'+b] = {
       url:'assets/models/kinari-'+b+'.glb.b64', label:'Blender V4 Kinari '+b };
+  });
+}
+/* V2.6.33 PILOT: Leafkit is a Meshy-generated model (Phil's one-at-a-time
+   creature run, approved 2026-12-16). Like the Meshy humanoids it keeps
+   its own baked PBR material/texture (the zone toon materials + poster
+   textures are NOT applied), loads from chunked .b64 parts, and carries
+   a per-species facing/grounding fix: Meshy rigs face +Z with a slight
+   stance yaw, the game convention is +X with feet at y=-0.106.
+   yaw = rotation.y that maps the model's measured body axis onto +X;
+   yOff = foot-bottom offset matching the Blender model's grounding. */
+var MESHY_KINARI = {
+  leafkit:{ yaw:1.3734, yOff:-0.106 },
+  /* Bramblefox (creature No. 2, approved run 2026-12-16): own Meshy
+     model keyed by SPECIES, not line base — buildV4 loads the template
+     under k.id when MESHY_KINARI has a species entry. Rigged at the
+     same 1.78 template height as Leafkit (same source GLB extremes);
+     yaw from its measured stance (-1.32 deg off +Z); yOff shares the
+     line's grounding (Meshy rig feet sit at local y=0, as Leafkit). */
+  bramblefox:{ yaw:1.5939, yOff:-0.106 },
+  /* Grovecrest (creature No. 3, run 2026-12-17 after Phil approved
+     Bramblefox): own Meshy model keyed by species like Bramblefox.
+     Rigged at the same 1.78 template height — the old line GLB's
+     stage-2 extremes are Y -0.106..1.675 (height 1.78), so the new
+     model's 0..1.78 with the shared yOff grounds it identically.
+     Yaw from its measured stance (tail_01->head axis 7.33 deg off
+     +Z). Idle/Bond authored in-house on chest/spine/head/ear-helper/
+     tail bones (this rig has no ear bones — the ears ride head_21-26
+     helper chains, keyed for the ear twitches). */
+  grovecrest:{ yaw:1.4428, yOff:-0.106 },
+  /* V2.6.33 GREENHOLLOW BULK RUN (2026-12-17): the remaining 17
+     Greenhollow Kinari + the Verdant Abomination, built in bulk per
+     Phil's lifted one-at-a-time gate and staged per region for his
+     push approval. All rigged at the same 1.78 template height;
+     yaw/yOff are the staged per-species measured values (entries.json
+     / frag-*.json in bulk-run/greenhollow/staging). Species-keyed
+     entries load under their own id (Bramblefox pattern). The
+     abomination entry is MODEL-ONLY: the game has no abomination
+     Kinari slot (bosses are built by world.js startAbomination), so
+     this only registers the chunked model in the EoUAssets manifest
+     under 'kinari-verdant-abomination' for the boss path to load. */
+  mossfawn:{ yaw:1.249, yOff:-0.106 },
+  fernhart:{ yaw:1.5599, yOff:-0.106 },
+  canopystag:{ yaw:1.1807, yOff:-0.106 },
+  capkin:{ yaw:1.5708, yOff:-0.106 },
+  fernbun:{ yaw:1.5529, yOff:-0.106 },
+  thicketlop:{ yaw:1.5215, yOff:-0.106 },
+  acornuff:{ yaw:1.5708, yOff:-0.106 },
+  rootsnout:{ yaw:1.5708, yOff:-0.106 },
+  berrybandit:{ yaw:1.5708, yOff:-0.106 },
+  mosscoil:{ yaw:1.5673, yOff:-0.106 },
+  pondleap:{ yaw:1.5281, yOff:-0.216 },
+  seedbug:{ yaw:1.5462, yOff:-0.217 },
+  barkbeetle:{ yaw:1.5491, yOff:-0.217 },
+  groveguard:{ yaw:1.5719, yOff:-0.217 },
+  budwing:{ yaw:1.5708, yOff:-0.106 },
+  bloomcrest:{ yaw:1.5708, yOff:-0.106 },
+  petalbat:{ yaw:1.5708, yOff:-0.106 },
+  'verdant-abomination':{ yaw:1.5636, yOff:-0.106 }
+};
+if(window.EoUAssets && EoUAssets.manifest){
+  Object.keys(MESHY_KINARI).forEach(function(b){
+    EoUAssets.manifest['kinari-'+b] = {
+      parts:['assets/models/kinari-'+b+'-meshy-v2633.glb.b64.part1',
+             'assets/models/kinari-'+b+'-meshy-v2633.glb.b64.part2'],
+      label:'Meshy Kinari '+b+' (V2.6.33 pilot, chunked)', meshy:true };
   });
 }
 /* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
@@ -92,7 +158,21 @@ function __speciesNear(base){
   try {
     if(typeof getCompanionDef === 'function'){
       var cd = getCompanionDef();
-      if(cd && baseOf(cd) === base) return true;
+      if(cd && (baseOf(cd) === base || cd.id === base)) return true;
+    }
+    /* Campsite select has no live player yet (getCompanionDef falls
+       back to the region starter), but it builds every slot's active
+       companion — a companion's template must never be gated, in the
+       menu or in the world. */
+    if(typeof readSlot === 'function'){
+      for(var si=1; si<=4; si++){
+        var sv = readSlot(si);
+        if(!sv || !sv.player || !sv.player.collection) continue;
+        for(var ci=0; ci<sv.player.collection.length; ci++){
+          if(sv.player.collection[ci].id === sv.player.activeKinariId
+             && sv.player.collection[ci].species === base) return true;
+        }
+      }
     }
   } catch(e){}
   var px = __rp.x, pz = __rp.z, near = false;
@@ -128,11 +208,15 @@ function loadTemplate(base){
     return new Promise(function(res){ (waiters[base] = waiters[base]||[]).push(res); __watchGate(base); });
   }
   templates[base] = 'loading';
-  var url = (window.EoUAssets && EoUAssets.manifest['kinari-'+base] || {}).url
+  var entry = (window.EoUAssets && EoUAssets.manifest['kinari-'+base]) || {};
+  var url = entry.parts || entry.url
     || ('assets/models/kinari-'+base+'.glb.b64');
-  var texLoads = ['kinari-poster-'+base,'kinari-hard'].map(loadTexture);
+  /* Meshy templates keep their baked texture — never gate them on the
+     poster/hard texture fetches (same lesson as the Meshy humanoids). */
+  var texLoads = entry.meshy ? [] : ['kinari-poster-'+base,'kinari-hard'].map(loadTexture);
   return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
     var tpl = res[0];
+    if(entry.meshy) tpl.meshy = true;
     tpl.scene.traverse(function(o){
       if(o.isMesh){ o.geometry.userData.shared = true;
         if(o.isSkinnedMesh){
@@ -220,7 +304,8 @@ function applyVariant(group, tpl, k, base, stage){
     if(zone === 'evo2') o.visible = stage >= 2;
     if(zone === 'cards1') o.visible = stage >= 1;
     if(zone === 'cards2') o.visible = stage >= 2;
-    o.material = zoneMaterial((o.material && o.material.name) || 'fur', tint, base);
+    if(!tpl.meshy) // Meshy models keep their baked PBR material
+      o.material = zoneMaterial((o.material && o.material.name) || 'fur', tint, base);
     o.castShadow = true; o.receiveShadow = true;
     if(o.visible){
       var hull = new THREE.SkinnedMesh(o.geometry, getOutlineMat());
@@ -236,6 +321,11 @@ function applyVariant(group, tpl, k, base, stage){
   });
   var S = 0.88 + stage * 0.24;
   model.scale.setScalar(S);
+  var mk = MESHY_KINARI[k.id] || MESHY_KINARI[base];
+  if(tpl.meshy && mk){
+    model.rotation.y = mk.yaw;
+    model.position.y = mk.yOff;
+  }
   group.add(model);
   var mixer = new THREE.AnimationMixer(model);
   var actions = {};
@@ -277,6 +367,9 @@ function buildV4(k, noGlow){
     return fallbackMake(k, noGlow);
   var base = baseOf(k);
   if(BASES.indexOf(base) < 0) return fallbackMake(k, noGlow);
+  /* Species-keyed Meshy templates (Bramblefox): a species with its own
+     MESHY_KINARI entry loads under its own id, not the line base. */
+  var tplKey = MESHY_KINARI[k.id] ? k.id : base;
   stats.built++;
   var stage = k.stage || 0;
   var group = new THREE.Group();
@@ -305,9 +398,9 @@ function buildV4(k, noGlow){
       if(window.console) console.warn('[V4 Kinari] swap failed: '+e.message);
     }
   }
-  var cached = templates[base];
+  var cached = templates[tplKey];
   if(cached && cached !== 'loading' && cached !== 'failed') swap(cached);
-  else loadTemplate(base).then(swap);
+  else loadTemplate(tplKey).then(swap);
   return group;
 }
 makeKinariMesh = buildV4;

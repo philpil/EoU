@@ -25,11 +25,11 @@
 if(typeof THREE==='undefined' || !window.EoUGLB || typeof makeKinariMesh!=='function') return;
 var fallbackMake = makeKinariMesh;
 
-var BASES = ['acornuff','berrybandit','breezebeak','budwing','capkin','chillchick',
-  'cinderpup','claycub','coalnip','cragkid','driftkit','drizzlet','dustillo',
-  'fernbun','flurrynx','glimbug','gloamlet','hushhare','kilncalf','kitelet',
+var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','capkin','chillchick',
+  'cindercurl','cindergrub','cinderpup','claycub','coalchick','coalnip','cragkid','driftkit','drizzlet','dustillo',
+  'fernbun','flurrynx','glimbug','gloamlet','glowgecko','hearthslug','hushhare','kilncalf','kitelet',
   'leafkit','mirekip','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
-  'pondleap','puffpearl','ripplekin','rootsnout','rumblecalf','seedbug','shoalback',
+  'pondleap','puffpearl','pumipuff','ripplekin','rootsnout','rumblecalf','seedbug','shoalback','sootwing',
   'sparkmew','sporebud','tuftstep','tusklet','velvkit','warmole'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
@@ -92,7 +92,38 @@ var MESHY_KINARI = {
   budwing:{ yaw:1.5708, yOff:-0.106 },
   bloomcrest:{ yaw:1.5708, yOff:-0.106 },
   petalbat:{ yaw:1.5708, yOff:-0.106 },
-  'verdant-abomination':{ yaw:1.5636, yOff:-0.106 }
+  'verdant-abomination':{ yaw:1.5636, yOff:-0.106 },
+  /* V2.6.37 EMBERCRAG BULK RUN (2026-12-17): all 20 Embercrag Kinari
+     + the Ember Abomination, built in bulk and staged per region for
+     Phil's push approval. All rigged at the same 1.78 template height;
+     yaw/yOff are the staged per-species measured values (entries.json
+     / frag-*.json in bulk-run/embercrag/staging — uniformly
+     yaw 1.5708, yOff -0.106 for this region). Species-keyed entries
+     load under their own id (Bramblefox pattern). The abomination
+     entry is MODEL-ONLY, as for Verdant: bosses are built by world.js
+     startAbomination, so this only registers the chunked model in the
+     EoUAssets manifest under 'kinari-ember-abomination'. */
+  cinderpup:{ yaw:1.5708, yOff:-0.106 },
+  ashrunner:{ yaw:1.5708, yOff:-0.106 },
+  hearthfang:{ yaw:1.5708, yOff:-0.106 },
+  coalnip:{ yaw:1.5708, yOff:-0.106 },
+  kilncalf:{ yaw:1.5708, yOff:-0.106 },
+  basalhorn:{ yaw:1.5708, yOff:-0.106 },
+  calderhorn:{ yaw:1.5708, yOff:-0.106 },
+  warmole:{ yaw:1.5708, yOff:-0.106 },
+  furnapaw:{ yaw:1.5708, yOff:-0.106 },
+  emberburrow:{ yaw:1.5708, yOff:-0.106 },
+  ashmantle:{ yaw:1.5708, yOff:-0.106 },
+  'ember-abomination':{ yaw:1.5708, yOff:-0.106 },
+  glowgecko:{ yaw:1.5708, yOff:-0.106 },
+  cindercurl:{ yaw:1.5708, yOff:-0.106 },
+  pumipuff:{ yaw:1.5708, yOff:-0.106 },
+  hearthslug:{ yaw:1.5708, yOff:-0.106 },
+  cindergrub:{ yaw:1.5708, yOff:-0.106 },
+  kilnback:{ yaw:1.5708, yOff:-0.106 },
+  sootwing:{ yaw:1.5708, yOff:-0.106 },
+  coalchick:{ yaw:1.5708, yOff:-0.106 },
+  pyreplume:{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){

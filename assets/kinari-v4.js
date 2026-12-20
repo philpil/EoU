@@ -26,11 +26,11 @@ if(typeof THREE==='undefined' || !window.EoUGLB || typeof makeKinariMesh!=='func
 var fallbackMake = makeKinariMesh;
 
 var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','capkin','chillchick',
-  'cindercurl','cindergrub','cinderpup','claycub','coalchick','coalnip','cragkid','driftkit','drizzlet','dustillo',
+  'cindercurl','cindergrub','cinderpup','claycub','coalchick','coalnip','coraloom','cragkid','driftkit','drizzlet','dustillo',
   'fernbun','flurrynx','glimbug','gloamlet','glowgecko','hearthslug','hushhare','kilncalf','kitelet',
   'leafkit','mirekip','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
-  'pondleap','puffpearl','pumipuff','ripplekin','rootsnout','rumblecalf','seedbug','shoalback','sootwing',
-  'sparkmew','sporebud','tuftstep','tusklet','velvkit','warmole'];
+  'pebblepup','pondleap','puffpearl','pumipuff','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
+  'sparkmew','spiralune','sporebud','starsett','tuftstep','tusklet','velvetide','velvkit','warmole'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
     EoUAssets.manifest['kinari-'+b] = {
@@ -123,7 +123,41 @@ var MESHY_KINARI = {
   kilnback:{ yaw:1.5708, yOff:-0.106 },
   sootwing:{ yaw:1.5708, yOff:-0.106 },
   coalchick:{ yaw:1.5708, yOff:-0.106 },
-  pyreplume:{ yaw:1.5708, yOff:-0.106 }
+  pyreplume:{ yaw:1.5708, yOff:-0.106 },
+  /* V2.6.38 AZURE REACH BULK RUN (2026-12-17): all 20 Azure Reach
+     Kinari + the Tide Abomination, built in bulk and staged per region
+     for Phil's push approval. All rigged at the same 1.78 template
+     height; yaw/yOff are the staged per-species measured values
+     (entries.json / frag-*.json in bulk-run/azure-reach/staging —
+     uniformly yaw 1.5708, yOff -0.106 for this region). Species-keyed
+     entries load under their own id (Bramblefox pattern). The
+     abomination entry is MODEL-ONLY, as for Verdant/Ember: bosses are
+     built by world.js startAbomination, so this only registers the
+     chunked model in the EoUAssets manifest under
+     'kinari-tide-abomination'. Aquatic-archetype species carry the
+     extra Swim and LandBounce clips; the otter line and the Tide
+     Abomination carry Swim; Velvetide carries Retract. */
+  ripplekin:{ yaw:1.5708, yOff:-0.106 },
+  streamskip:{ yaw:1.5708, yOff:-0.106 },
+  tidestrider:{ yaw:1.5708, yOff:-0.106 },
+  puffpearl:{ yaw:1.5708, yOff:-0.106 },
+  shoalback:{ yaw:1.5708, yOff:-0.106 },
+  reefroam:{ yaw:1.5708, yOff:-0.106 },
+  atollback:{ yaw:1.5708, yOff:-0.106 },
+  spiralune:{ yaw:1.5708, yOff:-0.106 },
+  nibbleclaw:{ yaw:1.5708, yOff:-0.106 },
+  breakerclaw:{ yaw:1.5708, yOff:-0.106 },
+  rippleray:{ yaw:1.5708, yOff:-0.106 },
+  sailfin:{ yaw:1.5708, yOff:-0.106 },
+  scoopup:{ yaw:1.5708, yOff:-0.106 },
+  harbourbill:{ yaw:1.5708, yOff:-0.106 },
+  pebblepup:{ yaw:1.5708, yOff:-0.106 },
+  shoalwarden:{ yaw:1.5708, yOff:-0.106 },
+  coraloom:{ yaw:1.5708, yOff:-0.106 },
+  reedrift:{ yaw:1.5708, yOff:-0.106 },
+  starsett:{ yaw:1.5708, yOff:-0.106 },
+  velvetide:{ yaw:1.5708, yOff:-0.106 },
+  'tide-abomination':{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){

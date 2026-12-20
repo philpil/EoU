@@ -47,6 +47,35 @@
    adopts water meshes, and runs its own light rAF loop. No
    other game file's logic changes. Test hooks on
    window.__stylizedFX.
+
+   V2.6.51 CRASH FIX (2026-12-20) — Phil's phone (iPhone 17,
+   Safari) crashed / reloaded to the campsite every session
+   after entering the world on V2.6.50. Harness A/B (module on
+   vs blocked, autoReset off, wading circuit) proved the depth
+   pre-pass re-rendered the ENTIRE scene on every frame near
+   water: 3,909 vs 2,006 draw calls/frame and 8.91M vs 4.43M
+   tris/frame — a sustained 2x GPU load that gets the Safari
+   GPU process killed (the page reloads to the campsite; no
+   game code navigates anywhere). The rollout's own perf check
+   missed it because renderer.info.autoReset hid the pre-pass
+   from its counters. Fixes, all inside this module:
+   • the pre-pass now runs at most every 4th frame and at most
+     ~5x/second (the shoreline line barely moves between runs;
+     the depth texture persists), and shadow maps are NOT
+     re-rendered inside it (the main pass renders them once).
+   • the overlay's uResolution now uses the MAIN drawing
+     buffer size — gl_FragCoord lives in that space, not in
+     render-target space (the glow sampled the wrong depth
+     texels at half/quarter res).
+   • the render target rebuilds if the drawing buffer size
+     changes materially (rotation / adaptive pixel ratio).
+   • safe mode: a webglcontextlost, or 3 pre-pass errors,
+     disables the depth system for the session and persists
+     localStorage 'eou-sfx-safemode' so the next boot starts
+     with it off; a clean 5-minute session clears the flag.
+     Water and grass are unaffected by safe mode.
+   • the ripple entity-state map is capped (it never pruned
+     despawned wild Kinari before).
    ============================================================ */
 (function(){
 'use strict';
@@ -61,6 +90,10 @@ var SFX = {
   ripples: [],                      // {x, z, t}
   ripUniforms: [],                  // Vector4 array shared by water shaders
   depth: null,                      // depth-intersection state
+  depthOff: false,                  // V2.6.51: safe mode / error budget tripped
+  depthErrs: 0,                     // V2.6.51: consecutive pre-pass errors
+  ctxWatched: false,                // V2.6.51: context-loss listener armed
+  safeCleared: false,               // V2.6.51: clean-session flag clear done
   grass: null,
   activeR: 300,                     // shoreline-glow active radius (quality-scaled at build)
   stats: { ripplesEmitted: 0, depthPasses: 0, grassBlades: 0, grassChunks: 0 }
@@ -355,9 +388,31 @@ function materializeOverlay(b){
   if (m){ b.overlay = m; SFX.depth.group.add(m); }
 }
 
+/* V2.6.51 safe mode: if the previous session lost its WebGL
+   context (the signature of the phone crash), the flag makes
+   every later boot start with the depth system off until one
+   full clean session clears it. Water + grass never depend on
+   the depth system, so safe mode costs only the shoreline glow. */
+function sfxSafeMode(){
+  try { return localStorage.getItem('eou-sfx-safemode') === '1'; } catch (e) { return false; }
+}
+function sfxTripSafeMode(){
+  SFX.depthOff = true;
+  try { localStorage.setItem('eou-sfx-safemode', '1'); } catch (e) {}
+  if (SFX.depth && SFX.depth.group) SFX.depth.group.visible = false;
+}
+function armContextWatch(){
+  if (SFX.ctxWatched) return;
+  var r = rendererRef();
+  if (!r || !r.domElement) return;
+  SFX.ctxWatched = true;
+  r.domElement.addEventListener('webglcontextlost', function(){ sfxTripSafeMode(); }, false);
+}
+
 function buildDepthIntersection(){
   var renderer = rendererRef();
   if (!renderer) return false;
+  if (sfxSafeMode()){ SFX.depthOff = true; return false; }
   // cost dial from the game's own quality presets, via the same
   // density() the vegetation system reads
   var dens = 0.75;
@@ -382,7 +437,7 @@ function buildDepthIntersection(){
   SFX.depth = {
     rt: rt, mat: mat, group: group, renderer: renderer,
     depthMat: new THREE.MeshDepthMaterial({ depthPacking: THREE.BasicDepthPacking }),
-    hidden: []
+    hidden: [], div: div, frame: 0, lastRun: 0
   };
   SFX.bodies.forEach(materializeOverlay);
   return true;
@@ -392,9 +447,10 @@ function buildDepthIntersection(){
    frame — but only while the camera is within the active radius
    of some water body, so the extra scene render is never paid
    for the whole map at once. */
+var _bsTmp = null;   // V2.6.51: reused drawing-buffer-size vector
 function depthPrePass(camera){
   var D = SFX.depth;
-  if (!D || !camera) return;
+  if (!D || !camera || SFX.depthOff) return;
   var cx = camera.position.x, cz = camera.position.z;
   // only bodies WITH a shoreline overlay consume the pre-pass —
   // overlay-less bodies (frost lake, fountain inserts) must not
@@ -406,8 +462,43 @@ function depthPrePass(camera){
   }
   D.group.visible = anyNear;
   if (!anyNear) return;
+  /* V2.6.51 THROTTLE — the fix for the phone crash. V2.6.50 ran
+     this full-scene render on EVERY frame near water (measured:
+     3,909 vs 2,006 draw calls/frame with the module blocked —
+     a sustained 2x GPU load; iOS Safari kills the GPU process
+     and reloads the page to the campsite). The shoreline line
+     only moves when something crosses the waterline, so the
+     depth texture is refreshed at most every 4th frame and at
+     most ~5x/second; between refreshes the overlay keeps
+     sampling the last texture, visually indistinguishable. */
+  D.frame++;
+  var nowMs = performance.now();
+  if ((D.frame % 4) !== 0 || (nowMs - D.lastRun) < 200) return;
+  D.lastRun = nowMs;
   var r = D.renderer;
+  /* V2.6.51: if the drawing buffer changed size materially
+     (rotation, adaptive pixel-ratio steps), rebuild the target
+     at the same divisor instead of sampling a stale size. */
+  if (!_bsTmp) _bsTmp = new THREE.Vector2();
+  r.getDrawingBufferSize(_bsTmp);
+  var wantW = Math.max(256, _bsTmp.x / D.div | 0), wantH = Math.max(256, _bsTmp.y / D.div | 0);
+  if (Math.abs(wantW - D.rt.width) > Math.max(8, D.rt.width * 0.06) ||
+      Math.abs(wantH - D.rt.height) > Math.max(8, D.rt.height * 0.06)){
+    var oldRT = D.rt;
+    var nrt = new THREE.WebGLRenderTarget(wantW, wantH);
+    nrt.depthTexture = new THREE.DepthTexture(wantW, wantH);
+    D.rt = nrt;
+    D.mat.uniforms.uDepthTex.value = nrt.depthTexture;
+    oldRT.dispose(); if (oldRT.depthTexture) oldRT.depthTexture.dispose();
+  }
   var prevRT = r.getRenderTarget(), prevOverride = scene.overrideMaterial;
+  /* V2.6.51: shadow maps are pure waste inside a depth-only
+     override render — and in V2.6.50 they were rendered TWICE
+     per frame (once here, once in the main pass). Suppress
+     them for this render only; the main pass still renders
+     them itself because autoUpdate is restored before it. */
+  var prevSM = r.shadowMap.autoUpdate;
+  r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = false;
   D.hidden.length = 0;
   SFX.bodies.forEach(function(b){ if (b.mesh){ b.mesh.visible = false; D.hidden.push(b.mesh); } });
   if (SFX.grass){ SFX.grass.group.visible = false; D.hidden.push(SFX.grass.group); }
@@ -418,11 +509,17 @@ function depthPrePass(camera){
   r.render(scene, camera);
   r.setRenderTarget(prevRT);
   scene.overrideMaterial = prevOverride;
+  r.shadowMap.autoUpdate = prevSM;
   D.hidden.forEach(function(o){ o.visible = true; });
   D.group.visible = true;
   D.mat.uniforms.uNear.value = camera.near; D.mat.uniforms.uFar.value = camera.far;
-  D.mat.uniforms.uResolution.value.set(D.rt.width, D.rt.height);
+  /* V2.6.51: gl_FragCoord is in MAIN drawing-buffer pixels, so
+     uResolution must be the main buffer size — V2.6.50 passed
+     the render-target size and the overlay sampled the wrong
+     depth texels everywhere past the half/quarter point. */
+  D.mat.uniforms.uResolution.value.set(_bsTmp.x, _bsTmp.y);
   SFX.stats.depthPasses++;
+  SFX.depthErrs = 0;
 }
 
 function hookRenderer(){
@@ -430,7 +527,12 @@ function hookRenderer(){
   if (!r || r.__sfxHooked) return !!r;
   var orig = r.render.bind(r);
   r.render = function(sc, cam){
-    if (sc === scene && !r.__sfxInPass){ r.__sfxInPass = true; try { depthPrePass(cam); } catch (e) {} r.__sfxInPass = false; }
+    if (sc === scene && !r.__sfxInPass){ r.__sfxInPass = true; try { depthPrePass(cam); } catch (e) {
+      /* V2.6.51: three pre-pass failures disable the depth
+         system for the session instead of throwing every frame */
+      SFX.depthErrs++;
+      if (SFX.depthErrs >= 3) sfxTripSafeMode();
+    } r.__sfxInPass = false; }
     return orig(sc, cam);
   };
   r.__sfxHooked = true;
@@ -758,6 +860,13 @@ function rippleTick(dt){
     }
     st.wet = wet;
   });
+  /* V2.6.51: wild Kinari despawn as Phil wanders — their state
+     entries were never pruned, so the map grew all session.
+     Cap it, oldest first (Map keeps insertion order). */
+  if (_entState.size > 300){
+    var drop = _entState.size - 300, kit = _entState.keys();
+    while (drop-- > 0) _entState.delete(kit.next().value);
+  }
 }
 function cullTick(dt){
   _cullAcc += dt;
@@ -780,6 +889,14 @@ function loop(){
   var dt = Math.min(0.05, (now - _lastT) / 1000); _lastT = now;
   SFX.time.value += dt;
   SFX.timeSlow.value += dt * 0.045;   // the Aurora Lake barely breathes
+  /* V2.6.51: one full clean session (5 min in-world, depth
+     system live, no context loss) earns the safe-mode flag
+     back — a single transient loss must not disable the
+     shoreline glow forever. */
+  if (!SFX.safeCleared && SFX.ready && !SFX.depthOff && SFX.time.value > 300){
+    SFX.safeCleared = true;
+    try { localStorage.removeItem('eou-sfx-safemode'); } catch (e) {}
+  }
   if (SFX.ready){ rippleTick(dt); cullTick(dt); }
 }
 
@@ -790,7 +907,8 @@ var _bootTimer = setInterval(function(){
   if (_bootTries > 450){ clearInterval(_bootTimer); return; }  // ~3 min give-up
   if (!globalsReady()) return;
   adoptPass();
-  if (!SFX.depth && rendererRef()){
+  armContextWatch();
+  if (!SFX.depth && !SFX.depthOff && rendererRef()){
     if (buildDepthIntersection()) hookRenderer();
   }
   if (!SFX.grass && typeof SOLIDS_READY !== 'undefined' && SOLIDS_READY){
@@ -810,7 +928,7 @@ window.__stylizedFX = {
       ready: SFX.ready,
       bodies: SFX.counts, bodiesTotal: SFX.bodies.length,
       activeRadius: SFX.activeR,
-      depthPasses: SFX.stats.depthPasses, ripplesEmitted: SFX.stats.ripplesEmitted,
+      depthPasses: SFX.stats.depthPasses, depthOff: SFX.depthOff, depthErrs: SFX.depthErrs, ripplesEmitted: SFX.stats.ripplesEmitted,
       grassBlades: SFX.stats.grassBlades, grassChunks: SFX.stats.grassChunks,
       time: +SFX.time.value.toFixed(2)
     };

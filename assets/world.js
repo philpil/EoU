@@ -4624,7 +4624,6 @@ async function initWorld(){
     if(typeof buildBatch5World==='function') buildBatch5World();
     if(typeof buildBatch6World==='function') buildBatch6World();
     if(typeof finalizePlaceLabels==='function') finalizePlaceLabels();
-    if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     applyMaterialStandard(scene);
     mergeArchStatic(); archLoadProps();
     if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
@@ -6114,7 +6113,6 @@ async function initWorld(){
   if(typeof buildBatch5World==='function') buildBatch5World();
   if(typeof buildBatch6World==='function') buildBatch6World();
   if(typeof finalizePlaceLabels==='function') finalizePlaceLabels();
-  if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     applyMaterialStandard(scene);
     mergeArchStatic(); archLoadProps();
 
@@ -8606,7 +8604,7 @@ function loop(){
   try{ updateBatch3(dt,t); }catch(e){}
   try{ updateBatch4(dt,t); }catch(e){}
   try{ updateBatch5(dt,t); }catch(e){}
-  if(window.__v1Tick) __v1Tick(dt,t); // V1 foundations: GLB mixers + showcase idle
+  if(window.__v1Tick) __v1Tick(dt,t); // V1 foundations: GLB mixers
   renderer.render(scene,camera);
 }
 // Organic biome layer for the maps, rendered once to an offscreen

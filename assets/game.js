@@ -86,7 +86,13 @@ var WILD_INFO = {
   gloomweaver:{approach:'care',     behaviour:'Patient and still — it hangs in its web of silk lanterns, four eyes following your light.', clue:'It is drawn to gentle light and gentle hands. Offer food slowly, and let it come down to you.'}
 };
 // One named landmark per road, and roadside gathering flavours per region.
-var CH_SUBS = [['Grand Gate',7,121],['Market Square',-78,38],['Canal Walk',45,60],['Upper Terrace',-18,-66],['Great Sanctuary',-48,-90],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',-89,56],['Shops',-70,30]];
+/* V2.6.45: 'Canal Walk' and 'Upper Terrace' now sit on the canals they
+   name (CANAL_SEGS midpoints in world.js — the label loop derives their
+   positions from the segments themselves, so they cannot drift again);
+   'Great Sanctuary' is gone — the temple stands at (0,0) and carries its
+   own label. The old (-48,-90) anchor was a stale pre-rebuild sanctuary
+   position with nothing built under it. */
+var CH_SUBS = [['Grand Gate',7,121],['Market Square',-78,38],['Canal Walk',0,57],['Upper Terrace',-42,-36],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',-89,56],['Shops',-70,30]];
 var TRANSITIONS = [['Volcanic Shores',321,585],['River Deltas',-210,291],['Cliffside Forests',-501,-261],['Thunder Pass',-120,-285],['Highland Canyons',606,-291],['Windcarved Peaks',306,-531],['Mistbound Cliffs',-246,21],['Sootpath Bog',60,714]];
 var LANDMARKS = {greenhollow:'Mossgate Arch', duskmire:'The Lantern Keeper’s Post', azure:'Tidebell Waystone', stonefall:'The Milestone Cairn', stormvale:'The Lightning Spire', embercrag:'Cinderwatch Tower', skyridge:'The Windrose Pylon', frostmere:'The Aurora Beacon'};
 var TREE_NAMES = {greenhollow:'Meadow Oak', duskmire:'Bog Willow', azure:'Driftwood Palm', stonefall:'Highland Pine', stormvale:'Storm Pine', embercrag:'Cinder Pine', skyridge:'Wind Pine', frostmere:'Snow Pine'};

@@ -1405,7 +1405,36 @@ var B3_LINES=[
  {region:'embercrag',affinity:'Ember',color:0xa85a4a,css:'#c97a62',dark:'#703828',arch:'chinchilla',forms:[
   ['ashmantle','Ashmantle','A hedgehog-like burrower covered in layered dark-red and rust scale spines, with a cream face and belly and a small snout.','Ash Curl','Mantle Barrage','scaleSpines,round,creamFace']]},
  {region:'embercrag',affinity:'Ember',color:0xe89a5a,css:'#f5bc85',dark:'#b86a35',arch:'beetle',forms:[
-  ['hearthslug','Hearthslug','An orange slug with a cream face and underside, a dark mantle with a single orange stripe, an orange ruffled foot and two ball-tipped eyestalks.','Hearth Glide','Ember Trail','eyestalks,darkStripe']]}
+  ['hearthslug','Hearthslug','An orange slug with a cream face and underside, a dark mantle with a single orange stripe, an orange ruffled foot and two ball-tipped eyestalks.','Hearth Glide','Ember Trail','eyestalks,darkStripe']]},
+ /* V2.6.38 Azure Reach completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 08, 11-12, 13-14, 15-16, 17,
+    18, 19, 20) — added so every Azure form is a canonical species
+    (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder). Line
+    structure per kinari-references/INDEX.md \u00a71.3: Rippleray 11 ->
+    Sailfin 12 is Line 4 (2-stage); Scoopup 13 -> Harbourbill 14 is
+    Line 5 (2-stage); Pebblepup 15 -> Shoalwarden 16 is Line 6
+    (2-stage); Spiralune 08, Coraloom 17, Reedrift 18, Starsett 19
+    and Velvetide 20 are standalones. (Reedling is Duskmire — not
+    Azure — and is not added here.) */
+ {region:'azure',affinity:'Tide',color:0x5ab8c9,css:'#7fd0e0',dark:'#35707e',arch:'puffer',forms:[
+  ['rippleray','Rippleray','A small teal ray that skims the Azure shallows on wide, rippling fins.','Ripple Glide','Tidal Wing','wings,fins,longTail'],
+  ['sailfin','Sailfin','A large deep-blue ray with a white belly and a tall dorsal sail, riding the currents between the isles.','Sail Glide','Breaker Sail','sailFin,wings,fins']]},
+ {region:'azure',affinity:'Tide',color:0xf2e3b8,css:'#f7ecc8',dark:'#a89468',arch:'bird',forms:[
+  ['scoopup','Scoopup','A cream duckling with an orange scoop bill and a small blue crest, forever scooping at the shallows.','Scoop Peck','Foam Scoop','crest,beak,wings'],
+  ['harbourbill','Harbourbill','A great pelican with a huge orange bill and broad blue wings, harbour-master of the Azure docks.','Harbour Peck','Tidebill Sweep','bigBeak,crest,wings']]},
+ {region:'azure',affinity:'Tide',color:0x9fc9d8,css:'#c2dde8',dark:'#5f8291',arch:'turtle',forms:[
+  ['pebblepup','Pebblepup','A speckled seal pup that basks on warm harbour stones and bounces after driftwood.','Pebble Bounce','Foam Frolic','spots,flippers,round'],
+  ['shoalwarden','Shoalwarden','A larger seal with a teal crest and a white wave marking, warden of the shoals.','Shoal Guard','Warden Wave','crest,waveMark,flippers']]},
+ {region:'azure',affinity:'Tide',color:0x9a8ac9,css:'#c2b2e8',dark:'#5f4f8f',arch:'puffer',forms:[
+  ['spiralune','Spiralune','An octopus-like Kinari carrying a purple-and-cream spiral shell, drifting through the reef gardens.','Spiral Drift','Lunar Current','spiralShell,tentacles']]},
+ {region:'azure',affinity:'Tide',color:0xe89ab8,css:'#f5c2d4',dark:'#a85f7d',arch:'puffer',forms:[
+  ['coraloom','Coraloom','A pink octopus whose soft arms weave through the coral like living ribbon.','Coral Weave','Reef Bloom','tentacles,round']]},
+ {region:'azure',affinity:'Tide',color:0xf2d38a,css:'#f7e3a8',dark:'#b89a4d',arch:'puffer',forms:[
+  ['reedrift','Reedrift','A yellow seahorse with teal leaf fins, drifting upright among the reed beds.','Reed Drift','Kelp Waltz','leafFins,curledTail,snout']]},
+ {region:'azure',affinity:'Tide',color:0xe89a5a,css:'#f5bc85',dark:'#b86a35',arch:'pebble',forms:[
+  ['starsett','Starsett','An orange starfish with teal spots, settled on the sunlit rocks of the shore.','Star Settle','Tidal Sparkle','spots,starShape']]},
+ {region:'azure',affinity:'Tide',color:0xc9b8e8,css:'#e0d2f7',dark:'#8a76b8',arch:'beetle',forms:[
+  ['velvetide','Velvetide','A pastel sea slug with a frilled mantle and coral-like back growths, gliding over the tide pools.','Velvet Glide','Tidepool Bloom','frilledMantle,backGrowths,eyestalks']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

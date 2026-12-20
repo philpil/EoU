@@ -1357,7 +1357,29 @@ var B3_LINES=[
   ['hushplume','Hushplume','A tall owl with leafy purple-and-green wings and ear tufts.','Hush Plume','Silent Canopy','leafWings,earTufts,bigEyes']]},
  {region:'duskmire',affinity:'Umbral',color:0xb89ad6,css:'#d6c2f0',dark:'#7a5fa0',arch:'mushroom',forms:[
   ['sporebud','Sporebud','A mushroom sprite with a purple spotted cap, shy beneath the bog trees.','Spore Puff','Mooncap Glow','mushroomCap,spots,round'],
-  ['canopcap','Canopcap','A bigger mushroom-kin with a wide cap and leafy arms.','Canopy Spore','Sporefall Veil','wideCap,leafArms,spots']]}
+  ['canopcap','Canopcap','A bigger mushroom-kin with a wide cap and leafy arms.','Canopy Spore','Sporefall Veil','wideCap,leafArms,spots']]},
+ /* V2.6.33 Greenhollow completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 04, 08, 13-14, 15-16, 17,
+    18, 19, 20) — added so every Greenhollow form is a canonical
+    species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder). */
+ {region:'greenhollow',affinity:'Verdant',color:0x8fce6e,css:'#a5d98a',dark:'#5d8a46',arch:'beetle',forms:[
+  ['mosscoil','Mosscoil','A pale green snail with a big brown acorn-cap spiral shell and eyestalks.','Shell Bump','Grove Shell','shell,eyestalks']]},
+ {region:'greenhollow',affinity:'Verdant',color:0xb08954,css:'#cfa06a',dark:'#7d5a34',arch:'capybara',forms:[
+  ['capkin','Capkin','A cream-and-brown badger-like critter sheltering under a wide mushroom cap.','Cap Bump','Spore Shelter','mushroomCap,round']]},
+ {region:'greenhollow',affinity:'Verdant',color:0x9cc184,css:'#b5d69a',dark:'#64854e',arch:'hare',forms:[
+  ['fernbun','Fernbun','A cream bunny with two tall leaf ears and a leafy back.','Fern Hop','Thicket Frolic','leafEars,leafBack,fluffyTail'],
+  ['thicketlop','Thicketlop','A bigger lop bunny with long drooping leaf ears and a leafy saddle.','Thicket Thump','Grove Lollop','lopEars,leafSaddle,fluffyTail']]},
+ {region:'greenhollow',affinity:'Verdant',color:0xf2d38a,css:'#f7e3a8',dark:'#b89a4d',arch:'bird',forms:[
+  ['budwing','Budwing','A yellow chick with green leaf wings and a pink leaf crest.','Petal Peck','Bloom Flutter','leafWings,crest'],
+  ['bloomcrest','Bloomcrest','A hen-like bird with layered green leaf wings and tail and a pink flower crest.','Bloom Peck','Canopy Bloom','leafWings,flowerCrest,tailLeaves']]},
+ {region:'greenhollow',affinity:'Verdant',color:0xa87a52,css:'#c49a6a',dark:'#6e4d30',arch:'chinchilla',forms:[
+  ['acornuff','Acornuff','A hedgehog with brown acorn-scale spines and a cream face.','Acorn Curl','Nut Barrage','acornSpines,round,creamFace']]},
+ {region:'greenhollow',affinity:'Verdant',color:0xa9744f,css:'#d99a68',dark:'#6e4526',arch:'mole',forms:[
+  ['rootsnout','Rootsnout','A brown mole with a pink snout, huge cream digging claws and a leaf tuft on its back.','Root Dig','Tiller Turn','snout,bigClaws,leafTuft']]},
+ {region:'greenhollow',affinity:'Verdant',color:0xb48ae0,css:'#cdb0f0',dark:'#7a5fa8',arch:'bird',forms:[
+  ['petalbat','Petalbat','A lavender bat with big purple ears and green leaf wings.','Petal Nip','Moonleaf Dive','leafWings,bigEars']]},
+ {region:'greenhollow',affinity:'Verdant',color:0x7fae6a,css:'#a3cc8d',dark:'#4f7a3e',arch:'ferret',forms:[
+  ['berrybandit','Berrybandit','A raccoon with a striped green-and-cream tail, a green eye mask and red berries on its chest.','Berry Snatch','Orchard Raid','stripedTail,eyeMask,berries']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

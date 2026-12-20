@@ -753,7 +753,11 @@ if(_delBtn) _delBtn.addEventListener('click', function(){
 });
 var _delCancel = byId('btnCancelDeleteSlot');
 if(_delCancel) _delCancel.addEventListener('click', function(){ pendingDeleteSlot = null; closeModals(); });
-byId('btnBackMenu').addEventListener('click', function(){ pendingSlot = null; refreshMenuSaveUI(); showScreen('menuScreen'); });
+/* V2.6.51: the creation screen's single exit is Cancel (top bar). It
+   keeps the old Back to Menu behaviour exactly: the draft lives only
+   in memory until Done/Forge the Bond writes a slot, so cancelling
+   abandons the half-made character and writes nothing. */
+byId('btnCancelCreate').addEventListener('click', function(){ pendingSlot = null; refreshMenuSaveUI(); showScreen('menuScreen'); });
 byId('btnWorld').addEventListener('click', function(){ renderCodexKinari(); openModal('worldModal'); });
 byId('btnCodex2').addEventListener('click', function(){ renderCodexKinari(); openModal('worldModal'); });
 byId('btnPack').addEventListener('click', function(){ byId('invRow').classList.toggle('inv-hidden'); });
@@ -1600,11 +1604,29 @@ function renderWizard2630(){
       dots.appendChild(d);
     });
   }
-  var t = byId('crStepTitle');
-  if(t) t.textContent = 'Step ' + (crWizStep + 1) + ' of ' + CR_STEPS.length + ' — ' + CR_STEPS[crWizStep].title;
+  /* V2.6.51: the 'Step N of 7' pill is gone (Phil's declutter) — the
+     dots above the panel carry the progress now. */
   var back = byId('crWizBack'), next = byId('crWizNext');
   if(back) back.disabled = crWizStep === 0;
   if(next) next.disabled = crWizStep === CR_STEPS.length - 1;
+  /* V2.6.51 (Phil, 2026-12-20): on the phone wizard's LAST step, Done
+     replaces Next in the Back/Next row and the standalone Done row
+     below is not shown. The real Done button is moved into the row —
+     its click handler travels with the node — and Next is hidden. On
+     every other step Done is restored to its standalone position
+     under the wizard; on desktop (no wizard) it never moves. */
+  var done = byId('btnDoneCreate'), wiz = byId('crWizard');
+  var btns = wiz ? wiz.querySelector('.cr-wiz-btns') : null;
+  var phoneWiz = !!(window.matchMedia && window.matchMedia('(max-width:899px)').matches);
+  if(done && wiz && btns){
+    if(phoneWiz && crWizStep === CR_STEPS.length - 1){
+      if(done.parentNode !== btns) btns.appendChild(done);
+      if(next) next.style.display = 'none';
+    } else {
+      if(done.parentNode === btns) wiz.parentNode.insertBefore(done, wiz.nextSibling);
+      if(next) next.style.display = '';
+    }
+  }
 }
 function showCreateView2630(v){
   var main = byId('crMain'), cust = byId('crCustomise'); if(!main || !cust) return;
@@ -1634,8 +1656,8 @@ function create2630Init(){
 (function bindCreate2630(){
   var cust = byId('btnCustomise');
   if(cust) cust.addEventListener('click', function(){ showCreateView2630('customise'); });
-  var back = byId('btnCustBack');
-  if(back) back.addEventListener('click', function(){ showCreateView2630('main'); });
+  /* V2.6.51: no Back button in the customise view — Cancel (top bar)
+     is the only exit; the wizard's Back is step navigation only. */
   var done = byId('btnDoneCreate');
   if(done) done.addEventListener('click', function(){ _enterBtn = done; gateEnterWorld(); });
   var gt = byId('glassesToggle');

@@ -76,6 +76,26 @@
      Water and grass are unaffected by safe mode.
    • the ripple entity-state map is capped (it never pruned
      despawned wild Kinari before).
+
+   V2.6.53 CRASH FIX ROUND 2 (2026-12-20) — Phil's playtest of
+   V2.6.51: "still crashing, but not as quickly." The throttle
+   removed the doubled scene render; what remains is the cel
+   water shader's own per-pixel cost, paid on every water pixel
+   of every frame (the pre-pass throttle could never touch it),
+   plus ~20 MB of dead textures the adoption left behind. Round-2
+   harness work (hidden_files/crash-diag/, probe2 + long2 runs)
+   quantified both; fixes, all inside this module:
+   • the two Voronoi loops (F1 and smooth-F1) are merged into
+     one 3x3 loop — identical operations in identical order,
+     bit-for-bit the same image, ~half the cel maths.
+   • phone-class devices (touch + short screen side < 500 CSS
+     px) compile a lite variant: single-octave foam noise and
+     2 ripple rings instead of 3. The cel pattern is unchanged;
+     deltas are confined to foam grain and the faintest outer
+     ripple ring. Desktop and iPad keep the full shader.
+   • adoption now disposes the replaced waterMat() materials'
+     exclusive cloned textures (~20 MB of GPU memory freed).
+   The shoreline-glow system is unchanged from V2.6.51.
    ============================================================ */
 (function(){
 'use strict';
@@ -99,6 +119,15 @@ var SFX = {
   stats: { ripplesEmitted: 0, depthPasses: 0, grassBlades: 0, grassChunks: 0 }
 };
 for (var ri = 0; ri < 8; ri++) SFX.ripUniforms.push(new THREE.Vector4(0, 0, -100, 0));
+
+/* V2.6.53: phone-class devices (touch + small screen — Phil's
+   iPhone: 402 CSS px on the short side) get a trimmed fragment
+   variant of the water shader: same cel Voronoi pattern, cheaper
+   foam noise and one fewer ripple ring. Detection is by touch +
+   physical screen size, NOT viewport width, so a narrow desktop
+   window never triggers it and an iPad (768) stays full-fat. */
+var SFX_PHONE_LITE = false;
+try { SFX_PHONE_LITE = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
 
 function sfxRng(seed){ var a = seed >>> 0 || 1; return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function globalsReady(){
@@ -126,10 +155,15 @@ var WATER_GLSL_COMMON = [
   'vec2 swHash2(vec2 p){ p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }',
   'float swSmin(float a, float b, float k){ float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * h * k / 6.0; }',
   'vec2 swCellPt(vec2 seed){ return 0.5 + 0.5 * sin(uSWTime * 0.5 + 6.2831 * seed); }',
-  'float swVorF1(vec2 p){ vec2 i = floor(p), f = fract(p); float md = 8.0;',
-  '  for(int y = -1; y <= 1; y++) for(int x = -1; x <= 1; x++){ vec2 n = vec2(float(x), float(y)); vec2 pt = swCellPt(swHash2(i + n)); md = min(md, length(n + pt - f)); } return md; }',
-  'float swVorSF1(vec2 p){ vec2 i = floor(p), f = fract(p); float res = 8.0;',
-  '  for(int y = -1; y <= 1; y++) for(int x = -1; x <= 1; x++){ vec2 n = vec2(float(x), float(y)); vec2 pt = swCellPt(swHash2(i + n)); res = swSmin(res, length(n + pt - f), 0.46); } return res; }',
+  /* V2.6.53: F1 and smooth-F1 in ONE 3x3 loop. V2.6.50-52 ran two
+     separate loops (swVorF1 + swVorSF1) that recomputed the SAME
+     hash and cell point for all 9 cells — half the cel maths was
+     duplicate work on every water pixel of every frame. The
+     merged loop performs the identical operations in the
+     identical order for both accumulators, so the result is
+     bit-for-bit the same edge value; only the cost halves. */
+  'float swVorEdge(vec2 p){ vec2 i = floor(p), f = fract(p); float md = 8.0; float res = 8.0;',
+  '  for(int y = -1; y <= 1; y++) for(int x = -1; x <= 1; x++){ vec2 n = vec2(float(x), float(y)); vec2 pt = swCellPt(swHash2(i + n)); float d = length(n + pt - f); md = min(md, d); res = swSmin(res, d, 0.46); } return md - res; }',
   'float swNHash(vec2 p){ p = fract(p * vec2(127.1, 311.7)); p += dot(p, p + 45.32); return fract(p.x * p.y); }',
   'float swVNoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
   '  return mix(mix(swNHash(i), swNHash(i + vec2(1.0, 0.0)), f.x), mix(swNHash(i + vec2(0.0, 1.0)), swNHash(i + vec2(1.0, 1.0)), f.x), f.y); }',
@@ -148,6 +182,15 @@ function stylizedWaterMaterial(o){
     side: o.side || THREE.FrontSide
   });
   mat.envMapIntensity = 1.1;
+  /* V2.6.53 phone-lite fragment trims (see SFX_PHONE_LITE): the
+     foam breakup drops from 2-octave fbm to a single value-noise
+     octave, and ripple rings drop from 3 to 2. The cel pattern
+     itself is untouched. Visual deltas are confined to foam
+     texture grain and the outermost, faintest ripple ring. */
+  var foamNoiseLine = SFX_PHONE_LITE
+    ? '  float swFn = swVNoise(vSWp.xz * 0.35 + vec2(uSWTime * 0.05, uSWTime * 0.017));'
+    : '  float swFn = swFbm(vSWp.xz * 0.35 + vec2(uSWTime * 0.05, uSWTime * 0.017));';
+  var rippleRings = SFX_PHONE_LITE ? 2 : 3;
   mat.onBeforeCompile = function(sh){
     sh.uniforms.uSWTime = o.slow ? SFX.timeSlow : SFX.time;
     sh.uniforms.uSWDeep = { value: new THREE.Color(pal.deep) };
@@ -171,7 +214,7 @@ function stylizedWaterMaterial(o){
         '  float swNoiseFac = swFbm(swNoiseUV);',
         '  vec2 swDistort = vec2(swNoiseFac - 0.5) * 0.35;',
         '  vec2 swUv = vSWp.xz * 0.16 + vec2(0.07, -0.23) * uSWTime * 0.14 + swDistort;',
-        '  float swEdge = swVorF1(swUv) - swVorSF1(swUv);',
+        '  float swEdge = swVorEdge(swUv);',
         '  float swT = smoothstep(0.03, 0.15, swEdge);',
         '  vec3 swCel = mix(mix(uSWDeep, uSWMid, clamp(swT / 0.31, 0.0, 1.0)), mix(uSWMid, uSWHigh, clamp((swT - 0.31) / 0.69, 0.0, 1.0)), step(0.31, swT));',
         '  diffuseColor.rgb = mix(diffuseColor.rgb, swCel, 0.88);',
@@ -192,7 +235,7 @@ function stylizedWaterMaterial(o){
         '    float swDs = swSegDist(vSWp.xz, uSWSeg.xy, uSWSeg.zw);',
         '    swFoamBand = smoothstep(0.55, 1.25, swDs) * (1.0 - smoothstep(1.25, 1.7, swDs));',
         '  }',
-        '  float swFn = swFbm(vSWp.xz * 0.35 + vec2(uSWTime * 0.05, uSWTime * 0.017));',
+        foamNoiseLine,
         '  float swFoam = swFoamBand * smoothstep(0.34, 0.72, swFn * 0.7 + swFoamBand * 0.42);',
         '  totalEmissiveRadiance += vec3(0.97, 0.99, 1.0) * swFoam * 0.55;',
         '  float swRipAcc = 0.0;',   // ripple rings (ported rippleStore shading)
@@ -200,7 +243,7 @@ function stylizedWaterMaterial(o){
         '    float swAge = uSWTime - uRip[i].z;',
         '    if(uRip[i].w > 0.01 && swAge > 0.0 && swAge < 4.5){',
         '      float swD = length(vSWp.xz - uRip[i].xy);',
-        '      for(int r = 0; r < 3; r++){',
+        '      for(int r = 0; r < ' + rippleRings + '; r++){',
         '        float swRe = max(swAge - float(r) * 0.45, 0.0);',
         '        float swRing = 1.0 - smoothstep(0.0, 0.20, abs(swD - swRe * 2.3));',
         '        swRipAcc += swRing * exp(-swRe * 1.15) * uRip[i].w;',
@@ -212,7 +255,7 @@ function stylizedWaterMaterial(o){
         '}'
       ].join('\n'));
   };
-  mat.customProgramCacheKey = function(){ return 'sfx-water-v2'; };
+  mat.customProgramCacheKey = function(){ return SFX_PHONE_LITE ? 'sfx-water-v3-lite' : 'sfx-water-v3'; };
   return mat;
 }
 
@@ -240,6 +283,26 @@ function registerBody(kind, cx, cz, r, mesh, overlaySpec, ringR){
 function bodyGateDist(b, x, z){
   var d = Math.hypot(x - b.cx, z - b.cz);
   return b.ringR ? Math.abs(d - b.ringR) : d - b.r;
+}
+
+/* V2.6.53: the replaced waterMat() material owned per-body
+   CLONED textures (wave map + derived bump + LivingWorld normal
+   clone — three 256x256 uploads, ~0.75 MB per body, ~20 MB
+   across all bodies). V2.6.50-52 left them resident for the
+   whole session. They are exclusive to the replaced material
+   instance (waterMat() clones fresh per call), so disposing
+   them at adoption is safe: the game's WATER_TEXS loop only
+   mutates their .offset, a no-op on a texture that is never
+   rendered again, and any mesh sharing the material takes the
+   same classify path in the same synchronous traverse, before
+   any render can occur. Geometry is NOT touched (the mesh
+   keeps it). Only the lwShore path uses this — the Frostmere
+   ice disc's snow material is shared with terrain and the
+   town-fountain arch material is left alone on purpose. */
+function retireOldWaterMat(m){
+  if (!m) return;
+  ['map', 'bumpMap', 'normalMap'].forEach(function(k){ if (m[k] && m[k].dispose) m[k].dispose(); });
+  if (m.dispose) m.dispose();
 }
 
 /* Classify one mesh whose material came from the game's
@@ -309,7 +372,7 @@ function adoptPass(){
       return;
     }
     // every surface the game's waterMat() built carries lwShore
-    if (mat.userData && mat.userData.lwShore !== undefined){ classifyWater(o, g, mat); return; }
+    if (mat.userData && mat.userData.lwShore !== undefined){ var prevMat = mat; classifyWater(o, g, mat); if (o.material !== prevMat) retireOldWaterMat(prevMat); return; }
     // Frostmere's Aurora Lake: an ice disc (snow material, no
     // lwShore) — same cel system, frost palette, near-frozen clock
     if (g.type === 'CircleGeometry' && Math.abs(g.parameters.radius - FROST_C.r) < 0.5){
@@ -930,6 +993,7 @@ window.__stylizedFX = {
       activeRadius: SFX.activeR,
       depthPasses: SFX.stats.depthPasses, depthOff: SFX.depthOff, depthErrs: SFX.depthErrs, ripplesEmitted: SFX.stats.ripplesEmitted,
       grassBlades: SFX.stats.grassBlades, grassChunks: SFX.stats.grassChunks,
+      phoneLite: SFX_PHONE_LITE,
       time: +SFX.time.value.toFixed(2)
     };
   },

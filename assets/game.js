@@ -1379,7 +1379,33 @@ var B3_LINES=[
  {region:'greenhollow',affinity:'Verdant',color:0xb48ae0,css:'#cdb0f0',dark:'#7a5fa8',arch:'bird',forms:[
   ['petalbat','Petalbat','A lavender bat with big purple ears and green leaf wings.','Petal Nip','Moonleaf Dive','leafWings,bigEars']]},
  {region:'greenhollow',affinity:'Verdant',color:0x7fae6a,css:'#a3cc8d',dark:'#4f7a3e',arch:'ferret',forms:[
-  ['berrybandit','Berrybandit','A raccoon with a striped green-and-cream tail, a green eye mask and red berries on its chest.','Berry Snatch','Orchard Raid','stripedTail,eyeMask,berries']]}
+  ['berrybandit','Berrybandit','A raccoon with a striped green-and-cream tail, a green eye mask and red berries on its chest.','Berry Snatch','Orchard Raid','stripedTail,eyeMask,berries']]},
+ /* V2.6.37 Embercrag completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 08, 12, 13-14, 15-16, 17,
+    18, 19, 20) — added so every Embercrag form is a canonical
+    species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder).
+    Line structure per kinari-references/INDEX.md §1.2: Coalchick
+    13 -> Pyreplume 14 is Line 4 (2-stage); Cindergrub 15 -> Kilnback
+    16 is Line 5 (2-stage); Sootwing 08, Cindercurl 12, Glowgecko 17,
+    Pumipuff 18, Ashmantle 19 and Hearthslug 20 are standalones. */
+ {region:'embercrag',affinity:'Ember',color:0x9a9aa2,css:'#c0b8b0',dark:'#6e6560',arch:'bird',forms:[
+  ['coalchick','Coalchick','A grey chick with a cream face and belly, orange wing feathers and a three-feather orange flame crest.','Coal Peck','Cinder Flutter','flameCrest,wings,beak'],
+  ['pyreplume','Pyreplume','A plump hen with a layered flame crest and fanned flame tail feathers in orange, yellow and dark red, and a cream chest.','Pyre Peck','Plume Blaze','flameCrest,tailFeathers,wings,beak']]},
+ {region:'embercrag',affinity:'Ember',color:0x6a5a52,css:'#8a7668',dark:'#443832',arch:'beetle',forms:[
+  ['cindergrub','Cindergrub','A dark segmented grub with large orange side spots, a cream face and two antennae tipped with glowing orange balls.','Cinder Gnaw','Ember Scatter','spots,antennae,round'],
+  ['kilnback','Kilnback','A domed beetle in a black shell with a single thick orange stripe, an orange face and ball-tipped antennae.','Kiln Ram','Furnace Tumble','domedShell,antennae,stripe']]},
+ {region:'embercrag',affinity:'Ember',color:0x8a8a92,css:'#a8a8b0',dark:'#5a5a66',arch:'bird',forms:[
+  ['sootwing','Sootwing','A grey bat with orange wing membranes, orange inner ears, a cream lower face and belly and a happy smile.','Soot Nip','Ashwing Dive','wings,bigEars']]},
+ {region:'embercrag',affinity:'Ember',color:0xc96a3a,css:'#e08a52',dark:'#8a4520',arch:'ferret',forms:[
+  ['cindercurl','Cindercurl','A coiled snake in alternating orange and dark bands, with a cream jaw and belly and its head raised.','Cinder Coil','Ember Strike','bands,longBody']]},
+ {region:'embercrag',affinity:'Ember',color:0xe8c9a0,css:'#f5dcb8',dark:'#b89a6a',arch:'frog',forms:[
+  ['glowgecko','Glowgecko','A cream gecko with orange spots, dark toe pads and an upright curled tail striped orange and cream.','Glow Snap','Cinder Curl','spots,curledTail,bigEyes']]},
+ {region:'embercrag',affinity:'Ember',color:0xc9b8a8,css:'#e3d2c2',dark:'#8a7668',arch:'pebble',forms:[
+  ['pumipuff','Pumipuff','A round pumice-stone blob with a pitted surface, small dark arms and feet and exactly one orange heart mark on its front.','Pumice Bump','Heart Puff','round,heartMark,spots']]},
+ {region:'embercrag',affinity:'Ember',color:0xa85a4a,css:'#c97a62',dark:'#703828',arch:'chinchilla',forms:[
+  ['ashmantle','Ashmantle','A hedgehog-like burrower covered in layered dark-red and rust scale spines, with a cream face and belly and a small snout.','Ash Curl','Mantle Barrage','scaleSpines,round,creamFace']]},
+ {region:'embercrag',affinity:'Ember',color:0xe89a5a,css:'#f5bc85',dark:'#b86a35',arch:'beetle',forms:[
+  ['hearthslug','Hearthslug','An orange slug with a cream face and underside, a dark mantle with a single orange stripe, an orange ruffled foot and two ball-tipped eyestalks.','Hearth Glide','Ember Trail','eyestalks,darkStripe']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

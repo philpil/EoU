@@ -141,6 +141,31 @@ function updateLabels(){
     sp.material.opacity = op;
   }
 }
+/* V2.6.45: grounding check for the Crosshaven place labels registered
+   by buildLayout (window.__placeLabels). Runs once the whole town is
+   built (called after buildBatch6World on both init paths): a place
+   label is grounded if it sits on a canal (distToCanal <= 5) or has a
+   collider within 13 units — i.e. a built feature under or beside it.
+   An ungrounded label is removed from the scene and from
+   LABEL_SPRITES, with a console warning, so a place label can never
+   outlive the feature it names. */
+var _placeLabelsFinalized=false;
+function finalizePlaceLabels(){
+  if(_placeLabelsFinalized) return; _placeLabelsFinalized=true;
+  var pending=window.__placeLabels||[];
+  pending.forEach(function(pl){
+    var grounded=(typeof distToCanal==='function' && distToCanal(pl.x,pl.z)<=5);
+    if(!grounded && typeof colliders!=='undefined'){
+      for(var i=0;i<colliders.length;i++){ if(Math.hypot(colliders[i].x-pl.x, colliders[i].z-pl.z)<=13){ grounded=true; break; } }
+    }
+    if(!grounded){
+      if(pl.sp.parent) pl.sp.parent.remove(pl.sp);
+      var ix=LABEL_SPRITES.indexOf(pl.sp); if(ix>=0) LABEL_SPRITES.splice(ix,1);
+      if(window.console) console.warn('[labels] removed orphan place label "'+pl.name+'" at '+pl.x+','+pl.z+' — no built feature under it');
+    }
+  });
+  window.__placeLabelsChecked=pending.length;
+}
 // Test hook: live label state for the first registered label.
 window.__labelInfo=function(){
   var sp=LABEL_SPRITES[0]; if(!sp || !camera) return {count:LABEL_SPRITES.length};
@@ -2183,7 +2208,11 @@ function spawnPortal(x, z, colorHex, dur){
 function spawnResident(inst){
   if(!scene || !inst) return null;
   for(var i=0;i<residents.length;i++) if(residents[i].instanceId===inst.id) return residents[i];
-  var home=(inst.homeRegion==='crosshaven') ? {x:-48, z:-90, name:'Crosshaven'} : regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
+  /* V2.6.45: Crosshaven residents now gather at the real Great
+     Sanctuary — the temple at (0,0), gathering point (0,16), the same
+     spot attuning and sanctuary travel use. The old (-48,-90) anchor
+     was a stale pre-rebuild position with nothing built on it. */
+  var home=(inst.homeRegion==='crosshaven') ? {x:0, z:16, name:'Crosshaven'} : regionById(inst.homeRegion || draft.homeRegion), k=KINARI[inst.species];
   var a=Math.random()*Math.PI*2;
   // noGlow=true, like the wild Kinari: a resident must not bring its
   // own PointLight into the scene. Each one added mid-game changed
@@ -4594,6 +4623,7 @@ async function initWorld(){
     if(typeof buildBatch4World==='function') buildBatch4World();
     if(typeof buildBatch5World==='function') buildBatch5World();
     if(typeof buildBatch6World==='function') buildBatch6World();
+    if(typeof finalizePlaceLabels==='function') finalizePlaceLabels();
     if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     applyMaterialStandard(scene);
     mergeArchStatic(); archLoadProps();
@@ -5304,7 +5334,21 @@ async function initWorld(){
        the flight dock replaces it, so the flight point no longer
        shows two balloons. Its collider went with it. */
     // Crosshaven place labels — Grand Gate, Market Street, Canal Walk, Upper Terrace
-    CH_SUBS.forEach(function(cs){ var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(cs[1], cs[0]==='Grand Gate' ? groundY(cs[1], cs[2])+11.2 : cs[0]==='Research Hub' ? groundY(cs[1], cs[2])+9.2 : 4.6, cs[2]); scene.add(lb); });
+    /* V2.6.45: place labels can no longer drift free of the features
+       they name. The two canal labels are positioned from CANAL_SEGS
+       themselves (midpoint of their channel), and every CH_SUBS label
+       is registered for a grounding check in finalizePlaceLabels(),
+       which runs after the whole town is built: a label with no built
+       feature under it is removed with a console warning instead of
+       floating over empty ground — the failure Phil reported on
+       2026-12-18. */
+    CH_SUBS.forEach(function(cs){
+      var lx=cs[1], lz=cs[2];
+      if(cs[0]==='Canal Walk' && typeof CANAL_SEGS!=='undefined' && CANAL_SEGS[0]){ lx=(CANAL_SEGS[0].ax+CANAL_SEGS[0].bx)/2; lz=(CANAL_SEGS[0].az+CANAL_SEGS[0].bz)/2; }
+      if(cs[0]==='Upper Terrace' && typeof CANAL_SEGS!=='undefined' && CANAL_SEGS[1]){ lx=(CANAL_SEGS[1].ax+CANAL_SEGS[1].bx)/2; lz=(CANAL_SEGS[1].az+CANAL_SEGS[1].bz)/2; }
+      var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(lx, cs[0]==='Grand Gate' ? groundY(lx, lz)+11.2 : cs[0]==='Research Hub' ? groundY(lx, lz)+9.2 : 4.6, lz); scene.add(lb);
+      (window.__placeLabels = window.__placeLabels || []).push({sp:lb, name:cs[0], x:lx, z:lz});
+    });
     // Skyridge — floating islands above the northern approach, bobbing gently
     var sky=regionById('skyridge');
     [[-96,-24,12.5],[84,-66,15],[18,-120,13],[-54,48,16.5],[108,36,11.5],[-132,78,14]].forEach(function(isl){
@@ -6069,6 +6113,7 @@ async function initWorld(){
   if(typeof buildBatch4World==='function') buildBatch4World();
   if(typeof buildBatch5World==='function') buildBatch5World();
   if(typeof buildBatch6World==='function') buildBatch6World();
+  if(typeof finalizePlaceLabels==='function') finalizePlaceLabels();
   if(typeof buildFoundationsShowcase==='function') buildFoundationsShowcase();
     applyMaterialStandard(scene);
     mergeArchStatic(); archLoadProps();
@@ -8431,7 +8476,7 @@ function loop(){
       dp.w.respawnAt=t+20; // a fresh wild Kinari wanders in ~20s later
       departures.splice(di,1);
       var arrived=findInstance(dp.instanceId);
-      var destD=(arrived && arrived.homeRegion==='crosshaven') ? {x:-48, z:-90, name:'Crosshaven Great'} : regionById((arrived&&arrived.homeRegion)||draft.homeRegion);
+      var destD=(arrived && arrived.homeRegion==='crosshaven') ? {x:0, z:16, name:'Crosshaven Great'} : regionById((arrived&&arrived.homeRegion)||draft.homeRegion); // V2.6.45: real Great Sanctuary gathering point (0,16), not the stale (-48,-90)
       spawnPortal(destD.x+2.5, destD.z+2.5, KINARI[dp.species].color, 1.7);
       if(arrived) spawnResident(arrived); else syncResidents();
       toast(KINARI[dp.species].name+' has gone through the portal to the '+destD.name+' Sanctuary — find it any time in your Kinari Collection.', 4600); tone(880,.25);

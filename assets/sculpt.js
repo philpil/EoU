@@ -426,6 +426,14 @@ function parseGLB(arrayBuffer){
    This loader applies no per-material texture transforms (no
    offset/repeat anywhere), so byte-identical images are always
    interchangeable. Key: byte length + FNV-1a hash + mime. */
+/* V3.1.2 phone tailoring: on phone-class devices (same predicate as
+   the world.js tailor gate), embedded GLB textures larger than 1024 px
+   are downscaled to fit 1024 on decode - the texture budget for this
+   phone class. This one hook covers every GLB texture in the game
+   (Kinari, NPCs, buildings, world objects), since all of them funnel
+   through __dedupTexture below. Desktop/iPad decode at full size. */
+var EOU_PHONE_TEXCAP = false;
+try { EOU_PHONE_TEXCAP = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
 var __texCache = {}, __texHits = 0;
 function __dedupTexture(bytes, mime){
   var h = 2166136261 >>> 0;
@@ -437,7 +445,19 @@ function __dedupTexture(bytes, mime){
   var tex = new THREE.Texture();
   tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   var image = new Image();
-  image.onload = function(){ tex.image = image; tex.needsUpdate = true; };
+  image.onload = function(){
+    var img = image;
+    if(EOU_PHONE_TEXCAP && (img.width > 1024 || img.height > 1024)){
+      try {
+        var sc = 1024 / Math.max(img.width, img.height);
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(img.width * sc)); cv.height = Math.max(1, Math.round(img.height * sc));
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        img = cv;
+      } catch (e) {}
+    }
+    tex.image = img; tex.needsUpdate = true;
+  };
   image.src = url;
   __texCache[key] = tex;
   return tex;

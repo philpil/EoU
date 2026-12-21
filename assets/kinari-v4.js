@@ -417,6 +417,17 @@ function texNameFor(name, base){
   return null;
 }
 var templates = {}, waiters = {}, textures = {};
+/* V3.1.3 phone tailoring round 2 (phones only): fallback-as-LOD +
+   streamed swaps + far-content unload. On phones a Meshy swap
+   only happens within 100 m of the player (the light procedural
+   fallback is the distant view), leaving past 140 m reverts to
+   the fallback and disposes the model's GPU resources, and a
+   species template nobody is near is unloaded entirely. The
+   player + active companion are always full Meshy. Desktop:
+   flag off, the original swap-on-load path runs unchanged. */
+var K4_PHONE = false;
+try { K4_PHONE = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+var lodInsts = [];    // phone LOD registry: {group, fallback, k, base, stage, tplKey, tpl, swapped, model}
 var stats = {built:0, swapped:0, fallback:0, outlines:0};
 var gradientMap = null;
 function getGradient(){
@@ -503,6 +514,24 @@ function __watchGate(base){
     if(!any){ clearInterval(__gateTimer); __gateTimer = null; }
   }, 2000);
 }
+/* V3.1.3: build-queue priority for a species template — the
+   companion's species goes first, then nearest-instance distance,
+   so a town arrival builds what the player is looking at first. */
+function __lodPri(base){
+  try {
+    if(typeof getCompanionDef === 'function'){
+      var cd = getCompanionDef();
+      if(cd && (baseOf(cd) === base || cd.id === base)) return -999999;
+    }
+  } catch(e){}
+  var rp = __refPos();
+  if(!rp) return 0;
+  var best = 5000;
+  function chk(x, z){ if(x === undefined) return; var d = Math.hypot(x - rp.x, z - rp.z); if(d < best) best = d; }
+  (window.wildKinari || []).forEach(function(w){ if(w.species === base) chk(w.ax, w.az); });
+  (window.residents || []).forEach(function(r){ if(r.species === base) chk(r.ax, r.az); });
+  return best;
+}
 function loadTemplate(base){
   if(templates[base] && templates[base] !== 'loading')
     return Promise.resolve(templates[base] === 'failed' ? null : templates[base]);
@@ -519,7 +548,7 @@ function loadTemplate(base){
   /* Meshy templates keep their baked texture — never gate them on the
      poster/hard texture fetches (same lesson as the Meshy humanoids). */
   var texLoads = entry.meshy ? [] : ['kinari-poster-'+base,'kinari-hard'].map(loadTexture);
-  return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
+  return Promise.all([EoUGLB.loadGLB(url, K4_PHONE ? __lodPri(base) : undefined)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     if(entry.meshy) tpl.meshy = true;
     tpl.scene.traverse(function(o){
@@ -611,7 +640,7 @@ function applyVariant(group, tpl, k, base, stage){
     if(zone === 'cards2') o.visible = stage >= 2;
     if(!tpl.meshy) // Meshy models keep their baked PBR material
       o.material = zoneMaterial((o.material && o.material.name) || 'fur', tint, base);
-    o.castShadow = true; o.receiveShadow = true;
+    o.castShadow = !K4_PHONE; o.receiveShadow = true; // V3.1.3: phones — born non-casting, world.js tailor sweep owns caster flags
     if(o.visible){
       var hull = new THREE.SkinnedMesh(o.geometry, getOutlineMat());
       hull.skeleton = o.skeleton; hull.bindMatrix.copy(o.bindMatrix);
@@ -632,6 +661,7 @@ function applyVariant(group, tpl, k, base, stage){
     model.position.y = mk.yOff;
   }
   group.add(model);
+  group.userData.v4model = model; // V3.1.3: lets the phone LOD sweep find/revert this swap
   var mixer = new THREE.AnimationMixer(model);
   var actions = {};
   tpl.clips.forEach(function(c){
@@ -704,10 +734,179 @@ function buildV4(k, noGlow){
     }
   }
   var cached = templates[tplKey];
-  if(cached && cached !== 'loading' && cached !== 'failed') swap(cached);
+  if(K4_PHONE){
+    /* Phones: register for fallback-as-LOD. Swap now only if the
+       template is already here AND this instance is off-scene
+       (campsite/portrait) or within 100 m; otherwise the LOD
+       sweep swaps it as the player approaches. Failure keeps the
+       fallback, exactly as the desktop path. */
+    var __entry = { group:group, fallback:fallback, k:k, base:base, stage:stage,
+                    tplKey:tplKey, tpl:null, swapped:false, model:null,
+                    swapFn:swap, loading:false, born:Date.now() };
+    lodInsts.push(__entry);
+    group.userData.__lod = __entry;
+    if(cached && cached !== 'loading' && cached !== 'failed'){
+      __entry.tpl = cached;
+      if(__lodShouldSwap(__entry)) __lodSwap(__entry);
+    } else {
+      __entry.loading = true;
+      loadTemplate(tplKey).then(function(tpl){
+        __entry.loading = false;
+        if(!tpl){ stats.fallback++; return; }
+        __entry.tpl = tpl;
+        if(__lodShouldSwap(__entry)) __lodSwap(__entry);
+      });
+    }
+  }
+  else if(cached && cached !== 'loading' && cached !== 'failed') swap(cached);
   else loadTemplate(tplKey).then(swap);
   return group;
 }
+
+/* ---------- V3.1.3 phone fallback-as-LOD + unload (phones only) ---------- */
+function __lodInWorld(group){
+  var n = group;
+  while(n){ if(typeof scene !== 'undefined' && n === scene) return true; n = n.parent; }
+  return false;
+}
+function __lodDist2(group){
+  var rp = __refPos();
+  if(!rp) return 0;
+  var dx = group.position.x - rp.x, dz = group.position.z - rp.z;
+  return dx * dx + dz * dz;
+}
+function __lodIsCompanion(entry){
+  return typeof kinariMesh !== 'undefined' && entry.group === kinariMesh;
+}
+function __lodShouldSwap(entry){
+  if(__lodIsCompanion(entry)) return true;
+  if(!__lodInWorld(entry.group)) return true; // campsite / portrait: always full model
+  return __lodDist2(entry.group) < 100 * 100;
+}
+function __lodDisposeFallback(entry){
+  /* The fallback is detached by now; dispose what it solely owns.
+     Fallback builders share cached materials/geometries across
+     instances (kinari.js caches) — anything flagged shared is
+     left alone; three.js dispose() only evicts GPU copies, CPU
+     data is retained and re-uploads if the fallback returns. */
+  entry.fallback.traverse(function(o){
+    if(!o.isMesh) return;
+    if(o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    var mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    mats.forEach(function(m){ if(m && !m.userData.shared) m.dispose(); });
+  });
+}
+function __lodSwap(entry){
+  if(entry.swapped || !entry.tpl) return;
+  entry.swapFn(entry.tpl);
+  if(entry.group.userData.v4kinari && entry.group.userData.v4kinari.blender){
+    entry.swapped = true;
+    entry.model = entry.group.userData.v4model || null;
+    __lodDisposeFallback(entry);
+  }
+}
+function __lodRevert(entry){
+  if(!entry.swapped) return;
+  var group = entry.group, model = group.userData.v4model;
+  if(group.userData.v4anim){
+    try { group.userData.v4anim.mixer.stopAllAction(); group.userData.v4anim.mixer.uncacheRoot(model); } catch(e){}
+    group.userData.v4anim = null;
+  }
+  if(model) group.remove(model);
+  delete group.userData.v4model;
+  group.userData.rig = entry.fallback.userData.rig;
+  group.userData.v4kinari = { blender:false, base:entry.base, stage:entry.stage, pending:false, lod:true };
+  group.add(entry.fallback);
+  entry.swapped = false; entry.model = null;
+  /* The model's geometries/materials are the template's (shared
+     by clone) — they are released by the template unload below
+     once no instance of the species is anywhere near. */
+}
+function __lodSpeciesWithin(key, radius){
+  var rp = __refPos();
+  if(!rp) return true;
+  var r2 = radius * radius, found = false;
+  function chk(x, z){ if(x === undefined) return; var dx = x - rp.x, dz = z - rp.z; if(dx * dx + dz * dz < r2) found = true; }
+  (window.wildKinari || []).forEach(function(w){ if(w.species === key) chk(w.ax, w.az); });
+  (window.residents || []).forEach(function(r){ if(r.species === key) chk(r.ax, r.az); });
+  return found;
+}
+function __lodDisposeTemplate(tpl){
+  var geos = [], mats = [], texs = [];
+  tpl.scene.traverse(function(o){
+    if(!o.isMesh) return;
+    if(o.geometry && geos.indexOf(o.geometry) < 0) geos.push(o.geometry);
+    var ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    ms.forEach(function(m){
+      if(!m || mats.indexOf(m) >= 0) return;
+      mats.push(m);
+      for(var p in m){ var v = m[p]; if(v && v.isTexture && texs.indexOf(v) < 0) texs.push(v); }
+    });
+  });
+  geos.forEach(function(g){ g.dispose(); });
+  mats.forEach(function(m){ m.dispose(); });
+  texs.forEach(function(t){ t.dispose(); });
+}
+function __lodKickLoad(entry){
+  entry.loading = true;
+  loadTemplate(entry.tplKey).then(function(tpl){
+    entry.loading = false;
+    if(tpl){ entry.tpl = tpl; if(__lodShouldSwap(entry)) __lodSwap(entry); }
+  });
+}
+var __lodTick = 0;
+function __lodSweep(){
+  __lodTick++;
+  for(var i = lodInsts.length - 1; i >= 0; i--){
+    var e = lodInsts[i];
+    if(!e.group.parent && !e.swapped && !__lodIsCompanion(e) && Date.now() - e.born > 10000){ lodInsts.splice(i, 1); continue; }
+    if(__lodIsCompanion(e)){
+      if(!e.swapped){
+        if(e.tpl) __lodSwap(e);
+        else if(!e.loading && templates[e.tplKey] !== 'loading' && templates[e.tplKey] !== 'failed') __lodKickLoad(e);
+      }
+      continue;
+    }
+    if(!__lodInWorld(e.group)){
+      if(!e.swapped && e.tpl) __lodSwap(e);
+      continue;
+    }
+    var d2 = __lodDist2(e.group);
+    if(!e.swapped){
+      if(e.tpl){ if(d2 < 100 * 100) __lodSwap(e); }
+      else if(!e.loading && d2 < 100 * 100 && templates[e.tplKey] !== 'loading' && templates[e.tplKey] !== 'failed') __lodKickLoad(e);
+    } else if(d2 > 140 * 140) __lodRevert(e);
+  }
+  /* Template unload, every 5th sweep: a species whose template is
+     loaded but which has no instance within 800 m, is not the
+     near/companion species, and has nothing currently swapped is
+     evicted — resident memory tracks where the player IS. Boss
+     fights keep their models: while b5Runtime.boss is active
+     nothing unloads (abomination entries are model-only and are
+     built through this same template path by world.js). */
+  if(__lodTick % 5 === 0){
+    if(typeof b5Runtime !== 'undefined' && b5Runtime && b5Runtime.boss) return;
+    Object.keys(templates).forEach(function(key){
+      var tpl = templates[key];
+      if(!tpl || tpl === 'loading' || tpl === 'failed') return;
+      if(__speciesNear(key)) return;
+      if(__lodSpeciesWithin(key, 800)) return;
+      var inUse = false;
+      lodInsts.forEach(function(e){ if(e.tplKey === key && (e.swapped || !__lodInWorld(e.group))) inUse = true; });
+      if(inUse) return;
+      __lodDisposeTemplate(tpl);
+      delete templates[key];
+      lodInsts.forEach(function(e){ if(e.tplKey === key) e.tpl = null; });
+    });
+  }
+}
+if(K4_PHONE) setInterval(function(){ try { __lodSweep(); } catch(e){} }, 1000);
+window.__v4KinariLodAudit = function(){
+  var sw = 0;
+  lodInsts.forEach(function(e){ if(e.swapped) sw++; });
+  return { phoneLod: K4_PHONE, instances: lodInsts.length, swapped: sw,
+           templatesResident: Object.keys(templates).filter(function(x){ return templates[x] && templates[x] !== 'loading' && templates[x] !== 'failed'; }).length };
+};
 makeKinariMesh = buildV4;
 
 /* ---------- animation driver (wraps existing gait) ---------- */

@@ -208,20 +208,59 @@ try { EOU_PHONE_TAILOR = ('ontouchstart' in window) && Math.min(window.screen.wi
 window.__eouPhoneTailor = EOU_PHONE_TAILOR; // V3.1.2 test hook
 var __tailorFrame = 0;
 /* Phone tailoring sweeps - every 2 s, phones only:
-   (a) shadow casters: any mesh found casting is registered, then
-       castShadow is switched off beyond 85 units of the player
-       and restored within 70. The sun's shadow camera only spans
-       +/-55 units around the player, so nothing visible changes;
-       Balanced/Quality phones skip the shadow-pass vertex work
-       for the thousands of casters outside the box.
+   (a) shadow casters: the sweep is the SINGLE OWNER of caster
+       flags on phones (round 2). Every mesh is registered and
+       managed, whether or not it was casting when first seen —
+       round 1 only managed meshes found casting, so a mesh born
+       casting between sweeps (every GLB swap used to arrive with
+       castShadow=true from buildGLBScene) showed in the panel's
+       census until the next sweep mopped it up, and at a town
+       load point the mop-up never caught the stream. Round 2
+       also makes GLB meshes born non-casting on phones
+       (sculpt.js), so this sweep only ever has to LIGHT the near
+       field and clear the far field; it can no longer fall
+       behind a swap stream. Eligibility mirrors the desktop
+       build-time rule (__castFor: characters and anything with
+       world radius >= ~0.3 cast; tiny fittings do not), minus the
+       standing exclusions: noCast flags (sky, clouds, blob
+       shadows), ground/sea, outline hulls, and world-object swap
+       meshes (round-1 rule: swapped props never cast on phones).
+       Casters switch off beyond 85 units of the player and back
+       on within 70. The sun's shadow camera spans +/-55 units
+       in light space around the player; its ground footprint
+       stretches along the light direction at low sun, so the
+       70/85 band is the box plus its low-sun margin — nothing
+       that can throw a visible shadow is ever switched off.
+       InstancedMeshes are distance-tested by their bounding-
+       sphere centre (their node origin is usually the world
+       origin, which made round 1 judge every cell from
+       Crosshaven). Per-object errors are counted, not fatal:
+       one malformed object in an unknown save state must not
+       silently kill the whole pass (the round-1 interval
+       swallowed a throw and aborted the traverse).
    (b) instanced-mesh cells: cell-sized InstancedMeshes (instance-
        aware bounding-sphere radius < 400: tree cells, leaf/flower
        card cells, ground-veg cells, world-object instanced swaps)
        are hidden beyond 520 units and restored within 460, deep
        inside the fog band. Continent-wide single IMs (grass,
        reeds) have huge spheres and are never touched.
+   (c) interiors: interior rooms live in an offset grid at
+       (2600+, 2600+), beyond the far plane from most of the
+       continent and fully fogged from the rest — but from the
+       north-east regions they can enter the far plane and draw
+       invisibly. On phones every interior group except the one
+       the player is inside (within 45 units of its origin) is
+       hidden outright; restored within 45, hidden beyond 60.
    Only objects the sweep itself switched are ever restored. */
-var __tailorCasters = {}, __tailorHiddenIMs = {}, __tailorV = null;
+var __tailorCasters = {}, __tailorHiddenIMs = {}, __tailorHiddenInteriors = {}, __tailorV = null, __tailorErrs = 0;
+function __tailorCastEligible(o){
+  if(o.userData && o.userData.noCast) return false;
+  var n = o.name || '';
+  if(n === 'ground' || n === 'sea' || n === 'blobshadow') return false;
+  if(/Outline$/.test(n)) return false;
+  if(n.indexOf('wo-') === 0) return false;
+  return __castFor(o);
+}
 function __tailorSweep(){
   if(typeof scene === 'undefined' || !scene) return;
   if(typeof playerMesh === 'undefined' || !playerMesh) return;
@@ -230,27 +269,65 @@ function __tailorSweep(){
   var v = __tailorV, px = playerMesh.position.x, pz = playerMesh.position.z;
   scene.traverse(function(o){
     if(!(o.isMesh || o.isSkinnedMesh)) return;
-    if(o.castShadow) __tailorCasters[o.uuid] = o;
-    if(__tailorCasters[o.uuid]){
-      o.getWorldPosition(v);
+    try {
+      __tailorCasters[o.uuid] = o;
+      var elig = __tailorCastEligible(o);
+      if(o.isInstancedMesh){
+        var bs = o.boundingSphere;
+        if(!bs && o.computeBoundingSphere){ o.computeBoundingSphere(); bs = o.boundingSphere; }
+        if(bs) v.copy(bs.center).applyMatrix4(o.matrixWorld);
+        else o.getWorldPosition(v);
+      } else o.getWorldPosition(v);
       var dx = v.x - px, dz = v.z - pz, d2 = dx * dx + dz * dz;
-      if(o.castShadow && d2 > 85 * 85) o.castShadow = false;
-      else if(!o.castShadow && d2 < 70 * 70) o.castShadow = true;
-    }
-    if(o.isInstancedMesh){
-      var bs = o.boundingSphere;
-      if(!bs && o.computeBoundingSphere){ o.computeBoundingSphere(); bs = o.boundingSphere; }
-      if(bs && bs.radius > 0 && bs.radius < 400){
-        v.copy(bs.center).applyMatrix4(o.matrixWorld);
-        var ix = v.x - px, iz = v.z - pz, id2 = ix * ix + iz * iz;
-        if(o.visible && id2 > 520 * 520){ o.visible = false; __tailorHiddenIMs[o.uuid] = o; }
-        else if(!o.visible && __tailorHiddenIMs[o.uuid] && id2 < 460 * 460){ o.visible = true; delete __tailorHiddenIMs[o.uuid]; }
+      if(o.castShadow && (!elig || d2 > 85 * 85)) o.castShadow = false;
+      else if(!o.castShadow && elig && d2 < 70 * 70) o.castShadow = true;
+      if(o.isInstancedMesh){
+        var bs2 = o.boundingSphere;
+        if(bs2 && bs2.radius > 0 && bs2.radius < 400){
+          if(o.visible && d2 > 520 * 520){ o.visible = false; __tailorHiddenIMs[o.uuid] = o; }
+          else if(!o.visible && __tailorHiddenIMs[o.uuid] && d2 < 460 * 460){ o.visible = true; delete __tailorHiddenIMs[o.uuid]; }
+        }
       }
-    }
+    } catch (e) { __tailorErrs++; }
   });
+  if(typeof b6Interiors !== 'undefined' && b6Interiors){
+    for(var ik in b6Interiors){
+      var it = b6Interiors[ik];
+      if(!it || !it.group) continue;
+      var idx = it.ox - px, idz = it.oz - pz, id2 = idx * idx + idz * idz;
+      if(it.group.visible && id2 > 60 * 60){ it.group.visible = false; __tailorHiddenInteriors[ik] = true; }
+      else if(!it.group.visible && __tailorHiddenInteriors[ik] && id2 < 45 * 45){ it.group.visible = true; delete __tailorHiddenInteriors[ik]; }
+    }
+  }
 }
 if(EOU_PHONE_TAILOR) setInterval(function(){ try { __tailorSweep(); } catch (e) {} }, 2000);
-window.__tailorAudit = function(){ var c = 0, h = 0, k; for(k in __tailorCasters) c++; for(k in __tailorHiddenIMs) h++; return { tailor: EOU_PHONE_TAILOR, managedCasters: c, hiddenIMs: h }; };
+window.__tailorAudit = function(){ var c = 0, h = 0, on = 0, k; for(k in __tailorCasters){ c++; if(__tailorCasters[k].castShadow) on++; } for(k in __tailorHiddenIMs) h++; return { tailor: EOU_PHONE_TAILOR, managedMeshes: c, castOn: on, hiddenIMs: h, hiddenInteriors: Object.keys(__tailorHiddenInteriors).length, sweepErrs: __tailorErrs }; };
+/* V3.1.3 (round 2): on phones the shadow map renders ON DEMAND
+   instead of every frame. shadowMap.autoUpdate is switched off
+   and needsUpdate is raised when the player has moved more than
+   3 units since the last shadow render, or once a second (the
+   day/night cycle keeps swinging the light). Gameplay shadows
+   stay live; the shadow pass stops re-rendering the near field
+   60 times a second. On the Performance preset the shadow map
+   is disabled entirely and this is a no-op. Desktop unchanged:
+   autoUpdate stays at the three.js default (every frame). */
+var __tailorShadowAt = 0, __tailorShadowX = 1e9, __tailorShadowZ = 1e9;
+if(EOU_PHONE_TAILOR) setInterval(function(){
+  try {
+    if(typeof renderer === 'undefined' || !renderer || !renderer.shadowMap || !renderer.shadowMap.enabled) return;
+    renderer.shadowMap.autoUpdate = false;
+    var now = performance.now(), moved = true;
+    if(typeof playerMesh !== 'undefined' && playerMesh){
+      var sdx = playerMesh.position.x - __tailorShadowX, sdz = playerMesh.position.z - __tailorShadowZ;
+      moved = (sdx * sdx + sdz * sdz > 9);
+    }
+    if(moved || now - __tailorShadowAt > 1000){
+      renderer.shadowMap.needsUpdate = true;
+      __tailorShadowAt = now;
+      if(typeof playerMesh !== 'undefined' && playerMesh){ __tailorShadowX = playerMesh.position.x; __tailorShadowZ = playerMesh.position.z; }
+    }
+  } catch (e) {}
+}, 200);
 
 /* ============================================================
    WATER — gentle waves, flowing streams, foaming edges (v21)
@@ -14428,7 +14505,7 @@ function makeInterior(building){
   })();
   var lb=labelSprite(building.label,'#ffe9a3',7); lb.position.y=5.4; g.add(lb);
   archTag(g); scene.add(g);
-  var interior={id:building.settlement+'-'+building.kind,building:building,ox:ox,oz:oz,
+  var interior={id:building.settlement+'-'+building.kind,building:building,group:g,ox:ox,oz:oz,
     label:building.label,type:type,settlement:building.settlement,
     spawnX:ox,spawnZ:oz+B6_ROOM_D/2-2.0,exitX:ox,exitZ:oz+B6_ROOM_D/2-1.1};
   b6Interiors[interior.id]=interior;

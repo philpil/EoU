@@ -1462,7 +1462,33 @@ var B3_LINES=[
  {region:'stormvale',affinity:'Storm',color:0x7a5fc9,css:'#a68ae0',dark:'#4d3870',arch:'beetle',forms:[
   ['voltweaver','Voltweaver','A purple spider with gold lightning markings, weaving its web between the storm pylons of the vale.','Volt Weave','Static Web','lightningMarks,antennae']]},
  {region:'stormvale',affinity:'Storm',color:0x5ab8c9,css:'#7fd0e0',dark:'#35707e',arch:'pebble',forms:[
-  ['puddlepip','Puddlepip','A teal raindrop sprite with a gold curl antenna, hovering over the puddles it calls home.','Puddle Pip','Raindrop Dance','round,curlAntenna']]}
+  ['puddlepip','Puddlepip','A teal raindrop sprite with a gold curl antenna, hovering over the puddles it calls home.','Puddle Pip','Raindrop Dance','round,curlAntenna']]},
+ /* V2.6.40 Stonefall completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 08, 12, 13-14, 15-16, 17,
+    18, 19, 20) — added so every Stonefall form is a canonical
+    species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder).
+    Line structure per kinari-references/INDEX.md \u00a71.5: Flintsnout
+    13 -> Tuskledge 14 is Line 4 (2-stage); Chipchirp 15 ->
+    Striderock 16 is Line 5 (2-stage); Cairnowl 08, Dunetail 12,
+    Marlmunk 17, Geodillo 18 and Loamole 19 are standalones. */
+ {region:'stonefall',affinity:'Terra',color:0x8a6a4a,css:'#b08d5f',dark:'#5f4630',arch:'owl',forms:[
+  ['cairnowl','Cairnowl','A brown and grey owl with huge orange eyes, watching silently from the cairns above the quarry.','Cairn Swoop','Stone Hoot','round,bigEyes,smallWings']]},
+ {region:'stonefall',affinity:'Terra',color:0xc9b490,css:'#e3d0aa',dark:'#8f7a52',arch:'frog',forms:[
+  ['dunetail','Dunetail','A sandy spotted gecko with huge dark eyes and a thick tail curled up over its back.','Dune Snap','Scree Curl','spots,curledTail,bigEyes']]},
+ {region:'stonefall',affinity:'Terra',color:0xd98a5a,css:'#f0aa78',dark:'#9e5f35',arch:'capybara',forms:[
+  ['flintsnout','Flintsnout','An orange piglet with a large grey snout, floppy ears and a curly tail, forever snuffling the scree.','Flint Snuffle','Scree Root','snout,curlyTail,round'],
+  ['tuskledge','Tuskledge','A boar with white upcurved tusks, a grey snout and dark grey rock spikes along its back and flanks.','Tusk Charge','Ledge Quake','tusks,rockSpikes,snout']]},
+ {region:'stonefall',affinity:'Terra',color:0xe8dcc0,css:'#f2e8d0',dark:'#a89468',arch:'bird',forms:[
+  ['chipchirp','Chipchirp','A cream chick with two orange crest feathers, an orange beak and grey stone-scale wings.','Chip Peck','Cairn Flutter','crest,wings,beak'],
+  ['striderock','Striderock','A tall flightless bird with a long neck, grey stone-plate wings, a swept orange crest and long orange legs.','Stride Stalk','Rockplate Strut','stoneWings,crest,longLegs,beak']]},
+ {region:'stonefall',affinity:'Terra',color:0xc98a5a,css:'#e8aa78',dark:'#8a5a35',arch:'chinchilla',forms:[
+  ['marlmunk','Marlmunk','A chipmunk with cream face stripes and belly and a huge brown-and-cream striped curled tail.','Marl Nudge','Tail Curl Dash','stripedTail,faceStripes,round']]},
+ {region:'stonefall',affinity:'Terra',color:0x7aa85f,css:'#9cc47e',dark:'#4d7040',arch:'turtle',forms:[
+  ['geodillo','Geodillo','A green mottled lizard with a big amber dome shell with a cream rim, a long green tail and cream claws.','Geo Snap','Amber Shell','domedShell,longTail,claws']]},
+ {region:'stonefall',affinity:'Terra',color:0x9a7a68,css:'#bfa08c',dark:'#66503f',arch:'mole',forms:[
+  ['loamole','Loamole','A dome-shaped mole with a pink star nose and huge cream digging claws on its front paws.','Loam Dig','Star Nose Burrow','starNose,bigClaws,round']]},
+ {region:'stonefall',affinity:'Terra',color:0x7ab87a,css:'#a5d6a5',dark:'#4d7d4d',arch:'beetle',forms:[
+  ['craghopper','Craghopper','A green grasshopper with huge brown eyes, long antennae, folded cream-green wings and oversized hind legs.','Crag Hop','Hind-Leg Leap','antennae,wings,hindLegs']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

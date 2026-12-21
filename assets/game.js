@@ -1516,7 +1516,34 @@ var B3_LINES=[
  {region:'frostmere',affinity:'Frost',color:0xe4f0fa,css:'#f0f7fd',dark:'#9db8cc',arch:'firefly',forms:[
   ['icicleaf','Icicleaf','A white moth with translucent blue ice wings that drifts over the snowfields at dusk.','Icicle Flutter','Frostwing Drift','iceWings,antennae']]},
  {region:'frostmere',affinity:'Frost',color:0xc9b8e8,css:'#e0d2f7',dark:'#8a76b8',arch:'crab',forms:[
-  ['floeclaw','Floeclaw','A lavender-and-blue lobster-crab with big ice claws, clicking across the frozen shore.','Floe Snap','Glacier Claw','iceClaws,shell,eyeStalks']]}
+  ['floeclaw','Floeclaw','A lavender-and-blue lobster-crab with big ice claws, clicking across the frozen shore.','Floe Snap','Glacier Claw','iceClaws,shell,eyeStalks']]},
+ /* V2.6.42 Skyridge completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 04, 08, 13-14, 15-16, 17,
+    18, 19, 20) — added so every Skyridge form is a canonical
+    species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder).
+    Line structure per kinari-references/INDEX.md \u00a71.7: Pufflark
+    13 -> Whistrel 14 is Line 5 (2-stage); Flitfinch 15 ->
+    Galeswift 16 is Line 6 (2-stage); Whifflet 04, Zephyrmoth 08,
+    Tumbletuft 17, Windskein 18, Reedwhirl 19 and Velloon 20 are
+    standalones. */
+ {region:'skyridge',affinity:'Gale',color:0xc9b8e8,css:'#e0d2f7',dark:'#8a76b8',arch:'fox',forms:[
+  ['whifflet','Whifflet','A lavender-and-cream big-eared mouse-fox with a fluffy tail.','Whiffle Nip','Lavender Drift','bigEars,fluffyTail']]},
+ {region:'skyridge',affinity:'Gale',color:0xf2e8c9,css:'#f7eec9',dark:'#b8a468',arch:'firefly',forms:[
+  ['zephyrmoth','Zephyrmoth','A cream moth with big purple-and-green wings.','Zephyr Flutter','Gale Wing Drift','wings,antennae']]},
+ {region:'skyridge',affinity:'Gale',color:0xf2d38a,css:'#f7e3a8',dark:'#b89a4d',arch:'bird',forms:[
+  ['pufflark','Pufflark','A yellow chick with blue cheek spots.','Puff Peck','Lark Flutter','cheekSpots,crest,wings,beak'],
+  ['whistrel','Whistrel','A cream hen with a blue fan tail.','Whistle Peck','Fan Tail Gale','fanTail,wings,beak']]},
+ {region:'skyridge',affinity:'Gale',color:0x7ab8e8,css:'#a5d0f5',dark:'#4d7db8',arch:'bird',forms:[
+  ['flitfinch','Flitfinch','A small blue hummingbird-like bird.','Flit Peck','Hover Dart','wings,beak'],
+  ['galeswift','Galeswift','A sleek swallow with huge blue wings and forked streamers.','Gale Dive','Swift Streamer Surge','bigWings,forkedTail,beak']]},
+ {region:'skyridge',affinity:'Gale',color:0xf2ead6,css:'#faf3e0',dark:'#b8a67d',arch:'chinchilla',forms:[
+  ['tumbletuft','Tumbletuft','A cream chinchilla with huge ears and a purple tail.','Tumble Nudge','Tuft Roll','bigEars,fluffyTail,round']]},
+ {region:'skyridge',affinity:'Gale',color:0x8fce6e,css:'#a5d98a',dark:'#5d8a46',arch:'beetle',forms:[
+  ['windskein','Windskein','A green-and-white caterpillar with petal-like back fluff.','Skein Nudge','Petal Drift','backFluff,round']]},
+ {region:'skyridge',affinity:'Gale',color:0x7ab87a,css:'#a5d6a5',dark:'#4d7d4d',arch:'beetle',forms:[
+  ['reedwhirl','Reedwhirl','A green mantis with leaf wings.','Reed Slash','Whirl Leaf','leafWings,antennae']]},
+ {region:'skyridge',affinity:'Gale',color:0xc9b8d6,css:'#e0d2f0',dark:'#8a76a8',arch:'pebble',forms:[
+  ['velloon','Velloon','A lavender puffball under a cream umbrella parasol cap.','Vell Bump','Parasol Drift','parasolCap,round']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

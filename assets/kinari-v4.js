@@ -30,7 +30,8 @@ var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','cairno
   'fernbun','flintsnout','flurrynx','geodillo','glimbug','gloamlet','glowgecko','hearthslug','hushhare','kilncalf','kitelet',
   'leafkit','loamole','marlmunk','mirekip','mistnewt','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
   'chipchirp','pebblepup','pondleap','puffpearl','puddlepip','pumipuff','raintuft','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
-  'sparkmew','spiralune','sporebud','starsett','staticurl','tuftstep','tusklet','velvetide','velvkit','voltweaver','warmole'];
+  'sparkmew','spiralune','sporebud','starsett','staticurl','tuftstep','tusklet','velvetide','velvkit','voltweaver','warmole',
+  'puffrost','frostcurl','rimequill','snowbud','frostfinch','rimehorn','icicleaf','floeclaw'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
     EoUAssets.manifest['kinari-'+b] = {
@@ -232,7 +233,45 @@ var MESHY_KINARI = {
   geodillo:{ yaw:1.5708, yOff:-0.106 },
   loamole:{ yaw:1.5708, yOff:-0.106 },
   craghopper:{ yaw:1.5708, yOff:-0.106 },
-  'terra-abomination':{ yaw:1.5708, yOff:-0.106 }
+  'terra-abomination':{ yaw:1.5708, yOff:-0.106 },
+  /* V2.6.41 FROSTMERE BULK RUN (2026-12-17): all 20 Frostmere Kinari
+     + the Frost Abomination, built in bulk and staged per region for
+     Phil's push approval. All rigged at the same 1.78 template
+     height; yaw/yOff are the staged per-species measured values
+     (entries.json / frag-*.json in bulk-run/frostmere/staging —
+     uniformly yaw 1.5708, yOff -0.106 for this region). Species-keyed
+     entries load under their own id (Bramblefox pattern). The
+     abomination entry is MODEL-ONLY, as for Verdant/Ember/Tide/
+     Storm/Terra: bosses are built by world.js startAbomination, so
+     this only registers the chunked model in the EoUAssets manifest
+     under 'kinari-frost-abomination'. The penguin line (Chillchick/
+     Sleetwaddle/Crownfloe) carries the extra Swim clip. Part-count
+     exceptions vs the generic 2-part manifest loop below:
+     Rimepounce, Tusklet, Snowtusk and Rimequill ship 3 parts —
+     corrected by manifest overrides after the loop. Note the
+     Frost Abomination is 28,568 tris (detached-shard prune at
+     staging), not 30,000 — that is correct. */
+  flurrynx:{ yaw:1.5708, yOff:-0.106 },
+  rimepounce:{ yaw:1.5708, yOff:-0.106 },
+  borealynx:{ yaw:1.5708, yOff:-0.106 },
+  puffrost:{ yaw:1.5708, yOff:-0.106 },
+  tusklet:{ yaw:1.5708, yOff:-0.106 },
+  snowtusk:{ yaw:1.5708, yOff:-0.106 },
+  tuskier:{ yaw:1.5708, yOff:-0.106 },
+  hushhare:{ yaw:1.5708, yOff:-0.106 },
+  chillchick:{ yaw:1.5708, yOff:-0.106 },
+  sleetwaddle:{ yaw:1.5708, yOff:-0.106 },
+  crownfloe:{ yaw:1.5708, yOff:-0.106 },
+  frostcurl:{ yaw:1.5708, yOff:-0.106 },
+  rimequill:{ yaw:1.5708, yOff:-0.106 },
+  icethicket:{ yaw:1.5708, yOff:-0.106 },
+  snowbud:{ yaw:1.5708, yOff:-0.106 },
+  driftwarden:{ yaw:1.5708, yOff:-0.106 },
+  frostfinch:{ yaw:1.5708, yOff:-0.106 },
+  rimehorn:{ yaw:1.5708, yOff:-0.106 },
+  icicleaf:{ yaw:1.5708, yOff:-0.106 },
+  floeclaw:{ yaw:1.5708, yOff:-0.106 },
+  'frost-abomination':{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){
@@ -255,6 +294,26 @@ if(window.EoUAssets && EoUAssets.manifest){
      1 part (bulk-run/stonefall/staging entries.json / frag-flintsnout.json). */
   EoUAssets.manifest['kinari-flintsnout'].parts = [
     'assets/models/kinari-flintsnout-meshy-v2633.glb.b64.part1'];
+  /* Frostmere part-count exceptions: the generic loop above assumes
+     2 parts for every Meshy Kinari — Rimepounce, Tusklet, Snowtusk
+     and Rimequill ship 3 parts (bulk-run/frostmere/staging
+     entries.json / frag-*.json). */
+  EoUAssets.manifest['kinari-rimepounce'].parts = [
+    'assets/models/kinari-rimepounce-meshy-v2633.glb.b64.part1',
+    'assets/models/kinari-rimepounce-meshy-v2633.glb.b64.part2',
+    'assets/models/kinari-rimepounce-meshy-v2633.glb.b64.part3'];
+  EoUAssets.manifest['kinari-tusklet'].parts = [
+    'assets/models/kinari-tusklet-meshy-v2633.glb.b64.part1',
+    'assets/models/kinari-tusklet-meshy-v2633.glb.b64.part2',
+    'assets/models/kinari-tusklet-meshy-v2633.glb.b64.part3'];
+  EoUAssets.manifest['kinari-snowtusk'].parts = [
+    'assets/models/kinari-snowtusk-meshy-v2633.glb.b64.part1',
+    'assets/models/kinari-snowtusk-meshy-v2633.glb.b64.part2',
+    'assets/models/kinari-snowtusk-meshy-v2633.glb.b64.part3'];
+  EoUAssets.manifest['kinari-rimequill'].parts = [
+    'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part1',
+    'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part2',
+    'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part3'];
 }
 /* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
    painted texture; hard keeps the shared stone/metal detail texture;

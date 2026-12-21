@@ -31,7 +31,8 @@ var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','cairno
   'leafkit','loamole','marlmunk','mirekip','mistnewt','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
   'chipchirp','pebblepup','pondleap','puffpearl','puddlepip','pumipuff','raintuft','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
   'sparkmew','spiralune','sporebud','starsett','staticurl','tuftstep','tusklet','velvetide','velvkit','voltweaver','warmole',
-  'puffrost','frostcurl','rimequill','snowbud','frostfinch','rimehorn','icicleaf','floeclaw'];
+  'puffrost','frostcurl','rimequill','snowbud','frostfinch','rimehorn','icicleaf','floeclaw',
+  'whifflet','zephyrmoth','pufflark','flitfinch','tumbletuft','windskein','reedwhirl','velloon'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
     EoUAssets.manifest['kinari-'+b] = {
@@ -271,7 +272,46 @@ var MESHY_KINARI = {
   rimehorn:{ yaw:1.5708, yOff:-0.106 },
   icicleaf:{ yaw:1.5708, yOff:-0.106 },
   floeclaw:{ yaw:1.5708, yOff:-0.106 },
-  'frost-abomination':{ yaw:1.5708, yOff:-0.106 }
+  'frost-abomination':{ yaw:1.5708, yOff:-0.106 },
+  /* V2.6.42 SKYRIDGE BULK RUN (2026-12-18): all 20 Skyridge Kinari
+     + the Gale Abomination, built in bulk and staged per region for
+     Phil's push approval. All rigged at the same 1.78 template
+     height; yaw/yOff are the staged per-species measured values
+     (entries.json / frag-*.json in bulk-run/skyridge/staging —
+     uniformly yaw 1.5708, yOff -0.106 for this region). Species-keyed
+     entries load under their own id (Bramblefox pattern). The
+     abomination entry is MODEL-ONLY, as for Verdant/Ember/Tide/
+     Storm/Terra/Frost: bosses are built by world.js
+     startAbomination, so this only registers the chunked model in
+     the EoUAssets manifest under 'kinari-gale-abomination'. The
+     glider floaters (Driftkit/Sailskip/Cloudsail) and Flitfinch
+     have their hover baked into the mesh and their staged yOff
+     stays the standard -0.106. The winged quadrupeds (Aeralon/
+     Kitelet/Thermaloft) carry the extra TakeOff/Flight/Land clips.
+     Part-count exception vs the generic 2-part manifest loop
+     below: Tuftstep ships 1 part — corrected by a manifest
+     override after the loop. */
+  breezebeak:{ yaw:1.5708, yOff:-0.106 },
+  crestwing:{ yaw:1.5708, yOff:-0.106 },
+  aeralon:{ yaw:1.5708, yOff:-0.106 },
+  whifflet:{ yaw:1.5708, yOff:-0.106 },
+  driftkit:{ yaw:1.5708, yOff:-0.106 },
+  sailskip:{ yaw:1.5708, yOff:-0.106 },
+  cloudsail:{ yaw:1.5708, yOff:-0.106 },
+  zephyrmoth:{ yaw:1.5708, yOff:-0.106 },
+  tuftstep:{ yaw:1.5708, yOff:-0.106 },
+  gustfleece:{ yaw:1.5708, yOff:-0.106 },
+  kitelet:{ yaw:1.5708, yOff:-0.106 },
+  thermaloft:{ yaw:1.5708, yOff:-0.106 },
+  pufflark:{ yaw:1.5708, yOff:-0.106 },
+  whistrel:{ yaw:1.5708, yOff:-0.106 },
+  flitfinch:{ yaw:1.5708, yOff:-0.106 },
+  galeswift:{ yaw:1.5708, yOff:-0.106 },
+  tumbletuft:{ yaw:1.5708, yOff:-0.106 },
+  windskein:{ yaw:1.5708, yOff:-0.106 },
+  reedwhirl:{ yaw:1.5708, yOff:-0.106 },
+  velloon:{ yaw:1.5708, yOff:-0.106 },
+  'gale-abomination':{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){
@@ -314,6 +354,12 @@ if(window.EoUAssets && EoUAssets.manifest){
     'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part1',
     'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part2',
     'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part3'];
+  /* Skyridge part-count exception: the generic loop above assumes
+     2 parts for every Meshy Kinari — Tuftstep's staged model ships
+     1 part (bulk-run/skyridge/staging entries.json /
+     frag-tuftstep.json). */
+  EoUAssets.manifest['kinari-tuftstep'].parts = [
+    'assets/models/kinari-tuftstep-meshy-v2633.glb.b64.part1'];
 }
 /* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
    painted texture; hard keeps the shared stone/metal detail texture;

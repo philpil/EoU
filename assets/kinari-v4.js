@@ -25,12 +25,12 @@
 if(typeof THREE==='undefined' || !window.EoUGLB || typeof makeKinariMesh!=='function') return;
 var fallbackMake = makeKinariMesh;
 
-var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','capkin','chillchick',
-  'cindercurl','cindergrub','cinderpup','claycub','coalchick','coalnip','coraloom','cragkid','driftkit','drizzlet','dustillo',
+var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','capkin','chargecoil','chillchick',
+  'cindercurl','cindergrub','cinderpup','claycub','coalchick','coalnip','coraloom','cracklejay','cragkid','dewsnout','driftkit','drizzlet','dustillo',
   'fernbun','flurrynx','glimbug','gloamlet','glowgecko','hearthslug','hushhare','kilncalf','kitelet',
-  'leafkit','mirekip','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
-  'pebblepup','pondleap','puffpearl','pumipuff','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
-  'sparkmew','spiralune','sporebud','starsett','tuftstep','tusklet','velvetide','velvkit','warmole'];
+  'leafkit','mirekip','mistnewt','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
+  'pebblepup','pondleap','puffpearl','puddlepip','pumipuff','raintuft','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
+  'sparkmew','spiralune','sporebud','starsett','staticurl','tuftstep','tusklet','velvetide','velvkit','voltweaver','warmole'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
     EoUAssets.manifest['kinari-'+b] = {
@@ -157,7 +157,46 @@ var MESHY_KINARI = {
   reedrift:{ yaw:1.5708, yOff:-0.106 },
   starsett:{ yaw:1.5708, yOff:-0.106 },
   velvetide:{ yaw:1.5708, yOff:-0.106 },
-  'tide-abomination':{ yaw:1.5708, yOff:-0.106 }
+  'tide-abomination':{ yaw:1.5708, yOff:-0.106 },
+  /* V2.6.39 STORMVALE BULK RUN (2026-12-17): all 20 Stormvale Kinari
+     + the Storm Abomination, built in bulk and staged per region for
+     Phil's push approval. All rigged at the same 1.78 template
+     height; yaw/yOff are the staged per-species measured values
+     (entries.json / frag-*.json in bulk-run/stormvale/staging —
+     uniformly yaw 1.5708, yOff -0.106 EXCEPT Drizzlet, whose yOff is
+     -0.216, measured from its old model). Species-keyed entries load
+     under their own id (Bramblefox pattern). The abomination entry
+     is MODEL-ONLY, as for Verdant/Ember/Tide: bosses are built by
+     world.js startAbomination, so this only registers the chunked
+     model in the EoUAssets manifest under
+     'kinari-storm-abomination'. The newt line (Mistnewt/Stormslink)
+     carries the extra Turn and Swim clips; Puddlepip is the Floater
+     archetype — its hover is baked into the mesh (lowest point 0.25
+     above the ground plane at rest) and its staged yOff stays the
+     standard -0.106. Part-count exceptions vs the generic 2-part
+     manifest loop below: Staticurl ships 3 parts, Puddlepip ships
+     1 part — both corrected by manifest overrides after the loop. */
+  rumblecalf:{ yaw:1.5708, yOff:-0.106 },
+  stormbrow:{ yaw:1.5708, yOff:-0.106 },
+  thundercrest:{ yaw:1.5708, yOff:-0.106 },
+  drizzlet:{ yaw:1.5708, yOff:-0.216 },
+  glimbug:{ yaw:1.5708, yOff:-0.106 },
+  lumenwing:{ yaw:1.5708, yOff:-0.106 },
+  beaconwing:{ yaw:1.5708, yOff:-0.106 },
+  staticurl:{ yaw:1.5708, yOff:-0.106 },
+  sparkmew:{ yaw:1.5708, yOff:-0.106 },
+  voltpounce:{ yaw:1.5708, yOff:-0.106 },
+  mistnewt:{ yaw:1.5708, yOff:-0.106 },
+  stormslink:{ yaw:1.5708, yOff:-0.106 },
+  raintuft:{ yaw:1.5708, yOff:-0.106 },
+  nimbuswool:{ yaw:1.5708, yOff:-0.106 },
+  cracklejay:{ yaw:1.5708, yOff:-0.106 },
+  tempestjay:{ yaw:1.5708, yOff:-0.106 },
+  dewsnout:{ yaw:1.5708, yOff:-0.106 },
+  chargecoil:{ yaw:1.5708, yOff:-0.106 },
+  voltweaver:{ yaw:1.5708, yOff:-0.106 },
+  puddlepip:{ yaw:1.5708, yOff:-0.106 },
+  'storm-abomination':{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){
@@ -166,6 +205,16 @@ if(window.EoUAssets && EoUAssets.manifest){
              'assets/models/kinari-'+b+'-meshy-v2633.glb.b64.part2'],
       label:'Meshy Kinari '+b+' (V2.6.33 pilot, chunked)', meshy:true };
   });
+  /* Stormvale part-count exceptions: the generic loop above assumes
+     2 parts for every Meshy Kinari — Staticurl's staged model ships
+     3 parts and Puddlepip's ships 1 (bulk-run/stormvale/staging
+     entries.json / frag-*.json). */
+  EoUAssets.manifest['kinari-staticurl'].parts = [
+    'assets/models/kinari-staticurl-meshy-v2633.glb.b64.part1',
+    'assets/models/kinari-staticurl-meshy-v2633.glb.b64.part2',
+    'assets/models/kinari-staticurl-meshy-v2633.glb.b64.part3'];
+  EoUAssets.manifest['kinari-puddlepip'].parts = [
+    'assets/models/kinari-puddlepip-meshy-v2633.glb.b64.part1'];
 }
 /* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
    painted texture; hard keeps the shared stone/metal detail texture;

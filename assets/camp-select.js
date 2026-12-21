@@ -228,11 +228,11 @@ function buildEnvironment(){
   [[2.95, 2.25, -.5], [-2.95, 2.25, .5], [0, 3.55, 0]].forEach(function(L){
     var log = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, 2.3, 9), barkM);
     log.rotation.z = Math.PI/2; log.rotation.y = L[2];
-    log.position.set(L[0], .21, L[1]); log.castShadow = true; log.receiveShadow = true; scene.add(log);
+    log.position.set(L[0], .21, L[1]); log.castShadow = true; log.receiveShadow = true; log.userData.woType='log-bench'; (window.__woSpots=window.__woSpots||[]).push(log); scene.add(log);
   });
   [[4.6, .8], [-4.7, .4]].forEach(function(st){
     var stump = new THREE.Mesh(new THREE.CylinderGeometry(.27, .31, .52, 9), barkM);
-    stump.position.set(st[0], .26, st[1]); stump.castShadow = true; scene.add(stump);
+    stump.position.set(st[0], .26, st[1]); stump.castShadow = true; stump.userData.woType='log-bench'; (window.__woSpots=window.__woSpots||[]).push(stump); scene.add(stump);
   });
 
   buildFire();
@@ -243,7 +243,7 @@ function buildEnvironment(){
   scene.add(selRing);
 }
 function buildFire(){
-  var g = new THREE.Group();
+  var g = new THREE.Group(); g.userData.woType='campfire'; (window.__woSpots=window.__woSpots||[]).push(g);
   var stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.17),
     ART.stoneMat(0x8d8272, .95), 11);
   var m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(),
@@ -279,14 +279,14 @@ function buildFire(){
       new THREE.MeshBasicMaterial({ color:F[2], transparent:true, opacity:F[3] }));
     cone.position.y = .18 + F[1] / 2;
     cone.userData.phase = i * 2.4;
-    flameCones.push(cone); g.add(cone);
+    flameCones.push(cone); cone.userData.woKeep=true; g.add(cone);
   });
   // warm glow sprite + point light
   glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:glowTexture(), transparent:true,
     opacity:.55, depthWrite:false, blending:THREE.AdditiveBlending }));
-  glow.scale.set(3.4, 2.6, 1); glow.position.y = .85; g.add(glow);
+  glow.scale.set(3.4, 2.6, 1); glow.position.y = .85; glow.userData.woKeep=true; g.add(glow);
   fireLight = new THREE.PointLight(0xff9a3c, 1.5, 13, 2);
-  fireLight.position.set(0, 1.05, 0); g.add(fireLight);
+  fireLight.position.set(0, 1.05, 0); fireLight.userData.woKeep=true; g.add(fireLight);
   // embers: one Points draw, rising and resetting
   var N = 26, pos = new Float32Array(N * 3);
   emberVel = new Float32Array(N);
@@ -300,7 +300,7 @@ function buildFire(){
   eg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   embers = new THREE.Points(eg, new THREE.PointsMaterial({ color:0xffc46b, size:.07,
     transparent:true, opacity:.9, depthWrite:false }));
-  g.add(embers);
+  embers.userData.woKeep=true; g.add(embers);
   scene.add(g);
 }
 

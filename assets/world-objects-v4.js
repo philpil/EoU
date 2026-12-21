@@ -32,6 +32,12 @@
    ============================================================ */
 (function(){
 'use strict';
+/* V3.1.2 phone tailoring: on phone-class devices (same predicate as
+   the world.js tailor gate) the swapped-in props do not cast shadows -
+   this module otherwise forces castShadow on all 556 spots. Desktop
+   casts exactly as before. */
+var WO_PHONE = false;
+try { WO_PHONE = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
 if(typeof THREE==='undefined' || !window.EoUGLB) return;
 
 var MODELS = {
@@ -165,7 +171,7 @@ function sweepLamps(){
     dummy.scale.set(1,1,1); dummy.updateMatrix();
     im.setMatrixAt(i, dummy.matrix);
   });
-  im.castShadow = true; im.receiveShadow = true; im.name='wo-lamps';
+  im.castShadow = !WO_PHONE; im.receiveShadow = true; im.name='wo-lamps';
   sc.add(im);
   victims.forEach(function(v){ v.visible=false; });
   stats.lampsBuilt = pts.length;
@@ -201,7 +207,7 @@ function swapSpot(group, slug){
     group.remove(c);
   }
   var m = new THREE.Mesh(g, tpl.mat);
-  m.castShadow = true; m.receiveShadow = true; m.name='wo-'+slug;
+  m.castShadow = !WO_PHONE; m.receiveShadow = true; m.name='wo-'+slug;
   group.add(m);
   group.userData.woSwapped = slug;
   stats.spotsSwapped++;
@@ -212,7 +218,7 @@ function swapMeshSpot(mesh, slug){
   var g = normalisedGeo(tpl, mesh.geometry); if(!g) return false;
   var m = new THREE.Mesh(g, tpl.mat);
   m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion);
-  m.castShadow = true; m.receiveShadow = true; m.name='wo-'+slug;
+  m.castShadow = !WO_PHONE; m.receiveShadow = true; m.name='wo-'+slug;
   mesh.parent.add(m);
   mesh.visible = false;
   mesh.userData.woSwapped = slug;

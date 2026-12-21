@@ -92,11 +92,12 @@ function buildPlaza(){
       var bloom=new THREE.Mesh(new THREE.IcosahedronGeometry(.15,0),mat(cols[(i+f)%8],.7));
       bloom.position.set(Math.cos(fa)*.95,1.38,Math.sin(fa)*.95); cl.add(bloom);
     }
+    var bg=new THREE.Group(); bg.userData.woType='bench'; (window.__woSpots=window.__woSpots||[]).push(bg); cl.add(bg);
     var bench=new THREE.Mesh(new THREE.BoxGeometry(2.4,.16,.7),mat(0x7a5a3a,.9));
-    bench.position.set(0,.55,2.4); bench.castShadow=bench.receiveShadow=true; cl.add(bench);
+    bench.position.set(0,.55,2.4); bench.castShadow=bench.receiveShadow=true; bg.add(bench);
     [-.95,.95].forEach(function(bx){
       var leg=new THREE.Mesh(new THREE.BoxGeometry(.18,.55,.6),mat(0x5a4630,.95));
-      leg.position.set(bx,.27,2.4); cl.add(leg);
+      leg.position.set(bx,.27,2.4); bg.add(leg);
     });
     var pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.09,4.6,8),mat(0x6a5138,.9));
     pole.position.set(2.2,2.3,0); pole.castShadow=true; cl.add(pole);

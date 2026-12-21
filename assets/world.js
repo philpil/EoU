@@ -183,28 +183,74 @@ window.__labelInfo=function(){
    from the same draft the editor edits.
    ============================================================ */
 /* ============================================================
-   TEMPORARY DIAGNOSTIC - V3.1.1 PHONE WATER/GRASS KILL SWITCH
+   V3.1.2 PHONE TAILORING - phone-class devices only.
    ------------------------------------------------------------
-   Phil's iPhone crashes while wandering. Since V2.6.56 the
-   stylized-fx module is already inert on phones, so phones run
-   the ORIGINAL water (the world.js systems below) and the
-   original instanced grass. This switch removes BOTH on
-   phone-class devices only, as a decisive separation test:
-     - waterMat() returns a flat, untextured material - water
-       meshes stay in place, nothing scrolls, no LivingWorld
-       shader injection, no normal/bump maps on water.
-     - the per-frame water updates in the tick loop (texture
-       scrolls, sea/moat vertex waves + normal recompute, foam
-       breathing, waterfall scroll) are skipped.
-     - the instanced grass systems (continent tufts, road-edge
-       tufts, rock tufts, waterline reeds) are never added.
-   Desktop / iPad are completely untouched (same predicate as
-   the stylized-fx phone gate). TO REVERSE: set EOU_PHONE_DIAG
-   to false (one line) or remove this block and its guards.
+   Same predicate as the stylized-fx gate / V3.1.1 diagnostic:
+   a touch device whose screen short side is < 500 CSS px.
+   Desktop / iPad take every original path, untouched.
+   The V3.1.1 diagnostic flag is GONE (its test is complete):
+   the original water and grass run on phones again, lightened
+   by this flag instead:
+     - water animation updates (texture scroll, sea/moat vertex
+       waves, foam breathing, waterfall scroll) run every 3rd
+       frame, scroll offsets scaled x3 to compensate;
+     - instanced-vegetation density is halved (vegDensityScale);
+     - the sun shadow map is capped at 1024 (applySettings);
+     - the sweeps below distance-gate shadow casters and
+       instanced-mesh cells around the player (__tailorSweep).
+   Companion hooks: assets/sculpt.js caps GLB textures at
+   1024 px on phones; assets/world-objects-v4.js does not force
+   castShadow on its swapped props on phones.
+   TO REVERSE: set EOU_PHONE_TAILOR to false (one line).
    ============================================================ */
-var EOU_PHONE_DIAG = false;
-try { EOU_PHONE_DIAG = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
-window.__eouPhoneDiag = EOU_PHONE_DIAG; // TEMPORARY DIAGNOSTIC V3.1.1 test hook
+var EOU_PHONE_TAILOR = false;
+try { EOU_PHONE_TAILOR = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+window.__eouPhoneTailor = EOU_PHONE_TAILOR; // V3.1.2 test hook
+var __tailorFrame = 0;
+/* Phone tailoring sweeps - every 2 s, phones only:
+   (a) shadow casters: any mesh found casting is registered, then
+       castShadow is switched off beyond 85 units of the player
+       and restored within 70. The sun's shadow camera only spans
+       +/-55 units around the player, so nothing visible changes;
+       Balanced/Quality phones skip the shadow-pass vertex work
+       for the thousands of casters outside the box.
+   (b) instanced-mesh cells: cell-sized InstancedMeshes (instance-
+       aware bounding-sphere radius < 400: tree cells, leaf/flower
+       card cells, ground-veg cells, world-object instanced swaps)
+       are hidden beyond 520 units and restored within 460, deep
+       inside the fog band. Continent-wide single IMs (grass,
+       reeds) have huge spheres and are never touched.
+   Only objects the sweep itself switched are ever restored. */
+var __tailorCasters = {}, __tailorHiddenIMs = {}, __tailorV = null;
+function __tailorSweep(){
+  if(typeof scene === 'undefined' || !scene) return;
+  if(typeof playerMesh === 'undefined' || !playerMesh) return;
+  if(typeof THREE === 'undefined') return;
+  if(!__tailorV) __tailorV = new THREE.Vector3();
+  var v = __tailorV, px = playerMesh.position.x, pz = playerMesh.position.z;
+  scene.traverse(function(o){
+    if(!(o.isMesh || o.isSkinnedMesh)) return;
+    if(o.castShadow) __tailorCasters[o.uuid] = o;
+    if(__tailorCasters[o.uuid]){
+      o.getWorldPosition(v);
+      var dx = v.x - px, dz = v.z - pz, d2 = dx * dx + dz * dz;
+      if(o.castShadow && d2 > 85 * 85) o.castShadow = false;
+      else if(!o.castShadow && d2 < 70 * 70) o.castShadow = true;
+    }
+    if(o.isInstancedMesh){
+      var bs = o.boundingSphere;
+      if(!bs && o.computeBoundingSphere){ o.computeBoundingSphere(); bs = o.boundingSphere; }
+      if(bs && bs.radius > 0 && bs.radius < 400){
+        v.copy(bs.center).applyMatrix4(o.matrixWorld);
+        var ix = v.x - px, iz = v.z - pz, id2 = ix * ix + iz * iz;
+        if(o.visible && id2 > 520 * 520){ o.visible = false; __tailorHiddenIMs[o.uuid] = o; }
+        else if(!o.visible && __tailorHiddenIMs[o.uuid] && id2 < 460 * 460){ o.visible = true; delete __tailorHiddenIMs[o.uuid]; }
+      }
+    }
+  });
+}
+if(EOU_PHONE_TAILOR) setInterval(function(){ try { __tailorSweep(); } catch (e) {} }, 2000);
+window.__tailorAudit = function(){ var c = 0, h = 0, k; for(k in __tailorCasters) c++; for(k in __tailorHiddenIMs) h++; return { tailor: EOU_PHONE_TAILOR, managedCasters: c, hiddenIMs: h }; };
 
 /* ============================================================
    WATER — gentle waves, flowing streams, foaming edges (v21)
@@ -270,7 +316,6 @@ function foamTexture(){
   _foamTex=t; return t;
 }
 function waterMat(color, opacity, rx, ry, sx, sy, shore){
-  if(EOU_PHONE_DIAG) return new THREE.MeshBasicMaterial({color:color, transparent:true, opacity:opacity}); // TEMPORARY DIAGNOSTIC V3.1.1: flat static water on phones
   var t=waveTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||1, ry||1);
   WATER_TEXS.push({t:t, sx:sx||0, sy:sy||0});
   var wm=new THREE.MeshStandardMaterial({color:color, roughness:.07, metalness:0, transparent:true, opacity:opacity, map:t});
@@ -3486,7 +3531,9 @@ function vegGroundMaterial(){
 }
 function vegDensityScale(){
   var q=(typeof player!=='undefined'&&player&&player.settings&&player.settings.quality)||'balanced';
-  return q==='performance'?.45:(q==='quality'?1:.75);
+  var f=q==='performance'?.45:(q==='quality'?1:.75);
+  if(EOU_PHONE_TAILOR) f*=.5; // V3.1.2 phone tailoring: half the instanced vegetation on phones - same systems and look, fewer instances drawn
+  return f;
 }
 function applyVegDensity(){
   var f=vegDensityScale();
@@ -3588,7 +3635,7 @@ function buildGroundTexture(){
   });
   patchIM(patchGeo, dirtMat, verge, vergeCol, 'verge');
   propIM(new THREE.DodecahedronGeometry(.2), ART.stoneMat(0xa89c8c, .95), edgeStone, null, 'edgeStones');
-  propIM(vegGrassGeometry(), vegGroundMaterial(), EOU_PHONE_DIAG?[]:edgeTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), edgeTuftCol, 'edgeTufts');
+  propIM(vegGrassGeometry(), vegGroundMaterial(), edgeTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), edgeTuftCol, 'edgeTufts');
 
   /* ---------- 2) Tree & stone bases ---------- */
   var treePts = window.__treePts || [], rockPts = window.__rockPts || [];
@@ -3645,7 +3692,7 @@ function buildGroundTexture(){
   });
   patchIM(patchGeo, dirtMat, rockRing, rockRingCol, 'rockRings');
   propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), peb, pebCol, 'rockPebbles');
-  propIM(vegGrassGeometry(), vegGroundMaterial(), EOU_PHONE_DIAG?[]:rockTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), rockTuftCol, 'rockTufts');
+  propIM(vegGrassGeometry(), vegGroundMaterial(), rockTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), rockTuftCol, 'rockTufts');
 
   /* ---------- 3) Water edges ---------- */
   var shore = [], shoreCol = [], shorePeb = [], shorePebCol = [], lavaPeb = [], reeds = [], reedCol = [];
@@ -3732,7 +3779,7 @@ function buildGroundTexture(){
   patchIM(patchGeo, wetMat, shore, shoreCol, 'shorePatches');
   propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), shorePeb, shorePebCol, 'shorePebbles');
   propIM(new THREE.DodecahedronGeometry(.17), ART.std(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), lavaPeb, null, 'lavaPebbles');
-  (function(){ var im=propIM(vegReedGeometry(), vegGroundMaterial(), EOU_PHONE_DIAG?[]:reeds.map(function(r){ return [r[0], r[1]-.5, r[2], r[3], r[4], r[5], r[6], r[7]]; }), reedCol, 'reeds'); if(im){ im.name='veg-reeds'; VEG_DENSITY_IMS.push({im:im, full:reeds.length}); } })();
+  (function(){ var im=propIM(vegReedGeometry(), vegGroundMaterial(), reeds.map(function(r){ return [r[0], r[1]-.5, r[2], r[3], r[4], r[5], r[6], r[7]]; }), reedCol, 'reeds'); if(im){ im.name='veg-reeds'; VEG_DENSITY_IMS.push({im:im, full:reeds.length}); } })();
   window.__groundTexCounts = counts;
 }
 /* ================================================================
@@ -5743,7 +5790,7 @@ async function initWorld(){
     grassIM.setColorAt(gp2, tmpC);
     gp2++;
   }
-  grassIM.count=gp2; if(!EOU_PHONE_DIAG){ scene.add(grassIM); VEG_DENSITY_IMS.push({im:grassIM, full:gp2}); } // TEMPORARY DIAGNOSTIC V3.1.1: no grass on phones
+  grassIM.count=gp2; scene.add(grassIM); VEG_DENSITY_IMS.push({im:grassIM, full:gp2});
   // Meadow flowers dotted through Greenhollow
   var NF=340;
   var flowerIM=new THREE.InstancedMesh(vegFlowerGeometry(), vegGroundMaterial(), NF); flowerIM.name='veg-flowers-gh';
@@ -8441,7 +8488,8 @@ function loop(){
 
   // Sanctuary crystals idle animation + shard spin
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
-  if(!EOU_PHONE_DIAG) (window.__fallTexs||[]).forEach(function(ftx){ if(ftx && ftx.t) ftx.t.offset.y -= dt*(ftx.sp||.85); else if(ftx) ftx.offset.y -= dt*.85; }); // waterfalls fall: each sheet layer scrolls at its own speed (Batch D)
+  var __wStep = !EOU_PHONE_TAILOR || ((__tailorFrame = (__tailorFrame + 1) % 3) === 0); var __wDt = dt * (EOU_PHONE_TAILOR ? 3 : 1); // V3.1.2: on phones the water updates below run every 3rd frame, scroll offsets x3 to compensate
+  if(__wStep) (window.__fallTexs||[]).forEach(function(ftx){ if(ftx && ftx.t) ftx.t.offset.y -= __wDt*(ftx.sp||.85); else if(ftx) ftx.offset.y -= __wDt*.85; }); // waterfalls fall: each sheet layer scrolls at its own speed (Batch D)
   // Water motion — one shared system: wave textures drift on every
   // water surface, the sea and moat swell on their vertices, and the
   // foam rings/discs breathe, so shorelines lap instead of sitting
@@ -8449,8 +8497,8 @@ function loop(){
   WATER_T += dt;
   if(typeof VEG_TIME!=='undefined') VEG_TIME.value=WATER_T;
   if(typeof window!=='undefined' && window.LivingWorld) window.LivingWorld.time.value=WATER_T;
-  if(!EOU_PHONE_DIAG) for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
-  if(!EOU_PHONE_DIAG) for(var wai=0; wai<WATER_ANIMS.length; wai++){
+  if(__wStep) for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+__wDt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+__wDt*we2.sy)%1; }
+  if(__wStep) for(var wai=0; wai<WATER_ANIMS.length; wai++){
     var wa2=WATER_ANIMS[wai];
     if(wa2.mesh.visible===false) continue;
     if(playerMesh){ // V2.6.26 P8: freeze vertex waves on water far beyond sight (sphere-aware: the sea still animates at its shores)
@@ -8466,7 +8514,7 @@ function loop(){
     }
     wp3.needsUpdate=true; wa2.mesh.geometry.computeVertexNormals();
   }
-  if(!EOU_PHONE_DIAG) for(var wfi=0; wfi<FOAM_ANIMS.length; wfi++){ var wf3=FOAM_ANIMS[wfi]; wf3.mat.opacity=wf3.base*(.72+.28*Math.sin(WATER_T*.9+wf3.ph)); }
+  if(__wStep) for(var wfi=0; wfi<FOAM_ANIMS.length; wfi++){ var wf3=FOAM_ANIMS[wfi]; wf3.mat.opacity=wf3.base*(.72+.28*Math.sin(WATER_T*.9+wf3.ph)); }
   shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = groundY(s.x, s.z) + 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
 
   // Portal effects — spin up, hold, fade out
@@ -10758,7 +10806,7 @@ function applySettings(){
     try{ renderer.setPixelRatio(pr); renderer.shadowMap.enabled=s.quality!=='performance';
       var envScale=s.quality==='performance'?.55:(s.quality==='quality'?1.15:1);
       var aniso=s.quality==='performance'?2:(s.quality==='quality'?8:4);
-      if(window.__sun){ var sm=(s.quality==='performance'||(s.quality==='balanced'&&innerWidth<700))?1024:2048; // V2.6.26 P2
+      if(window.__sun){ var sm=(EOU_PHONE_TAILOR||s.quality==='performance'||(s.quality==='balanced'&&innerWidth<700))?1024:2048; // V2.6.26 P2 + V3.1.2: phones never exceed a 1024 shadow map
         if(window.__sun.shadow.mapSize.x!==sm){ window.__sun.shadow.mapSize.set(sm,sm);
           if(window.__sun.shadow.map){ window.__sun.shadow.map.dispose(); window.__sun.shadow.map=null; } }
         window.__sun.shadow.radius=s.quality==='quality'?5:3; }

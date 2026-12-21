@@ -273,8 +273,22 @@ var timer = setInterval(function(){
   /* Stop once every model has loaded, the lamps are built, and no
      swap has landed for 45 s (world build finished registering).
      Hard cap 15 min so late-built interiors still get their pass. */
-  if((allLoaded && lampsDone && elapsed > 90000 && Date.now() - lastProgress > 45000) || elapsed > 900000)
+  if((allLoaded && lampsDone && elapsed > 90000 && Date.now() - lastProgress > 45000) || elapsed > 900000){
     clearInterval(timer);
+    /* V3.1.3 (phones only): the sweep is finished, so the template
+       source geometries are pure clone sources now — every spot
+       already cloned its own geometry via normalisedGeo, and the
+       swapped spots are static scenery that never reverts. Evict
+       the 48 template geometries' GPU copies so they stop counting
+       against resident memory. (dispose() evicts GPU only; the CPU
+       data stays, so a hypothetical late swap would re-upload.) */
+    if(WO_PHONE){
+      Object.keys(templates).forEach(function(slug){
+        var t = templates[slug];
+        if(t && t.geo && t.geo.dispose) t.geo.dispose();
+      });
+    }
+  }
 }, 900);
 
 window.__woAudit = function(){

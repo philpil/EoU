@@ -183,6 +183,30 @@ window.__labelInfo=function(){
    from the same draft the editor edits.
    ============================================================ */
 /* ============================================================
+   TEMPORARY DIAGNOSTIC - V3.1.1 PHONE WATER/GRASS KILL SWITCH
+   ------------------------------------------------------------
+   Phil's iPhone crashes while wandering. Since V2.6.56 the
+   stylized-fx module is already inert on phones, so phones run
+   the ORIGINAL water (the world.js systems below) and the
+   original instanced grass. This switch removes BOTH on
+   phone-class devices only, as a decisive separation test:
+     - waterMat() returns a flat, untextured material - water
+       meshes stay in place, nothing scrolls, no LivingWorld
+       shader injection, no normal/bump maps on water.
+     - the per-frame water updates in the tick loop (texture
+       scrolls, sea/moat vertex waves + normal recompute, foam
+       breathing, waterfall scroll) are skipped.
+     - the instanced grass systems (continent tufts, road-edge
+       tufts, rock tufts, waterline reeds) are never added.
+   Desktop / iPad are completely untouched (same predicate as
+   the stylized-fx phone gate). TO REVERSE: set EOU_PHONE_DIAG
+   to false (one line) or remove this block and its guards.
+   ============================================================ */
+var EOU_PHONE_DIAG = false;
+try { EOU_PHONE_DIAG = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+window.__eouPhoneDiag = EOU_PHONE_DIAG; // TEMPORARY DIAGNOSTIC V3.1.1 test hook
+
+/* ============================================================
    WATER — gentle waves, flowing streams, foaming edges (v21)
    ------------------------------------------------------------
    Painterly, not simulated, and built for phones:
@@ -246,6 +270,7 @@ function foamTexture(){
   _foamTex=t; return t;
 }
 function waterMat(color, opacity, rx, ry, sx, sy, shore){
+  if(EOU_PHONE_DIAG) return new THREE.MeshBasicMaterial({color:color, transparent:true, opacity:opacity}); // TEMPORARY DIAGNOSTIC V3.1.1: flat static water on phones
   var t=waveTexture().clone(); t.needsUpdate=true; t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(rx||1, ry||1);
   WATER_TEXS.push({t:t, sx:sx||0, sy:sy||0});
   var wm=new THREE.MeshStandardMaterial({color:color, roughness:.07, metalness:0, transparent:true, opacity:opacity, map:t});
@@ -3563,7 +3588,7 @@ function buildGroundTexture(){
   });
   patchIM(patchGeo, dirtMat, verge, vergeCol, 'verge');
   propIM(new THREE.DodecahedronGeometry(.2), ART.stoneMat(0xa89c8c, .95), edgeStone, null, 'edgeStones');
-  propIM(vegGrassGeometry(), vegGroundMaterial(), edgeTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), edgeTuftCol, 'edgeTufts');
+  propIM(vegGrassGeometry(), vegGroundMaterial(), EOU_PHONE_DIAG?[]:edgeTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), edgeTuftCol, 'edgeTufts');
 
   /* ---------- 2) Tree & stone bases ---------- */
   var treePts = window.__treePts || [], rockPts = window.__rockPts || [];
@@ -3620,7 +3645,7 @@ function buildGroundTexture(){
   });
   patchIM(patchGeo, dirtMat, rockRing, rockRingCol, 'rockRings');
   propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), peb, pebCol, 'rockPebbles');
-  propIM(vegGrassGeometry(), vegGroundMaterial(), rockTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), rockTuftCol, 'rockTufts');
+  propIM(vegGrassGeometry(), vegGroundMaterial(), EOU_PHONE_DIAG?[]:rockTuft.map(function(r){ return [r[0], r[1]-.22, r[2], r[3]]; }), rockTuftCol, 'rockTufts');
 
   /* ---------- 3) Water edges ---------- */
   var shore = [], shoreCol = [], shorePeb = [], shorePebCol = [], lavaPeb = [], reeds = [], reedCol = [];
@@ -3707,7 +3732,7 @@ function buildGroundTexture(){
   patchIM(patchGeo, wetMat, shore, shoreCol, 'shorePatches');
   propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), shorePeb, shorePebCol, 'shorePebbles');
   propIM(new THREE.DodecahedronGeometry(.17), ART.std(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), lavaPeb, null, 'lavaPebbles');
-  (function(){ var im=propIM(vegReedGeometry(), vegGroundMaterial(), reeds.map(function(r){ return [r[0], r[1]-.5, r[2], r[3], r[4], r[5], r[6], r[7]]; }), reedCol, 'reeds'); if(im){ im.name='veg-reeds'; VEG_DENSITY_IMS.push({im:im, full:reeds.length}); } })();
+  (function(){ var im=propIM(vegReedGeometry(), vegGroundMaterial(), EOU_PHONE_DIAG?[]:reeds.map(function(r){ return [r[0], r[1]-.5, r[2], r[3], r[4], r[5], r[6], r[7]]; }), reedCol, 'reeds'); if(im){ im.name='veg-reeds'; VEG_DENSITY_IMS.push({im:im, full:reeds.length}); } })();
   window.__groundTexCounts = counts;
 }
 /* ================================================================
@@ -5718,7 +5743,7 @@ async function initWorld(){
     grassIM.setColorAt(gp2, tmpC);
     gp2++;
   }
-  grassIM.count=gp2; scene.add(grassIM); VEG_DENSITY_IMS.push({im:grassIM, full:gp2});
+  grassIM.count=gp2; if(!EOU_PHONE_DIAG){ scene.add(grassIM); VEG_DENSITY_IMS.push({im:grassIM, full:gp2}); } // TEMPORARY DIAGNOSTIC V3.1.1: no grass on phones
   // Meadow flowers dotted through Greenhollow
   var NF=340;
   var flowerIM=new THREE.InstancedMesh(vegFlowerGeometry(), vegGroundMaterial(), NF); flowerIM.name='veg-flowers-gh';
@@ -8416,7 +8441,7 @@ function loop(){
 
   // Sanctuary crystals idle animation + shard spin
   sanctuaryCrystals.forEach(function(c, i){ c.rotation.y += dt*.8; c.position.y = (c.userData.baseY||1.2) + Math.sin(t*1.6+i)*0.12; });
-  (window.__fallTexs||[]).forEach(function(ftx){ if(ftx && ftx.t) ftx.t.offset.y -= dt*(ftx.sp||.85); else if(ftx) ftx.offset.y -= dt*.85; }); // waterfalls fall: each sheet layer scrolls at its own speed (Batch D)
+  if(!EOU_PHONE_DIAG) (window.__fallTexs||[]).forEach(function(ftx){ if(ftx && ftx.t) ftx.t.offset.y -= dt*(ftx.sp||.85); else if(ftx) ftx.offset.y -= dt*.85; }); // waterfalls fall: each sheet layer scrolls at its own speed (Batch D)
   // Water motion — one shared system: wave textures drift on every
   // water surface, the sea and moat swell on their vertices, and the
   // foam rings/discs breathe, so shorelines lap instead of sitting
@@ -8424,8 +8449,8 @@ function loop(){
   WATER_T += dt;
   if(typeof VEG_TIME!=='undefined') VEG_TIME.value=WATER_T;
   if(typeof window!=='undefined' && window.LivingWorld) window.LivingWorld.time.value=WATER_T;
-  for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
-  for(var wai=0; wai<WATER_ANIMS.length; wai++){
+  if(!EOU_PHONE_DIAG) for(var wti=0; wti<WATER_TEXS.length; wti++){ var we2=WATER_TEXS[wti]; we2.t.offset.x=(we2.t.offset.x+dt*we2.sx)%1; we2.t.offset.y=(we2.t.offset.y+dt*we2.sy)%1; }
+  if(!EOU_PHONE_DIAG) for(var wai=0; wai<WATER_ANIMS.length; wai++){
     var wa2=WATER_ANIMS[wai];
     if(wa2.mesh.visible===false) continue;
     if(playerMesh){ // V2.6.26 P8: freeze vertex waves on water far beyond sight (sphere-aware: the sea still animates at its shores)
@@ -8441,7 +8466,7 @@ function loop(){
     }
     wp3.needsUpdate=true; wa2.mesh.geometry.computeVertexNormals();
   }
-  for(var wfi=0; wfi<FOAM_ANIMS.length; wfi++){ var wf3=FOAM_ANIMS[wfi]; wf3.mat.opacity=wf3.base*(.72+.28*Math.sin(WATER_T*.9+wf3.ph)); }
+  if(!EOU_PHONE_DIAG) for(var wfi=0; wfi<FOAM_ANIMS.length; wfi++){ var wf3=FOAM_ANIMS[wfi]; wf3.mat.opacity=wf3.base*(.72+.28*Math.sin(WATER_T*.9+wf3.ph)); }
   shardMeshes.forEach(function(s){ if(s.mesh.visible){ s.mesh.rotation.y += dt*1.6; s.mesh.position.y = groundY(s.x, s.z) + 1.1 + Math.sin(t*2+s.idx*2)*.18; } });
 
   // Portal effects — spin up, hold, fade out

@@ -216,6 +216,18 @@ function isMeshyVariant(variant){
 }
 var TEX_ZONES = ['jacket','shirt','trousers','boots','hair','pack','leather','dark','apron'];
 var templates = {};   // variant -> {scene, clips} | 'loading' | 'failed'
+/* V3.1.3 phone tailoring round 2 (phones only): fallback-as-LOD +
+   streamed swaps + far-content unload, mirroring kinari-v4. On
+   phones a non-player Meshy swap only happens within 100 m of
+   the player (the procedural stand-in is the distant view),
+   leaving past 140 m reverts to the stand-in, and a variant
+   template with no instance near is unloaded entirely. Player
+   variants are exempt: they always take the original path,
+   stand-in hiding and retries included. Desktop: flag off,
+   everything below is inert. */
+var H4_PHONE = false;
+try { H4_PHONE = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+var lodInstsH = [];   // {group, fallback, variant, family, args, tpl, swapped, model, loading, born}
 var waiters = {};     // variant -> [fn]
 var textures = {};    // zone/face -> THREE.Texture (shared)
 var texWaiters = [];
@@ -278,7 +290,7 @@ function loadTemplate(variant, attempt){
      Player variants now wait for their GLB only. */
   var texLoads = isMeshyVariant(variant) ? []
     : TEX_ZONES.concat(['face-bright','face-calm','face-bold']).map(loadTexture);
-  return Promise.all([EoUGLB.loadGLB(url)].concat(texLoads)).then(function(res){
+  return Promise.all([EoUGLB.loadGLB(url, H4_PHONE && isPlayerVariant(variant) ? -1000000 : undefined)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.scene.traverse(function(o){
       if(o.isMesh){ o.geometry.userData.shared = true;
@@ -504,7 +516,7 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
     if(zone === 'accBandana') matZone = 'bandana'; // clean solid cloth, no painted jacket texture (V2.4.3 patches fix)
     if(zone === 'accPendant') matZone = 'gold';
     if(!tpl.meshy) o.material = zoneMaterial(matZone, pal, face); // Meshy models keep their baked material
-    o.castShadow = true; o.receiveShadow = true;
+    o.castShadow = !H4_PHONE; o.receiveShadow = true; // V3.1.3: phones — born non-casting, world.js tailor sweep owns caster flags
     if(opts.player){
       if(zone.indexOf('hair') === 0 && showHair.indexOf(zone) < 0) o.visible = false;
       if(zone.indexOf('acc') === 0 && accZones[accessory] !== zone) o.visible = false;
@@ -530,6 +542,7 @@ function applyVariant(group, tpl, skin, tunic, hairColor, hairStyle, bodyId, acc
   var S = 1.14 * (tpl.heightFix || 1);
   model.scale.set(S*bf, S*height, S*bf);
   group.add(model);
+  group.userData.v4model = model; // V3.1.3: lets the phone LOD sweep find/revert this swap
   var mixer = new THREE.AnimationMixer(model);
   var actions = {};
   tpl.clips.forEach(function(c){
@@ -806,10 +819,150 @@ function buildV4(skin, tunic, hairColor, hairStyle, bodyId, accessory, opts){
     }
   }
   var cached = templates[variant];
-  if(cached && cached !== 'loading' && cached !== 'failed') swap(cached);
+  if(H4_PHONE && !opts.player){
+    /* Phones, non-player variants only: register for
+       fallback-as-LOD. Player variants keep the original path
+       below (stand-in hiding, retries, ready notifications). */
+    var __entryH = { group:group, fallback:fallback, variant:variant, family:family,
+                     tpl:null, swapped:false, model:null, swapFn:swap,
+                     loading:false, born:Date.now() };
+    lodInstsH.push(__entryH);
+    group.userData.__lodH = __entryH;
+    if(cached && cached !== 'loading' && cached !== 'failed'){
+      __entryH.tpl = cached;
+      if(__lodShouldSwapH(__entryH)) __lodSwapH(__entryH);
+    } else {
+      __entryH.loading = true;
+      loadTemplate(variant).then(function(tpl){
+        __entryH.loading = false;
+        if(!tpl){ stats.fallback++; return; }
+        __entryH.tpl = tpl;
+        if(__lodShouldSwapH(__entryH)) __lodSwapH(__entryH);
+      });
+    }
+  }
+  else if(cached && cached !== 'loading' && cached !== 'failed') swap(cached);
   else loadTemplate(variant).then(swap);
   return group;
 }
+
+/* ---------- V3.1.3 phone fallback-as-LOD + unload (phones only) ---------- */
+function __lodInWorldH(group){
+  var n = group;
+  while(n){ if(typeof scene !== 'undefined' && n === scene) return true; n = n.parent; }
+  return false;
+}
+function __lodDist2H(group){
+  if(typeof playerMesh === 'undefined' || !playerMesh) return 0;
+  var dx = group.position.x - playerMesh.position.x, dz = group.position.z - playerMesh.position.z;
+  return dx * dx + dz * dz;
+}
+function __lodShouldSwapH(entry){
+  if(!__lodInWorldH(entry.group)) return true; // preview / portrait: always full model
+  return __lodDist2H(entry.group) < 100 * 100;
+}
+function __lodDisposeFallbackH(entry){
+  /* Same rule as kinari-v4: dispose only what the fallback solely
+     owns (shared-flagged geometries/materials are cache-owned);
+     dispose() evicts GPU copies only, so a later revert can
+     re-upload from the retained CPU data. */
+  entry.fallback.traverse(function(o){
+    if(!o.isMesh) return;
+    if(o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    var mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    mats.forEach(function(m){ if(m && !m.userData.shared) m.dispose(); });
+  });
+}
+function __lodSwapH(entry){
+  if(entry.swapped || !entry.tpl) return;
+  entry.swapFn(entry.tpl);
+  if(entry.group.userData.v4 && entry.group.userData.v4.blender){
+    entry.swapped = true;
+    entry.model = entry.group.userData.v4model || null;
+    __lodDisposeFallbackH(entry);
+  }
+}
+function __lodRevertH(entry){
+  if(!entry.swapped) return;
+  var group = entry.group, model = group.userData.v4model;
+  if(group.userData.v4anim){
+    try { group.userData.v4anim.mixer.stopAllAction(); group.userData.v4anim.mixer.uncacheRoot(model); } catch(e){}
+    group.userData.v4anim = null;
+  }
+  if(model) group.remove(model);
+  delete group.userData.v4model;
+  if(group.userData.v4blob){ group.remove(group.userData.v4blob); delete group.userData.v4blob; }
+  group.userData.v4 = { blender:false, family:entry.family, pending:entry.variant, lodReverted:true };
+  group.add(entry.fallback);
+  entry.swapped = false; entry.model = null;
+  /* Model resources are the template's (shared by clone); the
+     template unload below releases them once the variant has no
+     instance anywhere near. group.userData.rig still points at
+     the fallback's rig — applyVariant never replaced it. */
+}
+function __lodDisposeTemplateH(tpl){
+  var geos = [], mats = [], texs = [];
+  tpl.scene.traverse(function(o){
+    if(!o.isMesh) return;
+    if(o.geometry && geos.indexOf(o.geometry) < 0) geos.push(o.geometry);
+    var ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    ms.forEach(function(m){
+      if(!m || mats.indexOf(m) >= 0) return;
+      mats.push(m);
+      for(var p in m){ var v = m[p]; if(v && v.isTexture && texs.indexOf(v) < 0) texs.push(v); }
+    });
+  });
+  geos.forEach(function(g){ g.dispose(); });
+  mats.forEach(function(m){ m.dispose(); });
+  texs.forEach(function(t){ t.dispose(); });
+}
+function __lodKickLoadH(entry){
+  entry.loading = true;
+  loadTemplate(entry.variant).then(function(tpl){
+    entry.loading = false;
+    if(tpl){ entry.tpl = tpl; if(__lodShouldSwapH(entry)) __lodSwapH(entry); }
+  });
+}
+var __lodTickH = 0;
+function __lodSweepH(){
+  __lodTickH++;
+  for(var i = lodInstsH.length - 1; i >= 0; i--){
+    var e = lodInstsH[i];
+    if(!e.group.parent && !e.swapped && Date.now() - e.born > 10000){ lodInstsH.splice(i, 1); continue; }
+    if(!__lodInWorldH(e.group)){
+      if(!e.swapped && e.tpl) __lodSwapH(e);
+      continue;
+    }
+    var d2 = __lodDist2H(e.group);
+    if(!e.swapped){
+      if(e.tpl){ if(d2 < 100 * 100) __lodSwapH(e); }
+      else if(!e.loading && d2 < 100 * 100 && templates[e.variant] !== 'loading' && templates[e.variant] !== 'failed') __lodKickLoadH(e);
+    } else if(d2 > 140 * 140) __lodRevertH(e);
+  }
+  if(__lodTickH % 5 === 0){
+    Object.keys(templates).forEach(function(variant){
+      if(isPlayerVariant(variant)) return;
+      var tpl = templates[variant];
+      if(!tpl || tpl === 'loading' || tpl === 'failed') return;
+      var inUse = false;
+      lodInstsH.forEach(function(e){
+        if(e.variant !== variant) return;
+        if(e.swapped || !__lodInWorldH(e.group) || __lodDist2H(e.group) < 800 * 800) inUse = true;
+      });
+      if(inUse) return;
+      __lodDisposeTemplateH(tpl);
+      delete templates[variant];
+      lodInstsH.forEach(function(e){ if(e.variant === variant) e.tpl = null; });
+    });
+  }
+}
+if(H4_PHONE) setInterval(function(){ try { __lodSweepH(); } catch(e){} }, 1000);
+window.__v4HumanoidLodAudit = function(){
+  var sw = 0;
+  lodInstsH.forEach(function(e){ if(e.swapped) sw++; });
+  return { phoneLod: H4_PHONE, instances: lodInstsH.length, swapped: sw,
+           templatesResident: Object.keys(templates).filter(function(x){ return templates[x] && templates[x] !== 'loading' && templates[x] !== 'failed'; }).length };
+};
 
 /* ---------- animation driver (wraps existing solver) ---------- */
 var origAnimate = window.animateHumanoid;
@@ -888,7 +1041,11 @@ window.animateHumanoid = function(mesh, dt, o){
         if(va.__culled){ if(cd2 < 9025){ mesh.visible = true; va.__culled = false; } }
         else if(cd2 > 11025){ mesh.visible = false; va.__culled = true; }
         var wantShadow = (va.__shadowOn === false) ? (cd2 < 1600) : (cd2 < 2025);
-        if(va.__shadowOn !== wantShadow){
+        /* V3.1.3: on phones the world.js tailor sweep is the single
+           owner of caster flags — this block's own shadow LOD would
+           fight it in the 45-85 m band, so it stands down there.
+           The visibility culling above is untouched. */
+        if(!H4_PHONE && va.__shadowOn !== wantShadow){
           va.__shadowOn = wantShadow;
           mesh.traverse(function(x){
             if(x.isMesh && !/Outline$/.test(x.name || '')) x.castShadow = wantShadow;

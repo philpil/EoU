@@ -25,11 +25,11 @@
 if(typeof THREE==='undefined' || !window.EoUGLB || typeof makeKinariMesh!=='function') return;
 var fallbackMake = makeKinariMesh;
 
-var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','capkin','chargecoil','chillchick',
-  'cindercurl','cindergrub','cinderpup','claycub','coalchick','coalnip','coraloom','cracklejay','cragkid','dewsnout','driftkit','drizzlet','dustillo',
-  'fernbun','flurrynx','glimbug','gloamlet','glowgecko','hearthslug','hushhare','kilncalf','kitelet',
-  'leafkit','mirekip','mistnewt','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
-  'pebblepup','pondleap','puffpearl','puddlepip','pumipuff','raintuft','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
+var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','cairnowl','capkin','chargecoil','chillchick',
+  'cindercurl','cindergrub','cinderpup','craghopper','claycub','coalchick','coalnip','coraloom','cracklejay','cragkid','craghopper','dewsnout','driftkit','drizzlet','dunetail','dustillo',
+  'fernbun','flintsnout','flurrynx','geodillo','glimbug','gloamlet','glowgecko','hearthslug','hushhare','kilncalf','kitelet',
+  'leafkit','loamole','marlmunk','mirekip','mistnewt','mosscoil','mossfawn','nibbleclaw','pebblit','petalbat',
+  'chipchirp','pebblepup','pondleap','puffpearl','puddlepip','pumipuff','raintuft','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
   'sparkmew','spiralune','sporebud','starsett','staticurl','tuftstep','tusklet','velvetide','velvkit','voltweaver','warmole'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
@@ -196,7 +196,43 @@ var MESHY_KINARI = {
   chargecoil:{ yaw:1.5708, yOff:-0.106 },
   voltweaver:{ yaw:1.5708, yOff:-0.106 },
   puddlepip:{ yaw:1.5708, yOff:-0.106 },
-  'storm-abomination':{ yaw:1.5708, yOff:-0.106 }
+  'storm-abomination':{ yaw:1.5708, yOff:-0.106 },
+  /* V2.6.40 STONEFALL BULK RUN (2026-12-17): all 20 Stonefall Kinari
+     + the Terra Abomination, built in bulk and staged per region for
+     Phil's push approval. All rigged at the same 1.78 template
+     height; yaw/yOff are the staged per-species measured values
+     (entries.json / frag-*.json in bulk-run/stonefall/staging —
+     uniformly yaw 1.5708, yOff -0.106 for this region). Species-keyed
+     entries load under their own id (Bramblefox pattern). The
+     abomination entry is MODEL-ONLY, as for Verdant/Ember/Tide/Storm:
+     bosses are built by world.js startAbomination, so this only
+     registers the chunked model in the EoUAssets manifest under
+     'kinari-terra-abomination'. The armadillo line (Dustillo/
+     Stratillo/Bastillo) carries the extra Turn and Curl clips;
+     Dunetail and Geodillo carry Turn. Part-count exception vs the
+     generic 2-part manifest loop below: Flintsnout ships 1 part —
+     corrected by a manifest override after the loop. */
+  cragkid:{ yaw:1.5708, yOff:-0.106 },
+  ridgehorn:{ yaw:1.5708, yOff:-0.106 },
+  summitram:{ yaw:1.5708, yOff:-0.106 },
+  pebblit:{ yaw:1.5708, yOff:-0.106 },
+  dustillo:{ yaw:1.5708, yOff:-0.106 },
+  stratillo:{ yaw:1.5708, yOff:-0.106 },
+  bastillo:{ yaw:1.5708, yOff:-0.106 },
+  cairnowl:{ yaw:1.5708, yOff:-0.106 },
+  claycub:{ yaw:1.5708, yOff:-0.106 },
+  shalepaw:{ yaw:1.5708, yOff:-0.106 },
+  quarryback:{ yaw:1.5708, yOff:-0.106 },
+  dunetail:{ yaw:1.5708, yOff:-0.106 },
+  flintsnout:{ yaw:1.5708, yOff:-0.106 },
+  tuskledge:{ yaw:1.5708, yOff:-0.106 },
+  chipchirp:{ yaw:1.5708, yOff:-0.106 },
+  striderock:{ yaw:1.5708, yOff:-0.106 },
+  marlmunk:{ yaw:1.5708, yOff:-0.106 },
+  geodillo:{ yaw:1.5708, yOff:-0.106 },
+  loamole:{ yaw:1.5708, yOff:-0.106 },
+  craghopper:{ yaw:1.5708, yOff:-0.106 },
+  'terra-abomination':{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){
@@ -215,6 +251,10 @@ if(window.EoUAssets && EoUAssets.manifest){
     'assets/models/kinari-staticurl-meshy-v2633.glb.b64.part3'];
   EoUAssets.manifest['kinari-puddlepip'].parts = [
     'assets/models/kinari-puddlepip-meshy-v2633.glb.b64.part1'];
+  /* Stonefall part-count exception: Flintsnout's staged model ships
+     1 part (bulk-run/stonefall/staging entries.json / frag-flintsnout.json). */
+  EoUAssets.manifest['kinari-flintsnout'].parts = [
+    'assets/models/kinari-flintsnout-meshy-v2633.glb.b64.part1'];
 }
 /* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
    painted texture; hard keeps the shared stone/metal detail texture;

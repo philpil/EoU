@@ -32,7 +32,8 @@ var BASES = ['acornuff','ashmantle','berrybandit','breezebeak','budwing','cairno
   'chipchirp','pebblepup','pondleap','puffpearl','puddlepip','pumipuff','raintuft','reedrift','ripplekin','rippleray','rootsnout','rumblecalf','scoopup','seedbug','shoalback','sootwing',
   'sparkmew','spiralune','sporebud','starsett','staticurl','tuftstep','tusklet','velvetide','velvkit','voltweaver','warmole',
   'puffrost','frostcurl','rimequill','snowbud','frostfinch','rimehorn','icicleaf','floeclaw',
-  'whifflet','zephyrmoth','pufflark','flitfinch','tumbletuft','windskein','reedwhirl','velloon'];
+  'whifflet','zephyrmoth','pufflark','flitfinch','tumbletuft','windskein','reedwhirl','velloon',
+  'wispuff','moonmoll','reedling','veilbat','murktoad','reedstilt','dewskitter','hollowhop'];
 if(window.EoUAssets && EoUAssets.manifest){
   BASES.forEach(function(b){
     EoUAssets.manifest['kinari-'+b] = {
@@ -311,7 +312,46 @@ var MESHY_KINARI = {
   windskein:{ yaw:1.5708, yOff:-0.106 },
   reedwhirl:{ yaw:1.5708, yOff:-0.106 },
   velloon:{ yaw:1.5708, yOff:-0.106 },
-  'gale-abomination':{ yaw:1.5708, yOff:-0.106 }
+  'gale-abomination':{ yaw:1.5708, yOff:-0.106 },
+  /* V2.6.43 DUSKMIRE BULK RUN (2026-12-18): all 20 Duskmire Kinari
+     + the Umbral Abomination, built in bulk and staged per region
+     for Phil's push approval — FINAL region of the bulk run. All
+     rigged at the same 1.78 template height; yaw/yOff are the staged
+     per-species measured values (entries.json / frag-*.json in
+     bulk-run/duskmire/staging — uniformly yaw 1.5708, yOff -0.106
+     EXCEPT Murktoad, a hopper, at yOff -0.216 per the Drizzlet/
+     Pondleap hopper precedent). Species-keyed entries load under
+     their own id (Bramblefox pattern). The abomination entry is
+     MODEL-ONLY, as for Verdant/Ember/Tide/Storm/Terra/Frost/Gale:
+     bosses are built by world.js startAbomination, so this only
+     registers the chunked model in the EoUAssets manifest under
+     'kinari-umbral-abomination' (hyphenated key QUOTED — an unquoted
+     hyphenated key is a SyntaxError). Wispuff is a Floater with its
+     hover baked into the mesh; its staged yOff stays -0.106.
+     Part-count exception vs the generic 2-part manifest loop below:
+     Sporebud ships 1 part — corrected by a manifest override after
+     the loop. */
+  mirekip:{ yaw:1.5708, yOff:-0.106 },
+  bogstride:{ yaw:1.5708, yOff:-0.106 },
+  mirehaven:{ yaw:1.5708, yOff:-0.106 },
+  velvkit:{ yaw:1.5708, yOff:-0.106 },
+  shadeprowl:{ yaw:1.5708, yOff:-0.106 },
+  duskveil:{ yaw:1.5708, yOff:-0.106 },
+  hollowhop:{ yaw:1.5708, yOff:-0.106 },
+  wispuff:{ yaw:1.5708, yOff:-0.106 },
+  moonmoll:{ yaw:1.5708, yOff:-0.106 },
+  reedling:{ yaw:1.5708, yOff:-0.106 },
+  mirebloom:{ yaw:1.5708, yOff:-0.106 },
+  murktoad:{ yaw:1.5708, yOff:-0.216 },
+  gloamlet:{ yaw:1.5708, yOff:-0.106 },
+  hushplume:{ yaw:1.5708, yOff:-0.106 },
+  sporebud:{ yaw:1.5708, yOff:-0.106 },
+  canopcap:{ yaw:1.5708, yOff:-0.106 },
+  veilbat:{ yaw:1.5708, yOff:-0.106 },
+  moonmantle:{ yaw:1.5708, yOff:-0.106 },
+  reedstilt:{ yaw:1.5708, yOff:-0.106 },
+  dewskitter:{ yaw:1.5708, yOff:-0.106 },
+  'umbral-abomination':{ yaw:1.5708, yOff:-0.106 }
 };
 if(window.EoUAssets && EoUAssets.manifest){
   Object.keys(MESHY_KINARI).forEach(function(b){
@@ -360,6 +400,12 @@ if(window.EoUAssets && EoUAssets.manifest){
      frag-tuftstep.json). */
   EoUAssets.manifest['kinari-tuftstep'].parts = [
     'assets/models/kinari-tuftstep-meshy-v2633.glb.b64.part1'];
+  /* Duskmire part-count exception: the generic loop above assumes
+     2 parts for every Meshy Kinari — Sporebud's staged model ships
+     1 part (bulk-run/duskmire/staging entries.json /
+     frag-sporebud.json). */
+  EoUAssets.manifest['kinari-sporebud'].parts = [
+    'assets/models/kinari-sporebud-meshy-v2633.glb.b64.part1'];
 }
 /* V2.6.0 poster pass: fur/tail/feature/wings multiply a per-species
    painted texture; hard keeps the shared stone/metal detail texture;

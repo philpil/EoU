@@ -434,6 +434,14 @@ function parseGLB(arrayBuffer){
    through __dedupTexture below. Desktop/iPad decode at full size. */
 var EOU_PHONE_TEXCAP = false;
 try { EOU_PHONE_TEXCAP = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+/* V3.1.3 phone tailoring round 2: on phone-class devices (same
+   predicate) GLB loads stream through the timed build queue in
+   loadGLB below, and GLB meshes are born with castShadow=false —
+   the world.js tailor sweep is the single owner of caster flags
+   on phones and lights the near field. Desktop/iPad: flag off,
+   every path below is the original one. */
+var EOU_PHONE_Q = false;
+try { EOU_PHONE_Q = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
 var __texCache = {}, __texHits = 0;
 function __dedupTexture(bytes, mime){
   var h = 2166136261 >>> 0;
@@ -576,7 +584,7 @@ function buildGLBScene(parsed, baseUrl){
       geo.computeBoundingSphere();
       var mesh=skinned ? new THREE.SkinnedMesh(geo,mat) : new THREE.Mesh(geo,mat);
       mesh.name=(meshDef.name||'mesh')+(meshDef.primitives.length>1?'_prim':'');
-      mesh.castShadow=true; mesh.receiveShadow=true;
+      mesh.castShadow=!EOU_PHONE_Q; mesh.receiveShadow=true; // V3.1.3: phones — born non-casting, tailor sweep owns the flags
       if(skinned){ // V2.6.26 P1: padded bind-pose sphere — r160 culls SkinnedMesh by its own boundingSphere; padding covers pose extremes the bind sphere misses
         var __bs2 = geo.boundingSphere;
         mesh.boundingSphere = new THREE.Sphere(__bs2.center.clone(), __bs2.radius*1.45 + 0.35);
@@ -653,10 +661,113 @@ function fetchAssetParts(urls){
     });
   })).then(function(texts){ return b64ToBuffer(texts.join('')); });
 }
-function loadGLB(url){
-  var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
-  return p.then(function(buf){
-    return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
+/* ============================================================
+   V3.1.3 PHONE TAILORING ROUND 2 — streamed GLB loading (phones only).
+   Phil's spec (2026-12-21): big models stream in in timed batches
+   so arriving in a town no longer parses hundreds of GLBs in one
+   burst. On phones loadGLB splits in two:
+     - FETCH phase: at most 3 downloads in flight; the payload is
+       held RAW (base64 text undecoded — decoding is CPU work and
+       belongs to the budgeted phase).
+     - BUILD phase: base64 decode + parseGLB + buildGLBScene run
+       through a priority queue (callers pass `pri`, lower = sooner;
+       the character loaders pass the player-to-model distance, so
+       the nearest models build first). The queue works to a
+       per-frame TIME BUDGET of ~5 ms: at most one build per
+       animation frame, and a build only starts when the rAF
+       callback fires within 5 ms of the frame start (i.e. the
+       frame still has headroom); otherwise the build carries to
+       the next frame. A town arrival therefore spreads over many
+       frames instead of one burst. A single GLB parse is
+       monolithic and can exceed the budget alone — the budget
+       governs when builds START; it cannot slice one parse.
+       Staleness escape: a job waiting more than 2.5 s builds
+       regardless of headroom, so under sustained saturation the
+       queue drains slowly instead of starving.
+   A 300 ms watchdog covers pages where rAF is paused (hidden tab,
+   menu states without a render loop), so queued loads can never
+   stall waiting for a frame that never comes.
+   Desktop/iPad: EOU_PHONE_Q is false and loadGLB is the original
+   direct path, byte for byte in behaviour.
+   ============================================================ */
+var __pq = [], __pqRunning = false, __pqLastTick = 0, __pqWatch = null, __pqBuilt = 0;
+var __fetchInFlight = 0, __fetchWaiters = [];
+function __pqEnqueue(run, pri){
+  return new Promise(function(res, rej){
+    __pq.push({ run: run, pri: (typeof pri === 'number' ? pri : 1e9), res: res, rej: rej, enq: performance.now() });
+    __pqKick();
+  });
+}
+function __pqKick(){
+  if(__pqWatch == null){
+    __pqWatch = setInterval(function(){
+      if(!__pq.length){ clearInterval(__pqWatch); __pqWatch = null; return; }
+      if(performance.now() - __pqLastTick > 350) __pqTick(performance.now());
+    }, 300);
+  }
+  if(__pqRunning) return;
+  __pqRunning = true;
+  requestAnimationFrame(__pqTick);
+}
+function __pqTick(ts){
+  __pqLastTick = performance.now();
+  if(!__pq.length){ __pqRunning = false; return; }
+  var best = 0;
+  for(var i = 1; i < __pq.length; i++) if(__pq[i].pri < __pq[best].pri) best = i;
+  /* Headroom rule: build only when the frame callback fired within
+     ~5 ms of the frame start. Staleness escape: a job that has
+     waited >2.5 s builds anyway — under sustained saturation the
+     queue must still drain (slowly), never starve. */
+  if(performance.now() - ts <= 5 || performance.now() - __pq[best].enq > 2500){
+    var job = __pq.splice(best, 1)[0];
+    try { job.res(job.run()); } catch (e) { job.rej(e); }
+    __pqBuilt++;
+  }
+  if(__pq.length) requestAnimationFrame(__pqTick);
+  else __pqRunning = false;
+}
+function __fetchGate(){
+  return new Promise(function(res){
+    if(__fetchInFlight < 3){ __fetchInFlight++; res(); }
+    else __fetchWaiters.push(res);
+  });
+}
+function __fetchRelease(){
+  var w = __fetchWaiters.shift();
+  if(w) w(); else __fetchInFlight--;
+}
+function __fetchRaw(url){
+  return __fetchGate().then(function(){
+    var one = function(u){
+      return fetch(u).then(function(r){
+        if(!r.ok) throw new Error('HTTP ' + r.status + ' for ' + u);
+        return /\.b64($|\?)/.test(u) ? r.text() : r.arrayBuffer();
+      });
+    };
+    if(Array.isArray(url))
+      return Promise.all(url.map(one)).then(function(parts){
+        return (typeof parts[0] === 'string') ? { text: parts.join('') } : { buf: parts[0] };
+      });
+    return one(url).then(function(v){ return (typeof v === 'string') ? { text: v } : { buf: v }; });
+  }).then(function(v){ __fetchRelease(); return v; },
+          function(e){ __fetchRelease(); throw e; });
+}
+window.__glbQueueAudit = function(){
+  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight };
+};
+function loadGLB(url, pri){
+  if(!EOU_PHONE_Q){
+    var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
+    return p.then(function(buf){
+      return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
+    });
+  }
+  var base = Array.isArray(url) ? url[0] : url;
+  return __fetchRaw(url).then(function(raw){
+    return __pqEnqueue(function(){
+      var buf = (raw.text !== undefined) ? b64ToBuffer(raw.text) : raw.buf;
+      return buildGLBScene(parseGLB(buf), base);
+    }, pri);
   });
 }
 window.EoUGLB={ parseGLB:parseGLB, buildGLBScene:buildGLBScene, loadGLB:loadGLB };

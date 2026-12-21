@@ -27,6 +27,15 @@
    drivers), the pixel ratio follows the player's quality
    setting with the V2.6.26 caps, and the environment is
    low-poly primitives in the world's own materials.
+
+   Campsite fixes (Phil, 2026-12-21): (1) the "tree in the camera"
+   was the world-objects log-bench swap standing a bench on end in
+   front of the camera — the camp logs now bake their lie-flat
+   rotation into their geometry, and a clear-zone guard keeps tall
+   dressing out of the camera corridor; (2) Explorers hold fixed
+   arc spots and the CAMERA slides to centre the selected one —
+   swipe, drag, arrow keys, card tap and canvas tap all funnel
+   through campSelect() as before.
    ============================================================ */
 (function(){
 'use strict';
@@ -164,6 +173,16 @@ function campTree(s){
   g.scale.setScalar(s);
   return g;
 }
+function inCamCorridor(x, z){
+  /* Camera clear-zone (Phil, 2026-12-21): nothing tall may stand in
+     the strip between the camp camera and the character arc. The
+     camera sits on the centre line at z 8.9..12.4 and slides along
+     x to centre each Explorer (arc spots span |x| <= ~5.3), so the
+     strip |x| < 7, 1.2 < z < 13 covers every camera position and
+     every camera-to-character sightline. All current placements
+     already respect it — the guard keeps it that way. */
+  return Math.abs(x) < 7 && z > 1.2 && z < 13;
+}
 function buildEnvironment(){
   var ground = new THREE.Mesh(new THREE.CircleGeometry(17, 40),
     new THREE.MeshLambertMaterial({ color:0x6f9e52 }));
@@ -191,11 +210,13 @@ function buildEnvironment(){
   // trees / rocks / bushes in the world's own idiom
   [[-9, -6, 1.25], [-6, -9.5, 1.45], [0, -11.5, 1.3], [6, -10, 1.5], [9.5, -5.5, 1.15],
    [-11.5, -1, 1.35], [11.5, -.5, 1.2], [-8.5, 2.8, .95], [9, 3, .9]].forEach(function(t){
+    if(inCamCorridor(t[0], t[1])) return; // never in the camera's way
     var tr = campTree(t[2]); tr.position.set(t[0], 0, t[1]);
     tr.rotation.y = t[0] * 1.7; scene.add(tr);
   });
   var rockM = ART.stoneMat(0x9c9081, .95);
   [[-4.6, -3.6, .8], [5.4, -3, .65], [-7.2, 3.6, 1.0], [7.6, 4.6, .8], [3.9, -6.4, .55]].forEach(function(r){
+    if(inCamCorridor(r[0], r[1])) return; // never in the camera's way
     var rk = new THREE.Mesh(new THREE.DodecahedronGeometry(.95), rockM);
     rk.position.set(r[0], .34 * r[2], r[1]); rk.scale.set(r[2], r[2] * .68, r[2]);
     rk.rotation.set(r[0], r[1] * 2.1, .4); rk.castShadow = true; rk.receiveShadow = true; scene.add(rk);
@@ -226,8 +247,17 @@ function buildEnvironment(){
   // log seating around the fire + two stumps
   var barkM = ART.std(0x6e4c2e, { rough:.95, map:ART.barkTex });
   [[2.95, 2.25, -.5], [-2.95, 2.25, .5], [0, 3.55, 0]].forEach(function(L){
-    var log = new THREE.Mesh(new THREE.CylinderGeometry(.21, .21, 2.3, 9), barkM);
-    log.rotation.z = Math.PI/2; log.rotation.y = L[2];
+    /* The lie-flat rotation is baked into the GEOMETRY, not the mesh
+       (Phil's tree-in-the-camera bug, 2026-12-21): the world-objects
+       swap copies the mesh's quaternion onto its replacement, so a
+       z-rotated log mesh made the swapped-in bench stand on end — a
+       ~9 m plank wall right in front of the camp camera. With the
+       rotation in the geometry the mesh carries yaw only, and the
+       replacement lies flat exactly where the log lies. */
+    var logGeo = new THREE.CylinderGeometry(.21, .21, 2.3, 9);
+    logGeo.rotateZ(Math.PI/2);
+    var log = new THREE.Mesh(logGeo, barkM);
+    log.rotation.y = L[2];
     log.position.set(L[0], .21, L[1]); log.castShadow = true; log.receiveShadow = true; log.userData.woType='log-bench'; (window.__woSpots=window.__woSpots||[]).push(log); scene.add(log);
   });
   [[4.6, .8], [-4.7, .4]].forEach(function(st){
@@ -305,22 +335,25 @@ function buildFire(){
 }
 
 /* ---------- characters ---------- */
-/* Camp arc (V2.6.47, Phil's 10-slot spec): up to 10 Explorers stand
-   around the fire on a single arc that widens and steps back as the
-   headcount grows. The SELECTED Explorer always holds the centre spot
-   (angle 0 — front of the arc, nearest the fire); the others fill
-   outward alternately (previous slot, next slot, …) in slot order.
-   layoutCamp() assigns TARGET positions/rotations and the tick eases
-   everyone toward them, so changing selection glides the camp into
-   its new arrangement instead of rebuilding the scene. */
+/* Camp arc (V2.6.47, Phil's 10-slot spec; arrangement revised
+   2026-12-21 at Phil's request): up to 10 Explorers stand around
+   the fire on a single arc that widens and steps back as the
+   headcount grows. Every Explorer holds a FIXED spot, assigned in
+   slot order and spread symmetrically about the centre — selecting
+   someone never moves anyone. Instead the CAMERA slides along to
+   centre the selected Explorer (see slideCamTo / campSelect).
+   layoutCamp() assigns TARGET positions/rotations and the tick
+   eases everyone toward them, so a changed roster (a character
+   created or deleted) still glides into its new arrangement
+   instead of rebuilding the scene. */
 function arcSpots(n){
   var step = n <= 2 ? .62 : n === 3 ? .95 : n === 4 ? .62 : n === 5 ? .55
            : n === 6 ? .48 : n === 7 ? .43 : n === 8 ? .39 : n === 9 ? .36 : .33;
-  if(n > 2) step = Math.min(step, 1.25 / Math.ceil((n - 1) / 2)); // outermost stays beside the fire, never past it
+  if(n > 2) step = Math.min(step, 2.5 / (n - 1)); // outermost |angle| stays <= 1.25 — beside the fire, never past it
   var R = 4.35 + Math.max(0, n - 4) * .2;
-  var prio = [0], k = 1;
-  while(prio.length < n){ prio.push(-step * k); if(prio.length < n) prio.push(step * k); k++; }
-  return prio.map(function(a){ return { a:a, R:R }; });
+  var out = [];
+  for(var i = 0; i < n; i++) out.push({ a:(i - (n - 1) / 2) * step, R:R });
+  return out;
 }
 function kinSpotFor(x, z){
   var inw = Math.hypot(x, z) || 1;
@@ -334,26 +367,39 @@ function angDelta(a, b){
 }
 var layoutStart = 0;
 function layoutNow(){ return (typeof performance !== 'undefined' ? performance.now() : Date.now()); }
+/* Camera slide (Phil, 2026-12-21): the camera's x eases toward the
+   selected Explorer's spot over 850 ms of wall-clock time — the
+   same ease as the camp layout glide — so selection changes pan
+   the view smoothly along the arc instead of rearranging it. */
+var camSlide = { from:0, to:0, start:0 };
+function camXAt(now){
+  var p = Math.min(1, (now - camSlide.start) / 850);
+  var e = 1 - Math.pow(1 - p, 3);
+  return camSlide.from + (camSlide.to - camSlide.from) * e;
+}
+function slideCamTo(x, snap){
+  camSlide.from = snap ? x : camXAt(layoutNow());
+  camSlide.to = x;
+  camSlide.start = layoutNow() - (snap ? 850 : 0);
+}
 function layoutCamp(){
   if(!chars.length) return;
-  var n = chars.length, spots = arcSpots(n), selIdx = 0, i;
-  for(i = 0; i < n; i++) if(chars[i].slot === selectedSlot){ selIdx = i; break; }
-  var order = [chars[selIdx]], l = selIdx - 1, r = selIdx + 1;
-  while(order.length < n){
-    if(l >= 0) order.push(chars[l--]);
-    if(order.length < n && r < n) order.push(chars[r++]);
-  }
-  order.forEach(function(c, i){
+  var n = chars.length, spots = arcSpots(n);
+  chars.forEach(function(c, i){
     var s = spots[Math.min(i, spots.length - 1)];
     c.tx = Math.sin(s.a) * s.R; c.tz = -Math.cos(s.a) * s.R + .35;
-    c.tRotY = faceAngle(c.tx, c.tz);
+    /* Explorers face straight down +Z, toward the camera line: the
+       camera slides to centre each Explorer in turn, so facing the
+       viewer means facing +Z from every spot (the value the centre
+       spot has always had). */
+    c.tRotY = 0;
     if(c.kinari){
       var ks = kinSpotFor(c.tx, c.tz);
       c.kinTX = ks.x; c.kinTZ = ks.z;
       /* Kinari rigs face +X, humanoids +Z — the −90° offset turns camp
          companions to face the viewer instead of standing in profile
          (Phil, 2026-12-18; same contract for every camp companion). */
-      c.kinTRotY = faceAngle(ks.x, ks.z) - Math.PI / 2;
+      c.kinTRotY = -Math.PI / 2;
     }
   });
   /* The glide is wall-clock based (850 ms ease-out), so it completes
@@ -381,6 +427,8 @@ function snapCampLayout(){
     }
   });
   layoutStart = layoutNow() - 1000; // glide already complete
+  var selC = charBySlot(selectedSlot);
+  slideCamTo(selC ? selC.tx : 0, true); // camera starts centred on the selected Explorer — no glide on load
 }
 function disposeGroup(root){
   if(typeof _disposeGroup === 'function'){ _disposeGroup(root); return; }
@@ -473,8 +521,20 @@ function buildChars(force){
 function campSelect(slot){
   if(typeof readSlot !== 'function' || !readSlot(slot)) return;
   selectedSlot = slot;
-  layoutCamp(); // the newly selected Explorer glides to the centre spot
+  /* The Explorers stay at their fixed spots (Phil, 2026-12-21) —
+     the CAMERA slides along to centre the newly selected one. */
+  var c = charBySlot(slot);
+  if(c) slideCamTo(c.tx !== undefined ? c.tx : c.x, false);
   updateSelUI();
+}
+function stepSelection(dir){
+  if(chars.length < 2 || selectedSlot == null) return;
+  var idx = -1;
+  for(var i = 0; i < chars.length; i++) if(chars[i].slot === selectedSlot){ idx = i; break; }
+  if(idx < 0) return;
+  var nidx = idx + dir;
+  if(nidx < 0 || nidx >= chars.length) return; // clamp at the ends — no wrap-around
+  campSelect(chars[nidx].slot);
 }
 function updateSelUI(){
   document.querySelectorAll('#charSlots .char-slot').forEach(function(card){
@@ -576,9 +636,23 @@ function resize(){
 }
 function attachPicking(){
   var downX = 0, downY = 0;
+  /* The stylesheet gives the canvas touch-action:manipulation, which
+     lets the browser claim horizontal drags as scroll gestures —
+     claim the gestures for the camp instead so swipes land here. */
+  cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', function(e){ downX = e.clientX; downY = e.clientY; });
   cv.addEventListener('pointerup', function(e){
-    if(Math.hypot(e.clientX - downX, e.clientY - downY) > 7) return;
+    var dx = e.clientX - downX, dy = e.clientY - downY;
+    /* Swipe / drag between Explorers (Phil, 2026-12-21): a firm
+       horizontal swipe — touch, or a mouse drag on desktop — steps
+       to the neighbouring Explorer and the camera slides to them.
+       Checked before the tap test so a swipe that starts on a
+       character never also selects by tap. */
+    if(chars.length >= 2 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2){
+      stepSelection(dx < 0 ? 1 : -1);
+      return;
+    }
+    if(Math.hypot(dx, dy) > 7) return;
     var r = cv.getBoundingClientRect();
     if(!r.width || !r.height) return;
     var nx = ((e.clientX - r.left) / r.width) * 2 - 1;
@@ -630,9 +704,10 @@ function tick(){
   var dt = Math.min(clock.getDelta(), .05), t = clock.elapsedTime;
   var rm = false;
   try { rm = !!(typeof b2Settings === 'function' && b2Settings().reduceMotion); } catch(e){}
-  camera.position.set(CAM.x + (rm ? 0 : Math.sin(t * .1) * .35),
+  var camX = camXAt(layoutNow());
+  camera.position.set(camX + (rm ? 0 : Math.sin(t * .1) * .35),
                       camFrame.y + (rm ? 0 : Math.sin(t * .073) * .07), camFrame.z);
-  camera.lookAt(CAM.lx, camFrame.ly, CAM.lz);
+  camera.lookAt(camX, camFrame.ly, CAM.lz);
   for(var i = 0; i < chars.length; i++){
     var c = chars[i];
     if(c.tx !== undefined){
@@ -754,6 +829,15 @@ if(menuBtn && menuPop){
   });
 }
 window.addEventListener('resize', function(){ if(inited && menuActive()) resize(); });
+/* Arrow keys step between Explorers too (same camera slide), when
+   the menu is up and the player isn't typing in a field. */
+document.addEventListener('keydown', function(e){
+  if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  if(!inited || failed || !menuActive() || chars.length < 2) return;
+  var ae = document.activeElement;
+  if(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return;
+  stepSelection(e.key === 'ArrowRight' ? 1 : -1);
+});
 
 if(typeof showScreen === 'function'){
   var _showScreen = showScreen;
@@ -790,6 +874,7 @@ window.EoUCamp = {
         rot:+c.group.rotation.y.toFixed(3), kinRot:(c.kinari ? +c.kinari.rotation.y.toFixed(3) : null) }; }),
       calls:(renderer && renderer.info) ? renderer.info.render.calls : 0,
       tris:(renderer && renderer.info) ? renderer.info.render.triangles : 0,
+      camSlideX:+camXAt(layoutNow()).toFixed(2), camGoalX:camSlide.to,
       running:!!animId, failed:failed };
   }
 };

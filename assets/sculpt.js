@@ -651,7 +651,7 @@ window.EoUGLB={ parseGLB:parseGLB, buildGLBScene:buildGLBScene, loadGLB:loadGLB 
    ============================================================ */
 var EoUAssets={
   manifest:{
-    props:{ url:'assets/models/props.glb.b64', label:'Sculta props cluster (barrel/crate/sack)' }
+    props:{ url:'assets/models/props.glb.b64', label:'Meshy props cluster (barrel/crate/sack)' }
   },
   mixers:[],
   state:{},

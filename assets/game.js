@@ -1434,7 +1434,35 @@ var B3_LINES=[
  {region:'azure',affinity:'Tide',color:0xe89a5a,css:'#f5bc85',dark:'#b86a35',arch:'pebble',forms:[
   ['starsett','Starsett','An orange starfish with teal spots, settled on the sunlit rocks of the shore.','Star Settle','Tidal Sparkle','spots,starShape']]},
  {region:'azure',affinity:'Tide',color:0xc9b8e8,css:'#e0d2f7',dark:'#8a76b8',arch:'beetle',forms:[
-  ['velvetide','Velvetide','A pastel sea slug with a frilled mantle and coral-like back growths, gliding over the tide pools.','Velvet Glide','Tidepool Bloom','frilledMantle,backGrowths,eyestalks']]}
+  ['velvetide','Velvetide','A pastel sea slug with a frilled mantle and coral-like back growths, gliding over the tide pools.','Velvet Glide','Tidepool Bloom','frilledMantle,backGrowths,eyestalks']]},
+ /* V2.6.39 Stormvale completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 08, 11-12, 13-14, 15-16,
+    17, 18, 19, 20) — added so every Stormvale form is a canonical
+    species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder).
+    Line structure per kinari-references/INDEX.md \u00a71.4: Mistnewt
+    11 -> Stormslink 12 is Line 4 (2-stage); Raintuft 13 ->
+    Nimbuswool 14 is Line 5 (2-stage); Cracklejay 15 -> Tempestjay
+    16 is Line 6 (2-stage); Staticurl 08, Dewsnout 17, Chargecoil
+    18, Voltweaver 19 and Puddlepip 20 are standalones. */
+ {region:'stormvale',affinity:'Storm',color:0x5ab8a8,css:'#7fd0c2',dark:'#357065',arch:'frog',forms:[
+  ['mistnewt','Mistnewt','A teal newt with a lavender belly, slipping between the storm pools.','Mist Slither','Stormpool Glide','lavenderBelly,finTail,spots'],
+  ['stormslink','Stormslink','A bigger salamander with a purple fin tail and gold orbs along its back.','Storm Slink','Tempest Glide','finTail,goldOrbs,lavenderBelly']]},
+ {region:'stormvale',affinity:'Storm',color:0xb8a8d8,css:'#d8c8f0',dark:'#7a6898',arch:'alpaca',forms:[
+  ['raintuft','Raintuft','A fluffy lavender sheep whose wool holds the rain like a walking cloud.','Rain Nudge','Drizzle Drift','fluffy,tuft,horns'],
+  ['nimbuswool','Nimbuswool','A dark storm-cloud sheep with curled gold horns and a lightning mark on its chest.','Nimbus Charge','Thunderhead Wool','darkFleece,curledHorns,lightningMark']]},
+ {region:'stormvale',affinity:'Storm',color:0x5a8fd6,css:'#85b0f0',dark:'#38548a',arch:'bird',forms:[
+  ['cracklejay','Cracklejay','A small blue-and-purple jay with a gold crest that crackles before a storm.','Crackle Peck','Static Flutter','crest,wings,beak'],
+  ['tempestjay','Tempestjay','A bigger jay with a spiky gold crest and purple wings, riding the storm front.','Tempest Dive','Stormcrest Surge','spikyCrest,wings,beak']]},
+ {region:'stormvale',affinity:'Storm',color:0x9a9aa8,css:'#c2c2cc',dark:'#62626e',arch:'chinchilla',forms:[
+  ['staticurl','Staticurl','A grey squirrel-like Kinari with a huge purple-and-gold striped tail that sparks with static.','Static Curl','Charge Tail','stripedTail,bigEars,fluffyTail']]},
+ {region:'stormvale',affinity:'Storm',color:0x5aa89a,css:'#7fc9ba',dark:'#38685e',arch:'mole',forms:[
+  ['dewsnout','Dewsnout','A teal tapir-like Kinari with purple ears and a long snout that snuffles up the morning dew.','Dew Snuffle','Rain Snout','snout,bigEars']]},
+ {region:'stormvale',affinity:'Storm',color:0x8a6fd6,css:'#b09ae8',dark:'#57439a',arch:'ferret',forms:[
+  ['chargecoil','Chargecoil','A purple-and-gold banded snake that coils tighter as the storm charge builds.','Charge Coil','Lightning Strike','bands,longBody']]},
+ {region:'stormvale',affinity:'Storm',color:0x7a5fc9,css:'#a68ae0',dark:'#4d3870',arch:'beetle',forms:[
+  ['voltweaver','Voltweaver','A purple spider with gold lightning markings, weaving its web between the storm pylons of the vale.','Volt Weave','Static Web','lightningMarks,antennae']]},
+ {region:'stormvale',affinity:'Storm',color:0x5ab8c9,css:'#7fd0e0',dark:'#35707e',arch:'pebble',forms:[
+  ['puddlepip','Puddlepip','A teal raindrop sprite with a gold curl antenna, hovering over the puddles it calls home.','Puddle Pip','Raindrop Dance','round,curlAntenna']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

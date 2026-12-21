@@ -1248,7 +1248,7 @@ function ensureProgress(){
    COMPANION STATUS/PERKS, WORLD TALENTS + MOUNTS (data/logic)
    Roster names/designs: prototype-design roster posters.
    ============================================================ */
-var SPECIES_MIGRATION={magmole:'warmole',tideback:'shoalback',strideroot:'mossfawn',volthare:'sparkmew',shardwyrm:'dustillo',aurorowl:'chillchick',zephyray:'driftkit',gloomweaver:'velvkit'};
+var SPECIES_MIGRATION={glaciercom:'tuskier',magmole:'warmole',tideback:'shoalback',strideroot:'mossfawn',volthare:'sparkmew',shardwyrm:'dustillo',aurorowl:'chillchick',zephyray:'driftkit',gloomweaver:'velvkit'};
 var AFFINITY_TALENT={Ember:'Flame',Tide:'Water Jet',Verdant:'Grow',Storm:'Electric Bolt',Terra:'Smash',Frost:'Freeze',Gale:'Gust',Umbral:'Veil Sense'};
 var AFFINITY_MOUNT={Ember:'Lava Walker',Tide:'Water Rider',Verdant:'Forager',Storm:'Stormlight',Terra:'Power Leap',Frost:'Ice Walker',Gale:'Flight',Umbral:'Veilwalk'};
 /* forms: [id,name,desc,skill,surge,traits] stage is position in line.
@@ -1343,7 +1343,7 @@ var B3_LINES=[
  {region:'frostmere',affinity:'Frost',color:0xc9b8d6,css:'#e0d2f0',dark:'#8a76a8',arch:'mammoth',forms:[
   ['tusklet','Tusklet','A baby mammoth in lavender wool, trumpeting at snowflakes.','Tusklet Trumpet','Snowdrift Stomp','wool,trunk,smallTusks'],
   ['snowtusk','Snowtusk','A young mammoth with small tusks and a thick snow-dusted coat.','Snow Tusk','Glacier Trample','wool,trunk,tusks'],
-  ['glaciercom','Glaciercom','A great mammoth in layered white-and-blue wool with long curved tusks.','Glacier Tusk','Aurora Stampede','layeredWool,trunk,bigTusks']]},
+  ['tuskier','Tuskier','A great mammoth in layered white-and-blue wool with long curved tusks.','Glacier Tusk','Aurora Stampede','layeredWool,trunk,bigTusks']]},
  {region:'frostmere',affinity:'Frost',color:0xd6c9e8,css:'#ece2f7',dark:'#9a86b8',arch:'hare',forms:[
   ['hushhare','Hushhare','A lavender-and-white hare with long ears that hears snowfall coming.','Hush Kick','Silent Snowbound','longEars,fluffyTail']]},
  {region:'skyridge',affinity:'Gale',color:0x7ab87a,css:'#a5d6a5',dark:'#4d7d4d',arch:'dragon',forms:[
@@ -1488,7 +1488,35 @@ var B3_LINES=[
  {region:'stonefall',affinity:'Terra',color:0x9a7a68,css:'#bfa08c',dark:'#66503f',arch:'mole',forms:[
   ['loamole','Loamole','A dome-shaped mole with a pink star nose and huge cream digging claws on its front paws.','Loam Dig','Star Nose Burrow','starNose,bigClaws,round']]},
  {region:'stonefall',affinity:'Terra',color:0x7ab87a,css:'#a5d6a5',dark:'#4d7d4d',arch:'beetle',forms:[
-  ['craghopper','Craghopper','A green grasshopper with huge brown eyes, long antennae, folded cream-green wings and oversized hind legs.','Crag Hop','Hind-Leg Leap','antennae,wings,hindLegs']]}
+  ['craghopper','Craghopper','A green grasshopper with huge brown eyes, long antennae, folded cream-green wings and oversized hind legs.','Crag Hop','Hind-Leg Leap','antennae,wings,hindLegs']]},
+ /* V2.6.41 Frostmere completion: the roster lines/standalones that
+    had no game data at all (poster INDEX 04, 12, 13-14, 15-16, 17,
+    18, 19, 20) — added so every Frostmere form is a canonical
+    species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder).
+    Line structure per kinari-references/INDEX.md \u00a71.6: Rimequill
+    13 -> Icethicket 14 is Line 4 (2-stage); Snowbud 15 ->
+    Driftwarden 16 is Line 5 (2-stage); Puffrost 04, Frostcurl 12,
+    Frostfinch 17, Rimehorn 18, Icicleaf 19 and Floeclaw 20 are
+    standalones. (No. 07 is Tuskier — Phil's rename of the poster's
+    Glaciercom — handled in the mammoth line above.) */
+ {region:'frostmere',affinity:'Frost',color:0xe8f2f8,css:'#f2f8fc',dark:'#9ab8c8',arch:'pebble',forms:[
+  ['puffrost','Puffrost','A round, fluffy white-and-blue hamster-like ball that puffs up against the Frostmere cold.','Puff Bump','Snowball Puff','round,fluffy']]},
+ {region:'frostmere',affinity:'Frost',color:0x7fc9c0,css:'#a5ddd6',dark:'#4d8a82',arch:'ferret',forms:[
+  ['frostcurl','Frostcurl','A ferret-like Kinari with a curled striped tail and teal markings, darting between the drifts.','Frost Dart','Curl Strike','stripedTail,tealMarks,longBody']]},
+ {region:'frostmere',affinity:'Frost',color:0xa8d4f0,css:'#c8e6fa',dark:'#6a9ac0',arch:'chinchilla',forms:[
+  ['rimequill','Rimequill','A hedgehog with ice-shard quills that glitter in the aurora light.','Rime Quill','Shard Scatter','iceQuills,round'],
+  ['icethicket','Icethicket','A bigger hedgehog with dense blue ice quills, a walking thicket of frost.','Ice Thicket','Glacier Barrage','denseQuills,round']]},
+ {region:'frostmere',affinity:'Frost',color:0xf0f6fa,css:'#fafcfe',dark:'#a8bfcc',arch:'pebble',forms:[
+  ['snowbud','Snowbud','A round snowball sprite with an ice crest, trundling happily through fresh snow.','Snow Bump','Drift Roll','round,iceCrest'],
+  ['driftwarden','Driftwarden','A bulky snowman-like guardian with blue arms and a soft blue crest, warden of the drifts.','Drift Guard','Warden Slam','blueArms,iceCrest,round']]},
+ {region:'frostmere',affinity:'Frost',color:0xcfe4f5,css:'#e2effa',dark:'#87a9c4',arch:'bird',forms:[
+  ['frostfinch','Frostfinch','A pale blue-and-white bird with a curled crest feather, singing over the frozen lake.','Frost Peck','Aurora Flutter','curledCrest,wings,beak']]},
+ {region:'frostmere',affinity:'Frost',color:0xe8dcc8,css:'#f5ecd9',dark:'#b09a72',arch:'buffalo',forms:[
+  ['rimehorn','Rimehorn','A musk ox in shaggy cream wool with curved horns, unmoved by the worst Frostmere blizzards.','Rime Charge','Blizzard Horn','shaggyWool,curvedHorns']]},
+ {region:'frostmere',affinity:'Frost',color:0xe4f0fa,css:'#f0f7fd',dark:'#9db8cc',arch:'firefly',forms:[
+  ['icicleaf','Icicleaf','A white moth with translucent blue ice wings that drifts over the snowfields at dusk.','Icicle Flutter','Frostwing Drift','iceWings,antennae']]},
+ {region:'frostmere',affinity:'Frost',color:0xc9b8e8,css:'#e0d2f7',dark:'#8a76b8',arch:'crab',forms:[
+  ['floeclaw','Floeclaw','A lavender-and-blue lobster-crab with big ice claws, clicking across the frozen shore.','Floe Snap','Glacier Claw','iceClaws,shell,eyeStalks']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

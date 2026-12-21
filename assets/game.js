@@ -1543,7 +1543,33 @@ var B3_LINES=[
  {region:'skyridge',affinity:'Gale',color:0x7ab87a,css:'#a5d6a5',dark:'#4d7d4d',arch:'beetle',forms:[
   ['reedwhirl','Reedwhirl','A green mantis with leaf wings.','Reed Slash','Whirl Leaf','leafWings,antennae']]},
  {region:'skyridge',affinity:'Gale',color:0xc9b8d6,css:'#e0d2f0',dark:'#8a76a8',arch:'pebble',forms:[
-  ['velloon','Velloon','A lavender puffball under a cream umbrella parasol cap.','Vell Bump','Parasol Drift','parasolCap,round']]}
+  ['velloon','Velloon','A lavender puffball under a cream umbrella parasol cap.','Vell Bump','Parasol Drift','parasolCap,round']]},
+  /* V2.6.43 Duskmire completion: the roster lines/standalones that
+     had no game data at all (poster INDEX 04, 08, 11-12, 15-16, 17,
+     18, 19, 20) — added so every Duskmire form is a canonical
+     species (KINARI/WILD_INFO/SPECIES_LINE via the B3_LINES builder).
+     Line structure per kinari-references/INDEX.md \u00a71.8: Reedling
+     11 -> Mirebloom 12 is Line 4 (2-stage); Veilbat 15 -> Moonmantle
+     16 is Line 6 (2-stage); Wispuff 04, Moonmoll 08, Murktoad 17,
+     Reedstilt 18, Dewskitter 19 and Hollowhop 20 are standalones. */
+  {region:'duskmire',affinity:'Umbral',color:0xc9b8e8,css:'#dccdf5',dark:'#8a76b8',arch:'floater',forms:[
+   ['wispuff','Wispuff','A floating lavender wisp ball with a mint forehead drop, drifting over the bog.','Wisp Drift','Gloom Puff','round,glowDrop']]},
+  {region:'duskmire',affinity:'Umbral',color:0x5a7a5f,css:'#7fa88a',dark:'#3d5741',arch:'snail',forms:[
+   ['moonmoll','Moonmoll','A snail with a dark green shell marked with a purple crescent, eyes on tall stalks.','Moon Glide','Crescent Retract','shell,eyestalks,crescentMark']]},
+  {region:'duskmire',affinity:'Umbral',color:0x8a6fc9,css:'#b09ae0',dark:'#5a4390',arch:'axolotl',forms:[
+   ['reedling','Reedling','A purple axolotl with green frills, slipping between the Duskmire reeds.','Reed Dart','Frill Turn','frills,finTail'],
+   ['mirebloom','Mirebloom','A bigger axolotl with a leafy frill crest and a broad fin tail.','Bloom Dart','Mire Bloom Surge','leafFrills,finTail,crest']]},
+  {region:'duskmire',affinity:'Umbral',color:0x6a9a6a,css:'#93cc93',dark:'#477547',arch:'bat',forms:[
+   ['veilbat','Veilbat','A small bat with green wings and big ears, flitting through the gloom.','Veil Nip','Gloom Flit','wings,bigEars'],
+   ['moonmantle','Moonmantle','A bigger bat with huge ears and green-and-purple wings, mantled in dusk.','Moon Nip','Mantle Dive','wings,bigEars']]},
+  {region:'duskmire',affinity:'Umbral',color:0x7a9a5a,css:'#a3c47d',dark:'#54703d',arch:'frog',forms:[
+   ['murktoad','Murktoad','A green-and-purple spotted toad that hops the murky banks.','Murk Hop','Bog Croak','spots,bigEyes']]},
+  {region:'duskmire',affinity:'Umbral',color:0x9a7fc9,css:'#bda8e8',dark:'#6a549e',arch:'bird',forms:[
+   ['reedstilt','Reedstilt','A tall wading bird with purple wings on long stilt legs.','Reed Stab','Stilt Wade','longLegs,wings,beak']]},
+  {region:'duskmire',affinity:'Umbral',color:0x7a5fa8,css:'#a68ae0',dark:'#4d3870',arch:'spider',forms:[
+   ['dewskitter','Dewskitter','A purple spider with a mint drop marking, skittering over dew-wet webs.','Dew Skitter','Web Drop','legs,dropMark']]},
+  {region:'duskmire',affinity:'Umbral',color:0xb8b0d6,css:'#d6cfe8',dark:'#8478a8',arch:'rabbit',forms:[
+   ['hollowhop','Hollowhop','A grey-lavender rabbit with huge ears, a fluffy tail and a small mint cheek drop.','Hollow Hop','Burrow Drift','bigEars,fluffyTail,cheekDrop']]}
 ];
 var EVOLUTION_LINES={}, SPECIES_LINE={}, REGION_KINARI_POOL={};
 (function(){

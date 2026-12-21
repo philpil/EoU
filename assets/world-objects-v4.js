@@ -1,0 +1,279 @@
+/* ============================================================
+   Echoes of Unity — Meshy world-objects rollout (Workstream A)
+   assets/world-objects-v4.js (loaded LAST, after camp-select.js)
+
+   53 Meshy world-object designs, processed to game grade in
+   Blender (decimated to per-class tri budgets, textures <=1024px,
+   every GLB <= 4 MB / one .b64 part). This module swaps the
+   procedural forms for the processed GLBs following the game's
+   established pattern (stall-v4 / waypoint-v4): the procedural
+   build happens first and stays as the fallback if a GLB fails
+   to load; placements, colliders, labels, gameplay hooks and
+   save keys are untouched — only the static form swaps.
+
+   Two swap mechanisms:
+   1. INSTANCED systems stay instanced: the existing InstancedMesh
+      keeps its matrices/count; only its geometry+material are
+      replaced by the processed GLB's (normalised to the old
+      geometry's bounding box, so scale/placement are preserved
+      and per-instance colour tints still multiply through).
+      Covers: 7 tree kinds, boulders, bushes, glow mushrooms,
+      crystal clusters, coral. Street lamps: a NEW InstancedMesh
+      is built from window.__lampPts and the old base/post/cap
+      instanced meshes are hidden — the glass, halo and light-pool
+      instanced meshes (the dusk light hook) are NOT touched.
+   2. TAGGED discrete spots: builders that tag their group with
+      userData.woType (signposts, campsite fire + log benches,
+      interior furniture via makeInterior's __woInterior registry)
+      get their procedural children replaced by a normalised GLB
+      clone inside the same group, preserving the group's
+      transform. Campfire flame cones / glow / light are kept
+      (children flagged userData.woKeep survive the clear).
+   ============================================================ */
+(function(){
+'use strict';
+if(typeof THREE==='undefined' || !window.EoUGLB) return;
+
+var MODELS = {
+  'street-lamp':'obj-street-lamp', 'signpost':'obj-signpost',
+  'road-lantern':'obj-road-lantern', 'bench':'obj-bench',
+  'restoration-stone':'obj-restoration-stone', 'severance-banner':'obj-severance-banner',
+  'forage-bush':'obj-forage-bush', 'bloom-shell':'obj-bloom-shell',
+  'trial-beacon':'obj-trial-beacon', 'ember-shard':'obj-ember-shard',
+  'fernbridge':'obj-fernbridge', 'stonebridge':'obj-stonebridge', 'rope-bridge':'obj-rope-bridge',
+  'notice-board':'obj-notice-board', 'well':'obj-well', 'hay-bale':'obj-hay-bale',
+  'tree-broadleaf':'obj-tree-broadleaf', 'tree-pine':'obj-tree-pine',
+  'tree-palm':'obj-tree-palm', 'tree-twisted':'obj-tree-twisted',
+  'tree-charred':'obj-tree-charred', 'tree-scrub':'obj-tree-scrub',
+  'tree-windbent':'obj-tree-windbent', 'rock-boulder':'obj-rock-boulder',
+  'bush':'obj-bush', 'glow-mushroom':'obj-glow-mushroom',
+  'crystal-cluster':'obj-crystal-cluster', 'coral':'obj-coral',
+  'campfire':'obj-campfire', 'log-bench':'obj-log-bench',
+  'compass-fountain':'obj-compass-fountain', 'compass-monument':'obj-compass-monument',
+  'sailboat':'obj-sailboat', 'banner-pole':'obj-banner-pole', 'planter':'obj-planter',
+  'interior-table':'obj-interior-table', 'interior-chair':'obj-interior-chair',
+  'interior-stool':'obj-interior-stool', 'interior-bed':'obj-interior-bed',
+  'interior-counter':'obj-interior-counter', 'interior-shelf':'obj-interior-shelf',
+  'interior-fireplace':'obj-interior-fireplace', 'interior-desk':'obj-interior-desk',
+  'interior-chest':'obj-interior-chest', 'kinari-nest':'obj-kinari-nest',
+  'kinari-perch':'obj-kinari-perch', 'herb-rack':'obj-herb-rack',
+  'med-screen':'obj-med-screen'
+};
+var TREE_BY_TYPE = { greenhollow:'tree-broadleaf', crosshaven:'tree-broadleaf',
+  frostmere:'tree-pine', azure:'tree-palm', duskmire:'tree-twisted',
+  embercrag:'tree-charred', stonefall:'tree-scrub',
+  skyridge:'tree-windbent', stormvale:'tree-windbent' };
+
+var templates = {};   // slug -> {geo, mat, height, minY, cx, cz}
+var failed = {};
+var stats = { loaded:0, failed:0, imSwapped:0, spotsSwapped:0, lampsBuilt:0 };
+
+function extractTemplate(scene){
+  var mesh=null;
+  scene.traverse(function(o){ if(!mesh && o.isMesh) mesh=o; });
+  if(!mesh) return null;
+  var geo = mesh.geometry.clone();
+  geo.computeBoundingBox();
+  var bb = geo.boundingBox;
+  return { geo:geo, mat:mesh.material,
+    h:(bb.max.y-bb.min.y)||1, minY:bb.min.y,
+    cx:(bb.min.x+bb.max.x)/2, cz:(bb.min.z+bb.max.z)/2 };
+}
+/* Return a clone of the template geometry normalised so its bbox
+   height and base/centre match the reference geometry's bbox. */
+function normalisedGeo(tpl, refGeo){
+  var rb = refGeo.boundingBox;
+  if(!rb){ refGeo.computeBoundingBox(); rb = refGeo.boundingBox; }
+  if(!rb || !isFinite(rb.min.x) || !isFinite(rb.max.y)) return null;
+  var rh = (rb.max.y-rb.min.y)||1;
+  var g = tpl.geo.clone();
+  var s = rh / tpl.h;
+  g.scale(s, s, s);
+  g.computeBoundingBox();
+  var nb = g.boundingBox;
+  g.translate((rb.min.x+rb.max.x)/2 - (nb.min.x+nb.max.x)/2,
+              rb.min.y - nb.min.y,
+              (rb.min.z+rb.max.z)/2 - (nb.min.z+nb.max.z)/2);
+  g.computeBoundingBox();
+  return g;
+}
+
+function swapInstanced(im, slug){
+  var tpl = templates[slug]; if(!tpl || im.userData.woSwapped) return false;
+  var old = im.geometry;
+  var ng = normalisedGeo(tpl, old); if(!ng) return false;
+  im.geometry = ng;
+  im.material = tpl.mat;
+  im.userData.woSwapped = slug;
+  stats.imSwapped++;
+  return true;
+}
+
+function findScene(){ return window.scene || null; }
+
+function sweepInstanced(){
+  var sc = findScene(); if(!sc) return;
+  sc.traverse(function(o){
+    if(!o.isInstancedMesh || o.userData.woSwapped) return;
+    var n = o.name || '';
+    if(n.indexOf('veg-trees-')===0){
+      var typeId = n.split('-')[2].split(':')[0];
+      if(TREE_BY_TYPE[typeId]) swapInstanced(o, TREE_BY_TYPE[typeId]);
+    } else if(n.indexOf('veg-rocks-')===0){ swapInstanced(o, 'rock-boulder'); }
+    else if(n.indexOf('veg-bush-')===0){ swapInstanced(o, 'bush'); }
+    else if(n==='veg-mushrooms'){ swapInstanced(o, 'glow-mushroom'); }
+    else if(n==='wo-planters'){ swapInstanced(o, 'planter'); }
+    else if(!n){
+      var p = o.geometry && o.geometry.parameters;
+      if(p && p.radiusTop===0.09 && p.radiusBottom===0.12 && p.height===2.6 && p.radialSegments===6)
+        swapInstanced(o, 'road-lantern');
+      else if(p && p.radius===0.5 && p.height===2.0 && p.radialSegments===6)
+        swapInstanced(o, 'crystal-cluster');
+      else if(p && p.radius===0.45 && p.height===1.3 && p.radialSegments===7)
+        swapInstanced(o, 'coral');
+    }
+  });
+}
+
+/* ---- street lamps: one new InstancedMesh from __lampPts ---- */
+var lampsDone=false;
+function sweepLamps(){
+  if(lampsDone) return;
+  var pts = window.__lampPts, tpl = templates['street-lamp'];
+  var sc = findScene();
+  if(!pts || !pts.length || !tpl || !sc) return;
+  // identify the old base/post/cap instanced meshes by geometry signature
+  var victims=[];
+  sc.traverse(function(o){
+    if(!o.isInstancedMesh || o.count!==pts.length) return;
+    var p=o.geometry && o.geometry.parameters; if(!p) return;
+    if((p.radiusTop===0.17 && p.radiusBottom===0.22 && p.height===0.34) ||
+       (p.radiusTop===0.06 && p.radiusBottom===0.095 && p.height===2.7) ||
+       (p.radius===0.44 && p.height===0.42 && p.radialSegments===8))
+      victims.push(o);
+  });
+  if(victims.length!==3) return; // signatures not all found: leave lamps procedural
+  // reference "geometry": a virtual bbox 0..3.4 high, centred on origin
+  var ref = new THREE.BufferGeometry();
+  ref.boundingBox = new THREE.Box3(new THREE.Vector3(-0.45,0,-0.45), new THREE.Vector3(0.45,3.4,0.45));
+  var geo = normalisedGeo(tpl, ref); if(!geo) return;
+  var im = new THREE.InstancedMesh(geo, tpl.mat, pts.length);
+  var dummy = new THREE.Object3D();
+  pts.forEach(function(p,i){
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.rotation.set(0,(i*2.399)%6.28,0);
+    dummy.scale.set(1,1,1); dummy.updateMatrix();
+    im.setMatrixAt(i, dummy.matrix);
+  });
+  im.castShadow = true; im.receiveShadow = true; im.name='wo-lamps';
+  sc.add(im);
+  victims.forEach(function(v){ v.visible=false; });
+  stats.lampsBuilt = pts.length;
+  lampsDone = true;
+}
+
+/* ---- tagged discrete spots ---- */
+function swapSpot(group, slug){
+  var tpl = templates[slug]; if(!tpl || group.userData.woSwapped) return false;
+  // reference bbox: union of existing procedural children (local space)
+  var box = new THREE.Box3(); var has=false;
+  group.children.slice().forEach(function(c){
+    if(c.isSprite || c.userData.woKeep) return;
+    var b = new THREE.Box3().setFromObject(c);
+    if(isFinite(b.min.x)){ box.union(b); has=true; }
+  });
+  if(!has) return false;
+  // World box -> group-local reference box (centre + base + height),
+  // so the clone lands exactly where the procedural piece stood.
+  group.updateWorldMatrix(true,false);
+  var centreL = group.worldToLocal(box.getCenter(new THREE.Vector3()));
+  var baseL = group.worldToLocal(new THREE.Vector3(0, box.min.y, 0));
+  var h = box.max.y - box.min.y;
+  var w = Math.max(box.max.x-box.min.x, 0.4), d = Math.max(box.max.z-box.min.z, 0.4);
+  var ref = new THREE.BufferGeometry();
+  ref.boundingBox = new THREE.Box3(
+    new THREE.Vector3(centreL.x-w/2, baseL.y, centreL.z-d/2),
+    new THREE.Vector3(centreL.x+w/2, baseL.y+h, centreL.z+d/2));
+  var g = normalisedGeo(tpl, ref); if(!g) return false;
+  for(var i=group.children.length-1;i>=0;i--){
+    var c = group.children[i];
+    if(c.isSprite || c.userData.woKeep) continue;
+    group.remove(c);
+  }
+  var m = new THREE.Mesh(g, tpl.mat);
+  m.castShadow = true; m.receiveShadow = true; m.name='wo-'+slug;
+  group.add(m);
+  group.userData.woSwapped = slug;
+  stats.spotsSwapped++;
+  return true;
+}
+function swapMeshSpot(mesh, slug){
+  var tpl = templates[slug]; if(!tpl || mesh.userData.woSwapped) return false;
+  var g = normalisedGeo(tpl, mesh.geometry); if(!g) return false;
+  var m = new THREE.Mesh(g, tpl.mat);
+  m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion);
+  m.castShadow = true; m.receiveShadow = true; m.name='wo-'+slug;
+  mesh.parent.add(m);
+  mesh.visible = false;
+  mesh.userData.woSwapped = slug;
+  stats.spotsSwapped++;
+  return true;
+}
+function sweepSpots(){
+  (window.__woSpots||[]).forEach(function(g){
+    if(!g.userData.woType) return;
+    if(g.isMesh) swapMeshSpot(g, g.userData.woType); else swapSpot(g, g.userData.woType);
+  });
+  (window.__woInterior||[]).forEach(function(g){ if(g.userData.woType) swapSpot(g, g.userData.woType); });
+}
+
+/* Ember Shards: quest-item meshes keep their spin/bob animation
+   (world.js drives mesh.position/rotation); only geometry+material
+   swap. Identified by their octahedron geometry + ember material. */
+function sweepShards(){
+  var tpl = templates['ember-shard']; var sc = findScene();
+  if(!tpl || !sc) return;
+  sc.traverse(function(o){
+    if(!o.isMesh || o.userData.woSwapped) return;
+    var p = o.geometry && o.geometry.parameters;
+    if(p && p.radius===0.65 && o.material && o.material.color && o.material.color.getHex()===0xff8a3c){
+      var ng2 = normalisedGeo(tpl, o.geometry); if(!ng2) return;
+      o.geometry = ng2;
+      o.material = tpl.mat;
+      o.userData.woSwapped = 'ember-shard';
+      stats.imSwapped++;
+    }
+  });
+}
+function sweep(){ sweepInstanced(); sweepLamps(); sweepSpots(); sweepShards(); }
+
+var pending = Object.keys(MODELS).length;
+Object.keys(MODELS).forEach(function(slug){
+  EoUGLB.loadGLB('assets/models/'+MODELS[slug]+'.glb.b64')
+    .then(function(res){
+      var tpl = extractTemplate(res.scene);
+      if(tpl){ templates[slug]=tpl; stats.loaded++; } else { failed[slug]=1; stats.failed++; }
+    })
+    .catch(function(){ failed[slug]=1; stats.failed++; })
+    .then(function(){ if(--pending===0) sweep(); });
+});
+var sweepStart = Date.now(), lastProgress = 0, lastTotal = 0;
+var timer = setInterval(function(){
+  sweep();
+  var total = stats.imSwapped + stats.spotsSwapped + stats.lampsBuilt;
+  if(total !== lastTotal){ lastTotal = total; lastProgress = Date.now(); }
+  var elapsed = Date.now() - sweepStart;
+  var allLoaded = stats.loaded + stats.failed >= Object.keys(MODELS).length;
+  /* Stop once every model has loaded, the lamps are built, and no
+     swap has landed for 45 s (world build finished registering).
+     Hard cap 15 min so late-built interiors still get their pass. */
+  if((allLoaded && lampsDone && elapsed > 90000 && Date.now() - lastProgress > 45000) || elapsed > 900000)
+    clearInterval(timer);
+}, 900);
+
+window.__woAudit = function(){
+  return { loaded:stats.loaded, failed:Object.keys(failed), imSwapped:stats.imSwapped,
+    spotsSwapped:stats.spotsSwapped, lampsBuilt:stats.lampsBuilt,
+    templates:Object.keys(templates) };
+};
+})();

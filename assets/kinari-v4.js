@@ -982,3 +982,341 @@ window.EoUKinariV4 = {
 };
 window.__v4KinariAudit = window.EoUKinariV4.audit;
 })();
+
+/* V320-OVERRIDES-BEGIN */
+if(window.EoUAssets && EoUAssets.manifest){
+
+  /* V3.2.0 (round 3, KTX2): re-encoded models whose .b64 part count
+     changed vs the counts baked into the manifest definitions above.
+     Generated from the re-encode record — do not hand-edit. */
+  if(EoUAssets.manifest['kinari-acornuff']) EoUAssets.manifest['kinari-acornuff'].parts = [
+      'assets/models/kinari-acornuff-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-aeralon']) EoUAssets.manifest['kinari-aeralon'].parts = [
+      'assets/models/kinari-aeralon-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-ashmantle']) EoUAssets.manifest['kinari-ashmantle'].parts = [
+      'assets/models/kinari-ashmantle-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-ashrunner']) EoUAssets.manifest['kinari-ashrunner'].parts = [
+      'assets/models/kinari-ashrunner-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-atollback']) EoUAssets.manifest['kinari-atollback'].parts = [
+      'assets/models/kinari-atollback-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-barkbeetle']) EoUAssets.manifest['kinari-barkbeetle'].parts = [
+      'assets/models/kinari-barkbeetle-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-basalhorn']) EoUAssets.manifest['kinari-basalhorn'].parts = [
+      'assets/models/kinari-basalhorn-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-bastillo']) EoUAssets.manifest['kinari-bastillo'].parts = [
+      'assets/models/kinari-bastillo-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-beaconwing']) EoUAssets.manifest['kinari-beaconwing'].parts = [
+      'assets/models/kinari-beaconwing-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-berrybandit']) EoUAssets.manifest['kinari-berrybandit'].parts = [
+      'assets/models/kinari-berrybandit-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-bloomcrest']) EoUAssets.manifest['kinari-bloomcrest'].parts = [
+      'assets/models/kinari-bloomcrest-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-borealynx']) EoUAssets.manifest['kinari-borealynx'].parts = [
+      'assets/models/kinari-borealynx-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-bramblefox']) EoUAssets.manifest['kinari-bramblefox'].parts = [
+      'assets/models/kinari-bramblefox-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-breakerclaw']) EoUAssets.manifest['kinari-breakerclaw'].parts = [
+      'assets/models/kinari-breakerclaw-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-breezebeak']) EoUAssets.manifest['kinari-breezebeak'].parts = [
+      'assets/models/kinari-breezebeak-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-budwing']) EoUAssets.manifest['kinari-budwing'].parts = [
+      'assets/models/kinari-budwing-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cairnowl']) EoUAssets.manifest['kinari-cairnowl'].parts = [
+      'assets/models/kinari-cairnowl-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-calderhorn']) EoUAssets.manifest['kinari-calderhorn'].parts = [
+      'assets/models/kinari-calderhorn-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-canopcap']) EoUAssets.manifest['kinari-canopcap'].parts = [
+      'assets/models/kinari-canopcap-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-canopystag']) EoUAssets.manifest['kinari-canopystag'].parts = [
+      'assets/models/kinari-canopystag-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-capkin']) EoUAssets.manifest['kinari-capkin'].parts = [
+      'assets/models/kinari-capkin-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-chargecoil']) EoUAssets.manifest['kinari-chargecoil'].parts = [
+      'assets/models/kinari-chargecoil-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-chillchick']) EoUAssets.manifest['kinari-chillchick'].parts = [
+      'assets/models/kinari-chillchick-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-chipchirp']) EoUAssets.manifest['kinari-chipchirp'].parts = [
+      'assets/models/kinari-chipchirp-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cindercurl']) EoUAssets.manifest['kinari-cindercurl'].parts = [
+      'assets/models/kinari-cindercurl-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cindergrub']) EoUAssets.manifest['kinari-cindergrub'].parts = [
+      'assets/models/kinari-cindergrub-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cinderpup']) EoUAssets.manifest['kinari-cinderpup'].parts = [
+      'assets/models/kinari-cinderpup-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-claycub']) EoUAssets.manifest['kinari-claycub'].parts = [
+      'assets/models/kinari-claycub-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cloudsail']) EoUAssets.manifest['kinari-cloudsail'].parts = [
+      'assets/models/kinari-cloudsail-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-coalchick']) EoUAssets.manifest['kinari-coalchick'].parts = [
+      'assets/models/kinari-coalchick-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-coalnip']) EoUAssets.manifest['kinari-coalnip'].parts = [
+      'assets/models/kinari-coalnip-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-coraloom']) EoUAssets.manifest['kinari-coraloom'].parts = [
+      'assets/models/kinari-coraloom-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cracklejay']) EoUAssets.manifest['kinari-cracklejay'].parts = [
+      'assets/models/kinari-cracklejay-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-craghopper']) EoUAssets.manifest['kinari-craghopper'].parts = [
+      'assets/models/kinari-craghopper-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-cragkid']) EoUAssets.manifest['kinari-cragkid'].parts = [
+      'assets/models/kinari-cragkid-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-crestwing']) EoUAssets.manifest['kinari-crestwing'].parts = [
+      'assets/models/kinari-crestwing-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-crownfloe']) EoUAssets.manifest['kinari-crownfloe'].parts = [
+      'assets/models/kinari-crownfloe-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-dewskitter']) EoUAssets.manifest['kinari-dewskitter'].parts = [
+      'assets/models/kinari-dewskitter-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-dewsnout']) EoUAssets.manifest['kinari-dewsnout'].parts = [
+      'assets/models/kinari-dewsnout-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-driftkit']) EoUAssets.manifest['kinari-driftkit'].parts = [
+      'assets/models/kinari-driftkit-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-driftwarden']) EoUAssets.manifest['kinari-driftwarden'].parts = [
+      'assets/models/kinari-driftwarden-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-drizzlet']) EoUAssets.manifest['kinari-drizzlet'].parts = [
+      'assets/models/kinari-drizzlet-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-dunetail']) EoUAssets.manifest['kinari-dunetail'].parts = [
+      'assets/models/kinari-dunetail-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-duskveil']) EoUAssets.manifest['kinari-duskveil'].parts = [
+      'assets/models/kinari-duskveil-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-dustillo']) EoUAssets.manifest['kinari-dustillo'].parts = [
+      'assets/models/kinari-dustillo-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-ember-abomination']) EoUAssets.manifest['kinari-ember-abomination'].parts = [
+      'assets/models/kinari-ember-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-emberburrow']) EoUAssets.manifest['kinari-emberburrow'].parts = [
+      'assets/models/kinari-emberburrow-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-fernbun']) EoUAssets.manifest['kinari-fernbun'].parts = [
+      'assets/models/kinari-fernbun-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-fernhart']) EoUAssets.manifest['kinari-fernhart'].parts = [
+      'assets/models/kinari-fernhart-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-flitfinch']) EoUAssets.manifest['kinari-flitfinch'].parts = [
+      'assets/models/kinari-flitfinch-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-floeclaw']) EoUAssets.manifest['kinari-floeclaw'].parts = [
+      'assets/models/kinari-floeclaw-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-flurrynx']) EoUAssets.manifest['kinari-flurrynx'].parts = [
+      'assets/models/kinari-flurrynx-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-frost-abomination']) EoUAssets.manifest['kinari-frost-abomination'].parts = [
+      'assets/models/kinari-frost-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-frostcurl']) EoUAssets.manifest['kinari-frostcurl'].parts = [
+      'assets/models/kinari-frostcurl-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-frostfinch']) EoUAssets.manifest['kinari-frostfinch'].parts = [
+      'assets/models/kinari-frostfinch-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-furnapaw']) EoUAssets.manifest['kinari-furnapaw'].parts = [
+      'assets/models/kinari-furnapaw-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-gale-abomination']) EoUAssets.manifest['kinari-gale-abomination'].parts = [
+      'assets/models/kinari-gale-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-galeswift']) EoUAssets.manifest['kinari-galeswift'].parts = [
+      'assets/models/kinari-galeswift-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-geodillo']) EoUAssets.manifest['kinari-geodillo'].parts = [
+      'assets/models/kinari-geodillo-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-glimbug']) EoUAssets.manifest['kinari-glimbug'].parts = [
+      'assets/models/kinari-glimbug-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-gloamlet']) EoUAssets.manifest['kinari-gloamlet'].parts = [
+      'assets/models/kinari-gloamlet-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-glowgecko']) EoUAssets.manifest['kinari-glowgecko'].parts = [
+      'assets/models/kinari-glowgecko-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-grovecrest']) EoUAssets.manifest['kinari-grovecrest'].parts = [
+      'assets/models/kinari-grovecrest-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-groveguard']) EoUAssets.manifest['kinari-groveguard'].parts = [
+      'assets/models/kinari-groveguard-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-gustfleece']) EoUAssets.manifest['kinari-gustfleece'].parts = [
+      'assets/models/kinari-gustfleece-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-harbourbill']) EoUAssets.manifest['kinari-harbourbill'].parts = [
+      'assets/models/kinari-harbourbill-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-hearthfang']) EoUAssets.manifest['kinari-hearthfang'].parts = [
+      'assets/models/kinari-hearthfang-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-hearthslug']) EoUAssets.manifest['kinari-hearthslug'].parts = [
+      'assets/models/kinari-hearthslug-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-hollowhop']) EoUAssets.manifest['kinari-hollowhop'].parts = [
+      'assets/models/kinari-hollowhop-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-hushhare']) EoUAssets.manifest['kinari-hushhare'].parts = [
+      'assets/models/kinari-hushhare-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-hushplume']) EoUAssets.manifest['kinari-hushplume'].parts = [
+      'assets/models/kinari-hushplume-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-icethicket']) EoUAssets.manifest['kinari-icethicket'].parts = [
+      'assets/models/kinari-icethicket-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-icicleaf']) EoUAssets.manifest['kinari-icicleaf'].parts = [
+      'assets/models/kinari-icicleaf-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-kilnback']) EoUAssets.manifest['kinari-kilnback'].parts = [
+      'assets/models/kinari-kilnback-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-kilncalf']) EoUAssets.manifest['kinari-kilncalf'].parts = [
+      'assets/models/kinari-kilncalf-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-kitelet']) EoUAssets.manifest['kinari-kitelet'].parts = [
+      'assets/models/kinari-kitelet-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-leafkit']) EoUAssets.manifest['kinari-leafkit'].parts = [
+      'assets/models/kinari-leafkit-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-loamole']) EoUAssets.manifest['kinari-loamole'].parts = [
+      'assets/models/kinari-loamole-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-lumenwing']) EoUAssets.manifest['kinari-lumenwing'].parts = [
+      'assets/models/kinari-lumenwing-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-marlmunk']) EoUAssets.manifest['kinari-marlmunk'].parts = [
+      'assets/models/kinari-marlmunk-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-mirebloom']) EoUAssets.manifest['kinari-mirebloom'].parts = [
+      'assets/models/kinari-mirebloom-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-mirehaven']) EoUAssets.manifest['kinari-mirehaven'].parts = [
+      'assets/models/kinari-mirehaven-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-mistnewt']) EoUAssets.manifest['kinari-mistnewt'].parts = [
+      'assets/models/kinari-mistnewt-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-moonmantle']) EoUAssets.manifest['kinari-moonmantle'].parts = [
+      'assets/models/kinari-moonmantle-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-moonmoll']) EoUAssets.manifest['kinari-moonmoll'].parts = [
+      'assets/models/kinari-moonmoll-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-mosscoil']) EoUAssets.manifest['kinari-mosscoil'].parts = [
+      'assets/models/kinari-mosscoil-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-mossfawn']) EoUAssets.manifest['kinari-mossfawn'].parts = [
+      'assets/models/kinari-mossfawn-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-murktoad']) EoUAssets.manifest['kinari-murktoad'].parts = [
+      'assets/models/kinari-murktoad-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-nibbleclaw']) EoUAssets.manifest['kinari-nibbleclaw'].parts = [
+      'assets/models/kinari-nibbleclaw-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-nimbuswool']) EoUAssets.manifest['kinari-nimbuswool'].parts = [
+      'assets/models/kinari-nimbuswool-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-pebblepup']) EoUAssets.manifest['kinari-pebblepup'].parts = [
+      'assets/models/kinari-pebblepup-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-pebblit']) EoUAssets.manifest['kinari-pebblit'].parts = [
+      'assets/models/kinari-pebblit-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-petalbat']) EoUAssets.manifest['kinari-petalbat'].parts = [
+      'assets/models/kinari-petalbat-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-pondleap']) EoUAssets.manifest['kinari-pondleap'].parts = [
+      'assets/models/kinari-pondleap-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-pufflark']) EoUAssets.manifest['kinari-pufflark'].parts = [
+      'assets/models/kinari-pufflark-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-puffpearl']) EoUAssets.manifest['kinari-puffpearl'].parts = [
+      'assets/models/kinari-puffpearl-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-puffrost']) EoUAssets.manifest['kinari-puffrost'].parts = [
+      'assets/models/kinari-puffrost-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-pumipuff']) EoUAssets.manifest['kinari-pumipuff'].parts = [
+      'assets/models/kinari-pumipuff-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-pyreplume']) EoUAssets.manifest['kinari-pyreplume'].parts = [
+      'assets/models/kinari-pyreplume-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-quarryback']) EoUAssets.manifest['kinari-quarryback'].parts = [
+      'assets/models/kinari-quarryback-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-raintuft']) EoUAssets.manifest['kinari-raintuft'].parts = [
+      'assets/models/kinari-raintuft-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-reedling']) EoUAssets.manifest['kinari-reedling'].parts = [
+      'assets/models/kinari-reedling-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-reedrift']) EoUAssets.manifest['kinari-reedrift'].parts = [
+      'assets/models/kinari-reedrift-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-reedstilt']) EoUAssets.manifest['kinari-reedstilt'].parts = [
+      'assets/models/kinari-reedstilt-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-reedwhirl']) EoUAssets.manifest['kinari-reedwhirl'].parts = [
+      'assets/models/kinari-reedwhirl-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-reefroam']) EoUAssets.manifest['kinari-reefroam'].parts = [
+      'assets/models/kinari-reefroam-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-ridgehorn']) EoUAssets.manifest['kinari-ridgehorn'].parts = [
+      'assets/models/kinari-ridgehorn-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-rimehorn']) EoUAssets.manifest['kinari-rimehorn'].parts = [
+      'assets/models/kinari-rimehorn-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-rimepounce']) EoUAssets.manifest['kinari-rimepounce'].parts = [
+      'assets/models/kinari-rimepounce-meshy-v2633.glb.b64.part1',
+      'assets/models/kinari-rimepounce-meshy-v2633.glb.b64.part2'];
+  if(EoUAssets.manifest['kinari-rimequill']) EoUAssets.manifest['kinari-rimequill'].parts = [
+      'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part1',
+      'assets/models/kinari-rimequill-meshy-v2633.glb.b64.part2'];
+  if(EoUAssets.manifest['kinari-ripplekin']) EoUAssets.manifest['kinari-ripplekin'].parts = [
+      'assets/models/kinari-ripplekin-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-rippleray']) EoUAssets.manifest['kinari-rippleray'].parts = [
+      'assets/models/kinari-rippleray-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-rootsnout']) EoUAssets.manifest['kinari-rootsnout'].parts = [
+      'assets/models/kinari-rootsnout-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-rumblecalf']) EoUAssets.manifest['kinari-rumblecalf'].parts = [
+      'assets/models/kinari-rumblecalf-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-sailfin']) EoUAssets.manifest['kinari-sailfin'].parts = [
+      'assets/models/kinari-sailfin-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-sailskip']) EoUAssets.manifest['kinari-sailskip'].parts = [
+      'assets/models/kinari-sailskip-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-scoopup']) EoUAssets.manifest['kinari-scoopup'].parts = [
+      'assets/models/kinari-scoopup-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-seedbug']) EoUAssets.manifest['kinari-seedbug'].parts = [
+      'assets/models/kinari-seedbug-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-shadeprowl']) EoUAssets.manifest['kinari-shadeprowl'].parts = [
+      'assets/models/kinari-shadeprowl-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-shalepaw']) EoUAssets.manifest['kinari-shalepaw'].parts = [
+      'assets/models/kinari-shalepaw-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-shoalback']) EoUAssets.manifest['kinari-shoalback'].parts = [
+      'assets/models/kinari-shoalback-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-shoalwarden']) EoUAssets.manifest['kinari-shoalwarden'].parts = [
+      'assets/models/kinari-shoalwarden-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-sleetwaddle']) EoUAssets.manifest['kinari-sleetwaddle'].parts = [
+      'assets/models/kinari-sleetwaddle-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-snowbud']) EoUAssets.manifest['kinari-snowbud'].parts = [
+      'assets/models/kinari-snowbud-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-snowtusk']) EoUAssets.manifest['kinari-snowtusk'].parts = [
+      'assets/models/kinari-snowtusk-meshy-v2633.glb.b64.part1',
+      'assets/models/kinari-snowtusk-meshy-v2633.glb.b64.part2'];
+  if(EoUAssets.manifest['kinari-sootwing']) EoUAssets.manifest['kinari-sootwing'].parts = [
+      'assets/models/kinari-sootwing-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-sparkmew']) EoUAssets.manifest['kinari-sparkmew'].parts = [
+      'assets/models/kinari-sparkmew-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-spiralune']) EoUAssets.manifest['kinari-spiralune'].parts = [
+      'assets/models/kinari-spiralune-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-starsett']) EoUAssets.manifest['kinari-starsett'].parts = [
+      'assets/models/kinari-starsett-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-staticurl']) EoUAssets.manifest['kinari-staticurl'].parts = [
+      'assets/models/kinari-staticurl-meshy-v2633.glb.b64.part1',
+      'assets/models/kinari-staticurl-meshy-v2633.glb.b64.part2'];
+  if(EoUAssets.manifest['kinari-storm-abomination']) EoUAssets.manifest['kinari-storm-abomination'].parts = [
+      'assets/models/kinari-storm-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-stormbrow']) EoUAssets.manifest['kinari-stormbrow'].parts = [
+      'assets/models/kinari-stormbrow-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-stormslink']) EoUAssets.manifest['kinari-stormslink'].parts = [
+      'assets/models/kinari-stormslink-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-stratillo']) EoUAssets.manifest['kinari-stratillo'].parts = [
+      'assets/models/kinari-stratillo-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-streamskip']) EoUAssets.manifest['kinari-streamskip'].parts = [
+      'assets/models/kinari-streamskip-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-striderock']) EoUAssets.manifest['kinari-striderock'].parts = [
+      'assets/models/kinari-striderock-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-summitram']) EoUAssets.manifest['kinari-summitram'].parts = [
+      'assets/models/kinari-summitram-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tempestjay']) EoUAssets.manifest['kinari-tempestjay'].parts = [
+      'assets/models/kinari-tempestjay-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-terra-abomination']) EoUAssets.manifest['kinari-terra-abomination'].parts = [
+      'assets/models/kinari-terra-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-thermaloft']) EoUAssets.manifest['kinari-thermaloft'].parts = [
+      'assets/models/kinari-thermaloft-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-thicketlop']) EoUAssets.manifest['kinari-thicketlop'].parts = [
+      'assets/models/kinari-thicketlop-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-thundercrest']) EoUAssets.manifest['kinari-thundercrest'].parts = [
+      'assets/models/kinari-thundercrest-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tide-abomination']) EoUAssets.manifest['kinari-tide-abomination'].parts = [
+      'assets/models/kinari-tide-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tidestrider']) EoUAssets.manifest['kinari-tidestrider'].parts = [
+      'assets/models/kinari-tidestrider-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tumbletuft']) EoUAssets.manifest['kinari-tumbletuft'].parts = [
+      'assets/models/kinari-tumbletuft-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tuskier']) EoUAssets.manifest['kinari-tuskier'].parts = [
+      'assets/models/kinari-tuskier-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tuskledge']) EoUAssets.manifest['kinari-tuskledge'].parts = [
+      'assets/models/kinari-tuskledge-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-tusklet']) EoUAssets.manifest['kinari-tusklet'].parts = [
+      'assets/models/kinari-tusklet-meshy-v2633.glb.b64.part1',
+      'assets/models/kinari-tusklet-meshy-v2633.glb.b64.part2'];
+  if(EoUAssets.manifest['kinari-umbral-abomination']) EoUAssets.manifest['kinari-umbral-abomination'].parts = [
+      'assets/models/kinari-umbral-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-veilbat']) EoUAssets.manifest['kinari-veilbat'].parts = [
+      'assets/models/kinari-veilbat-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-velloon']) EoUAssets.manifest['kinari-velloon'].parts = [
+      'assets/models/kinari-velloon-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-velvetide']) EoUAssets.manifest['kinari-velvetide'].parts = [
+      'assets/models/kinari-velvetide-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-velvkit']) EoUAssets.manifest['kinari-velvkit'].parts = [
+      'assets/models/kinari-velvkit-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-verdant-abomination']) EoUAssets.manifest['kinari-verdant-abomination'].parts = [
+      'assets/models/kinari-verdant-abomination-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-voltpounce']) EoUAssets.manifest['kinari-voltpounce'].parts = [
+      'assets/models/kinari-voltpounce-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-voltweaver']) EoUAssets.manifest['kinari-voltweaver'].parts = [
+      'assets/models/kinari-voltweaver-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-warmole']) EoUAssets.manifest['kinari-warmole'].parts = [
+      'assets/models/kinari-warmole-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-whifflet']) EoUAssets.manifest['kinari-whifflet'].parts = [
+      'assets/models/kinari-whifflet-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-whistrel']) EoUAssets.manifest['kinari-whistrel'].parts = [
+      'assets/models/kinari-whistrel-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-windskein']) EoUAssets.manifest['kinari-windskein'].parts = [
+      'assets/models/kinari-windskein-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-wispuff']) EoUAssets.manifest['kinari-wispuff'].parts = [
+      'assets/models/kinari-wispuff-meshy-v2633.glb.b64.part1'];
+  if(EoUAssets.manifest['kinari-zephyrmoth']) EoUAssets.manifest['kinari-zephyrmoth'].parts = [
+      'assets/models/kinari-zephyrmoth-meshy-v2633.glb.b64.part1'];
+}
+/* V320-OVERRIDES-END */

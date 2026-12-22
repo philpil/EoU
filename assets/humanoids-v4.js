@@ -309,6 +309,15 @@ function __lodPriH(variant){
   var d = __variantNearDist(variant);
   return d === Infinity ? 5000 : d;
 }
+/* V3.2.5: proximity-gate radius (600 m on foot, 170 m in balloon
+   flight — see sculpt.js __eouGateRadius) and its square. */
+function __gateRH(){
+  return (typeof window.__eouGateRadius === 'function') ? window.__eouGateRadius() : 600;
+}
+function __gateR2H(){
+  var r = __gateRH();
+  return r * r;
+}
 var __gateSetH = {}, __gateTimerH = null;
 function __watchGateH(variant){
   __gateSetH[variant] = true;
@@ -317,7 +326,7 @@ function __watchGateH(variant){
     var any = false;
     Object.keys(__gateSetH).forEach(function(v){
       any = true;
-      if(__variantNearDist(v) < 600){
+      if(__variantNearDist(v) < __gateRH()){
         delete __gateSetH[v];
         if(templates[v] === 'loading'){ templates[v] = undefined; loadTemplate(v); }
       }
@@ -330,8 +339,11 @@ function loadTemplate(variant, attempt){
     return Promise.resolve(templates[variant] === 'failed' ? null : templates[variant]);
   if(templates[variant] === 'loading')
     return new Promise(function(res){ (waiters[variant] = waiters[variant]||[]).push(res); });
-  /* V3.2.2 gate: park far variants until the player approaches. */
-  if(H4_PHONE && !isPlayerVariant(variant) && !attempt && __variantNearDist(variant) >= 600){
+  /* V3.2.2 gate: park far variants until the player approaches.
+     V3.2.5: the radius is __gateRH() — 170 m during balloon
+     flight, so a flight only starts loads for the ground below,
+     the origin and (on descent) the destination. */
+  if(H4_PHONE && !isPlayerVariant(variant) && !attempt && __variantNearDist(variant) >= __gateRH()){
     templates[variant] = 'loading';
     __watchGateH(variant);
     return new Promise(function(res){ (waiters[variant] = waiters[variant]||[]).push(res); });
@@ -354,7 +366,11 @@ function loadTemplate(variant, attempt){
      moves); player variants keep the bypass value. */
   var __priH = !H4_PHONE ? undefined
     : (isPlayerVariant(variant) ? -1000000 : (function(){ return __lodPriH(variant); }));
-  return Promise.all([EoUGLB.loadGLB(url, __priH)].concat(texLoads)).then(function(res){
+  /* V3.2.5: dropIf for non-player variants — dropped by sculpt.js
+     if the variant's live nearest-instance distance passes the
+     800 m unload radius before fetch/build; the catch re-parks.
+     Player variants bypass the queue and never drop. */
+  return Promise.all([EoUGLB.loadGLB(url, __priH, (!isPlayerVariant(variant)) ? { dropIf: (function(){ return __lodPriH(variant) > 800; }) } : undefined)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.__govUrl = Array.isArray(url) ? url[0] : url; /* V3.2.4: governor accounting key */
     tpl.scene.traverse(function(o){
@@ -383,6 +399,20 @@ function loadTemplate(variant, attempt){
     notifyPlayerReady(variant);
     return tpl;
   }).catch(function(err){
+    /* V3.2.5: a dropped (stale) request is NOT a failure — clear
+       the loading mark and re-park on the gate watch, which will
+       start the load again if the player comes back into ring.
+       (Player variants never carry dropIf, so they never land
+       here.) */
+    if(err && err.dropped){
+      /* the gate watch only restarts variants parked in the
+         'loading' state (its own parking convention) */
+      templates[variant] = 'loading';
+      (waiters[variant]||[]).forEach(function(f){ f(null); });
+      waiters[variant] = [];
+      __watchGateH(variant);
+      return null;
+    }
     /* V2.6.21: a player model that fails to fetch (slow/flaky
        connection on a phone) used to leave the procedural stand-in
        on screen forever, silently. Retry the player variants once
@@ -1042,7 +1072,7 @@ function __lodSweepH(){
          so a variant unloaded by the far sweep preloads again on
          re-approach instead of only starting at swap range;
          loadTemplate's gate re-checks the variant distance. */
-      else if(!e.loading && d2 < 600 * 600 && templates[e.variant] !== 'loading' && templates[e.variant] !== 'failed') __lodKickLoadH(e);
+      else if(!e.loading && d2 < __gateR2H() && templates[e.variant] !== 'loading' && templates[e.variant] !== 'failed') __lodKickLoadH(e);
     } else if(d2 > 140 * 140) __lodRevertH(e);
   }
   if(__lodTickH % 5 === 0){

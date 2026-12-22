@@ -468,6 +468,12 @@ function __refPos(){
   } catch(e){}
   return null;
 }
+/* V3.2.5: squared proximity-gate radius (600 m on foot, 170 m in
+   balloon flight — see sculpt.js __eouGateRadius). */
+function __gateR2(){
+  var r = (typeof window.__eouGateRadius === 'function') ? window.__eouGateRadius() : 600;
+  return r * r;
+}
 function __speciesNear(base){
   var __rp = __refPos();
   if(!__rp) return true;
@@ -492,7 +498,12 @@ function __speciesNear(base){
     }
   } catch(e){}
   var px = __rp.x, pz = __rp.z, near = false;
-  function chk(x, z){ if(x === undefined) return; var dx = x - px, dz = z - pz; if(dx*dx + dz*dz < 360000) near = true; }
+  /* V3.2.5: the ring shrinks to 170 m during balloon flight
+     (window.__eouGateRadius in sculpt.js) — at flight speed the
+     600 m ring requests the whole route (the catch-3 flood). */
+  var __gr = (typeof window.__eouGateRadius === 'function') ? window.__eouGateRadius() : 600;
+  var __gr2 = __gr * __gr;
+  function chk(x, z){ if(x === undefined) return; var dx = x - px, dz = z - pz; if(dx*dx + dz*dz < __gr2) near = true; }
   (window.wildKinari || []).forEach(function(w){ if(w.species === base) chk(w.ax, w.az); });
   (window.residents || []).forEach(function(r){ if(r.species === base) chk(r.ax, r.az); });
   return near;
@@ -554,7 +565,12 @@ function loadTemplate(base){
      moment the player walked toward — or away from — the species).
      The companion's -999999 still bypasses: sculpt.js evaluates
      the function once for its bypass test. */
-  return Promise.all([EoUGLB.loadGLB(url, K4_PHONE ? (function(){ return __lodPri(base); }) : undefined)].concat(texLoads)).then(function(res){
+  /* V3.2.5: dropIf — if the species' live nearest-instance
+     distance passes the 800 m unload radius before the fetch/build
+     runs, sculpt.js drops the request (payload freed, no build);
+     the catch below re-parks it on the gate watch. The companion
+     (pri -999999) bypasses the queue entirely and never drops. */
+  return Promise.all([EoUGLB.loadGLB(url, K4_PHONE ? (function(){ return __lodPri(base); }) : undefined, K4_PHONE ? { dropIf: (function(){ return __lodPri(base) > 800; }) } : undefined)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.__govUrl = Array.isArray(url) ? url[0] : url; /* V3.2.4: governor accounting key */
     if(entry.meshy) tpl.meshy = true;
@@ -571,6 +587,16 @@ function loadTemplate(base){
     waiters[base] = [];
     return tpl;
   }).catch(function(err){
+    /* V3.2.5: a dropped (stale) request is NOT a failure — clear
+       the loading mark and re-park on the gate watch, which will
+       start the load again if the player comes back into ring. */
+    if(err && err.dropped){
+      templates[base] = undefined;
+      (waiters[base]||[]).forEach(function(f){ f(null); });
+      waiters[base] = [];
+      __watchGate(base);
+      return null;
+    }
     templates[base] = 'failed';
     if(window.console) console.warn('[V4 Kinari] '+base+' GLB failed ('+err.message+') — procedural fallback kept.');
     (waiters[base]||[]).forEach(function(f){ f(null); });
@@ -914,8 +940,10 @@ function __lodSweep(){
       if(e.tpl){ if(d2 < 100 * 100) __lodSwap(e); }
       /* V3.2.2: load-kick out to the 600 m gate radius (was 100 m)
          so a species unloaded by the far sweep preloads again on
-         re-approach; loadTemplate's own gate re-checks anchors. */
-      else if(!e.loading && d2 < 600 * 600 && templates[e.tplKey] !== 'loading' && templates[e.tplKey] !== 'failed') __lodKickLoad(e);
+         re-approach; loadTemplate's own gate re-checks anchors.
+         V3.2.5: the radius comes from __eouGateRadius — 170 m
+         during balloon flight, 600 m on foot. */
+      else if(!e.loading && d2 < __gateR2() && templates[e.tplKey] !== 'loading' && templates[e.tplKey] !== 'failed') __lodKickLoad(e);
     } else if(d2 > 140 * 140) __lodRevert(e);
   }
   /* Template unload, every 5th sweep: a species whose template is

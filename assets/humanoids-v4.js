@@ -272,11 +272,70 @@ function notifyPlayerReady(variant){
   }
 }
 var bgRetries = {};   // variant -> background retry count (player variants)
+/* V3.2.2 (phones): proximity gate + live distance priority for
+   non-player variants, mirroring kinari-v4's species gate.
+   V3.2.1 shipped with NO gate here: every NPC variant in the
+   world — 55 variants, ~570 MB of base64 — started downloading
+   at world build, at the build queue's lowest priority, through
+   a FIFO fetch gate, so the variant of the NPC standing in front
+   of the player queued behind the whole world's downloads and
+   encounter swaps effectively never landed. Now a variant only
+   loads when one of its instances is within 600 m of the player
+   (or on screen in a preview/portrait); otherwise the request
+   parks and a 2 s watch starts it as the player approaches, and
+   the load carries the variant's live nearest-instance distance
+   as its fetch/build priority. Player variants are never gated.
+   The gate is evaluated over REGISTERED instances (lodInstsH);
+   an instance counts once it has been placed (has a parent) —
+   world.js positions each NPC right after building it, and the
+   2 s watch re-evaluates with settled positions, so the fact
+   that buildV4 runs a moment before placement cannot ungate
+   the world. */
+function __variantNearDist(variant){
+  var best = Infinity, anyPlaced = false;
+  for(var i = 0; i < lodInstsH.length; i++){
+    var e = lodInstsH[i];
+    if(e.variant !== variant) continue;
+    if(!e.group.parent) continue;           /* not placed yet */
+    anyPlaced = true;
+    if(!__lodInWorldH(e.group)) return 0;   /* preview/portrait: on screen */
+    var d2 = __lodDist2H(e.group);
+    if(d2 < best) best = d2;
+  }
+  if(!anyPlaced) return Infinity;
+  return Math.sqrt(best);
+}
+function __lodPriH(variant){
+  var d = __variantNearDist(variant);
+  return d === Infinity ? 5000 : d;
+}
+var __gateSetH = {}, __gateTimerH = null;
+function __watchGateH(variant){
+  __gateSetH[variant] = true;
+  if(__gateTimerH) return;
+  __gateTimerH = setInterval(function(){
+    var any = false;
+    Object.keys(__gateSetH).forEach(function(v){
+      any = true;
+      if(__variantNearDist(v) < 600){
+        delete __gateSetH[v];
+        if(templates[v] === 'loading'){ templates[v] = undefined; loadTemplate(v); }
+      }
+    });
+    if(!any){ clearInterval(__gateTimerH); __gateTimerH = null; }
+  }, 2000);
+}
 function loadTemplate(variant, attempt){
   if(templates[variant] && templates[variant] !== 'loading')
     return Promise.resolve(templates[variant] === 'failed' ? null : templates[variant]);
   if(templates[variant] === 'loading')
     return new Promise(function(res){ (waiters[variant] = waiters[variant]||[]).push(res); });
+  /* V3.2.2 gate: park far variants until the player approaches. */
+  if(H4_PHONE && !isPlayerVariant(variant) && !attempt && __variantNearDist(variant) >= 600){
+    templates[variant] = 'loading';
+    __watchGateH(variant);
+    return new Promise(function(res){ (waiters[variant] = waiters[variant]||[]).push(res); });
+  }
   templates[variant] = 'loading';
   var entry = (window.EoUAssets && EoUAssets.manifest['humanoid-'+variant]) || {};
   var url = entry.parts || entry.url
@@ -290,7 +349,12 @@ function loadTemplate(variant, attempt){
      Player variants now wait for their GLB only. */
   var texLoads = isMeshyVariant(variant) ? []
     : TEX_ZONES.concat(['face-bright','face-calm','face-bold']).map(loadTexture);
-  return Promise.all([EoUGLB.loadGLB(url, H4_PHONE && isPlayerVariant(variant) ? -1000000 : undefined)].concat(texLoads)).then(function(res){
+  /* V3.2.2: non-player variants carry their live nearest-instance
+     distance as priority (a function — re-evaluated as the player
+     moves); player variants keep the bypass value. */
+  var __priH = !H4_PHONE ? undefined
+    : (isPlayerVariant(variant) ? -1000000 : (function(){ return __lodPriH(variant); }));
+  return Promise.all([EoUGLB.loadGLB(url, __priH)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     tpl.scene.traverse(function(o){
       if(o.isMesh){ o.geometry.userData.shared = true;
@@ -944,7 +1008,11 @@ function __lodSweepH(){
     var d2 = __lodDist2H(e.group);
     if(!e.swapped){
       if(e.tpl){ if(d2 < 100 * 100) __lodSwapH(e); }
-      else if(!e.loading && d2 < 100 * 100 && templates[e.variant] !== 'loading' && templates[e.variant] !== 'failed') __lodKickLoadH(e);
+      /* V3.2.2: load-kick out to the 600 m gate radius (was 100 m)
+         so a variant unloaded by the far sweep preloads again on
+         re-approach instead of only starting at swap range;
+         loadTemplate's gate re-checks the variant distance. */
+      else if(!e.loading && d2 < 600 * 600 && templates[e.variant] !== 'loading' && templates[e.variant] !== 'failed') __lodKickLoadH(e);
     } else if(d2 > 140 * 140) __lodRevertH(e);
   }
   if(__lodTickH % 5 === 0){

@@ -556,6 +556,7 @@ function loadTemplate(base){
      the function once for its bypass test. */
   return Promise.all([EoUGLB.loadGLB(url, K4_PHONE ? (function(){ return __lodPri(base); }) : undefined)].concat(texLoads)).then(function(res){
     var tpl = res[0];
+    tpl.__govUrl = Array.isArray(url) ? url[0] : url; /* V3.2.4: governor accounting key */
     if(entry.meshy) tpl.meshy = true;
     tpl.scene.traverse(function(o){
       if(o.isMesh){ o.geometry.userData.shared = true;
@@ -853,6 +854,37 @@ function __lodDisposeTemplate(tpl){
   mats.forEach(function(m){ m.dispose(); });
   texs.forEach(function(t){ t.dispose(); });
 }
+/* V3.2.4 governor evictor: free the FARTHEST resident species
+   template whose instances are all beyond 170 m and none swapped
+   or off-world (companion/preview species can never be chosen),
+   through the same dispose path as the far unload, plus the
+   governor's cache release. Returns bytes freed (0 = nothing
+   eligible). */
+function __govEvictKinari(){
+  if(typeof b5Runtime !== 'undefined' && b5Runtime && b5Runtime.boss) return 0; /* boss fights keep their models (same rule as the far unload) */
+  var bestKey = null, bestD2 = 170 * 170;
+  Object.keys(templates).forEach(function(key){
+    var tpl = templates[key];
+    if(!tpl || tpl === 'loading' || tpl === 'failed') return;
+    var minD2 = Infinity, blocked = false;
+    lodInsts.forEach(function(e){
+      if(e.tplKey !== key) return;
+      if(e.swapped || !__lodInWorld(e.group)) blocked = true;
+      var d2 = __lodDist2(e.group); if(d2 < minD2) minD2 = d2;
+    });
+    if(blocked) return;
+    if(minD2 === Infinity) minD2 = 1e12; /* no live instances left: freest */
+    if(minD2 > bestD2){ bestD2 = minD2; bestKey = key; }
+  });
+  if(!bestKey) return 0;
+  var tpl = templates[bestKey];
+  __lodDisposeTemplate(tpl);
+  var freed = window.EoUGov ? window.EoUGov.release(tpl.__govUrl) : 0;
+  delete templates[bestKey];
+  lodInsts.forEach(function(e){ if(e.tplKey === bestKey) e.tpl = null; });
+  return freed;
+}
+if(K4_PHONE && window.EoUGov) window.EoUGov.registerEvictor(__govEvictKinari);
 function __lodKickLoad(entry){
   entry.loading = true;
   loadTemplate(entry.tplKey).then(function(tpl){
@@ -895,15 +927,21 @@ function __lodSweep(){
      built through this same template path by world.js). */
   if(__lodTick % 5 === 0){
     if(typeof b5Runtime !== 'undefined' && b5Runtime && b5Runtime.boss) return;
+    /* V3.2.4: under governor pressure (resident GLB textures near
+       the ceiling) the unload radius tightens 800 m -> 240 m, so
+       the resident set tracks where the player IS instead of
+       spanning two regions at once. */
+    var __unloadR = (typeof window.__texPressure === 'function' && window.__texPressure() > 0.8) ? 240 : 800;
     Object.keys(templates).forEach(function(key){
       var tpl = templates[key];
       if(!tpl || tpl === 'loading' || tpl === 'failed') return;
       if(__speciesNear(key)) return;
-      if(__lodSpeciesWithin(key, 800)) return;
+      if(__lodSpeciesWithin(key, __unloadR)) return;
       var inUse = false;
       lodInsts.forEach(function(e){ if(e.tplKey === key && (e.swapped || !__lodInWorld(e.group))) inUse = true; });
       if(inUse) return;
       __lodDisposeTemplate(tpl);
+      if(window.EoUGov) window.EoUGov.release(tpl.__govUrl);
       delete templates[key];
       lodInsts.forEach(function(e){ if(e.tplKey === key) e.tpl = null; });
     });

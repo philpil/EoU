@@ -110,6 +110,12 @@ function swapInstanced(im, slug){
   var ng = normalisedGeo(tpl, old); if(!ng) return false;
   im.geometry = ng;
   im.material = tpl.mat;
+  /* V3.2.0 frustum fix (audit F3): the bounding sphere was computed
+     from the OLD procedural geometry; the Meshy geometry's per-
+     instance union differs (measured: 88 swapped tree cells under-
+     covered their instances, worst 4.7 units — visible pop-out at
+     frustum edges). Recompute the instance-aware sphere now. */
+  if(im.computeBoundingSphere) im.computeBoundingSphere();
   im.userData.woSwapped = slug;
   stats.imSwapped++;
   return true;
@@ -149,30 +155,50 @@ function sweepLamps(){
   var sc = findScene();
   if(!pts || !pts.length || !tpl || !sc) return;
   // identify the old base/post/cap instanced meshes by geometry signature
-  var victims=[];
+  // V3.2.0: world.js now builds the lamp parts per 320-unit cell, so
+  // there are many IMs per signature and none has count === pts.length;
+  // match on signature alone and require all three classes present.
+  var victims=[], sigFound={};
   sc.traverse(function(o){
-    if(!o.isInstancedMesh || o.count!==pts.length) return;
+    if(!o.isInstancedMesh) return;
     var p=o.geometry && o.geometry.parameters; if(!p) return;
-    if((p.radiusTop===0.17 && p.radiusBottom===0.22 && p.height===0.34) ||
-       (p.radiusTop===0.06 && p.radiusBottom===0.095 && p.height===2.7) ||
-       (p.radius===0.44 && p.height===0.42 && p.radialSegments===8))
-      victims.push(o);
+    var sig = null;
+    if(p.radiusTop===0.17 && p.radiusBottom===0.22 && p.height===0.34) sig='base';
+    else if(p.radiusTop===0.06 && p.radiusBottom===0.095 && p.height===2.7) sig='post';
+    else if(p.radius===0.44 && p.height===0.42 && p.radialSegments===8) sig='cap';
+    if(sig){ victims.push(o); sigFound[sig]=true; }
   });
-  if(victims.length!==3) return; // signatures not all found: leave lamps procedural
+  if(!(sigFound.base && sigFound.post && sigFound.cap)) return; // signatures not all found: leave lamps procedural
   // reference "geometry": a virtual bbox 0..3.4 high, centred on origin
   var ref = new THREE.BufferGeometry();
   ref.boundingBox = new THREE.Box3(new THREE.Vector3(-0.45,0,-0.45), new THREE.Vector3(0.45,3.4,0.45));
   var geo = normalisedGeo(tpl, ref); if(!geo) return;
-  var im = new THREE.InstancedMesh(geo, tpl.mat, pts.length);
-  var dummy = new THREE.Object3D();
-  pts.forEach(function(p,i){
-    dummy.position.set(p.x, p.y, p.z);
-    dummy.rotation.set(0,(i*2.399)%6.28,0);
-    dummy.scale.set(1,1,1); dummy.updateMatrix();
-    im.setMatrixAt(i, dummy.matrix);
+  /* V3.2.0 frustum fix: the lamps used to be ONE continent-wide
+     InstancedMesh (bounding sphere radius ~914 m), so frustum
+     culling could never reject it — all ~336 lamps (~1.0M tris at
+     ~3,000 tris per lamp) drew whenever any part of the sphere was
+     on screen. Bucket the points into the vegetation system's
+     320-unit cells and build one InstancedMesh per cell, so each
+     cell's sphere culls independently. Same matrices, material,
+     shadows and count as before. */
+  var cells = {};
+  pts.forEach(function(p, i){
+    var key = Math.floor(p.x / 320) + ':' + Math.floor(p.z / 320);
+    (cells[key] = cells[key] || []).push({ p: p, i: i });
   });
-  im.castShadow = !WO_PHONE; im.receiveShadow = true; im.name='wo-lamps';
-  sc.add(im);
+  var dummy = new THREE.Object3D();
+  Object.keys(cells).forEach(function(key){
+    var bucket = cells[key];
+    var im = new THREE.InstancedMesh(geo, tpl.mat, bucket.length);
+    bucket.forEach(function(e, j){
+      dummy.position.set(e.p.x, e.p.y, e.p.z);
+      dummy.rotation.set(0,(e.i*2.399)%6.28,0);
+      dummy.scale.set(1,1,1); dummy.updateMatrix();
+      im.setMatrixAt(j, dummy.matrix);
+    });
+    im.castShadow = !WO_PHONE; im.receiveShadow = true; im.name='wo-lamps';
+    sc.add(im);
+  });
   victims.forEach(function(v){ v.visible=false; });
   stats.lampsBuilt = pts.length;
   lampsDone = true;
@@ -251,7 +277,7 @@ function sweepShards(){
     }
   });
 }
-function sweep(){ sweepInstanced(); sweepLamps(); sweepSpots(); sweepShards(); }
+function sweep(){ sweepInstanced(); sweepLamps(); sweepSpots(); sweepShards(); sweepImpostors(); }
 
 var pending = Object.keys(MODELS).length;
 Object.keys(MODELS).forEach(function(slug){
@@ -290,6 +316,157 @@ var timer = setInterval(function(){
     }
   }
 }, 900);
+
+/* ============================================================
+   V3.2.0 — tree billboard impostors (PHONES ONLY, WO_PHONE).
+   Phil's proposal (2026-12-21): distant trees become flat
+   billboards and swap to the real 3D mesh up close — the classic
+   impostor trick. For every veg-trees InstancedMesh cell we build
+   a companion InstancedMesh holding the SAME instance matrices
+   but a cross-quad geometry (2 intersecting planes, 4 tris) sized
+   to the tree geometry's bounding box and textured with a render
+   of the actual Meshy tree for that region kind (sprites rendered
+   offline from the shipped GLBs; assets/impostors/tree-<kind>.png.b64,
+   UV-mapped to the sprite's alpha bbox so proportions match the
+   swapped 3D tree). A 1 s sweep assigns visibility by XZ distance
+   to the cell's bounding-sphere centre, reusing the round-2 LOD
+   band with hysteresis: real 3D inside 110 m, impostor beyond
+   140 m, both hidden beyond 520 m (the tailor sweep's cell range).
+   Desktop is untouched: full 3D trees at every distance.
+   If a cell's geometry is swapped (procedural -> Meshy) after its
+   impostor was built, the impostor is rebuilt to the new bbox on
+   the next sweep. Impostors never cast shadows; per-instance
+   colour tints are copied from the real cell so the far forest
+   keeps its variation. */
+var IMP_KINDS = ['tree-broadleaf','tree-pine','tree-palm','tree-twisted','tree-charred','tree-scrub','tree-windbent'];
+var IMP_UV = { /* each sprite's alpha bbox as [u0, vBottom, u1, vTop] (flipY texture space) */
+  'tree-broadleaf':[0.180,0.040,0.823,0.950], 'tree-pine':[0.188,0.034,0.819,0.957],
+  'tree-palm':[0.188,0.042,0.782,0.956], 'tree-twisted':[0.253,0.026,0.808,0.949],
+  'tree-charred':[0.231,0.027,0.809,0.958], 'tree-scrub':[0.201,0.149,0.802,0.836],
+  'tree-windbent':[0.208,0.033,0.787,0.950] };
+var impTex = {}, impMat = {}, impPairs = [], impGeoCache = {};
+var impStats = { built:0, showing:0, spritesReady:0 };
+if(WO_PHONE){
+  IMP_KINDS.forEach(function(kind){
+    fetch('assets/impostors/' + kind + '.png.b64?v=3200').then(function(r){
+      if(!r.ok) throw new Error('HTTP ' + r.status);
+      return r.text();
+    }).then(function(t){
+      var img = new Image();
+      img.onload = function(){
+        var tex = new THREE.Texture();
+        tex.image = img; tex.needsUpdate = true;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        impTex[kind] = tex; impStats.spritesReady++;
+      };
+      img.src = 'data:image/png;base64,' + t.replace(/\s+/g, '');
+    }).catch(function(){ /* sprite missing: those cells simply stay 3D */ });
+  });
+}
+function impMaterial(kind){
+  if(impMat[kind]) return impMat[kind];
+  if(!impTex[kind]) return null;
+  var m = new THREE.MeshStandardMaterial({ map: impTex[kind], alphaTest: 0.45,
+    side: THREE.DoubleSide, roughness: 1, metalness: 0 });
+  m.envMapIntensity = 0.35; m.userData.envBase = 0.35;
+  impMat[kind] = m;
+  return m;
+}
+function impGeometry(kind, refGeo){
+  var rb = refGeo.boundingBox;
+  if(!rb){ refGeo.computeBoundingBox(); rb = refGeo.boundingBox; }
+  if(!rb || !isFinite(rb.min.x)) return null;
+  var key = kind + ':' + rb.min.x.toFixed(2) + ':' + rb.max.y.toFixed(2) + ':' + rb.max.x.toFixed(2) + ':' + rb.max.z.toFixed(2);
+  if(impGeoCache[key]) return impGeoCache[key];
+  var w = Math.max(rb.max.x - rb.min.x, rb.max.z - rb.min.z);
+  var cx = (rb.min.x + rb.max.x) / 2, cz = (rb.min.z + rb.max.z) / 2;
+  var y0 = rb.min.y, y1 = rb.max.y, hw = w / 2;
+  var uv = IMP_UV[kind] || [0,0,1,1];
+  // two vertical planes crossing at the bbox centre; normals up (foliage lighting)
+  var pos = [], nor = [], uvs = [], idx = [];
+  function plane(alongX){
+    var base = pos.length / 3;
+    var corners = [[-hw, y0], [hw, y0], [hw, y1], [-hw, y1]];
+    var uvsPlane = [[uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]]];
+    corners.forEach(function(c, i){
+      if(alongX) pos.push(cx + c[0], c[1], cz); else pos.push(cx, c[1], cz + c[0]);
+      nor.push(0, 1, 0);
+      uvs.push(uvsPlane[i][0], uvsPlane[i][1]);
+    });
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  plane(true); plane(false);
+  var g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  impGeoCache[key] = g;
+  return g;
+}
+function sweepImpostors(){
+  if(!WO_PHONE) return;
+  var sc = findScene(); if(!sc) return;
+  sc.traverse(function(o){
+    if(!o.isInstancedMesh) return;
+    var n = o.name || '';
+    if(n.indexOf('veg-trees-') !== 0) return;
+    var typeId = n.split('-')[2].split(':')[0];
+    var kind = TREE_BY_TYPE[typeId]; if(!kind) return;
+    var mat = impMaterial(kind); if(!mat) return; // sprite not loaded yet
+    var swappedKey = o.userData.woSwapped || 'proc';
+    var pair = o.userData.__impPair;
+    if(pair && pair.swappedKey === swappedKey) return;
+    if(pair){ // geometry changed under us (procedural -> Meshy): rebuild
+      sc.remove(pair.imp);
+      impPairs.splice(impPairs.indexOf(pair), 1);
+      o.userData.__impPair = null;
+    }
+    var geo = impGeometry(kind, o.geometry); if(!geo) return;
+    var im = new THREE.InstancedMesh(geo, mat, o.count);
+    im.instanceMatrix = o.instanceMatrix; // shared: identical placement, zero extra matrix memory
+    if(o.instanceColor) im.instanceColor = o.instanceColor;
+    im.castShadow = false; im.receiveShadow = false;
+    im.frustumCulled = true;
+    if(im.computeBoundingSphere) im.computeBoundingSphere(); // instance-aware sphere over the shared matrices
+    im.name = 'veg-imp-' + n.slice('veg-trees-'.length);
+    im.visible = false;
+    im.userData.isImpostor = true;
+    sc.add(im);
+    pair = { real: o, imp: im, swappedKey: swappedKey, state: 'real' };
+    o.userData.__impPair = pair;
+    impPairs.push(pair);
+    impStats.built++;
+  });
+}
+var __impV = null;
+function impTick(){
+  if(!impPairs.length) return;
+  if(typeof playerMesh === 'undefined' || !playerMesh) return;
+  if(!__impV) __impV = new THREE.Vector3();
+  var px = playerMesh.position.x, pz = playerMesh.position.z, showing = 0;
+  for(var i = 0; i < impPairs.length; i++){
+    var p = impPairs[i], o = p.real;
+    var bs = o.boundingSphere;
+    if(!bs && o.computeBoundingSphere){ o.computeBoundingSphere(); bs = o.boundingSphere; }
+    if(bs) __impV.copy(bs.center).applyMatrix4(o.matrixWorld); else o.getWorldPosition(__impV);
+    var dx = __impV.x - px, dz = __impV.z - pz, d = Math.sqrt(dx * dx + dz * dz);
+    if(d > 520){ p.state = 'far'; }
+    else if(p.state === 'real' && d > 140){ p.state = 'imp'; }
+    else if(p.state === 'imp' && d < 110){ p.state = 'real'; }
+    else if(p.state === 'far'){ p.state = (d > 125) ? 'imp' : 'real'; }
+    if(p.state === 'imp'){ p.imp.visible = true; p.real.visible = false; showing++; }
+    else if(p.state === 'real'){ p.imp.visible = false; p.real.visible = true; }
+    else { p.imp.visible = false; p.real.visible = false; }
+  }
+  impStats.showing = showing;
+}
+if(WO_PHONE) setInterval(function(){ try { impTick(); } catch (e) {} }, 1000);
+window.__impostorAudit = function(){
+  return { phone: WO_PHONE, pairs: impPairs.length, built: impStats.built,
+           showingImpostors: impStats.showing, spritesReady: impStats.spritesReady };
+};
 
 window.__woAudit = function(){
   return { loaded:stats.loaded, failed:Object.keys(failed), imSwapped:stats.imSwapped,

@@ -20,7 +20,7 @@
 (function(){
 'use strict';
 var KEY = 'echoes-of-unity-flightrec-v1';
-var BUILD = '3.2.5'; /* fallback only — see the VERSION.txt fetch below */
+var BUILD = '3.2.6'; /* fallback only — see the VERSION.txt fetch below */
 var MAX_SAMPLES = 30, MAX_EVENTS = 20, STALE_MS = 15 * 60 * 1000;
 var TICK_MS = 2000;
 
@@ -228,6 +228,11 @@ function fmtSample(s){
   if(s.ktx2) parts.push('ktx2 ' + n(s.ktx2.state) + ' transcoded ' + n(s.ktx2.transcoded) + ' failed ' + n(s.ktx2.failed) + ' pending ' + n(s.ktx2.pending) + ' capped ' + n(s.ktx2.capped));
   if(s.queue) parts.push('queue queued ' + n(s.queue.queued) + ' fetchInFlight ' + n(s.queue.fetchInFlight) + ' waiters ' + n(s.queue.fetchWaiters) + ' overflow ' + n(s.queue.fetchOverflow) + ' dropped ' + n(s.queue.dropped) + (s.queue.broken ? ' BROKEN' : ''));
   if(s.queue && s.queue.gov) parts.push('gov tex ' + n(s.queue.gov.totalMB) + '/' + n(s.queue.gov.ceilTotalMB) + 'MB tpl ' + n(s.queue.gov.tplMB) + '/' + n(s.queue.gov.ceilTplMB) + ' scen ' + n(s.queue.gov.sceneryMB) + '/' + n(s.queue.gov.ceilSceneryMB) + ' gated ' + n(s.queue.gov.gatedWaits) + ' gatedJobs ' + n(s.queue.gov.gatedJobs) + ' evict ' + n(s.queue.gov.evictions) + ' rel ' + n(s.queue.gov.releasedMB) + 'MB');
+  /* V3.2.6: upload-time view — up = GPU-uploaded MB across all
+     scene-material textures (scen = GLB scenery subset, oth =
+     canvas/other textures), rate = MB uploaded in the last
+     10 s, warm = not-yet-uploaded textures still pending. */
+  if(s.queue && s.queue.gov && s.queue.gov.upTotalMB != null) parts.push('up ' + n(s.queue.gov.upTotalMB) + 'MB scen ' + n(s.queue.gov.upScenMB) + ' oth ' + n(s.queue.gov.upOtherMB) + ' rate10s ' + n(s.queue.gov.upRateMB) + 'MB warm ' + n(s.queue.gov.warmPending) + ' (' + n(s.queue.gov.warmPendingMB) + 'MB) warmed ' + n(s.queue.gov.warmedMB) + 'MB');
   if(s.kin) parts.push('kinari loaded ' + n(s.kin.loaded) + ' failed ' + n(s.kin.failed) + ' swapped ' + n(s.kin.swapped) + '/' + n(s.kin.instances));
   if(s.hum) parts.push('npc loaded ' + n(s.hum.loaded) + ' failed ' + n(s.hum.failed) + ' swapped ' + n(s.hum.swapped) + '/' + n(s.hum.instances));
   if(s.lastTpl) parts.push('last template ' + s.lastTpl);
@@ -268,6 +273,7 @@ function showPanel(){
           '  cast ' + (s.cast == null ? '–' : s.cast) +
           (s.queue ? '  q+' + s.queue.queued + '/w' + s.queue.fetchWaiters + '/ov' + s.queue.fetchOverflow : '') +
           (s.queue && s.queue.gov ? '  gov' + s.queue.gov.totalMB + 'MB' : '') +
+          (s.queue && s.queue.gov && s.queue.gov.upTotalMB != null ? '  up' + s.queue.gov.upTotalMB + 'MB' : '') +
           (s.lastTpl ? '  ' + s.lastTpl : ''));
       }
     }

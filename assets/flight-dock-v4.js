@@ -480,6 +480,15 @@ function sweep(){
    ============================================================ */
 var flight = null;
 window.__flightLock = false;
+/* V3.2.5: the basket's current height, published every flight tick
+   for the follow camera in world.js. world.js's own per-frame
+   ground snap overwrites playerMesh.position.y BEFORE its camera
+   block reads it (the flight tick runs later in the frame), so the
+   camera could never see the airborne height — it followed the
+   ground point under the balloon for the whole flight (Phil,
+   2026-12-22). The camera now eases toward this value while
+   __flightLock is set and settles back on landing. */
+window.__flightCamY = null;
 
 var SLOT_PLAYER = [0.75, 0.55], SLOT_KEEPER = [-0.85, 0.60], SLOT_KINARI = [-0.10, -1.15];
 
@@ -640,6 +649,7 @@ function finishFlight(){
   var F=flight;
   F.keeperNpc.x=F.to.keeperWorld[0]; F.keeperNpc.z=F.to.keeperWorld[2];
   window.__flightLock=false;
+  window.__flightCamY=null;
   if(lampLight){ lampLight.distance=17; lampLight.intensity=0; lampLight.userData.dockId=null; }
   var cb=F.onArrive;
   flight=null;
@@ -708,6 +718,11 @@ window.__balloonFlight=function(fromF, destF, onArrive){
 
 window.__flightTick=function(dt){
   if(!flight) return;
+  /* V3.2.5: publish the basket height for the follow camera
+     (board/fly/land alike — basketY is the deck height at both
+     ends, so the camera eases up on ascent and back down on
+     descent, settling exactly where it started). */
+  window.__flightCamY=flight.basketY;
   flight.t+=dt; flight.phaseT+=dt;
   if(flight.phase==='board'){
     if(runHops(flight.hopsIn, flight.phaseT) && flight.phaseT>1.2){

@@ -500,7 +500,7 @@ var GOV = {
   owners: {}, keyOwners: {}, texBytes: {}, keyCls: {},
   totalBytes: 0, tplBytes: 0, sceneryBytes: 0,
   recent: [], evictors: [], cur: null,
-  stats: { gatedTicks: 0, gateWaits: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0 }
+  stats: { gatedTicks: 0, gateWaits: 0, gatedJobs: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0 }
 };
 var __govTexKey = new WeakMap();
 function __govClsOf(url, exempt){
@@ -615,12 +615,35 @@ window.EoUGov = {
     return { on: GOV.on, totalMB: +(GOV.totalBytes / 1048576).toFixed(1),
       tplMB: +(GOV.tplBytes / 1048576).toFixed(1), sceneryMB: +(GOV.sceneryBytes / 1048576).toFixed(1),
       ceilTplMB: GOV.CEIL_TPL / 1048576, ceilSceneryMB: GOV.CEIL_SCENERY / 1048576, ceilTotalMB: GOV.CEIL_TOTAL / 1048576,
-      owners: Object.keys(GOV.owners).length, gatedWaits: GOV.stats.gateWaits,
+      owners: Object.keys(GOV.owners).length, gatedWaits: GOV.stats.gateWaits, gatedJobs: GOV.stats.gatedJobs,
       evictions: GOV.stats.evictions, evictedMB: +(GOV.stats.evictedBytes / 1048576).toFixed(1),
       releasedMB: +(GOV.stats.releasedBytes / 1048576).toFixed(1), releasedTex: GOV.stats.releasedTex };
   }
 };
 window.__texPressure = function(){ return window.EoUGov.pressure(); };
+/* ============================================================
+   V3.2.5 — proximity gate radius, shared by the character loaders.
+   On foot the preload ring is 600 m (V3.2.2). While a balloon
+   flight is active (window.__flightLock, set by flight-dock-v4
+   from payment to touchdown) the ring SHRINKS to 170 m: at flight
+   speed the 600 m ring sweeps the whole route and requests
+   everything along it — the catch-3 flood — while the balloon is
+   ~25 m above the ground and none of it can be swapped in anyway
+   (swaps need the 100 m ring). At 170 m the only places that load
+   during a flight are the ground directly below the balloon, the
+   origin (already resident) and, on descent, the destination —
+   which is exactly the pre-load an arrival wants, paced by the
+   descent instead of dumped at touchdown. The unload radius
+   (800 m) and the drop threshold in the loaders are unchanged:
+   anything requested on foot and left behind is dropped at the
+   gate/build when its live distance passes 800 m, flight or not.
+   ============================================================ */
+window.__eouGateRadius = function(){
+  /* Phone queue only: on desktop the loaders' gates keep the
+     600 m ring in flight too — desktop behaviour is unchanged
+     outside the balloon camera. */
+  return (EOU_PHONE_Q && window.__flightLock) ? 170 : 600;
+};
 function __dedupTexture(bytes, mime){
   var h = 2166136261 >>> 0;
   for(var i = 0; i < bytes.length; i++){ h ^= bytes[i]; h = Math.imul(h, 16777619); }
@@ -1161,13 +1184,40 @@ function __pqDrainDirect(){
     setTimeout(function(){ __pqRunJob(job); }, 0);
   });
 }
+/* V3.2.5: a queued build/fetch may be DROPPED before it runs when
+   its meta.dropIf() says the request has gone stale (the character
+   loaders pass "live nearest-instance distance > 800 m" — beyond
+   the unload radius, so the template would be unloaded again the
+   moment it installed). The job resolves with this sentinel and
+   loadGLB converts it into a `dropped` rejection, which the
+   loaders treat as "park and re-watch the gate", never as a
+   failure. Dropping is what stops the balloon-flight flood
+   (fix-v325/REPORT.md): requests created as the 600 m ring sweeps
+   the route are cancelled when the ring leaves them behind,
+   instead of fetching, piling up as raw payloads and building. */
+var PQ_DROPPED = { pqDropped: true };
+var __pqDropped = 0;
+function __pqDropErr(){
+  var e = new Error('GLB load dropped (stale request)');
+  e.dropped = true;
+  return e;
+}
+function __pqStale(job){
+  try { return !!(job && job.meta && typeof job.meta.dropIf === 'function' && job.meta.dropIf()); }
+  catch (e) { return false; }
+}
 function __pqEnqueue(run, pri, meta){
   if(__pqBroken){
     __pqBypassed++;
     return Promise.resolve().then(run);
   }
   return new Promise(function(res, rej){
-    __pq.push({ run: run, pri: (typeof pri === 'number' ? pri : 1e9), res: res, rej: rej, enq: performance.now(), meta: meta || null });
+    /* V3.2.5: preserve FUNCTION priorities. The V3.2.2 loaders pass
+       live-distance functions, but the old line stored 1e9 for any
+       non-number, so every queued build tied at 1e9 and candidate
+       selection degenerated to FIFO — __pvOf has always known how
+       to evaluate a function; it just never received one. */
+    __pq.push({ run: run, pri: (typeof pri === 'number' || typeof pri === 'function') ? pri : 1e9, res: res, rej: rej, enq: performance.now(), meta: meta || null });
     __pqKick();
   });
 }
@@ -1188,35 +1238,63 @@ function __pqTick(ts){
     if(__pqBroken){ __pqDrainDirect(); return; }
     if(!__pq.length){ __pqRunning = false; return; }
     var now = performance.now();
-    var best = 0, oldest = 0, bestPv = __pvOf(__pq[0]);
-    for(var i = 1; i < __pq.length; i++){
-      var pv = __pvOf(__pq[i]);
-      if(pv < bestPv){ best = i; bestPv = pv; }
-      if(__pq[i].enq < __pq[oldest].enq) oldest = i;
-    }
-    /* FAIL-OPEN hard deadline: once the OLDEST queued job has waited
-       past PQ_DEADLINE_MS it builds immediately — headroom, budget
-       and priority no longer apply to it. Otherwise the headroom
-       rule applies, with the original 2.5 s staleness escape for
-       the highest-priority job. */
-    var __cand = -1;
-    if(now - __pq[oldest].enq > PQ_DEADLINE_MS) __cand = oldest;
-    else if(now - ts <= 5 || now - __pq[best].enq > 2500) __cand = best;
-    if(__cand >= 0){
-      var __job = __pq[__cand];
+    /* V3.2.5: candidate SCAN instead of a single candidate. Order:
+       past-deadline jobs first (oldest first), then live priority.
+       The tick walks the order and runs the first job that is
+       (a) not stale — stale jobs are DROPPED on the spot, freeing
+       their held payload without a build; (b) allowed by the
+       headroom/staleness rules; (c) not governor-gated. The old
+       single-candidate rule let ONE gated head job stall every
+       build behind it for up to the gate's 25 s fail-open while
+       fetches kept completing into the stalled queue — the dwell
+       that let the flight flood pile up (fix-v325/REPORT.md Q4).
+       The gate may still delay any individual job exactly as
+       before; it can no longer freeze the whole queue. */
+    var order = __pq.map(function(_, i){ return i; });
+    order.sort(function(a, b){
+      var ja = __pq[a], jb = __pq[b];
+      var da = (now - ja.enq > PQ_DEADLINE_MS) ? 0 : 1;
+      var db = (now - jb.enq > PQ_DEADLINE_MS) ? 0 : 1;
+      if(da !== db) return da - db;
+      if(da === 0) return ja.enq - jb.enq;
+      var pa = __pvOf(ja), pb = __pvOf(jb);
+      if(pa !== pb) return pa - pb;
+      return ja.enq - jb.enq;
+    });
+    var ran = false;
+    var jobsInOrder = order.map(function(i){ return __pq[i]; });
+    for(var oi = 0; oi < jobsInOrder.length && !ran; oi++){
+      var job = jobsInOrder[oi];
+      var idx = __pq.indexOf(job);
+      if(idx < 0) continue;
+      if(__pqStale(job)){
+        /* Drops are cheap (resolve + free the held payload): clear
+           every stale job the scan passes, not just one per tick. */
+        __pq.splice(idx, 1);
+        __pqDropped++;
+        try { job.res(PQ_DROPPED); } catch (e) {}
+        continue;
+      }
+      var age = now - job.enq;
+      /* Headroom / staleness / deadline rules, per job (unchanged
+         semantics from the single-candidate era). */
+      if(!(now - ts <= 5 || age > 2500 || age > PQ_DEADLINE_MS)) continue;
       /* V3.2.4 governor gate: a non-exempt build that would cross
          the texture ceiling (after eviction has had its chance)
          or the stagger window WAITS in the queue — its fallback
          stays on screen. Fail-open past GOV_GATE_DEADLINE_MS so
          the gate can delay but never prevent a load. */
-      if(GOV.on && __job.meta && !__job.meta.exempt
-         && now - __job.enq < GOV.GATE_DEADLINE_MS
-         && !__govCanBuild(__job.meta.url, __job.meta.cls, false, now - __job.enq)){
+      if(GOV.on && job.meta && !job.meta.exempt
+         && age < GOV.GATE_DEADLINE_MS
+         && !__govCanBuild(job.meta.url, job.meta.cls, false, age)){
         GOV.stats.gatedTicks++;
-        __cand = -1;
+        if(!job.meta._gatedCounted){ job.meta._gatedCounted = true; GOV.stats.gatedJobs++; }
+        continue;
       }
+      __pq.splice(idx, 1);
+      __pqRunJob(job);
+      ran = true;
     }
-    if(__cand >= 0) __pqRunJob(__pq.splice(__cand, 1)[0]);
     if(__pq.length) requestAnimationFrame(__pqTick);
     else __pqRunning = false;
   } catch (e) {
@@ -1228,6 +1306,24 @@ function __pqTick(ts){
   }
 }
 function __fetchGrantScan(){
+  /* V3.2.5: first, DROP stale waiters — a request whose target the
+     player has already left behind (dropIf) is settled as dropped
+     before it can consume a slot or a byte of payload. Waiters are
+     the cheapest place in the pipeline to cancel: nothing has been
+     fetched yet. */
+  for(var di = __fetchWaiters.length - 1; di >= 0; di--){
+    var dw = __fetchWaiters[di];
+    if(dw.settled) continue;
+    var stale = false;
+    try { stale = !!(dw.dropIf && dw.dropIf()); } catch (e) {}
+    if(stale){
+      dw.settled = true;
+      clearTimeout(dw.timer);
+      __fetchWaiters.splice(di, 1);
+      __pqDropped++;
+      dw.res('dropped');
+    }
+  }
   /* V3.2.2: grant free slots to the lowest-priority-value waiters
      (nearest models first), but only while the build queue is
      short — fetched payloads are held raw in memory until built,
@@ -1248,14 +1344,27 @@ function __fetchGrantScan(){
     best.res(false);
   }
 }
-function __fetchGate(pri){
+function __fetchGate(pri, dropIf){
   return new Promise(function(res){
-    var w = { res: res, settled: false, timer: null, pri: pri, enq: performance.now() };
+    var w = { res: res, settled: false, timer: null, pri: pri, dropIf: dropIf || null, enq: performance.now() };
     __fetchWaiters.push(w);
     __fetchGrantScan();
     if(w.settled) return;
     w.timer = setTimeout(function escape(){
       if(w.settled) return;
+      /* V3.2.5: a stale waiter drops instead of escaping slotless —
+         the slotless escape was one of the two leaks that defeated
+         the build cap during the flight flood (overflow 2 -> 42 in
+         a single sample as a wave of waiters escaped at once). */
+      var stale = false;
+      try { stale = !!(w.dropIf && w.dropIf()); } catch (e) {}
+      if(stale){
+        w.settled = true;
+        __fetchWaiters.splice(__fetchWaiters.indexOf(w), 1);
+        __pqDropped++;
+        res('dropped');
+        return;
+      }
       if(__pq.length < FETCH_BUILD_CAP){
         w.settled = true;
         __fetchWaiters.splice(__fetchWaiters.indexOf(w), 1);
@@ -1276,8 +1385,9 @@ function __fetchRelease(){
   __fetchInFlight--;
   __fetchGrantScan();
 }
-function __fetchRaw(url, pri){
-  return __fetchGate(pri).then(function(overflow){
+function __fetchRaw(url, pri, opts){
+  return __fetchGate(pri, opts && opts.dropIf).then(function(overflow){
+    if(overflow === 'dropped') throw __pqDropErr();
     var freed = false;
     function freeSlot(){
       if(freed) return; freed = true;
@@ -1307,7 +1417,7 @@ function __fetchRaw(url, pri){
   });
 }
 window.__glbQueueAudit = function(){
-  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow, gov: window.EoUGov.snapshot() };
+  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow, dropped: __pqDropped, gov: window.EoUGov.snapshot() };
 };
 function __directLoadGLB(url){
   var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
@@ -1320,7 +1430,7 @@ function __directLoadGLB(url){
     });
   });
 }
-function loadGLB(url, pri){
+function loadGLB(url, pri, opts){
   /* Player variants (pri -1000000, passed by humanoids-v4) and the
      companion species (pri -999999, passed by kinari-v4's __lodPri)
      BYPASS the queue on phones too: the two models that must never
@@ -1329,18 +1439,25 @@ function loadGLB(url, pri){
      V3.2.2: pri may be a function returning the current priority
      (live distance) — it is evaluated once here for the bypass
      test and then re-evaluated by the gate and the build queue
-     as the player moves. */
+     as the player moves.
+     V3.2.5: opts.dropIf (character loaders only) marks the request
+     cancellable: it is dropped at the fetch gate or at build time
+     if the player has left its ring (see PQ_DROPPED above). The
+     bypass path never drops — player/companion are exempt. */
   var pv = (typeof pri === 'function') ? pri() : pri;
   if(!EOU_PHONE_Q || __pqBroken || (typeof pv === 'number' && pv <= -999999)){
     if(EOU_PHONE_Q) __pqBypassed++;
     return __directLoadGLB(url);
   }
   var base = Array.isArray(url) ? url[0] : url;
-  return __fetchRaw(url, pri).then(function(raw){
+  return __fetchRaw(url, pri, opts).then(function(raw){
     return __pqEnqueue(function(){
       var buf = (raw.text !== undefined) ? b64ToBuffer(raw.text) : raw.buf;
       return __govBuild(base, pri, false, function(){ return buildGLBScene(parseGLB(buf), base); });
-    }, pri, { url: base, cls: __govClsOf(base, false), exempt: false });
+    }, pri, { url: base, cls: __govClsOf(base, false), exempt: false, dropIf: (opts && opts.dropIf) || null }).then(function(r){
+      if(r === PQ_DROPPED) throw __pqDropErr();
+      return r;
+    });
   });
 }
 window.EoUGLB={ parseGLB:parseGLB, buildGLBScene:buildGLBScene, loadGLB:loadGLB };

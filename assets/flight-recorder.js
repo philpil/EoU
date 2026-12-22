@@ -20,7 +20,7 @@
 (function(){
 'use strict';
 var KEY = 'echoes-of-unity-flightrec-v1';
-var BUILD = '3.2.3';
+var BUILD = '3.2.5'; /* fallback only — see the VERSION.txt fetch below */
 var MAX_SAMPLES = 30, MAX_EVENTS = 20, STALE_MS = 15 * 60 * 1000;
 var TICK_MS = 2000;
 
@@ -63,6 +63,23 @@ var session = {
 };
 try { session.header.ua = String(navigator.userAgent || '').slice(0, 140); } catch(e){}
 persist(); // rotate storage immediately: this session is now the stored one
+
+/* V3.2.5: derive the build stamp from the shipped VERSION.txt so
+   it can never drift from the build again — catch 3's panel read
+   "Build 3.2.3" while running V3.2.4 code because the hardcoded
+   constant wasn't bumped in that push. The fetch resolves within
+   milliseconds of boot and every sample re-persists the session,
+   so the stored stamp is corrected long before any crash panel
+   could be rendered from it. */
+try {
+  fetch('versions/VERSION.txt', { cache: 'no-store' }).then(function(r){
+    return r.ok ? r.text() : null;
+  }).then(function(t){
+    if(!t) return;
+    var v = String(t).trim();
+    if(/^[0-9]+\.[0-9]+\.[0-9]+$/.test(v)){ BUILD = v; session.build = v; persist(); }
+  }).catch(function(){});
+} catch(e){}
 
 function pushEvent(type, extra){
   try {
@@ -139,7 +156,7 @@ function takeSample(){
   var kx = call(function(){ return window.__ktx2Audit(); });
   if(kx) s.ktx2 = { state: kx.state, transcoded: kx.transcoded, failed: kx.failed, pending: kx.pending, capped: kx.cappedTextures };
   var q = call(function(){ return window.__glbQueueAudit(); });
-  if(q) s.queue = { queued: q.queued, fetchInFlight: q.fetchInFlight, fetchWaiters: q.fetchWaiters, fetchOverflow: q.fetchOverflow, broken: !!q.queueBroken, gov: q.gov || null };
+  if(q) s.queue = { queued: q.queued, fetchInFlight: q.fetchInFlight, fetchWaiters: q.fetchWaiters, fetchOverflow: q.fetchOverflow, dropped: q.dropped || 0, broken: !!q.queueBroken, gov: q.gov || null };
   var kin = call(function(){ return window.__v4KinariAudit(); });
   var kinLod = call(function(){ return window.__v4KinariLodAudit(); });
   if(kin){
@@ -209,8 +226,8 @@ function fmtSample(s){
   ];
   if(s.tailor) parts.push('tailor castOn ' + n(s.tailor.castOn) + ' managed ' + n(s.tailor.managed) + ' swept ' + (s.tailor.sweptOnce ? 'yes' : 'no'));
   if(s.ktx2) parts.push('ktx2 ' + n(s.ktx2.state) + ' transcoded ' + n(s.ktx2.transcoded) + ' failed ' + n(s.ktx2.failed) + ' pending ' + n(s.ktx2.pending) + ' capped ' + n(s.ktx2.capped));
-  if(s.queue) parts.push('queue queued ' + n(s.queue.queued) + ' fetchInFlight ' + n(s.queue.fetchInFlight) + ' waiters ' + n(s.queue.fetchWaiters) + ' overflow ' + n(s.queue.fetchOverflow) + (s.queue.broken ? ' BROKEN' : ''));
-  if(s.queue && s.queue.gov) parts.push('gov tex ' + n(s.queue.gov.totalMB) + '/' + n(s.queue.gov.ceilTotalMB) + 'MB tpl ' + n(s.queue.gov.tplMB) + '/' + n(s.queue.gov.ceilTplMB) + ' scen ' + n(s.queue.gov.sceneryMB) + '/' + n(s.queue.gov.ceilSceneryMB) + ' gated ' + n(s.queue.gov.gatedWaits) + ' evict ' + n(s.queue.gov.evictions) + ' rel ' + n(s.queue.gov.releasedMB) + 'MB');
+  if(s.queue) parts.push('queue queued ' + n(s.queue.queued) + ' fetchInFlight ' + n(s.queue.fetchInFlight) + ' waiters ' + n(s.queue.fetchWaiters) + ' overflow ' + n(s.queue.fetchOverflow) + ' dropped ' + n(s.queue.dropped) + (s.queue.broken ? ' BROKEN' : ''));
+  if(s.queue && s.queue.gov) parts.push('gov tex ' + n(s.queue.gov.totalMB) + '/' + n(s.queue.gov.ceilTotalMB) + 'MB tpl ' + n(s.queue.gov.tplMB) + '/' + n(s.queue.gov.ceilTplMB) + ' scen ' + n(s.queue.gov.sceneryMB) + '/' + n(s.queue.gov.ceilSceneryMB) + ' gated ' + n(s.queue.gov.gatedWaits) + ' gatedJobs ' + n(s.queue.gov.gatedJobs) + ' evict ' + n(s.queue.gov.evictions) + ' rel ' + n(s.queue.gov.releasedMB) + 'MB');
   if(s.kin) parts.push('kinari loaded ' + n(s.kin.loaded) + ' failed ' + n(s.kin.failed) + ' swapped ' + n(s.kin.swapped) + '/' + n(s.kin.instances));
   if(s.hum) parts.push('npc loaded ' + n(s.hum.loaded) + ' failed ' + n(s.hum.failed) + ' swapped ' + n(s.hum.swapped) + '/' + n(s.hum.instances));
   if(s.lastTpl) parts.push('last template ' + s.lastTpl);

@@ -8,6 +8,7 @@
 var scene, camera, renderer, clock, animId=null, worldBuilt=false;
 var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
 var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.30, camDist=8.5; // V2.6.39: closer, lower follow camera (was pitch 0.42 / dist 13 — Phil: "I feel like a bird following my character")
+var __camAltY=null; // V3.2.5: smoothed balloon-flight follow height (null = on foot)
 // ---- Camera auto-follow: swing behind the direction of travel ----
 // When the player walks/runs steadily, camYaw eases toward directly
 // behind the character so the view faces the way they are moving and
@@ -8908,9 +8909,27 @@ function loop(){
 
   // Camera follow — rides the terrain with the player and never dips
   // under a hillside behind them
+  /* V3.2.5: balloon flight — follow the BASKET height, not the
+     ground. The locomotion block above snaps playerMesh.position.y
+     to the ground every frame (standY), and the flight tick that
+     writes the airborne position runs AFTER this block, so the
+     camera used to track the ground point under the balloon for
+     the whole flight (Phil, 2026-12-22: "make the camera change
+     altitude to follow the player"). flight-dock-v4 publishes the
+     basket height as window.__flightCamY; ease a smoothed follow
+     height toward it while the flight lock is set, and clear it
+     when the lock releases (basket height == deck height at
+     touchdown, so it settles back seamlessly). On foot this block
+     is byte-for-byte the old behaviour. */
+  var __followY=playerMesh.position.y;
+  if(window.__flightLock && typeof window.__flightCamY==='number'){
+    if(__camAltY===null) __camAltY=playerMesh.position.y;
+    __camAltY+=(window.__flightCamY-__camAltY)*Math.min(1, dt*2.2);
+    __followY=__camAltY;
+  } else __camAltY=null;
   var cx=playerMesh.position.x + Math.sin(camYaw)*Math.cos(camPitch)*camDist;
   var cz=playerMesh.position.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist;
-  var cy=playerMesh.position.y + 1.8 + Math.sin(camPitch)*camDist;
+  var cy=__followY + 1.8 + Math.sin(camPitch)*camDist;
   cy=Math.max(cy, groundY(cx, cz)+1.4);
   /* V2.5.5: inside an arena, keep the camera inside the walls so
      the portcullis never fills the view during a battle */
@@ -8919,7 +8938,7 @@ function loop(){
     if(aSpot&&Math.hypot(cx-aSpot.x,cz-aSpot.z)>11.2) cy=Math.max(cy,groundY(aSpot.x,aSpot.z)+11);
   }
   camera.position.set(cx,cy,cz);
-  camera.lookAt(playerMesh.position.x, playerMesh.position.y+1.6, playerMesh.position.z);
+  camera.lookAt(playerMesh.position.x, __followY+1.6, playerMesh.position.z);
   updateLabels();
 
   miniT-=dt;

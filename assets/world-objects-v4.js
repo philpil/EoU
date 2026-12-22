@@ -451,7 +451,17 @@ function impTick(){
     var bs = o.boundingSphere;
     if(!bs && o.computeBoundingSphere){ o.computeBoundingSphere(); bs = o.boundingSphere; }
     if(bs) __impV.copy(bs.center).applyMatrix4(o.matrixWorld); else o.getWorldPosition(__impV);
-    var dx = __impV.x - px, dz = __impV.z - pz, d = Math.sqrt(dx * dx + dz * dz);
+    var dx = __impV.x - px, dz = __impV.z - pz;
+    /* V3.2.4: measure to the cell's bounding-sphere SURFACE, not
+       its centre. Cells are ~320 units across (sphere radius up
+       to ~226 m), so centre distance kept the impostor up for
+       trees the player was standing next to at a cell edge —
+       the upgrade radius (110 m) was smaller than the cell
+       radius, so a band of trees around every cell edge could
+       never become 3D (Phil, 2026-12-22: "a lot of trees were
+       still billboards when I got close"). Surface distance is
+       the distance to the nearest tree the cell contains. */
+    var d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - (bs ? bs.radius : 0));
     if(d > 520){ p.state = 'far'; }
     else if(p.state === 'real' && d > 140){ p.state = 'imp'; }
     else if(p.state === 'imp' && d < 110){ p.state = 'real'; }

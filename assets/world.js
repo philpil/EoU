@@ -3629,36 +3629,60 @@ function buildGroundTexture(){
   if(!scene) return;
   var dummy = new THREE.Object3D(), tmpC = new THREE.Color();
   var counts = {};
+  // V3.2.0 frustum fix: patchIM/propIM used to build ONE continent-
+  // wide InstancedMesh per list (bounding-sphere radius up to
+  // ~1,100 m), so frustum culling could never reject them (~440k
+  // tris across the family). Lists are now bucketed into the
+  // 320-unit vegetation cells, one InstancedMesh per cell, with
+  // identical transforms and colours. Returns the created IMs.
+  function cellBuckets(list){
+    var cells = {};
+    list.forEach(function(p, i){
+      var key = Math.floor(p[0]/320)+':'+Math.floor(p[2]/320);
+      (cells[key] = cells[key] || []).push(i);
+    });
+    return cells;
+  }
   // Flat ground patch instanced mesh: list entries [x, y, z, sx, sy, rot]
   function patchIM(geo, mat, list, cols, key){
     if(!list.length){ counts[key] = 0; return null; }
-    var im = new THREE.InstancedMesh(geo, mat, list.length);
-    for(var i = 0; i < list.length; i++){
-      var p = list[i];
-      dummy.position.set(p[0], p[1], p[2]);
-      dummy.scale.set(p[3], p[4], 1);
-      dummy.rotation.set(-Math.PI/2, 0, p[5] || 0);
-      dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-      if(cols) im.setColorAt(i, cols[i]);
-    }
-    im.count = list.length; im.receiveShadow = true;
-    scene.add(im); counts[key] = list.length; return im;
+    var cells = cellBuckets(list), out = [];
+    Object.keys(cells).forEach(function(ck){
+      var idx = cells[ck];
+      var im = new THREE.InstancedMesh(geo, mat, idx.length);
+      idx.forEach(function(li, j){
+        var p = list[li];
+        dummy.position.set(p[0], p[1], p[2]);
+        dummy.scale.set(p[3], p[4], 1);
+        dummy.rotation.set(-Math.PI/2, 0, p[5] || 0);
+        dummy.updateMatrix(); im.setMatrixAt(j, dummy.matrix);
+        if(cols) im.setColorAt(j, cols[li]);
+      });
+      im.count = idx.length; im.receiveShadow = true;
+      scene.add(im); out.push(im);
+    });
+    counts[key] = list.length; return out;
   }
   // Upright instanced mesh: list entries [x, y, z, s] (+ optional sy, rotY, tilt)
   function propIM(geo, mat, list, cols, key, shadow){
     if(!list.length){ counts[key] = 0; return null; }
-    var im = new THREE.InstancedMesh(geo, mat, list.length);
-    for(var i = 0; i < list.length; i++){
-      var p = list[i];
-      dummy.position.set(p[0], p[1], p[2]);
-      dummy.scale.set(p[3], p[4] || p[3], p[3]);
-      dummy.rotation.set(p[6] || 0, p[5] || 0, p[7] || 0);
-      dummy.updateMatrix(); im.setMatrixAt(i, dummy.matrix);
-      if(cols) im.setColorAt(i, cols[i]);
-    }
-    im.count = list.length; if(shadow) im.castShadow = true;
-    im.receiveShadow = true;
-    scene.add(im); counts[key] = list.length; return im;
+    var cells = cellBuckets(list), out = [];
+    Object.keys(cells).forEach(function(ck){
+      var idx = cells[ck];
+      var im = new THREE.InstancedMesh(geo, mat, idx.length);
+      idx.forEach(function(li, j){
+        var p = list[li];
+        dummy.position.set(p[0], p[1], p[2]);
+        dummy.scale.set(p[3], p[4] || p[3], p[3]);
+        dummy.rotation.set(p[6] || 0, p[5] || 0, p[7] || 0);
+        dummy.updateMatrix(); im.setMatrixAt(j, dummy.matrix);
+        if(cols) im.setColorAt(j, cols[li]);
+      });
+      im.count = idx.length; if(shadow) im.castShadow = true;
+      im.receiveShadow = true;
+      scene.add(im); out.push(im);
+    });
+    counts[key] = list.length; return out;
   }
   var dirtMat = ART.std(0xffffff, {rough:1, map:ART.dirtTex});
   dirtMat.polygonOffset = true; dirtMat.polygonOffsetFactor = -1; dirtMat.polygonOffsetUnits = -1;
@@ -3856,7 +3880,7 @@ function buildGroundTexture(){
   patchIM(patchGeo, wetMat, shore, shoreCol, 'shorePatches');
   propIM(new THREE.DodecahedronGeometry(.17), ART.stoneMat(0xffffff, .95), shorePeb, shorePebCol, 'shorePebbles');
   propIM(new THREE.DodecahedronGeometry(.17), ART.std(0x3a2a22, {rough:.8, emissive:0xd9541e, emissiveIntensity:.55}), lavaPeb, null, 'lavaPebbles');
-  (function(){ var im=propIM(vegReedGeometry(), vegGroundMaterial(), reeds.map(function(r){ return [r[0], r[1]-.5, r[2], r[3], r[4], r[5], r[6], r[7]]; }), reedCol, 'reeds'); if(im){ im.name='veg-reeds'; VEG_DENSITY_IMS.push({im:im, full:reeds.length}); } })();
+  (function(){ var ims=propIM(vegReedGeometry(), vegGroundMaterial(), reeds.map(function(r){ return [r[0], r[1]-.5, r[2], r[3], r[4], r[5], r[6], r[7]]; }), reedCol, 'reeds'); if(ims){ ims.forEach(function(im){ im.name='veg-reeds'; VEG_DENSITY_IMS.push({im:im, full:im.count}); }); } })();
   window.__groundTexCounts = counts;
 }
 /* ================================================================
@@ -4035,14 +4059,14 @@ function buildStreetLamps(){
   // lantern cap, glowing glass, soft halo, pool of light.
   var dummy = new THREE.Object3D(), tmpC = new THREE.Color();
   var N = pts.length;
-  var baseIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.17, .22, .34, 8), ART.stoneMat(0xffffff, .95), N);
-  var postIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(.06, .095, 2.7, 7), ART.woodMat(0xffffff, .8), N);
-  var capIM  = new THREE.InstancedMesh(new THREE.ConeGeometry(.44, .42, 8), ART.std(0xffffff, {rough:.55, metal:.35}), N);
+  var baseGeo = new THREE.CylinderGeometry(.17, .22, .34, 8), baseMat = ART.stoneMat(0xffffff, .95);
+  var postGeo = new THREE.CylinderGeometry(.06, .095, 2.7, 7), postMat = ART.woodMat(0xffffff, .8);
+  var capGeo  = new THREE.ConeGeometry(.44, .42, 8), capMat = ART.std(0xffffff, {rough:.55, metal:.35});
   var glassMat = new THREE.MeshBasicMaterial({color:0xffffff});
   glassMat.color.setScalar(.25); // dim glass until the first dusk
-  var glassIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.23, 10, 8), glassMat, N);
+  var glassGeo = new THREE.SphereGeometry(.23, 10, 8);
   var haloMat = new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
-  var haloIM = new THREE.InstancedMesh(new THREE.SphereGeometry(.62, 10, 8), haloMat, N);
+  var haloGeo = new THREE.SphereGeometry(.62, 10, 8);
   var poolCv = document.createElement('canvas'); poolCv.width = poolCv.height = 128;
   var pg = poolCv.getContext('2d');
   var grad = pg.createRadialGradient(64, 64, 4, 64, 64, 64);
@@ -4051,27 +4075,54 @@ function buildStreetLamps(){
   var poolTex = new THREE.CanvasTexture(poolCv);
   var poolMat = new THREE.MeshBasicMaterial({map:poolTex, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending});
   poolMat.polygonOffset = true; poolMat.polygonOffsetFactor = -3; poolMat.polygonOffsetUnits = -3;
-  var poolIM = new THREE.InstancedMesh(new THREE.CircleGeometry(6.2, 20), poolMat, N);
-  poolIM.renderOrder = 2;
+  var poolGeo = new THREE.CircleGeometry(6.2, 20);
+  /* V3.2.0 frustum fix: the six lamp-part IMs were continent-wide
+     (one sphere ~914 m+; glass/halo/pool alone ~100k tris). Per-point
+     matrices/colours are computed exactly as before, then built as
+     one IM per part per 320-unit cell. Geometries and materials are
+     shared instances, so the dusk glass/halo/pool material controls
+     (__lampMats) behave unchanged. */
+  var lampRecs = [];
   pts.forEach(function(p, i){
+    var rec = {x:p.x, z:p.z, mats:{}, post:p.post, glass:p.glass, cap:p.cap};
     dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
-    dummy.position.set(p.x, p.y + .17, p.z); dummy.updateMatrix(); baseIM.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(p.x, p.y + 1.62, p.z); dummy.updateMatrix(); postIM.setMatrixAt(i, dummy.matrix);
-    tmpC.setHex(p.post); baseIM.setColorAt(i, tmpC); postIM.setColorAt(i, tmpC);
-    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.updateMatrix(); glassIM.setMatrixAt(i, dummy.matrix);
-    tmpC.setHex(p.glass); glassIM.setColorAt(i, tmpC); haloIM.setColorAt(i, tmpC); poolIM.setColorAt(i, tmpC);
-    dummy.position.set(p.x, p.y + 3.38, p.z); dummy.updateMatrix(); capIM.setMatrixAt(i, dummy.matrix);
-    tmpC.setHex(p.cap); capIM.setColorAt(i, tmpC);
-    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); haloIM.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(p.x, p.y + .17, p.z); dummy.updateMatrix(); rec.mats.base = dummy.matrix.clone();
+    dummy.position.set(p.x, p.y + 1.62, p.z); dummy.updateMatrix(); rec.mats.post = dummy.matrix.clone();
+    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.updateMatrix(); rec.mats.glass = dummy.matrix.clone();
+    dummy.position.set(p.x, p.y + 3.38, p.z); dummy.updateMatrix(); rec.mats.cap = dummy.matrix.clone();
+    dummy.position.set(p.x, p.y + 3.05, p.z); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); rec.mats.halo = dummy.matrix.clone();
     dummy.rotation.set(-Math.PI/2, 0, 0);
     var ps = p.platform ? .55 : (.9 + (i % 5)*.07);
     dummy.scale.set(ps, ps, ps);
-    dummy.position.set(p.x, p.y + .1, p.z); dummy.updateMatrix(); poolIM.setMatrixAt(i, dummy.matrix);
+    dummy.position.set(p.x, p.y + .1, p.z); dummy.updateMatrix(); rec.mats.pool = dummy.matrix.clone();
     dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1);
+    lampRecs.push(rec);
   });
-  baseIM.count = postIM.count = capIM.count = glassIM.count = haloIM.count = poolIM.count = N;
-  postIM.castShadow = true;
-  scene.add(baseIM); scene.add(postIM); scene.add(capIM); scene.add(glassIM); scene.add(haloIM); scene.add(poolIM);
+  var lampCells = {};
+  lampRecs.forEach(function(r){
+    var key = Math.floor(r.x/320)+':'+Math.floor(r.z/320);
+    (lampCells[key] = lampCells[key] || []).push(r);
+  });
+  Object.keys(lampCells).forEach(function(key){
+    var bucket = lampCells[key], n2 = bucket.length;
+    var baseIM = new THREE.InstancedMesh(baseGeo, baseMat, n2);
+    var postIM = new THREE.InstancedMesh(postGeo, postMat, n2);
+    var capIM  = new THREE.InstancedMesh(capGeo, capMat, n2);
+    var glassIM = new THREE.InstancedMesh(glassGeo, glassMat, n2);
+    var haloIM = new THREE.InstancedMesh(haloGeo, haloMat, n2);
+    var poolIM = new THREE.InstancedMesh(poolGeo, poolMat, n2);
+    poolIM.renderOrder = 2;
+    bucket.forEach(function(r, j){
+      baseIM.setMatrixAt(j, r.mats.base); postIM.setMatrixAt(j, r.mats.post);
+      glassIM.setMatrixAt(j, r.mats.glass); capIM.setMatrixAt(j, r.mats.cap);
+      haloIM.setMatrixAt(j, r.mats.halo); poolIM.setMatrixAt(j, r.mats.pool);
+      tmpC.setHex(r.post); baseIM.setColorAt(j, tmpC); postIM.setColorAt(j, tmpC);
+      tmpC.setHex(r.glass); glassIM.setColorAt(j, tmpC); haloIM.setColorAt(j, tmpC); poolIM.setColorAt(j, tmpC);
+      tmpC.setHex(r.cap); capIM.setColorAt(j, tmpC);
+    });
+    postIM.castShadow = true;
+    scene.add(baseIM); scene.add(postIM); scene.add(capIM); scene.add(glassIM); scene.add(haloIM); scene.add(poolIM);
+  });
   window.__lampMats = {glass:glassMat, pool:poolMat, halo:haloMat};
   // ---- The pooled real lights: six PointLights that
   // updateDayNight() keeps moving to the lamps nearest the
@@ -4679,9 +4730,18 @@ function buildWorldDetail(){
       return out;
     }
     var cryPts = scatterIn([FM, SK], 900);
-    var cryIM = new THREE.InstancedMesh(new THREE.ConeGeometry(.5, 2.0, 6), iceGlow, Math.max(1, cryPts.length));
-    cryPts.forEach(function(p, i){ var s = .7+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.8*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set((Math.random()-.5)*.2, Math.random()*3, (Math.random()-.5)*.2); dummy.updateMatrix(); cryIM.setMatrixAt(i, dummy.matrix); });
-    cryIM.count = cryPts.length; scene.add(cryIM);
+    /* V3.2.0 frustum fix: crystals were ONE InstancedMesh spanning
+       Frostmere+Skyridge (bounding sphere ~281 m, ~370 instances);
+       after the world-objects swap to the ~3,000-tri Meshy crystal
+       that is ~1.1M tris the frustum can almost never reject.
+       Built per 320-unit cell instead; every cell IM shares the
+       same ConeGeometry instance, so the world-objects geometry-
+       signature swap ('crystal-cluster') still matches. */
+    var cryGeo = new THREE.ConeGeometry(.5, 2.0, 6);
+    var cryCells = {};
+    cryPts.forEach(function(p){ var s = .7+Math.random()*1.1; dummy.position.set(p[0], groundY(p[0], p[1])+.8*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set((Math.random()-.5)*.2, Math.random()*3, (Math.random()-.5)*.2); dummy.updateMatrix();
+      var key = Math.floor(p[0]/320)+':'+Math.floor(p[1]/320); (cryCells[key]=cryCells[key]||[]).push(dummy.matrix.clone()); });
+    Object.keys(cryCells).forEach(function(key){ var bucket = cryCells[key]; var im = new THREE.InstancedMesh(cryGeo, iceGlow, bucket.length); bucket.forEach(function(m, i){ im.setMatrixAt(i, m); }); im.count = bucket.length; scene.add(im); });
     // Coral on the dry shore ring around Azure's water spots
     var coralPts = [];
     WATER_SPOTS.forEach(function(wp){
@@ -4698,9 +4758,16 @@ function buildWorldDetail(){
         coralPts.push([x, z]);
       }
     });
-    var coralIM = new THREE.InstancedMesh(new THREE.ConeGeometry(.45, 1.3, 7), coralM, Math.max(1, coralPts.length));
-    coralPts.forEach(function(p, i){ var s = .7+Math.random()*1.2; dummy.position.set(p[0], groundY(p[0], p[1])+.5*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(0, Math.random()*3, 0); dummy.updateMatrix(); coralIM.setMatrixAt(i, dummy.matrix); });
-    coralIM.count = coralPts.length; scene.add(coralIM);
+    /* V3.2.0 frustum fix: coral was ONE InstancedMesh spanning the
+       whole Azure shore ring (bounding sphere ~539 m, ~556
+       instances, ~1.67M tris after the Meshy coral swap). Built
+       per 320-unit cell instead, sharing one ConeGeometry so the
+       world-objects signature swap ('coral') still matches. */
+    var coralGeo = new THREE.ConeGeometry(.45, 1.3, 7);
+    var coralCells = {};
+    coralPts.forEach(function(p){ var s = .7+Math.random()*1.2; dummy.position.set(p[0], groundY(p[0], p[1])+.5*s, p[1]); dummy.scale.set(s, s, s); dummy.rotation.set(0, Math.random()*3, 0); dummy.updateMatrix();
+      var key = Math.floor(p[0]/320)+':'+Math.floor(p[1]/320); (coralCells[key]=coralCells[key]||[]).push(dummy.matrix.clone()); });
+    Object.keys(coralCells).forEach(function(key){ var bucket = coralCells[key]; var im = new THREE.InstancedMesh(coralGeo, coralM, bucket.length); bucket.forEach(function(m, i){ im.setMatrixAt(i, m); }); im.count = bucket.length; scene.add(im); });
     // Glow-shrooms ringing Duskmire's bog pools
     var mushPts = [];
     WATER_SPOTS.forEach(function(wp){
@@ -5829,8 +5896,16 @@ async function initWorld(){
   plantTrees(forestList);
   var NR=460;
   var rockMatV=new THREE.MeshStandardMaterial({vertexColors:true, roughness:.96, flatShading:true}); rockMatV.envMapIntensity=.3; rockMatV.userData.envBase=.3;
-  var rockIMs=[0,1,2].map(function(v){ var m=new THREE.InstancedMesh(vegRockGeometry(v), rockMatV, NR); m.castShadow=true; m.receiveShadow=true; m.name='veg-rocks-'+v; return m; });
-  var rockCounts=[0,0,0];
+  /* V3.2.0 frustum fix: rocks used to be 3 continent-wide
+     InstancedMeshes (bounding-sphere radius ~1,000 m), so frustum
+     culling could never reject them — every rock (~460 instances,
+     ~3,000 tris each after the world-objects swap) drew on every
+     frame. Placements are now collected and built as one
+     InstancedMesh per 320-unit cell (the tree-cell grid), named
+     'veg-rocks-<variant>:<cx>:<cz>' so the world-objects swap,
+     which matches the 'veg-rocks-' prefix, works unchanged.
+     Same placements, matrices, colours and shadows as before. */
+  var rockRecs=[[],[],[]];
   var rp=0; guard=0;
   while(rp<NR && guard<NR*30){
     guard++;
@@ -5841,17 +5916,36 @@ async function initWorld(){
     var s2=.6+Math.random()*1.1;
     colliders.push({x:p2[0],z:p2[1],r:0.8*s2+0.15,kind:'rock'});
     dummy.position.set(p2[0],groundY(p2[0],p2[1])+.35*s2,p2[1]); dummy.scale.set(s2,s2,s2); dummy.rotation.set(Math.random(),Math.random()*3,Math.random()); dummy.updateMatrix();
-    rockIMs[rp%3].setMatrixAt(rockCounts[rp%3]++, dummy.matrix);
-    tmpC.setHex([0x8f867a,0x9a8a74,0x7d7468,0xa89a84][rp%4]).offsetHSL(0,0,(Math.random()-.5)*.05); rockIMs[rp%3].setColorAt(rockCounts[rp%3]-1, tmpC);
+    tmpC.setHex([0x8f867a,0x9a8a74,0x7d7468,0xa89a84][rp%4]).offsetHSL(0,0,(Math.random()-.5)*.05);
+    rockRecs[rp%3].push({m:dummy.matrix.clone(), c:tmpC.clone()});
     rp++;
   }
-  rockIMs.forEach(function(m,i){ m.count=rockCounts[i]; scene.add(m); });
+  rockRecs.forEach(function(recs, v){
+    var cells={};
+    recs.forEach(function(r){
+      var pv=new THREE.Vector3().setFromMatrixPosition(r.m);
+      var key=Math.floor(pv.x/320)+':'+Math.floor(pv.z/320);
+      (cells[key]=cells[key]||[]).push(r);
+    });
+    Object.keys(cells).forEach(function(key){
+      var bucket=cells[key];
+      var m=new THREE.InstancedMesh(vegRockGeometry(v), rockMatV, bucket.length);
+      bucket.forEach(function(r, i){ m.setMatrixAt(i, r.m); m.setColorAt(i, r.c); });
+      m.castShadow=true; m.receiveShadow=true; m.name='veg-rocks-'+v+':'+key;
+      scene.add(m);
+    });
+  });
 
   // Grass — thousands of small tufts so the ground reads as living
   // meadow, not a painted disc: varied greens everywhere, brightest in
   // Greenhollow, kept off the roads, the plaza and the water.
   var NG=6000;
-  var grassIM=new THREE.InstancedMesh(vegGrassGeometry(), vegGroundMaterial(), NG); grassIM.name='veg-grass';
+  /* V3.2.0 frustum fix: grass was ONE continent-wide InstancedMesh
+     (~6,000 tufts, ~101k tris, never frustum-culled). Placements are
+     collected and built per 320-unit cell ('veg-grass' name kept;
+     each cell IM registered in VEG_DENSITY_IMS with its own full
+     count so phone density scaling behaves as before). */
+  var grassRecs=[];
   var gp2=0; guard=0;
   var gA=new THREE.Color(0x69b455), gB=new THREE.Color(0x3f7a3a);
   while(gp2<NG && guard<NG*24){
@@ -5861,13 +5955,26 @@ async function initWorld(){
     var gy3=groundY(gp3[0], gp3[1]); if(gy3<.25) continue;
     var gs=.8+Math.random()*1.1;
     dummy.position.set(gp3[0], gy3-.03, gp3[1]); dummy.scale.set(gs,gs,gs); dummy.rotation.set((Math.random()-.5)*.25, Math.random()*3, (Math.random()-.5)*.25); dummy.updateMatrix();
-    grassIM.setMatrixAt(gp2, dummy.matrix);
     tmpC.copy(gB).lerp(gA, Math.random());
     if(Math.hypot(gp3[0]+450, gp3[1]-30)<255) tmpC.lerp(new THREE.Color(0x86cc62), .35);
-    grassIM.setColorAt(gp2, tmpC);
+    grassRecs.push({m:dummy.matrix.clone(), c:tmpC.clone()});
     gp2++;
   }
-  grassIM.count=gp2; scene.add(grassIM); VEG_DENSITY_IMS.push({im:grassIM, full:gp2});
+  (function(){
+    var cells={};
+    grassRecs.forEach(function(r){
+      var pv=new THREE.Vector3().setFromMatrixPosition(r.m);
+      var key=Math.floor(pv.x/320)+':'+Math.floor(pv.z/320);
+      (cells[key]=cells[key]||[]).push(r);
+    });
+    Object.keys(cells).forEach(function(key){
+      var bucket=cells[key];
+      var im=new THREE.InstancedMesh(vegGrassGeometry(), vegGroundMaterial(), bucket.length);
+      bucket.forEach(function(r, i){ im.setMatrixAt(i, r.m); im.setColorAt(i, r.c); });
+      im.count=bucket.length; im.name='veg-grass';
+      scene.add(im); VEG_DENSITY_IMS.push({im:im, full:bucket.length});
+    });
+  })();
   // Meadow flowers dotted through Greenhollow
   var NF=340;
   var flowerIM=new THREE.InstancedMesh(vegFlowerGeometry(), vegGroundMaterial(), NF); flowerIM.name='veg-flowers-gh';
@@ -6133,7 +6240,14 @@ async function initWorld(){
     });
     lampIM.count=li2; orbIM.count=li2; scene.add(lampIM); scene.add(orbIM);
     // Bushes — soft green mounds scattered on dry wild land
-    var bushIMs=[0,1].map(function(v){ var m=new THREE.InstancedMesh(vegBushGeometry(v), vegGroundMaterial(), 620); m.name='veg-bush-'+v; return m; }); var bushCounts=[0,0];
+    /* V3.2.0 frustum fix: bushes were 2 continent-wide
+       InstancedMeshes — never frustum-culled, same defect class as
+       the rocks. Placements are collected and built per 320-unit
+       cell instead ('veg-bush-<variant>:<cx>:<cz>'; the
+       world-objects 'veg-bush-' prefix swap works unchanged).
+       Each cell IM is registered in VEG_DENSITY_IMS with its own
+       full count, so phone density scaling behaves as before. */
+    var bushRecs=[[],[]];
     var bi2=0, bg2=0, bA=new THREE.Color(0x4d8a44), bB=new THREE.Color(0x2f6b35), tmpB=new THREE.Color();
     while(bi2<620 && bg2<620*24){
       bg2++;
@@ -6141,11 +6255,25 @@ async function initWorld(){
       (window.__bushPts=window.__bushPts||[]).push(bp);
       var bs2=.7+Math.random()*1.2;
       dummy2.position.set(bp[0], groundY(bp[0],bp[1])-.05, bp[1]); dummy2.scale.set(bs2, bs2, bs2); dummy2.rotation.set(0, Math.random()*3, 0); dummy2.updateMatrix();
-      bushIMs[bi2%2].setMatrixAt(bushCounts[bi2%2]++, dummy2.matrix);
-      tmpB.copy(bB).lerp(bA, Math.random()); bushIMs[bi2%2].setColorAt(bushCounts[bi2%2]-1, new THREE.Color(0xffffff).lerp(tmpB,.35));
+      tmpB.copy(bB).lerp(bA, Math.random());
+      bushRecs[bi2%2].push({m:dummy2.matrix.clone(), c:new THREE.Color(0xffffff).lerp(tmpB,.35)});
       bi2++;
     }
-    bushIMs.forEach(function(m,i){ m.count=bushCounts[i]; m.castShadow=true; scene.add(m); VEG_DENSITY_IMS.push({im:m, full:bushCounts[i]}); });
+    bushRecs.forEach(function(recs, v){
+      var cells={};
+      recs.forEach(function(r){
+        var pv=new THREE.Vector3().setFromMatrixPosition(r.m);
+        var key=Math.floor(pv.x/320)+':'+Math.floor(pv.z/320);
+        (cells[key]=cells[key]||[]).push(r);
+      });
+      Object.keys(cells).forEach(function(key){
+        var bucket=cells[key];
+        var m=new THREE.InstancedMesh(vegBushGeometry(v), vegGroundMaterial(), bucket.length);
+        bucket.forEach(function(r, i){ m.setMatrixAt(i, r.m); m.setColorAt(i, r.c); });
+        m.castShadow=true; m.name='veg-bush-'+v+':'+key;
+        scene.add(m); VEG_DENSITY_IMS.push({im:m, full:bucket.length});
+      });
+    });
     // Batch D: painted flower cards + a few leaf cards on the bushes,
     // replacing the pastel-ball flower read (proof §1). Bush points
     // were collected in window.__bushPts in placement order.
@@ -6183,8 +6311,10 @@ async function initWorld(){
       window.__lwCards.leaf+=bLeafN; window.__lwCards.flower+=bFlowerN;
       window.__lwCards.bushes=window.__bushPts.length;
     }
-    // Wildflower meadows continent-wide — region-tinted drifts
-    var wfIM=new THREE.InstancedMesh(vegFlowerGeometry(), vegGroundMaterial(), 1250); wfIM.name='veg-wildflowers';
+    // Wildflower meadows continent-wide — region-tinted drifts.
+    // V3.2.0 frustum fix: built per 320-unit cell (was one
+    // continent-wide IM, ~160k tris, never culled).
+    var wfRecs=[];
     var wi2=0, wg2=0;
     var wfCols=[0xffffff,0xf2c96b,0xc99ae0,0xf29ac0,0xff9a6a,0x9fd8e8].map(function(c){ return new THREE.Color(c); });
     while(wi2<1250 && wg2<1250*24){
@@ -6193,20 +6323,34 @@ async function initWorld(){
       (window.__flowerPts=window.__flowerPts||[]).push(wp2);
       var ws2=.7+Math.random()*1.1;
       dummy2.position.set(wp2[0], groundY(wp2[0],wp2[1])-.02, wp2[1]); dummy2.scale.set(ws2,ws2,ws2); dummy2.rotation.set(0,0,0); dummy2.updateMatrix();
-      wfIM.setMatrixAt(wi2, dummy2.matrix);
       var nr2=REGIONS[0], nd2=1e9;
       REGIONS.forEach(function(rg){ var d2=Math.hypot(wp2[0]-rg.x, wp2[1]-rg.z); if(d2<nd2){ nd2=d2; nr2=rg; } });
-      wfIM.setColorAt(wi2, wfCols[(REGIONS.indexOf(nr2)+wi2)%wfCols.length]);
+      wfRecs.push({m:dummy2.matrix.clone(), c:wfCols[(REGIONS.indexOf(nr2)+wi2)%wfCols.length]});
       wi2++;
     }
-    wfIM.count=wi2; scene.add(wfIM); VEG_DENSITY_IMS.push({im:wfIM, full:wi2});
+    (function(){
+      var cells={};
+      wfRecs.forEach(function(r){
+        var pv=new THREE.Vector3().setFromMatrixPosition(r.m);
+        var key=Math.floor(pv.x/320)+':'+Math.floor(pv.z/320);
+        (cells[key]=cells[key]||[]).push(r);
+      });
+      Object.keys(cells).forEach(function(key){
+        var bucket=cells[key];
+        var im=new THREE.InstancedMesh(vegFlowerGeometry(), vegGroundMaterial(), bucket.length);
+        bucket.forEach(function(r, i){ im.setMatrixAt(i, r.m); im.setColorAt(i, r.c); });
+        im.count=bucket.length; im.name='veg-wildflowers';
+        scene.add(im); VEG_DENSITY_IMS.push({im:im, full:bucket.length});
+      });
+    })();
     window.__flowerCount=340+wi2;
     // Ferns in the damp woods (Greenhollow/Duskmire/Azure shade) and
     // a second, denser grass layer in the meadows — instanced, sway
     // shader, quality-scaled like the rest of the ground vegetation.
     (function(){
-      var fernIM=new THREE.InstancedMesh(vegFernGeometry(), vegGroundMaterial(), 900);
-      fernIM.name='veg-ferns';
+      // V3.2.0 frustum fix: ferns built per 320-unit cell (was one
+      // continent-wide IM, ~40k tris, never culled).
+      var fernRecs=[];
       var fi3=0, fg3=0, fCol=new THREE.Color();
       while(fi3<900 && fg3<900*26){
         fg3++;
@@ -6217,12 +6361,24 @@ async function initWorld(){
         var fs3=.8+Math.random()*1.1;
         dummy2.position.set(fp[0], groundY(fp[0],fp[1])-.03, fp[1]);
         dummy2.scale.set(fs3,fs3,fs3); dummy2.rotation.set(0,Math.random()*3,0); dummy2.updateMatrix();
-        fernIM.setMatrixAt(fi3, dummy2.matrix);
-        fCol.setHSL(.33,.4,.9+Math.random()*.18); fernIM.setColorAt(fi3, fCol);
+        fCol.setHSL(.33,.4,.9+Math.random()*.18);
+        fernRecs.push({m:dummy2.matrix.clone(), c:fCol.clone()});
         fi3++;
       }
-      fernIM.count=fi3; scene.add(fernIM);
-      VEG_DENSITY_IMS.push({im:fernIM, full:fi3});
+      var cells={};
+      fernRecs.forEach(function(r){
+        var pv=new THREE.Vector3().setFromMatrixPosition(r.m);
+        var key=Math.floor(pv.x/320)+':'+Math.floor(pv.z/320);
+        (cells[key]=cells[key]||[]).push(r);
+      });
+      Object.keys(cells).forEach(function(key){
+        var bucket=cells[key];
+        var im=new THREE.InstancedMesh(vegFernGeometry(), vegGroundMaterial(), bucket.length);
+        bucket.forEach(function(r, i){ im.setMatrixAt(i, r.m); im.setColorAt(i, r.c); });
+        im.count=bucket.length; im.name='veg-ferns';
+        scene.add(im);
+        VEG_DENSITY_IMS.push({im:im, full:bucket.length});
+      });
       window.__fernCount=fi3;
     })();
     // Per-region props, each on dry ground near the region heart

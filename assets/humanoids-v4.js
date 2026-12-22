@@ -1092,3 +1092,16 @@ setTimeout(function(){
   loadTemplate('player-girl-meshy');
 }, 600);
 })();
+
+/* V320-OVERRIDES-BEGIN */
+if(window.EoUAssets && EoUAssets.manifest){
+
+  /* V3.2.0 (round 3, KTX2): re-encoded models whose .b64 part count
+     changed vs the counts baked into the manifest definitions above.
+     Generated from the re-encode record — do not hand-edit. */
+  if(EoUAssets.manifest['humanoid-player-boy-meshy']) EoUAssets.manifest['humanoid-player-boy-meshy'].parts = [
+      'assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part1',
+      'assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part2',
+      'assets/models/humanoid-player-boy-meshy-v2624.glb.b64.part3'];
+}
+/* V320-OVERRIDES-END */

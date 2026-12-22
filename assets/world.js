@@ -253,6 +253,7 @@ var __tailorFrame = 0;
        hidden outright; restored within 45, hidden beyond 60.
    Only objects the sweep itself switched are ever restored. */
 var __tailorCasters = {}, __tailorHiddenIMs = {}, __tailorHiddenInteriors = {}, __tailorV = null, __tailorErrs = 0;
+var __tailorSweptOnce = false; // V3.2.1: set when a sweep first completes with the player in the world
 function __tailorCastEligible(o){
   if(o.userData && o.userData.noCast) return false;
   var n = o.name || '';
@@ -299,9 +300,25 @@ function __tailorSweep(){
       else if(!it.group.visible && __tailorHiddenInteriors[ik] && id2 < 45 * 45){ it.group.visible = true; delete __tailorHiddenInteriors[ik]; }
     }
   }
+  __tailorSweptOnce = true;
 }
-if(EOU_PHONE_TAILOR) setInterval(function(){ try { __tailorSweep(); } catch (e) {} }, 2000);
-window.__tailorAudit = function(){ var c = 0, h = 0, on = 0, k; for(k in __tailorCasters){ c++; if(__tailorCasters[k].castShadow) on++; } for(k in __tailorHiddenIMs) h++; return { tailor: EOU_PHONE_TAILOR, managedMeshes: c, castOn: on, hiddenIMs: h, hiddenInteriors: Object.keys(__tailorHiddenInteriors).length, sweepErrs: __tailorErrs }; };
+/* V3.2.1: until the first sweep completes, tick every 250 ms so the
+   born-caster census is cleared as soon as the player exists. In
+   V3.2.0 the first 2 s tick landed late under build/transcode load
+   (the sweep early-returns until playerMesh exists, and each pass
+   traverses ~25k objects), leaving a long pre-sweep window — Phil's
+   phone read cast 12,581 with the full born-caster set still live.
+   After the first completed sweep, settle back to the 2 s cadence. */
+if(EOU_PHONE_TAILOR){
+  var __tailorLastSweep = 0;
+  setInterval(function(){
+    var now = performance.now();
+    if(now - __tailorLastSweep < (__tailorSweptOnce ? 2000 : 250)) return;
+    __tailorLastSweep = now;
+    try { __tailorSweep(); } catch (e) {}
+  }, 250);
+}
+window.__tailorAudit = function(){ var c = 0, h = 0, on = 0, k; for(k in __tailorCasters){ c++; if(__tailorCasters[k].castShadow) on++; } for(k in __tailorHiddenIMs) h++; return { tailor: EOU_PHONE_TAILOR, managedMeshes: c, castOn: on, hiddenIMs: h, hiddenInteriors: Object.keys(__tailorHiddenInteriors).length, sweepErrs: __tailorErrs, sweptOnce: __tailorSweptOnce }; };
 /* V3.1.3 (round 2): on phones the shadow map renders ON DEMAND
    instead of every frame. shadowMap.autoUpdate is switched off
    and needsUpdate is raised when the player has moved more than
@@ -316,6 +333,10 @@ if(EOU_PHONE_TAILOR) setInterval(function(){
   try {
     if(typeof renderer === 'undefined' || !renderer || !renderer.shadowMap || !renderer.shadowMap.enabled) return;
     renderer.shadowMap.autoUpdate = false;
+    /* V3.2.1: hold shadow renders until the first tailor sweep has
+       cleared the born-caster census — otherwise every >3-unit move
+       in the entry window re-renders the full 12k-caster set. */
+    if(!__tailorSweptOnce) return;
     var now = performance.now(), moved = true;
     if(typeof playerMesh !== 'undefined' && playerMesh){
       var sdx = playerMesh.position.x - __tailorShadowX, sdz = playerMesh.position.z - __tailorShadowZ;

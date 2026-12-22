@@ -548,7 +548,13 @@ function loadTemplate(base){
   /* Meshy templates keep their baked texture — never gate them on the
      poster/hard texture fetches (same lesson as the Meshy humanoids). */
   var texLoads = entry.meshy ? [] : ['kinari-poster-'+base,'kinari-hard'].map(loadTexture);
-  return Promise.all([EoUGLB.loadGLB(url, K4_PHONE ? __lodPri(base) : undefined)].concat(texLoads)).then(function(res){
+  /* V3.2.2: pass the priority as a function so the fetch gate and
+     the build queue re-evaluate the species' live nearest-instance
+     distance as the player moves (a static value went stale the
+     moment the player walked toward — or away from — the species).
+     The companion's -999999 still bypasses: sculpt.js evaluates
+     the function once for its bypass test. */
+  return Promise.all([EoUGLB.loadGLB(url, K4_PHONE ? (function(){ return __lodPri(base); }) : undefined)].concat(texLoads)).then(function(res){
     var tpl = res[0];
     if(entry.meshy) tpl.meshy = true;
     tpl.scene.traverse(function(o){
@@ -874,7 +880,10 @@ function __lodSweep(){
     var d2 = __lodDist2(e.group);
     if(!e.swapped){
       if(e.tpl){ if(d2 < 100 * 100) __lodSwap(e); }
-      else if(!e.loading && d2 < 100 * 100 && templates[e.tplKey] !== 'loading' && templates[e.tplKey] !== 'failed') __lodKickLoad(e);
+      /* V3.2.2: load-kick out to the 600 m gate radius (was 100 m)
+         so a species unloaded by the far sweep preloads again on
+         re-approach; loadTemplate's own gate re-checks anchors. */
+      else if(!e.loading && d2 < 600 * 600 && templates[e.tplKey] !== 'loading' && templates[e.tplKey] !== 'failed') __lodKickLoad(e);
     } else if(d2 > 140 * 140) __lodRevert(e);
   }
   /* Template unload, every 5th sweep: a species whose template is

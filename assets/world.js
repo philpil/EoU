@@ -9,6 +9,7 @@ var scene, camera, renderer, clock, animId=null, worldBuilt=false;
 var playerMesh, kinariMesh, npcs=[], gatherNodes=[], shades=[], colliders=[], shardMeshes=[], sanctuaryCrystals=[], wildKinari=[], landmarks=[];
 var keys={}, moveTarget=null, camYaw=Math.PI, camPitch=0.30, camDist=8.5; // V2.6.39: closer, lower follow camera (was pitch 0.42 / dist 13 — Phil: "I feel like a bird following my character")
 var __camAltY=null; // V3.2.5: smoothed balloon-flight follow height (null = on foot)
+var __flightZoomT=0; // V3.2.6: 0..1 eased balloon-flight zoom-out (0 = normal follow distance)
 // ---- Camera auto-follow: swing behind the direction of travel ----
 // When the player walks/runs steadily, camYaw eases toward directly
 // behind the character so the view faces the way they are moving and
@@ -88,6 +89,13 @@ function labelSprite(text, color, scale){
   if(lines.length>1){ g.fillText(lines[0],c.width/2,58); g.fillText(lines[1],c.width/2,58+fontPx+10); }
   else g.fillText(lines[0],c.width/2,60);
   var tex=new THREE.CanvasTexture(c);
+  /* V3.2.6 (external-review item 2c, adopted): label textures
+     carry no mipmaps. updateLabels scales labels UP with
+     distance (factor d/22, clamped), so a label is rarely
+     minified far below 1:1 — the mipmap chain costs +33%
+     storage and a full mip generation on every label upload
+     (~174 sprites) for almost no sampling benefit. */
+  tex.generateMipmaps=false; tex.minFilter=THREE.LinearFilter;
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:tex, transparent:true, depthWrite:false}));
   var s=scale||7;
   var w=Math.min(s*2.3, s*c.width/512), h=w*c.height/c.width;
@@ -4897,6 +4905,13 @@ async function initWorld(){
   sun.position.set(120,180,80);
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
+  /* V3.2.6 (external-review item 2b, adopted as phone tailoring):
+     on phones the 2048x2048 shadow target is ~16.8 MB of GPU
+     residency plus a full caster re-render at that resolution;
+     1024x1024 is ~4.2 MB. Same tailor logic as the existing
+     presets (Performance already disables shadow maps entirely
+     on phones); desktop keeps 2048. */
+  if(EOU_PHONE_TAILOR) sun.shadow.mapSize.set(1024,1024);
   sun.shadow.camera.left=-55; sun.shadow.camera.right=55; sun.shadow.camera.top=55; sun.shadow.camera.bottom=-55; // V2.6.26 P2: tighter box, sharper shadows
   sun.shadow.camera.near=10; sun.shadow.camera.far=420; sun.shadow.bias=-0.0004; sun.shadow.normalBias=0.6; sun.shadow.radius=4;
   scene.add(sun); scene.add(sun.target);
@@ -8927,9 +8942,24 @@ function loop(){
     __camAltY+=(window.__flightCamY-__camAltY)*Math.min(1, dt*2.2);
     __followY=__camAltY;
   } else __camAltY=null;
-  var cx=playerMesh.position.x + Math.sin(camYaw)*Math.cos(camPitch)*camDist;
-  var cz=playerMesh.position.z + Math.cos(camYaw)*Math.cos(camPitch)*camDist;
-  var cy=__followY + 1.8 + Math.sin(camPitch)*camDist;
+  /* V3.2.6: balloon flight — ease the follow distance OUT as well
+     (Phil, 2026-12-22 21:03: wider framing while in the balloon,
+     "see more of the balloon"), easing back to the normal follow
+     distance after landing. __flightZoomT eases 0->1 over ~2.5 s
+     under the flight lock and back 1->0 over ~2.5 s after the
+     lock releases; the effective distance is
+     camDist * (1 + 0.65 * t) — at the default 8.5 m follow that
+     is ~14.0 m in flight, enough to frame balloon + basket +
+     surroundings without becoming a drone shot. camDist itself
+     is never written, so wheel zoom and the arena/interior
+     save-restore systems are untouched, and on foot (t == 0)
+     the distance is exactly camDist, as before. */
+  if(window.__flightLock) __flightZoomT=Math.min(1, __flightZoomT+dt/2.5);
+  else __flightZoomT=Math.max(0, __flightZoomT-dt/2.5);
+  var __distEff=camDist*(1+0.65*__flightZoomT);
+  var cx=playerMesh.position.x + Math.sin(camYaw)*Math.cos(camPitch)*__distEff;
+  var cz=playerMesh.position.z + Math.cos(camYaw)*Math.cos(camPitch)*__distEff;
+  var cy=__followY + 1.8 + Math.sin(camPitch)*__distEff;
   cy=Math.max(cy, groundY(cx, cz)+1.4);
   /* V2.5.5: inside an arena, keep the camera inside the walls so
      the portcullis never fills the view during a battle */

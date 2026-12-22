@@ -596,6 +596,14 @@ var MESHY_APP = {
 function appLum(c){ return 0.299*c.r + 0.587*c.g + 0.114*c.b; }
 function patchMeshyMaterial(mat, app, cal){
   var m = mat.clone();
+  /* V3.2.1: the mask shader below reads vColor, which three only
+     declares when the material has vertexColors=true. The boy's
+     material reached this patch with the flag lost (his in-world
+     program failed to compile — 'vColor: undeclared identifier' —
+     leaving only the dark outline hull visible: the all-black
+     character in V3.2.0). The patch's contract requires the flag,
+     so the patch now guarantees it on its own clone. */
+  m.vertexColors = true;
   var skinBase = new THREE.Color(cal.skinBase), hairBase = new THREE.Color(cal.hairBase), irisBase = new THREE.Color(cal.irisBase);
   var skinT = new THREE.Color(app.skin), hairT = new THREE.Color(app.hairColor), eyeT = new THREE.Color(app.eyeColor);
   function ratio(t, b){ return Math.min(1.7, Math.max(0.3, t / Math.max(b, 0.02))); }

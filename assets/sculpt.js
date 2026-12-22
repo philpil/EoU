@@ -399,7 +399,8 @@ window.Sculpt={
    animation channels (translation/rotation/scale, LINEAR/STEP)
    → THREE.AnimationClip for AnimationMixer.
    Not supported (not needed by our pipeline): morph targets,
-   sparse accessors, Draco/meshopt compression, KHR extensions.
+   sparse accessors, Draco/meshopt compression, KHR extensions
+   other than KHR_texture_basisu (V3.2.0 — see __ktx2Texture).
    ============================================================ */
 var COMP={5120:[Int8Array,1],5121:[Uint8Array,1],5122:[Int16Array,2],5123:[Uint16Array,2],5125:[Uint32Array,4],5126:[Float32Array,4]};
 var NCOMP={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16};
@@ -449,6 +450,11 @@ function __dedupTexture(bytes, mime){
   var key = bytes.length + ':' + (h >>> 0).toString(36) + ':' + (mime || '');
   var hit = __texCache[key];
   if(hit){ __texHits++; return hit; }
+  if(mime === 'image/ktx2'){
+    var kt = __ktx2Texture(bytes);
+    __texCache[key] = kt;
+    return kt;
+  }
   var url = URL.createObjectURL(new Blob([bytes], { type: mime || 'image/png' }));
   var tex = new THREE.Texture();
   tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -471,6 +477,191 @@ function __dedupTexture(bytes, mime){
   return tex;
 }
 window.__texDedupAudit = function(){ var n = 0; for(var k in __texCache) n++; return { uniqueTextures: n, sharedHits: __texHits }; };
+
+/* ============================================================
+   V3.2.0 — KTX2 texture support (KHR_texture_basisu).
+   The Meshy character GLBs (Kinari, players, NPCs) embed KTX2
+   textures instead of JPEG/PNG: ETC1S for Kinari, UASTC for
+   humanoids, both with full mip chains. __dedupTexture routes
+   image/ktx2 payloads here. The Basis transcoder (three r160's
+   vendored basis_transcoder.js + .wasm, shipped as
+   assets/basis_transcoder.js and assets/basis_transcoder.wasm.b64
+   — the repo's text-only push route cannot carry a raw .wasm)
+   transcodes each texture ONCE to the best compressed format the
+   device offers, mirroring three r160 KTX2Loader's priority:
+     UASTC files: ASTC -> BC7 -> ETC2 -> ETC1 -> DXT -> PVRTC
+     ETC1S files: ETC2 -> ETC1 -> BC7 -> DXT -> PVRTC -> ASTC
+   with RGBA32 as the last-resort fallback. On the iPhone that
+   means ASTC for humanoids and ETC2 for Kinari — both 8 bpp, so
+   GPU texture memory is ~4x lower than the old RGBA decode
+   (2048^2 + mips: 22.4 MB -> 5.6 MB; 1024^2 + mips: 5.6 -> 1.4).
+   The texture object is returned immediately (empty, like the
+   Image path before onload) and filled when the transcoder is
+   ready; transcoding itself is synchronous CPU work in the same
+   call that builds the GLB scene, so on phones it rides the
+   round-2 budgeted build queue. Phone texture cap: when
+   EOU_PHONE_TEXCAP applies, top mip levels are skipped so the
+   resident level is <=1024 px, exactly the old decode cap —
+   desktop still gets the full 2048 chain from the same file.
+   If the transcoder cannot load, KTX2 textures stay empty and
+   __ktx2Audit reports state 'failed' — never a silent wrong
+   texture, and PNG/JPEG textures are completely unaffected. */
+var __ktx2 = { state: 0, pending: [], mod: null, caps: null, picks: null,
+               transcoded: 0, failed: 0, cappedTextures: 0 };
+function __ktx2Probe(){
+  var caps = { astc:false, bptc:false, etc2:false, etc1:false, dxt:false, pvrtc:false };
+  try {
+    var cv = document.createElement('canvas');
+    var gl = cv.getContext('webgl2') || cv.getContext('webgl') || cv.getContext('experimental-webgl');
+    if(gl){
+      caps.astc = !!gl.getExtension('WEBGL_compressed_texture_astc');
+      caps.bptc = !!gl.getExtension('EXT_texture_compression_bptc');
+      caps.etc2 = !!gl.getExtension('WEBGL_compressed_texture_etc') ||
+                  (typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext);
+      caps.etc1 = !!gl.getExtension('WEBGL_compressed_texture_etc1');
+      caps.dxt  = !!gl.getExtension('WEBGL_compressed_texture_s3tc');
+      caps.pvrtc = !!gl.getExtension('WEBGL_compressed_texture_pvrtc');
+      var lose = gl.getExtension('WEBGL_lose_context'); if(lose) lose.loseContext();
+    }
+  } catch (e) {}
+  return caps;
+}
+/* transcoder format ids (Basis cTF): ETC1 0, ETC2 1, BC1 2, BC3 3,
+   BC7_M5 7, PVRTC1_4_RGB 8, PVRTC1_4_RGBA 9, ASTC_4x4 10, RGBA32 13 */
+function __ktx2Pick(uastc, alpha, pot, caps){
+  var ASTC = (THREE.RGBA_ASTC_4x4_Format !== undefined) ? THREE.RGBA_ASTC_4x4_Format : 0x93B0;
+  var BC7  = (THREE.RGBA_BPTC_Format !== undefined) ? THREE.RGBA_BPTC_Format : 0x8E8C;
+  var ETC2A = (THREE.RGBA_ETC2_EAC_Format !== undefined) ? THREE.RGBA_ETC2_EAC_Format : 0x9278;
+  var ETC2  = (THREE.RGB_ETC2_Format !== undefined) ? THREE.RGB_ETC2_Format : 0x9274;
+  var ETC1  = (THREE.RGB_ETC1_Format !== undefined) ? THREE.RGB_ETC1_Format : 0x8D64;
+  var DXT5  = (THREE.RGBA_S3TC_DXT5_Format !== undefined) ? THREE.RGBA_S3TC_DXT5_Format : 0x83F2;
+  var DXT1  = (THREE.RGB_S3TC_DXT1_Format !== undefined) ? THREE.RGB_S3TC_DXT1_Format : 0x83F0;
+  var PVRA  = (THREE.RGBA_PVRTC_4BPPV1_Format !== undefined) ? THREE.RGBA_PVRTC_4BPPV1_Format : 0x8C02;
+  var PVR   = (THREE.RGB_PVRTC_4BPPV1_Format !== undefined) ? THREE.RGB_PVRTC_4BPPV1_Format : 0x8C00;
+  /* Basis cTF 1 (ETC2) always produces RGBA EAC data (8 bpp), so it
+     must pair with RGBA_ETC2_EAC_Format even for no-alpha files —
+     pairing it with RGB_ETC2 (4 bpp) made every ETC1S texture upload
+     inconsistent and render black (found in round-3 verification:
+     kinari map declared format 0x9274 with 8bpp data). three's
+     KTX2Loader pairs cTFETC2 with the RGBA format likewise. */
+  var order = uastc
+    ? [ ['astc', 10, ASTC], ['bptc', 7, BC7], ['etc2', 1, ETC2A],
+        ['etc1', 0, ETC1], ['dxt', alpha ? 3 : 2, alpha ? DXT5 : DXT1], ['pvrtc', alpha ? 9 : 8, alpha ? PVRA : PVR] ]
+    : [ ['etc2', 1, ETC2A], ['etc1', 0, ETC1], ['bptc', 7, BC7],
+        ['dxt', alpha ? 3 : 2, alpha ? DXT5 : DXT1], ['pvrtc', alpha ? 9 : 8, alpha ? PVRA : PVR], ['astc', 10, ASTC] ];
+  for(var i = 0; i < order.length; i++){
+    var o = order[i];
+    if(!caps[o[0]]) continue;
+    if(o[0] === 'etc1' && alpha) continue;      // ETC1 has no alpha
+    if(o[0] === 'pvrtc' && !pot) continue;      // PVRTC needs power-of-two
+    return { tf: o[1], format: o[2], via: o[0] };
+  }
+  return { tf: 13, format: THREE.RGBAFormat, via: 'rgba32' };
+}
+function __ktx2Ensure(cb){
+  if(__ktx2.state === 2){ cb(__ktx2.mod); return; }
+  if(__ktx2.state === -1){ cb(null); return; }
+  __ktx2.pending.push(cb);
+  if(__ktx2.state === 1) return;
+  __ktx2.state = 1;
+  __ktx2.caps = __ktx2Probe();
+  function fail(err){
+    __ktx2.state = -1;
+    if(window.console) console.warn('[KTX2] Basis transcoder unavailable (' + (err && err.message || err) + ') — KTX2 textures will not load.');
+    var p = __ktx2.pending; __ktx2.pending = [];
+    p.forEach(function(f){ try { f(null); } catch (e) {} });
+  }
+  var wasmP = fetch('assets/basis_transcoder.wasm.b64?v=3200').then(function(r){
+    if(!r.ok) throw new Error('HTTP ' + r.status + ' for basis_transcoder.wasm.b64');
+    return r.text();
+  }).then(function(t){ return b64ToBuffer(t); });
+  var jsP = new Promise(function(res, rej){
+    var s = document.createElement('script');
+    s.src = 'assets/basis_transcoder.js?v=3200';
+    s.onload = function(){ res(); };
+    s.onerror = function(){ rej(new Error('basis_transcoder.js failed to load')); };
+    document.head.appendChild(s);
+  });
+  Promise.all([wasmP, jsP]).then(function(res){
+    if(typeof window.BASIS !== 'function') throw new Error('BASIS factory missing');
+    var mod = { wasmBinary: res[0], onRuntimeInitialized: function(){
+      try {
+        mod.initializeBasis();
+        if(!mod.KTX2File) throw new Error('KTX2File missing from transcoder');
+        __ktx2.mod = mod; __ktx2.state = 2;
+        var p = __ktx2.pending; __ktx2.pending = [];
+        p.forEach(function(f){ try { f(mod); } catch (e) {} });
+      } catch (e) { fail(e); }
+    } };
+    var bp = window.BASIS(mod);
+    if(bp && bp.catch) bp.catch(function(){});
+    setTimeout(function(){ if(__ktx2.state === 1) fail(new Error('transcoder init timed out')); }, 30000);
+  }).catch(fail);
+}
+function __ktx2Fill(tex, bytes, mod){
+  var f = new mod.KTX2File(new Uint8Array(bytes)); // copy: bytes is a view into the GLB BIN chunk
+  try {
+    if(!f.isValid()) throw new Error('invalid KTX2 payload');
+    var W = f.getWidth(), H = f.getHeight(), levels = f.getLevels();
+    if(!W || !H || !levels) throw new Error('empty KTX2');
+    var alpha = !!f.getHasAlpha(), uastc = !!f.isUASTC();
+    var pot = ((W & (W - 1)) === 0) && ((H & (H - 1)) === 0);
+    var pick = __ktx2Pick(uastc, alpha, pot, __ktx2.caps);
+    var start = 0;
+    if(EOU_PHONE_TEXCAP){
+      while(start < levels - 1 && (Math.max(W >> start, 1) > 1024 || Math.max(H >> start, 1) > 1024)) start++;
+      if(start > 0) __ktx2.cappedTextures++;
+    }
+    if(!f.startTranscoding()) throw new Error('startTranscoding failed');
+    var mipmaps = [], w0 = W >> start, h0 = H >> start;
+    for(var lv = start; lv < levels; lv++){
+      var info = f.getImageLevelInfo(lv, 0, 0);
+      var size = f.getImageTranscodedSizeInBytes(lv, 0, 0, pick.tf);
+      var dst = new Uint8Array(size);
+      if(!f.transcodeImage(dst, lv, 0, 0, pick.tf, 0, -1, -1)) throw new Error('transcodeImage failed at level ' + lv);
+      mipmaps.push({ data: dst, width: (levels > 1 ? info.origWidth : info.width), height: (levels > 1 ? info.origHeight : info.height) });
+    }
+    tex.format = pick.format;
+    if(pick.via === 'rgba32'){
+      tex.image = { data: mipmaps[0].data, width: mipmaps[0].width, height: mipmaps[0].height };
+      tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+    } else {
+      tex.image = { width: mipmaps[0].width, height: mipmaps[0].height };
+      tex.mipmaps = mipmaps;
+    }
+    tex.needsUpdate = true;
+    __ktx2.transcoded++;
+  } finally {
+    try { f.close(); f.delete(); } catch (e) {}
+  }
+}
+function __ktx2Texture(bytes){
+  if(!__ktx2.caps) __ktx2.caps = __ktx2Probe();
+  var anyCompressed = __ktx2.caps.astc || __ktx2.caps.bptc || __ktx2.caps.etc2 || __ktx2.caps.etc1 || __ktx2.caps.dxt || __ktx2.caps.pvrtc;
+  var rgbaOnly = !anyCompressed;
+  var tex;
+  if(rgbaOnly){
+    tex = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+  } else {
+    tex = new THREE.CompressedTexture([], 1, 1,
+      (THREE.RGBA_ASTC_4x4_Format !== undefined) ? THREE.RGBA_ASTC_4x4_Format : 0x93B0, THREE.UnsignedByteType);
+    tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = false;
+  }
+  tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter;
+  __ktx2Ensure(function(mod){
+    if(!mod){ __ktx2.failed++; return; }
+    try { __ktx2Fill(tex, bytes, mod); }
+    catch (e) { __ktx2.failed++; if(window.console) console.warn('[KTX2] transcode failed: ' + (e && e.message)); }
+  });
+  return tex;
+}
+window.__ktx2Audit = function(){
+  return { state: __ktx2.state === 2 ? 'ready' : (__ktx2.state === -1 ? 'failed' : (__ktx2.state === 1 ? 'loading' : 'idle')),
+           caps: __ktx2.caps, transcoded: __ktx2.transcoded, failed: __ktx2.failed,
+           cappedTextures: __ktx2.cappedTextures, pending: __ktx2.pending.length };
+};
 
 function buildGLBScene(parsed, baseUrl){
   var gltf=parsed.json, bin=parsed.bin;
@@ -689,10 +880,57 @@ function fetchAssetParts(urls){
    stall waiting for a frame that never comes.
    Desktop/iPad: EOU_PHONE_Q is false and loadGLB is the original
    direct path, byte for byte in behaviour.
+
+   V3.1.4 FAIL-OPEN REPAIR (phones). V3.1.3 shipped with NO Meshy
+   swap ever landing on a real phone (Phil's playtest: companion,
+   player and every walked-up-to Kinari/NPC stayed procedural;
+   panel skin count 0). Two defects, both in this file:
+   (1) ROOT CAUSE — __fetchRaw re-used the single-file type test
+       /\.b64($|\?)/ to decide text vs binary for CHUNKED parts.
+       A part URL ends in .b64.partN, so the test failed, parts
+       were read as ArrayBuffers, the join kept only part 1's raw
+       base64 bytes, and parseGLB threw 'not a GLB (bad magic)'.
+       Every chunked template — all 168 Meshy Kinari, every Meshy
+       NPC and both player models — failed permanently, while
+       single-file assets (world objects, props) loaded normally.
+       Parts are now ALWAYS read as base64 text (the
+       fetchAssetParts contract).
+   (2) NO FAIL-OPEN — the build queue's 2.5 s staleness escape
+       only covers jobs that already reached the build phase, and
+       the fetch gate had no deadline at all: one wedged fetch
+       could hold a gate slot (and every load behind it) forever.
+       Now: player variants and the companion species BYPASS the
+       queue entirely (pri <= -999999, the values the character
+       loaders already pass); any build job older than a 4 s hard
+       deadline runs immediately, budget or no budget; a fetch
+       waiting >10 s for a gate slot proceeds without one; a fetch
+       holding a slot >45 s frees the slot; and if the queue
+       machinery itself throws, a circuit breaker drains the queue
+       and routes every later load direct. The queue may DELAY a
+       swap; it must never be ABLE to prevent one.
    ============================================================ */
 var __pq = [], __pqRunning = false, __pqLastTick = 0, __pqWatch = null, __pqBuilt = 0;
 var __fetchInFlight = 0, __fetchWaiters = [];
+var __pqBroken = false, __pqBypassed = 0, __fetchOverflow = 0;
+var PQ_DEADLINE_MS = 4000;   /* hard deadline for build jobs */
+var FETCH_WAIT_MS = 10000;   /* gate-wait deadline, then proceed slotless */
+var FETCH_SLOT_MS = 45000;   /* slot-holding deadline, then free the slot */
+function __pqRunJob(job){
+  try { job.res(job.run()); } catch (e) { job.rej(e); }
+  __pqBuilt++;
+}
+function __pqDrainDirect(){
+  var jobs = __pq; __pq = [];
+  __pqRunning = false;
+  jobs.forEach(function(job){
+    setTimeout(function(){ __pqRunJob(job); }, 0);
+  });
+}
 function __pqEnqueue(run, pri){
+  if(__pqBroken){
+    __pqBypassed++;
+    return Promise.resolve().then(run);
+  }
   return new Promise(function(res, rej){
     __pq.push({ run: run, pri: (typeof pri === 'number' ? pri : 1e9), res: res, rej: rej, enq: performance.now() });
     __pqKick();
@@ -711,56 +949,107 @@ function __pqKick(){
 }
 function __pqTick(ts){
   __pqLastTick = performance.now();
-  if(!__pq.length){ __pqRunning = false; return; }
-  var best = 0;
-  for(var i = 1; i < __pq.length; i++) if(__pq[i].pri < __pq[best].pri) best = i;
-  /* Headroom rule: build only when the frame callback fired within
-     ~5 ms of the frame start. Staleness escape: a job that has
-     waited >2.5 s builds anyway — under sustained saturation the
-     queue must still drain (slowly), never starve. */
-  if(performance.now() - ts <= 5 || performance.now() - __pq[best].enq > 2500){
-    var job = __pq.splice(best, 1)[0];
-    try { job.res(job.run()); } catch (e) { job.rej(e); }
-    __pqBuilt++;
+  try {
+    if(__pqBroken){ __pqDrainDirect(); return; }
+    if(!__pq.length){ __pqRunning = false; return; }
+    var now = performance.now();
+    var best = 0, oldest = 0;
+    for(var i = 1; i < __pq.length; i++){
+      if(__pq[i].pri < __pq[best].pri) best = i;
+      if(__pq[i].enq < __pq[oldest].enq) oldest = i;
+    }
+    /* FAIL-OPEN hard deadline: once the OLDEST queued job has waited
+       past PQ_DEADLINE_MS it builds immediately — headroom, budget
+       and priority no longer apply to it. Otherwise the headroom
+       rule applies, with the original 2.5 s staleness escape for
+       the highest-priority job. */
+    if(now - __pq[oldest].enq > PQ_DEADLINE_MS){
+      __pqRunJob(__pq.splice(oldest, 1)[0]);
+    } else if(now - ts <= 5 || now - __pq[best].enq > 2500){
+      __pqRunJob(__pq.splice(best, 1)[0]);
+    }
+    if(__pq.length) requestAnimationFrame(__pqTick);
+    else __pqRunning = false;
+  } catch (e) {
+    /* Circuit breaker: any fault in the queue machinery opens it
+       permanently for the session — drain what is queued direct
+       and let loadGLB/__pqEnqueue route everything else direct. */
+    __pqBroken = true;
+    __pqDrainDirect();
   }
-  if(__pq.length) requestAnimationFrame(__pqTick);
-  else __pqRunning = false;
 }
 function __fetchGate(){
   return new Promise(function(res){
-    if(__fetchInFlight < 3){ __fetchInFlight++; res(); }
-    else __fetchWaiters.push(res);
+    if(__fetchInFlight < 3){ __fetchInFlight++; res(false); return; }
+    var w = { res: res, settled: false, timer: null };
+    w.timer = setTimeout(function(){
+      if(w.settled) return;
+      w.settled = true;
+      __fetchOverflow++;
+      res(true); /* waited past the deadline: proceed without a slot */
+    }, FETCH_WAIT_MS);
+    __fetchWaiters.push(w);
   });
 }
 function __fetchRelease(){
-  var w = __fetchWaiters.shift();
-  if(w) w(); else __fetchInFlight--;
+  while(__fetchWaiters.length){
+    var w = __fetchWaiters.shift();
+    if(w.settled) continue;
+    w.settled = true;
+    clearTimeout(w.timer);
+    w.res(false); /* slot handed over; in-flight count unchanged */
+    return;
+  }
+  __fetchInFlight--;
 }
 function __fetchRaw(url){
-  return __fetchGate().then(function(){
-    var one = function(u){
+  return __fetchGate().then(function(overflow){
+    var freed = false;
+    function freeSlot(){
+      if(freed) return; freed = true;
+      if(!overflow) __fetchRelease();
+    }
+    /* A fetch that holds its slot past FETCH_SLOT_MS frees the
+       slot anyway; the fetch itself still delivers to its caller
+       whenever it lands. The gate can therefore never wedge. */
+    var slotTimer = setTimeout(freeSlot, FETCH_SLOT_MS);
+    function done(v){ clearTimeout(slotTimer); freeSlot(); return v; }
+    function fail(e){ clearTimeout(slotTimer); freeSlot(); throw e; }
+    var one = function(u, asText){
       return fetch(u).then(function(r){
         if(!r.ok) throw new Error('HTTP ' + r.status + ' for ' + u);
-        return /\.b64($|\?)/.test(u) ? r.text() : r.arrayBuffer();
+        return asText ? r.text() : r.arrayBuffer();
       });
     };
+    /* Chunked parts are ALWAYS base64 text (the fetchAssetParts
+       contract) — V3.1.4 root-cause fix; see the header note. */
     if(Array.isArray(url))
-      return Promise.all(url.map(one)).then(function(parts){
-        return (typeof parts[0] === 'string') ? { text: parts.join('') } : { buf: parts[0] };
-      });
-    return one(url).then(function(v){ return (typeof v === 'string') ? { text: v } : { buf: v }; });
-  }).then(function(v){ __fetchRelease(); return v; },
-          function(e){ __fetchRelease(); throw e; });
+      return Promise.all(url.map(function(u){ return one(u, true); })).then(function(parts){
+        return { text: parts.join('') };
+      }).then(done, fail);
+    return one(url, /\.b64(\.part\d+)?($|\?)/.test(url)).then(function(v){
+      return (typeof v === 'string') ? { text: v } : { buf: v };
+    }).then(done, fail);
+  });
 }
 window.__glbQueueAudit = function(){
-  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight };
+  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow };
 };
+function __directLoadGLB(url){
+  var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
+  return p.then(function(buf){
+    return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
+  });
+}
 function loadGLB(url, pri){
-  if(!EOU_PHONE_Q){
-    var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
-    return p.then(function(buf){
-      return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
-    });
+  /* Player variants (pri -1000000, passed by humanoids-v4) and the
+     companion species (pri -999999, passed by kinari-v4's __lodPri)
+     BYPASS the queue on phones too: the two models that must never
+     wait take the original direct path, whatever the queue or gate
+     state. A broken queue routes everything direct the same way. */
+  if(!EOU_PHONE_Q || __pqBroken || (typeof pri === 'number' && pri <= -999999)){
+    if(EOU_PHONE_Q) __pqBypassed++;
+    return __directLoadGLB(url);
   }
   var base = Array.isArray(url) ? url[0] : url;
   return __fetchRaw(url).then(function(raw){

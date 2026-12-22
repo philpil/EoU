@@ -915,9 +915,49 @@ var __pqBroken = false, __pqBypassed = 0, __fetchOverflow = 0;
 var PQ_DEADLINE_MS = 4000;   /* hard deadline for build jobs */
 var FETCH_WAIT_MS = 10000;   /* gate-wait deadline, then proceed slotless */
 var FETCH_SLOT_MS = 45000;   /* slot-holding deadline, then free the slot */
+/* ============================================================
+   V3.2.2 — distance-prioritised fetching + build backpressure.
+   V3.2.1 evidence (Phil's playtest + harness): encounter swaps
+   starved while the open world ran fine, and Crosshaven entry
+   crashed. Two structural causes in this file:
+   (1) The fetch gate was FIFO and priority-blind: priority only
+       ordered the BUILD phase, after the download. NPC variants
+       (the largest payloads in the game, ~10 MB each) were
+       requested in world-build order at the lowest build
+       priority, so the model of the character in front of the
+       player downloaded behind the whole world.
+   (2) No backpressure: the gate's 10 s slotless escape let
+       fetches run arbitrarily far ahead of the 1-per-frame build
+       queue (harness audit counted 116 escapes in one session),
+       and every fetched job holds its raw base64 payload in
+       memory until its build runs. At a dense load point the
+       payloads pile up faster than builds drain — resident
+       memory spikes exactly where the content is densest.
+   Now: priorities may be FUNCTIONS returning the current value
+   (the character loaders pass live player distance), the fetch
+   gate grants its 3 slots to the lowest-priority-value waiters,
+   and a slot is only granted while fewer than FETCH_BUILD_CAP
+   builds are queued, so at most ~9 raw payloads are ever held.
+   The anti-wedge escapes remain: a waiter whose build queue is
+   short still proceeds slotless after FETCH_WAIT_MS, and builds
+   cannot stall permanently (deadline + watchdog + circuit
+   breaker above), so a saturated queue always drains and the
+   gate always re-opens. The queue may DELAY a swap; it must
+   never be ABLE to prevent one — that rule is unchanged.
+   ============================================================ */
+var FETCH_BUILD_CAP = 6;   /* max queued builds before fetches pause */
+function __pvOf(holder){
+  var now = performance.now();
+  if(holder._pvAt && now - holder._pvAt < 500) return holder._pv;
+  var p = holder.pri;
+  var v = (typeof p === 'function') ? p() : (typeof p === 'number' ? p : 1e9);
+  holder._pv = v; holder._pvAt = now;
+  return v;
+}
 function __pqRunJob(job){
   try { job.res(job.run()); } catch (e) { job.rej(e); }
   __pqBuilt++;
+  __fetchGrantScan();
 }
 function __pqDrainDirect(){
   var jobs = __pq; __pq = [];
@@ -953,9 +993,10 @@ function __pqTick(ts){
     if(__pqBroken){ __pqDrainDirect(); return; }
     if(!__pq.length){ __pqRunning = false; return; }
     var now = performance.now();
-    var best = 0, oldest = 0;
+    var best = 0, oldest = 0, bestPv = __pvOf(__pq[0]);
     for(var i = 1; i < __pq.length; i++){
-      if(__pq[i].pri < __pq[best].pri) best = i;
+      var pv = __pvOf(__pq[i]);
+      if(pv < bestPv){ best = i; bestPv = pv; }
       if(__pq[i].enq < __pq[oldest].enq) oldest = i;
     }
     /* FAIL-OPEN hard deadline: once the OLDEST queued job has waited
@@ -978,32 +1019,57 @@ function __pqTick(ts){
     __pqDrainDirect();
   }
 }
-function __fetchGate(){
+function __fetchGrantScan(){
+  /* V3.2.2: grant free slots to the lowest-priority-value waiters
+     (nearest models first), but only while the build queue is
+     short — fetched payloads are held raw in memory until built,
+     so fetches must not run ahead of the builders. Runs on every
+     gate enqueue, fetch release and build completion. */
+  while(__fetchInFlight < 3 && __pq.length < FETCH_BUILD_CAP){
+    var best = null;
+    for(var i = 0; i < __fetchWaiters.length; i++){
+      var w = __fetchWaiters[i];
+      if(w.settled) continue;
+      if(!best || __pvOf(w) < __pvOf(best)) best = w;
+    }
+    if(!best) return;
+    best.settled = true;
+    clearTimeout(best.timer);
+    __fetchWaiters.splice(__fetchWaiters.indexOf(best), 1);
+    __fetchInFlight++;
+    best.res(false);
+  }
+}
+function __fetchGate(pri){
   return new Promise(function(res){
-    if(__fetchInFlight < 3){ __fetchInFlight++; res(false); return; }
-    var w = { res: res, settled: false, timer: null };
-    w.timer = setTimeout(function(){
-      if(w.settled) return;
-      w.settled = true;
-      __fetchOverflow++;
-      res(true); /* waited past the deadline: proceed without a slot */
-    }, FETCH_WAIT_MS);
+    var w = { res: res, settled: false, timer: null, pri: pri, enq: performance.now() };
     __fetchWaiters.push(w);
+    __fetchGrantScan();
+    if(w.settled) return;
+    w.timer = setTimeout(function escape(){
+      if(w.settled) return;
+      if(__pq.length < FETCH_BUILD_CAP){
+        w.settled = true;
+        __fetchWaiters.splice(__fetchWaiters.indexOf(w), 1);
+        __fetchOverflow++;
+        res(true); /* waited past the deadline: proceed without a slot */
+      } else {
+        /* Build queue saturated: a slotless fetch would only add
+           another raw payload to the pile. Re-arm instead — the
+           grant scan runs on every build completion and builds
+           cannot stall permanently, so this waiter is guaranteed
+           a grant or a short-queue escape later. */
+        w.timer = setTimeout(escape, FETCH_WAIT_MS);
+      }
+    }, FETCH_WAIT_MS);
   });
 }
 function __fetchRelease(){
-  while(__fetchWaiters.length){
-    var w = __fetchWaiters.shift();
-    if(w.settled) continue;
-    w.settled = true;
-    clearTimeout(w.timer);
-    w.res(false); /* slot handed over; in-flight count unchanged */
-    return;
-  }
   __fetchInFlight--;
+  __fetchGrantScan();
 }
-function __fetchRaw(url){
-  return __fetchGate().then(function(overflow){
+function __fetchRaw(url, pri){
+  return __fetchGate(pri).then(function(overflow){
     var freed = false;
     function freeSlot(){
       if(freed) return; freed = true;
@@ -1033,7 +1099,7 @@ function __fetchRaw(url){
   });
 }
 window.__glbQueueAudit = function(){
-  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow };
+  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow };
 };
 function __directLoadGLB(url){
   var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
@@ -1046,13 +1112,18 @@ function loadGLB(url, pri){
      companion species (pri -999999, passed by kinari-v4's __lodPri)
      BYPASS the queue on phones too: the two models that must never
      wait take the original direct path, whatever the queue or gate
-     state. A broken queue routes everything direct the same way. */
-  if(!EOU_PHONE_Q || __pqBroken || (typeof pri === 'number' && pri <= -999999)){
+     state. A broken queue routes everything direct the same way.
+     V3.2.2: pri may be a function returning the current priority
+     (live distance) — it is evaluated once here for the bypass
+     test and then re-evaluated by the gate and the build queue
+     as the player moves. */
+  var pv = (typeof pri === 'function') ? pri() : pri;
+  if(!EOU_PHONE_Q || __pqBroken || (typeof pv === 'number' && pv <= -999999)){
     if(EOU_PHONE_Q) __pqBypassed++;
     return __directLoadGLB(url);
   }
   var base = Array.isArray(url) ? url[0] : url;
-  return __fetchRaw(url).then(function(raw){
+  return __fetchRaw(url, pri).then(function(raw){
     return __pqEnqueue(function(){
       var buf = (raw.text !== undefined) ? b64ToBuffer(raw.text) : raw.buf;
       return buildGLBScene(parseGLB(buf), base);

@@ -139,7 +139,7 @@ function takeSample(){
   var kx = call(function(){ return window.__ktx2Audit(); });
   if(kx) s.ktx2 = { state: kx.state, transcoded: kx.transcoded, failed: kx.failed, pending: kx.pending, capped: kx.cappedTextures };
   var q = call(function(){ return window.__glbQueueAudit(); });
-  if(q) s.queue = { queued: q.queued, fetchInFlight: q.fetchInFlight, fetchWaiters: q.fetchWaiters, fetchOverflow: q.fetchOverflow, broken: !!q.queueBroken };
+  if(q) s.queue = { queued: q.queued, fetchInFlight: q.fetchInFlight, fetchWaiters: q.fetchWaiters, fetchOverflow: q.fetchOverflow, broken: !!q.queueBroken, gov: q.gov || null };
   var kin = call(function(){ return window.__v4KinariAudit(); });
   var kinLod = call(function(){ return window.__v4KinariLodAudit(); });
   if(kin){
@@ -210,6 +210,7 @@ function fmtSample(s){
   if(s.tailor) parts.push('tailor castOn ' + n(s.tailor.castOn) + ' managed ' + n(s.tailor.managed) + ' swept ' + (s.tailor.sweptOnce ? 'yes' : 'no'));
   if(s.ktx2) parts.push('ktx2 ' + n(s.ktx2.state) + ' transcoded ' + n(s.ktx2.transcoded) + ' failed ' + n(s.ktx2.failed) + ' pending ' + n(s.ktx2.pending) + ' capped ' + n(s.ktx2.capped));
   if(s.queue) parts.push('queue queued ' + n(s.queue.queued) + ' fetchInFlight ' + n(s.queue.fetchInFlight) + ' waiters ' + n(s.queue.fetchWaiters) + ' overflow ' + n(s.queue.fetchOverflow) + (s.queue.broken ? ' BROKEN' : ''));
+  if(s.queue && s.queue.gov) parts.push('gov tex ' + n(s.queue.gov.totalMB) + '/' + n(s.queue.gov.ceilTotalMB) + 'MB tpl ' + n(s.queue.gov.tplMB) + '/' + n(s.queue.gov.ceilTplMB) + ' scen ' + n(s.queue.gov.sceneryMB) + '/' + n(s.queue.gov.ceilSceneryMB) + ' gated ' + n(s.queue.gov.gatedWaits) + ' evict ' + n(s.queue.gov.evictions) + ' rel ' + n(s.queue.gov.releasedMB) + 'MB');
   if(s.kin) parts.push('kinari loaded ' + n(s.kin.loaded) + ' failed ' + n(s.kin.failed) + ' swapped ' + n(s.kin.swapped) + '/' + n(s.kin.instances));
   if(s.hum) parts.push('npc loaded ' + n(s.hum.loaded) + ' failed ' + n(s.hum.failed) + ' swapped ' + n(s.hum.swapped) + '/' + n(s.hum.instances));
   if(s.lastTpl) parts.push('last template ' + s.lastTpl);
@@ -249,6 +250,7 @@ function showPanel(){
           '  tex ' + (s.tex == null ? '–' : s.tex) + '  skin ' + (s.skin == null ? '–' : s.skin) +
           '  cast ' + (s.cast == null ? '–' : s.cast) +
           (s.queue ? '  q+' + s.queue.queued + '/w' + s.queue.fetchWaiters + '/ov' + s.queue.fetchOverflow : '') +
+          (s.queue && s.queue.gov ? '  gov' + s.queue.gov.totalMB + 'MB' : '') +
           (s.lastTpl ? '  ' + s.lastTpl : ''));
       }
     }

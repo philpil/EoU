@@ -489,6 +489,10 @@ window.__flightLock = false;
    2026-12-22). The camera now eases toward this value while
    __flightLock is set and settles back on landing. */
 window.__flightCamY = null;
+/* V3.2.6: destination + progress for the texture pre-warmer
+   (sculpt.js __upWarmTick): {x, z, p} while a flight is active,
+   null otherwise. Published every flyTick, cleared on finish. */
+window.__flightDest = null;
 
 var SLOT_PLAYER = [0.75, 0.55], SLOT_KEEPER = [-0.85, 0.60], SLOT_KINARI = [-0.10, -1.15];
 
@@ -590,6 +594,10 @@ function flyTick(dt){
   var p=clamp01(F.flyT/F.dur);
   var s=p*p*p*(p*(p*6-15)+10);   // smootherstep: gentle accel + decel
   var bx=lerp(F.x1, F.x2, s), bz=lerp(F.z1, F.z2, s);
+  /* V3.2.6: destination pre-warm focus (see __flightDest above);
+     p is the positional (smootherstep) progress, so the boost
+     window is the actual descent half of the route. */
+  window.__flightDest={ x:F.x2, z:F.z2, p:s };
   var prof=profileAt(F, p);
   var prevY=F.basketY;
   F.basketY += (prof-F.basketY)*Math.min(1, dt*1.6);
@@ -650,6 +658,7 @@ function finishFlight(){
   F.keeperNpc.x=F.to.keeperWorld[0]; F.keeperNpc.z=F.to.keeperWorld[2];
   window.__flightLock=false;
   window.__flightCamY=null;
+  window.__flightDest=null;
   if(lampLight){ lampLight.distance=17; lampLight.intensity=0; lampLight.userData.dockId=null; }
   var cb=F.onArrive;
   flight=null;

@@ -444,15 +444,193 @@ try { EOU_PHONE_TEXCAP = ('ontouchstart' in window) && Math.min(window.screen.wi
 var EOU_PHONE_Q = false;
 try { EOU_PHONE_Q = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
 var __texCache = {}, __texHits = 0;
+/* ============================================================
+   V3.2.4 — phone texture governor (Phil's direction, 2026-12-22:
+   "stagger the texture loading with a ceiling"). Two recorder
+   catches on live V3.2.3 died at tex 168 and tex 179 resident
+   textures, ~1–1.5 min after entering a dense area, with the
+   queue empty, no context loss, casters exonerated (495 vs 6).
+   The streamed GLB texture set is a one-way ratchet: loads are
+   distance-gated but residency is not — template unload requires
+   no instance within 800 m, which at a town spawn (and between
+   the closely-spaced regions) is never true, and the dedup cache
+   below was never evicted, so even disposed templates kept their
+   CPU-side texture data for the session.
+   This governor, PHONES ONLY (EOU_PHONE_Q; desktop untouched):
+   (1) ACCOUNTING — every texture created by a GLB build is
+       attributed to that build's URL (builds are bracketed in
+       __govBuild) with its real decoded byte size, noted by the
+       KTX2 fill / raster onload hooks. Player + companion builds
+       are attributed as 'exempt' (counted in the total, never
+       gated or evicted — Phil's rule).
+   (2) CEILING — character-template textures (kinari/humanoid
+       GLBs, the evictable class) are capped at GOV_CEIL_TPL,
+       scenery/building GLB textures at GOV_CEIL_SCENERY, and all
+       GLB textures together at GOV_CEIL_TOTAL. A queued build
+       that would cross its ceiling WAITS (its procedural
+       fallback stays on screen — fallback-first preserved) while
+       the governor asks the character loaders to evict their
+       farthest resident templates (real disposal via their own
+       unload paths + cache release here). Fail-open: a build
+       gated longer than GOV_GATE_DEADLINE_MS runs anyway — the
+       queue may delay a swap, never prevent one.
+   (3) STAGGER — once resident GLB texture bytes pass
+       GOV_SOFT_FLOOR, new texture bytes are paced to
+       GOV_WINDOW_BYTES per GOV_WINDOW_MS: entering a dense area
+       spreads the transcode/upload pile-in over time instead of
+       landing it in ~20 s.
+   Byte basis (offline inventory of all 354 GLBs, phone rules):
+   a Kinari texture is 1.33 MB (2048² KTX2 capped to 1024), an NPC
+   template's bound texture 1.33 MB (plus ~2.7 MB unbound KTX2
+   data retained CPU-side), a building's raster textures average
+   ~3.3 MB/file at the 1024 cap. The death-zone totals are
+   estimated in fix-v324/REPORT.md. CALIBRATION (harness-measured,
+   see REPORT.md): the scenery/building GLB textures loaded by
+   world build are a fixed BASELINE of ~175 MB by this accounting
+   — they are inside the phone's opening tex count, not part of
+   the death-window climb — so scenery and total get high
+   runaway-brake ceilings only. The operative ceiling is on the
+   character-template class: the one class that streams, grows
+   one-way during the death window and can be evicted. */
+var GOV = {
+  on: EOU_PHONE_Q, /* phones only; every hook below no-ops when false */
+  CEIL_TPL: 24 * 1048576, CEIL_SCENERY: 224 * 1048576, CEIL_TOTAL: 256 * 1048576,
+  SOFT_FLOOR: 16 * 1048576, WINDOW_MS: 2000, WINDOW_BYTES: 6 * 1048576,
+  GATE_DEADLINE_MS: 25000,
+  owners: {}, keyOwners: {}, texBytes: {}, keyCls: {},
+  totalBytes: 0, tplBytes: 0, sceneryBytes: 0,
+  recent: [], evictors: [], cur: null,
+  stats: { gatedTicks: 0, gateWaits: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0 }
+};
+var __govTexKey = new WeakMap();
+function __govClsOf(url, exempt){
+  if(exempt) return 'exempt';
+  return (url && (url.indexOf('kinari-') >= 0 || url.indexOf('humanoid-') >= 0)) ? 'tpl' : 'scenery';
+}
+function __govNoteTex(tex, bytes){
+  if(!GOV.on || !tex || !(bytes > 0)) return;
+  var key = __govTexKey.get(tex);
+  if(!key || GOV.texBytes[key] !== undefined) return;
+  GOV.texBytes[key] = bytes;
+  var cls = GOV.keyCls[key] || 'scenery';
+  GOV.totalBytes += bytes;
+  if(cls === 'tpl') GOV.tplBytes += bytes; else if(cls === 'scenery') GOV.sceneryBytes += bytes;
+  GOV.recent.push([performance.now(), bytes]);
+}
+function __govRegisterTex(tex, key){
+  if(!GOV.on) return;
+  __govTexKey.set(tex, key);
+  var cur = GOV.cur;
+  if(cur){
+    (GOV.keyOwners[key] = GOV.keyOwners[key] || {})[cur.url] = true;
+    var ow = GOV.owners[cur.url] || (GOV.owners[cur.url] = { keys: {}, cls: cur.cls, exempt: cur.exempt });
+    ow.keys[key] = true;
+    if(GOV.keyCls[key] === undefined) GOV.keyCls[key] = cur.cls;
+  }
+}
+function __govBuild(url, priFn, exempt, fn){
+  if(!GOV.on) return fn();
+  var prev = GOV.cur;
+  GOV.cur = { url: url || '(unknown)', cls: __govClsOf(url, exempt), exempt: !!exempt };
+  try { return fn(); } finally { GOV.cur = prev; }
+}
+function __govEstFor(url, cls){
+  var ow = url && GOV.owners[url];
+  if(ow){
+    var b = 0; for(var k in ow.keys) b += GOV.texBytes[k] || 0;
+    if(b > 0) return b;
+  }
+  return cls === 'tpl' ? 4 * 1048576 : 3 * 1048576;
+}
+function __govMakeRoom(needBytes, cls){
+  var freed = 0, guard = 0;
+  while(freed < needBytes && guard++ < 24){
+    var got = 0;
+    for(var i = 0; i < GOV.evictors.length; i++){
+      try { got += GOV.evictors[i](needBytes - freed) || 0; } catch (e) {}
+      if(freed + got >= needBytes) break;
+    }
+    if(got <= 0) break;
+    freed += got;
+  }
+  return freed;
+}
+function __govCanBuild(url, cls, exempt, ageMs){
+  if(!GOV.on || exempt) return true;
+  var est = __govEstFor(url, cls);
+  var now = performance.now();
+  while(GOV.recent.length && now - GOV.recent[0][0] > GOV.WINDOW_MS) GOV.recent.shift();
+  var total = GOV.totalBytes, classBytes = (cls === 'tpl') ? GOV.tplBytes : GOV.sceneryBytes;
+  var classCeil = (cls === 'tpl') ? GOV.CEIL_TPL : GOV.CEIL_SCENERY;
+  if(classBytes + est > classCeil || total + est > GOV.CEIL_TOTAL){
+    GOV.stats.gateWaits++;
+    /* Eviction is asked at most once a second, however often the
+       build queue re-checks the gate. */
+    if(now - (GOV.lastEvictAt || 0) > 1000){ GOV.lastEvictAt = now; __govMakeRoom(est, cls); }
+    total = GOV.totalBytes; classBytes = (cls === 'tpl') ? GOV.tplBytes : GOV.sceneryBytes;
+    if(classBytes + est > classCeil || total + est > GOV.CEIL_TOTAL) return false;
+  }
+  /* Stagger pacing applies to YOUNG jobs only: a job that has
+     already waited 10 s in the queue is not part of an entry burst
+     any more, and letting the window block it indefinitely would
+     starve the queue's drain (and, via the fetch gate's build cap,
+     new downloads too). The ceiling check above keeps its own
+     25 s fail-open in __pqTick. */
+  if(total > GOV.SOFT_FLOOR && !(ageMs > 10000)){
+    var win = 0; for(var i = 0; i < GOV.recent.length; i++) win += GOV.recent[i][1];
+    if(win + est > GOV.WINDOW_BYTES){ GOV.stats.gateWaits++; return false; }
+  }
+  return true;
+}
+/* Called by the character loaders after their own dispose path
+   has run for a template: drops the dedup-cache entries whose
+   last owner is gone, so the CPU-side texture data is freed too
+   (previously the cache ratcheted for the whole session). */
+function __govRelease(url){
+  if(!GOV.on || !url) return 0;
+  var ow = GOV.owners[url]; if(!ow) return 0;
+  var freed = 0;
+  for(var key in ow.keys){
+    var kos = GOV.keyOwners[key];
+    if(kos){ delete kos[url]; if(Object.keys(kos).length) continue; }
+    delete GOV.keyOwners[key];
+    var b = GOV.texBytes[key];
+    if(b){
+      freed += b; GOV.totalBytes -= b;
+      var cls = GOV.keyCls[key];
+      if(cls === 'tpl') GOV.tplBytes -= b; else if(cls === 'scenery') GOV.sceneryBytes -= b;
+      delete GOV.texBytes[key]; GOV.stats.releasedBytes += b; GOV.stats.releasedTex++;
+    }
+    delete GOV.keyCls[key];
+    if(__texCache[key]) delete __texCache[key];
+  }
+  delete GOV.owners[url];
+  return freed;
+}
+window.EoUGov = {
+  registerEvictor: function(fn){ if(typeof fn === 'function') GOV.evictors.push(fn); },
+  release: __govRelease,
+  pressure: function(){ return GOV.on ? Math.min(1, Math.max(GOV.tplBytes / GOV.CEIL_TPL, GOV.totalBytes / GOV.CEIL_TOTAL)) : 0; },
+  snapshot: function(){
+    return { on: GOV.on, totalMB: +(GOV.totalBytes / 1048576).toFixed(1),
+      tplMB: +(GOV.tplBytes / 1048576).toFixed(1), sceneryMB: +(GOV.sceneryBytes / 1048576).toFixed(1),
+      ceilTplMB: GOV.CEIL_TPL / 1048576, ceilSceneryMB: GOV.CEIL_SCENERY / 1048576, ceilTotalMB: GOV.CEIL_TOTAL / 1048576,
+      owners: Object.keys(GOV.owners).length, gatedWaits: GOV.stats.gateWaits,
+      evictions: GOV.stats.evictions, evictedMB: +(GOV.stats.evictedBytes / 1048576).toFixed(1),
+      releasedMB: +(GOV.stats.releasedBytes / 1048576).toFixed(1), releasedTex: GOV.stats.releasedTex };
+  }
+};
+window.__texPressure = function(){ return window.EoUGov.pressure(); };
 function __dedupTexture(bytes, mime){
   var h = 2166136261 >>> 0;
   for(var i = 0; i < bytes.length; i++){ h ^= bytes[i]; h = Math.imul(h, 16777619); }
   var key = bytes.length + ':' + (h >>> 0).toString(36) + ':' + (mime || '');
   var hit = __texCache[key];
-  if(hit){ __texHits++; return hit; }
+  if(hit){ __texHits++; if(GOV.on && GOV.cur) __govRegisterTex(hit, key); return hit; }
   if(mime === 'image/ktx2'){
-    var kt = __ktx2Texture(bytes);
+    var kt = __ktx2Texture(bytes, key);
     __texCache[key] = kt;
+    __govRegisterTex(kt, key);
     return kt;
   }
   var url = URL.createObjectURL(new Blob([bytes], { type: mime || 'image/png' }));
@@ -471,9 +649,13 @@ function __dedupTexture(bytes, mime){
       } catch (e) {}
     }
     tex.image = img; tex.needsUpdate = true;
+    /* V3.2.4 governor: note the real decoded size (post phone cap,
+       RGBA + full mip chain) against this texture's dedup key. */
+    __govNoteTex(tex, Math.round(img.width * img.height * 4 * 4 / 3));
   };
   image.src = url;
   __texCache[key] = tex;
+  __govRegisterTex(tex, key);
   return tex;
 }
 window.__texDedupAudit = function(){ var n = 0; for(var k in __texCache) n++; return { uniqueTextures: n, sharedHits: __texHits }; };
@@ -631,11 +813,18 @@ function __ktx2Fill(tex, bytes, mod){
     }
     tex.needsUpdate = true;
     __ktx2.transcoded++;
+    /* V3.2.4 governor: note the exact transcoded byte size (the
+       mip data itself; the rgba32 fallback generates its chain on
+       the GPU, so price it with the 4/3 mip factor). */
+    var __gb = 0;
+    for(var __li = 0; __li < mipmaps.length; __li++) __gb += mipmaps[__li].data.length;
+    if(pick.via === 'rgba32') __gb = Math.round(__gb * 4 / 3);
+    __govNoteTex(tex, __gb);
   } finally {
     try { f.close(); f.delete(); } catch (e) {}
   }
 }
-function __ktx2Texture(bytes){
+function __ktx2Texture(bytes, govKey){
   if(!__ktx2.caps) __ktx2.caps = __ktx2Probe();
   var anyCompressed = __ktx2.caps.astc || __ktx2.caps.bptc || __ktx2.caps.etc2 || __ktx2.caps.etc1 || __ktx2.caps.dxt || __ktx2.caps.pvrtc;
   var rgbaOnly = !anyCompressed;
@@ -647,6 +836,12 @@ function __ktx2Texture(bytes){
       (THREE.RGBA_ASTC_4x4_Format !== undefined) ? THREE.RGBA_ASTC_4x4_Format : 0x93B0, THREE.UnsignedByteType);
     tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = false;
   }
+  /* V3.2.4: register with the governor NOW, before __ktx2Ensure —
+     once the transcoder is warm it can invoke the fill callback
+     synchronously, and a fill that runs before registration loses
+     its byte note (found by the fix-v324 probe: only textures
+     filled during transcoder warm-up were ever accounted). */
+  if(govKey) __govRegisterTex(tex, govKey);
   tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
@@ -966,13 +1161,13 @@ function __pqDrainDirect(){
     setTimeout(function(){ __pqRunJob(job); }, 0);
   });
 }
-function __pqEnqueue(run, pri){
+function __pqEnqueue(run, pri, meta){
   if(__pqBroken){
     __pqBypassed++;
     return Promise.resolve().then(run);
   }
   return new Promise(function(res, rej){
-    __pq.push({ run: run, pri: (typeof pri === 'number' ? pri : 1e9), res: res, rej: rej, enq: performance.now() });
+    __pq.push({ run: run, pri: (typeof pri === 'number' ? pri : 1e9), res: res, rej: rej, enq: performance.now(), meta: meta || null });
     __pqKick();
   });
 }
@@ -1004,11 +1199,24 @@ function __pqTick(ts){
        and priority no longer apply to it. Otherwise the headroom
        rule applies, with the original 2.5 s staleness escape for
        the highest-priority job. */
-    if(now - __pq[oldest].enq > PQ_DEADLINE_MS){
-      __pqRunJob(__pq.splice(oldest, 1)[0]);
-    } else if(now - ts <= 5 || now - __pq[best].enq > 2500){
-      __pqRunJob(__pq.splice(best, 1)[0]);
+    var __cand = -1;
+    if(now - __pq[oldest].enq > PQ_DEADLINE_MS) __cand = oldest;
+    else if(now - ts <= 5 || now - __pq[best].enq > 2500) __cand = best;
+    if(__cand >= 0){
+      var __job = __pq[__cand];
+      /* V3.2.4 governor gate: a non-exempt build that would cross
+         the texture ceiling (after eviction has had its chance)
+         or the stagger window WAITS in the queue — its fallback
+         stays on screen. Fail-open past GOV_GATE_DEADLINE_MS so
+         the gate can delay but never prevent a load. */
+      if(GOV.on && __job.meta && !__job.meta.exempt
+         && now - __job.enq < GOV.GATE_DEADLINE_MS
+         && !__govCanBuild(__job.meta.url, __job.meta.cls, false, now - __job.enq)){
+        GOV.stats.gatedTicks++;
+        __cand = -1;
+      }
     }
+    if(__cand >= 0) __pqRunJob(__pq.splice(__cand, 1)[0]);
     if(__pq.length) requestAnimationFrame(__pqTick);
     else __pqRunning = false;
   } catch (e) {
@@ -1099,12 +1307,17 @@ function __fetchRaw(url, pri){
   });
 }
 window.__glbQueueAudit = function(){
-  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow };
+  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow, gov: window.EoUGov.snapshot() };
 };
 function __directLoadGLB(url){
   var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);
   return p.then(function(buf){
-    return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
+    /* Direct path = player/companion bypass or the circuit
+       breaker's fail-open route: attributed as exempt (counted,
+       never gated). */
+    return __govBuild(Array.isArray(url) ? url[0] : url, null, true, function(){
+      return buildGLBScene(parseGLB(buf), Array.isArray(url) ? url[0] : url);
+    });
   });
 }
 function loadGLB(url, pri){
@@ -1126,8 +1339,8 @@ function loadGLB(url, pri){
   return __fetchRaw(url, pri).then(function(raw){
     return __pqEnqueue(function(){
       var buf = (raw.text !== undefined) ? b64ToBuffer(raw.text) : raw.buf;
-      return buildGLBScene(parseGLB(buf), base);
-    }, pri);
+      return __govBuild(base, pri, false, function(){ return buildGLBScene(parseGLB(buf), base); });
+    }, pri, { url: base, cls: __govClsOf(base, false), exempt: false });
   });
 }
 window.EoUGLB={ parseGLB:parseGLB, buildGLBScene:buildGLBScene, loadGLB:loadGLB };

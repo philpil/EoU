@@ -356,6 +356,7 @@ function loadTemplate(variant, attempt){
     : (isPlayerVariant(variant) ? -1000000 : (function(){ return __lodPriH(variant); }));
   return Promise.all([EoUGLB.loadGLB(url, __priH)].concat(texLoads)).then(function(res){
     var tpl = res[0];
+    tpl.__govUrl = Array.isArray(url) ? url[0] : url; /* V3.2.4: governor accounting key */
     tpl.scene.traverse(function(o){
       if(o.isMesh){ o.geometry.userData.shared = true;
         if(o.isSkinnedMesh){
@@ -988,6 +989,35 @@ function __lodDisposeTemplateH(tpl){
   mats.forEach(function(m){ m.dispose(); });
   texs.forEach(function(t){ t.dispose(); });
 }
+/* V3.2.4 governor evictor: free the FARTHEST resident non-player
+   variant whose instances are all beyond 170 m and none swapped
+   or off-world, through the same dispose path as the far unload,
+   plus the governor's cache release. Returns bytes freed. */
+function __govEvictHumanoid(){
+  var bestVariant = null, bestD2 = 170 * 170;
+  Object.keys(templates).forEach(function(variant){
+    if(isPlayerVariant(variant)) return;
+    var tpl = templates[variant];
+    if(!tpl || tpl === 'loading' || tpl === 'failed') return;
+    var minD2 = Infinity, blocked = false;
+    lodInstsH.forEach(function(e){
+      if(e.variant !== variant) return;
+      if(e.swapped || !__lodInWorldH(e.group)) blocked = true;
+      var d2 = __lodDist2H(e.group); if(d2 < minD2) minD2 = d2;
+    });
+    if(blocked) return;
+    if(minD2 === Infinity) minD2 = 1e12;
+    if(minD2 > bestD2){ bestD2 = minD2; bestVariant = variant; }
+  });
+  if(!bestVariant) return 0;
+  var tpl = templates[bestVariant];
+  __lodDisposeTemplateH(tpl);
+  var freed = window.EoUGov ? window.EoUGov.release(tpl.__govUrl) : 0;
+  delete templates[bestVariant];
+  lodInstsH.forEach(function(e){ if(e.variant === bestVariant) e.tpl = null; });
+  return freed;
+}
+if(H4_PHONE && window.EoUGov) window.EoUGov.registerEvictor(__govEvictHumanoid);
 function __lodKickLoadH(entry){
   entry.loading = true;
   loadTemplate(entry.variant).then(function(tpl){
@@ -1016,6 +1046,9 @@ function __lodSweepH(){
     } else if(d2 > 140 * 140) __lodRevertH(e);
   }
   if(__lodTickH % 5 === 0){
+    /* V3.2.4: under governor pressure the unload radius tightens
+       800 m -> 240 m (see kinari-v4 for the rationale). */
+    var __unloadRH = (typeof window.__texPressure === 'function' && window.__texPressure() > 0.8) ? 240 : 800;
     Object.keys(templates).forEach(function(variant){
       if(isPlayerVariant(variant)) return;
       var tpl = templates[variant];
@@ -1023,10 +1056,11 @@ function __lodSweepH(){
       var inUse = false;
       lodInstsH.forEach(function(e){
         if(e.variant !== variant) return;
-        if(e.swapped || !__lodInWorldH(e.group) || __lodDist2H(e.group) < 800 * 800) inUse = true;
+        if(e.swapped || !__lodInWorldH(e.group) || __lodDist2H(e.group) < __unloadRH * __unloadRH) inUse = true;
       });
       if(inUse) return;
       __lodDisposeTemplateH(tpl);
+      if(window.EoUGov) window.EoUGov.release(tpl.__govUrl);
       delete templates[variant];
       lodInstsH.forEach(function(e){ if(e.variant === variant) e.tpl = null; });
     });

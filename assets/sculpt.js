@@ -617,10 +617,213 @@ window.EoUGov = {
       ceilTplMB: GOV.CEIL_TPL / 1048576, ceilSceneryMB: GOV.CEIL_SCENERY / 1048576, ceilTotalMB: GOV.CEIL_TOTAL / 1048576,
       owners: Object.keys(GOV.owners).length, gatedWaits: GOV.stats.gateWaits, gatedJobs: GOV.stats.gatedJobs,
       evictions: GOV.stats.evictions, evictedMB: +(GOV.stats.evictedBytes / 1048576).toFixed(1),
-      releasedMB: +(GOV.stats.releasedBytes / 1048576).toFixed(1), releasedTex: GOV.stats.releasedTex };
+      releasedMB: +(GOV.stats.releasedBytes / 1048576).toFixed(1), releasedTex: GOV.stats.releasedTex,
+      /* V3.2.6: upload-time view (UP is defined below; snapshot is
+         only called at runtime, after the whole file has run). */
+      upTotalMB: +(UP.totalBytes / 1048576).toFixed(1), upTplMB: +(UP.tplBytes / 1048576).toFixed(1),
+      upScenMB: +(UP.scenBytes / 1048576).toFixed(1), upOtherMB: +(UP.otherBytes / 1048576).toFixed(1),
+      upRateMB: +(__upRateBytes() / 1048576).toFixed(1),
+      warmPending: UP.warmPending, warmPendingMB: +(UP.warmPendingMB / 1048576).toFixed(1),
+      warmedMB: +(UP.warmedMB / 1048576).toFixed(1) };
   }
 };
 window.__texPressure = function(){ return window.EoUGov.pressure(); };
+/* ============================================================
+   V3.2.6 — upload-time accounting + paced texture pre-warm
+   (PHONES ONLY — same GOV.on gate; desktop never starts the
+   timer and uploads stay purely lazy, as before).
+   Catch 4 (live V3.2.5) died with every decode-side number flat:
+   the governor meters textures when they are DECODED (build
+   time), but three.js uploads a texture to the GPU the first
+   time a rendered material binds it — and all scenery is built
+   (decoded) at world build. Arriving somewhere new therefore
+   detonates a stockpile of already-decoded textures in a couple
+   of seconds (+81 renderer textures in the final 2 s of catch 4,
+   est. +90–300 MB of GPU texture), invisible to the meter.
+   Two responses, both in this block:
+   (1) ACCOUNTING AT UPLOAD TIME — a census on the warm timer
+       polls renderer.properties for every texture attached to a
+       scene material (the pool below — GLB textures keep their
+       governor class; canvas/other textures are estimated and
+       classed 'other') and counts a texture's bytes the first
+       time its __webglTexture appears (and again if its
+       properties version changes after a dispose/re-upload).
+       EoUGov.snapshot gains upTotalMB / upTplMB / upScenMB /
+       upOtherMB / upRateMB (MB uploaded in the last 10 s), so
+       the recorder's gov line now shows GPU reality next to
+       decode reality. This build's three has no texture
+       onUpload callback (checked in the vendored source);
+       polling is the hook.
+   (2) PACED PRE-WARM — the same timer force-uploads ready but
+       not-yet-uploaded textures via renderer.initTexture (which
+       uploads without rendering), nearest-first to a focus point,
+       under a per-tick byte+count budget: on foot the focus is
+       the player; during a balloon flight it is the DESTINATION
+       dock (published by flight-dock as window.__flightDest),
+       with a doubled budget in the descent (p > 0.55) — the
+       destination pre-warm. Warming starts as soon as the world
+       exists, so the ~175 MB scenery baseline uploads as a ramp
+       across the first minute instead of as arrival bursts, and
+       an on-foot town entry is covered the same way (its scenery
+       was warmed while approaching / standing elsewhere).
+       Instance positions come from a scene index rebuilt when
+       the texture population changes: up to 6 spread positions
+       per texture (shared textures get positions everywhere and
+       so warm early — correct, they render everywhere).
+       TRADE, stated plainly: a texture can now be GPU-resident
+       a while before it is first visible; the total resident set
+       is unchanged (the same textures upload eventually anyway),
+       only the timing moves earlier and spreads out. Nothing
+       visual changes — initTexture uploads the identical bytes
+       the first render would have. */
+var UP = {
+  pool: new Map(),     /* texture uuid -> {tex, bytes, cls, key, lastVer, pos:[[x,z],...]} */
+  totalBytes: 0, tplBytes: 0, scenBytes: 0, otherBytes: 0,
+  recent: [],          /* [ms, bytes] first-upload events, 10 s rate window */
+  warmPending: 0, warmPendingMB: 0, warmedTex: 0, warmedMB: 0,
+  poolKeys: -1, tickN: 0
+};
+function __upRateBytes(){
+  var now = performance.now(), b = 0;
+  for(var i = 0; i < UP.recent.length; i++) if(now - UP.recent[i][0] <= 10000) b += UP.recent[i][1];
+  return b;
+}
+function __upRenderer(){
+  var R = window.renderer;
+  return (R && R.properties && typeof R.initTexture === 'function') ? R : null;
+}
+function __upReady(tex){
+  return !!(tex && tex.image && tex.image.width > 0);
+}
+function __upState(R, tex){
+  try { return R.properties.get(tex); } catch (e) { return null; }
+}
+function __upEstBytes(tex){
+  var img = tex.image || {};
+  var w = img.width || (tex.mipmaps && tex.mipmaps[0] && tex.mipmaps[0].width) || 0;
+  var h = img.height || (tex.mipmaps && tex.mipmaps[0] && tex.mipmaps[0].height) || 0;
+  if(!w || !h) return 0;
+  return tex.isCompressedTexture ? Math.round(w * h * 4 / 3) : Math.round(w * h * 4 * 4 / 3);
+}
+/* The pool covers EVERY texture attached to a scene material —
+   the V3.2.6 harness census showed most upload bytes are canvas
+   textures (terrain/building canvases) that never pass through
+   __texCache. Governor-known textures keep their exact bytes and
+   class; the rest are estimated and classed 'other'. Positions
+   (up to 6 spread instance spots per texture) drive the
+   nearest-first warm order. Rebuilt when the GLB texture
+   population changes or every ~15 s. */
+function __upRebuildPool(){
+  var sc = window.scene; if(!sc) return;
+  var govByUuid = {};
+  for(var key in __texCache){
+    var t = __texCache[key];
+    if(t && GOV.texBytes[key]) govByUuid[t.uuid] = { key: key, bytes: GOV.texBytes[key], cls: GOV.keyCls[key] || 'scenery' };
+  }
+  var seen = {};
+  sc.traverse(function(o){
+    /* Sprites included: label/nameplate textures are a numerous
+       small-texture class that otherwise first-renders in a
+       burst when entering a populated area (the candidate fly
+       run's residual arrival step was mostly small textures
+       outside the mesh-only pool). */
+    if(!o.isMesh && !o.isSprite) return;
+    var e = o.matrixWorld && o.matrixWorld.elements;
+    if(!e) return;
+    var ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    var x = e[12], z = e[14];
+    for(var i = 0; i < ms.length; i++){
+      var m = ms[i]; if(!m) continue;
+      for(var p in m){
+        var v = m[p];
+        if(v && v.isTexture){
+          seen[v.uuid] = true;
+          var g = govByUuid[v.uuid];
+          var ent = UP.pool.get(v.uuid);
+          if(!ent){
+            ent = { tex: v, bytes: g ? g.bytes : __upEstBytes(v), cls: g ? g.cls : 'other', key: g ? g.key : null, lastVer: -1, pos: [] };
+            UP.pool.set(v.uuid, ent);
+          } else if(g){ ent.bytes = g.bytes; ent.cls = g.cls; ent.key = g.key; }
+          else if(!ent.bytes) ent.bytes = __upEstBytes(v);
+          if(ent.pos.length < 6){
+            var dup = false;
+            for(var j = 0; j < ent.pos.length; j++){ var dx = ent.pos[j][0] - x, dz = ent.pos[j][1] - z; if(dx * dx + dz * dz < 400){ dup = true; break; } }
+            if(!dup) ent.pos.push([x, z]);
+          }
+        }
+      }
+    }
+  });
+  UP.pool.forEach(function(ent, uuid){
+    if(!seen[uuid] && !(ent.key && __texCache[ent.key])) UP.pool.delete(uuid);
+  });
+  var n = 0; for(var k in __texCache) n++;
+  UP.poolKeys = n;
+}
+function __upCensus(R){
+  var now = performance.now();
+  while(UP.recent.length && now - UP.recent[0][0] > 10000) UP.recent.shift();
+  UP.pool.forEach(function(ent){
+    var st = __upState(R, ent.tex);
+    if(!st || !st.__webglTexture){ ent.lastVer = -1; return; }
+    if(ent.lastVer === st.__version) return;
+    ent.lastVer = st.__version;
+    if(!ent.bytes) ent.bytes = __upEstBytes(ent.tex);
+    UP.totalBytes += ent.bytes;
+    if(ent.cls === 'tpl') UP.tplBytes += ent.bytes;
+    else if(ent.cls === 'scenery') UP.scenBytes += ent.bytes;
+    else UP.otherBytes += ent.bytes;
+    UP.recent.push([now, ent.bytes]);
+  });
+}
+function __upWarmTick(){
+  if(!GOV.on || document.hidden) return;
+  var R = __upRenderer(); if(!R) return;
+  UP.tickN++;
+  var keyCount = 0; for(var k0 in __texCache) keyCount++;
+  if(UP.poolKeys !== keyCount || UP.tickN % 30 === 15){ try { __upRebuildPool(); } catch (e) {} }
+  if(UP.tickN % 2 === 0) __upCensus(R);
+  var pm = window.playerMesh; if(!pm) return;
+  var fx = pm.position.x, fz = pm.position.z, boost = false;
+  var fd = window.__flightDest;
+  if(window.__flightLock && fd){ fx = fd.x; fz = fd.z; boost = fd.p > 0.55; }
+  var budget = boost ? 16777216 : 8388608, maxN = boost ? 16 : 10;
+  /* Warm range: only textures with an instance within this
+     radius of the focus are warmed (or counted pending) — the
+     warmer prepares the neighbourhood the player is in / flying
+     to, it does NOT front-load the whole world. Textures with
+     no recorded instance position (shared/global) always warm. */
+  var radius = (window.__flightLock && fd) ? 500 : 400, r2 = radius * radius;
+  var cands = [], pendN = 0, pendB = 0;
+  UP.pool.forEach(function(ent){
+    var st = __upState(R, ent.tex);
+    if(st && st.__webglTexture) return;
+    var d = Infinity;
+    for(var i = 0; i < ent.pos.length; i++){ var dx = ent.pos[i][0] - fx, dz = ent.pos[i][1] - fz, dd = dx * dx + dz * dz; if(dd < d) d = dd; }
+    if(ent.pos.length && d > r2) return;
+    pendN++;
+    if(!__upReady(ent.tex)) return;
+    pendB += ent.bytes;
+    cands.push({ key: ent.key, tex: ent.tex, bytes: ent.bytes, d: d });
+  });
+  UP.warmPending = pendN; UP.warmPendingMB = pendB;
+  if(!cands.length) return;
+  cands.sort(function(a, b){ return (a.d - b.d) || (b.bytes - a.bytes); });
+  var spent = 0, done = 0;
+  for(var c = 0; c < cands.length && done < maxN && spent < budget; c++){
+    try { R.initTexture(cands[c].tex); } catch (e) { continue; }
+    spent += cands[c].bytes; done++;
+    UP.warmedTex++; UP.warmedMB += cands[c].bytes;
+  }
+}
+if(GOV.on) setInterval(function(){ try { __upWarmTick(); } catch (e) {} }, 500);
+window.__upAudit = function(){
+  return { upTotalMB: +(UP.totalBytes / 1048576).toFixed(1), upTplMB: +(UP.tplBytes / 1048576).toFixed(1),
+    upScenMB: +(UP.scenBytes / 1048576).toFixed(1), upOtherMB: +(UP.otherBytes / 1048576).toFixed(1),
+    upRateMB: +(__upRateBytes() / 1048576).toFixed(1),
+    warmPending: UP.warmPending, warmPendingMB: +(UP.warmPendingMB / 1048576).toFixed(1),
+    warmedMB: +(UP.warmedMB / 1048576).toFixed(1), poolTextures: UP.pool.size };
+};
 /* ============================================================
    V3.2.5 — proximity gate radius, shared by the character loaders.
    On foot the preload ring is 600 m (V3.2.2). While a balloon

@@ -540,11 +540,26 @@ function macroTexture(){
   t.userData.terrain='macro';
   macroTex=t;return t;
 }
+/* V3.2.10: clone cache. material() caches MATERIALS by tint, so
+   every tinted town floor used to clone the same terrain set
+   again — 23 paveRect tints produced 23 identical triples of the
+   pavement set (1024px albedo + 512px normal + 512px roughness
+   ≈ 184 MB of duplicate GPU uploads, measured in the fix-v3210
+   census). A clone's pixels and parameters depend only on
+   (source texture, repeat), never on the material's tint, so
+   identical clones are now shared: one GPU upload per signature.
+   Callers never mutate a cloneTex result (the feather clone in
+   material() is a separate, uncached path), so sharing is
+   behaviour-identical. */
+var cloneCache={};
 function cloneTex(t,rx,ry){
+  var ck=t.uuid+'|'+rx+'|'+ry;
+  if(cloneCache[ck])return cloneCache[ck];
   var c=t.clone();c.needsUpdate=true;
   c.wrapS=c.wrapT=THREE.RepeatWrapping;c.repeat.set(rx,ry);c.anisotropy=t.anisotropy;
   if(t.colorSpace)c.colorSpace=t.colorSpace;
-  c.userData.terrain=t.userData.terrain;return c;
+  c.userData.terrain=t.userData.terrain;
+  cloneCache[ck]=c;return c;
 }
 var featherTex=null;
 function feather(){ // alpha feather across u (road/path edges melt into grass)

@@ -828,6 +828,23 @@ if(menuBtn && menuPop){
     if(b && src) b.addEventListener('click', function(){ closeMenuPop(); src.click(); });
   });
 }
+/* Version line at the foot of the menu popover (V3.2.8, Phil's
+   request): sourced from versions/VERSION.txt at boot — the same
+   fetch the flight recorder uses for its build stamp — never a
+   hardcoded string, so it cannot go stale. If the fetch fails the
+   line simply stays hidden rather than showing a wrong version. */
+var menuVerEl = el('menuPopVer');
+if(menuVerEl){
+  try {
+    fetch('versions/VERSION.txt', { cache: 'no-store' }).then(function(r){
+      return r.ok ? r.text() : null;
+    }).then(function(t){
+      if(!t) return;
+      var v = String(t).trim();
+      if(/^[0-9]+\.[0-9]+\.[0-9]+$/.test(v)){ menuVerEl.textContent = 'Version ' + v; menuVerEl.hidden = false; }
+    }).catch(function(){});
+  } catch(e){}
+}
 window.addEventListener('resize', function(){ if(inited && menuActive()) resize(); });
 /* Arrow keys step between Explorers too (same camera slide), when
    the menu is up and the player isn't typing in a field. */

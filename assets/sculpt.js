@@ -787,13 +787,14 @@ function __upWarmTick(){
   var fx = pm.position.x, fz = pm.position.z, boost = false;
   var fd = window.__flightDest;
   if(window.__flightLock && fd){ fx = fd.x; fz = fd.z; boost = fd.p > 0.55; }
+  else if(UP_STAGE){ fx = UP_STAGE.x; fz = UP_STAGE.z; boost = true; }
   var budget = boost ? 16777216 : 8388608, maxN = boost ? 16 : 10;
   /* Warm range: only textures with an instance within this
      radius of the focus are warmed (or counted pending) — the
      warmer prepares the neighbourhood the player is in / flying
      to, it does NOT front-load the whole world. Textures with
      no recorded instance position (shared/global) always warm. */
-  var radius = (window.__flightLock && fd) ? 500 : 400, r2 = radius * radius;
+  var radius = UP_STAGE ? UP_STAGE.radius : ((window.__flightLock && fd) ? 500 : 400), r2 = radius * radius;
   var cands = [], pendN = 0, pendB = 0;
   UP.pool.forEach(function(ent){
     var st = __upState(R, ent.tex);
@@ -816,6 +817,45 @@ function __upWarmTick(){
     UP.warmedTex++; UP.warmedMB += cands[c].bytes;
   }
 }
+/* ============================================================
+   V3.2.7 — STAGING FOCUS (arrival staging). The warmer above
+   prepares the neighbourhood the player is in or flying to;
+   an INSTANT arrival (sanctuary teleport, express travel) has
+   no approach phase, so its destination first-renders in one
+   frame window — catch 7's detonation (up +95/+121/+103 MB
+   per 2 s). A caller in world.js that is about to move the
+   player instantly can instead STAGE the destination: point
+   the warmer at it (boost budget — the descent class) and poll
+   __eouStagePending() until the destination neighbourhood is
+   resident, then move. Same pool, same budget discipline, no
+   new machinery: the stage is just a third warm focus, and it
+   stays useful for any future instant transition (or is dead
+   code if teleport is ever cut — three small functions).
+   Textures with no recorded instance position count as
+   pending-at-stage too (shared/global textures render
+   everywhere, so they belong to every destination's set). */
+var UP_STAGE = null; /* {x, z, radius} */
+window.__eouStageWarm = function(x, z, radius){
+  UP_STAGE = { x: x, z: z, radius: radius || 400 };
+  try { __upRebuildPool(); } catch (e) {}
+};
+window.__eouStageClear = function(){ UP_STAGE = null; };
+window.__eouStagePending = function(radiusOverride){
+  if(!UP_STAGE) return { n: 0, mb: 0 };
+  var R = __upRenderer(); if(!R) return { n: 0, mb: 0 };
+  var rad = radiusOverride || UP_STAGE.radius;
+  var r2 = rad * rad, n = 0, b = 0;
+  UP.pool.forEach(function(ent){
+    var st = __upState(R, ent.tex);
+    if(st && st.__webglTexture) return;
+    if(!__upReady(ent.tex)) return;
+    var d = Infinity;
+    for(var i = 0; i < ent.pos.length; i++){ var dx = ent.pos[i][0] - UP_STAGE.x, dz = ent.pos[i][1] - UP_STAGE.z, dd = dx * dx + dz * dz; if(dd < d) d = dd; }
+    if(ent.pos.length && d > r2) return;
+    n++; b += ent.bytes;
+  });
+  return { n: n, mb: +(b / 1048576).toFixed(1) };
+};
 if(GOV.on) setInterval(function(){ try { __upWarmTick(); } catch (e) {} }, 500);
 window.__upAudit = function(){
   return { upTotalMB: +(UP.totalBytes / 1048576).toFixed(1), upTplMB: +(UP.tplBytes / 1048576).toFixed(1),

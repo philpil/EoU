@@ -373,6 +373,124 @@ if(EOU_PHONE_TAILOR) setInterval(function(){
 }, 200);
 
 /* ============================================================
+   V3.2.11 DESKTOP CASTOR DISCIPLINE - non-phone devices only.
+   ------------------------------------------------------------
+   Phil's work laptop (integrated graphics, Performance preset)
+   read cast 8,992 on the perf panel: on desktop nothing ever
+   distance-manages caster flags, so every mesh the build-time
+   rule (__castFor) lit anywhere in the world stays lit forever,
+   and on Balanced/Quality (the default preset, shadows on) the
+   shadow pass re-tests that whole census against the shadow
+   camera every frame. The sun's shadow camera spans only
+   +/-55 units in light space around the player (its target
+   follows the player), so a caster further than ~85 units away
+   cannot throw a visible shadow — the same geometry the phone
+   tailor sweep (above) is built on, with the same 70/85
+   hysteresis band, so near/mid-range shadows are pixel-
+   identical; the far field simply stops being fed to the pass.
+   Desktop differences from the phone sweep:
+     - eligibility is the DESKTOP build-time rule: no phone
+       exclusions (world-object swap meshes DO cast here, as
+       built); ground/sea/blobshadow names and noCast flags
+       stay excluded, exactly as in the build-time pass.
+     - the sweep only ever restores casters IT switched off
+       (tracked in __deskCastOff): a mesh that is dark by
+       design stays dark — the sweep never lights anything.
+     - InstancedMeshes are judged by bounding-sphere SURFACE
+       distance (centre distance minus radius), and continent-
+       wide IMs (sphere radius >= 400: grass, reeds) are never
+       touched — one draw spanning the map cannot be distance-
+       gated by its centre.
+     - meshes under a v4 character root (userData.v4anim) are
+       skipped: the humanoid/kinari drivers run their own,
+       stricter caster LOD (45/40 m) and own those flags.
+     - tree-impostor pairs (V3.2.12): the impostor system owns
+       pair visibility alone; this sweep never writes visible.
+       It manages the real cell's castShadow like any other
+       mesh (single writer — the impostor system never writes
+       that flag), and the billboard member is excluded by its
+       own userData.noCast declaration. See the traverse.
+     - visibility and interiors are NOT touched here (the
+       phone sweep's IM/interior hiding stays phone-only).
+   Cadence mirrors the phone sweep: 250 ms until the first
+   completed sweep, then every 2 s. On the Performance preset
+   (shadow maps disabled) this is harmless bookkeeping: the
+   census drops, and Balanced/Quality stop paying the shadow-
+   pass traversal for the far field.
+   TO REVERSE: delete this block (build-time flags remain).
+   ============================================================ */
+var __deskCasters = {}, __deskCastOff = {}, __deskV = null, __deskErrs = 0;
+var __deskSweptOnce = false;
+function __deskCastEligible(o){
+  if(o.userData && o.userData.noCast) return false;
+  var n = o.name || '';
+  if(n === 'ground' || n === 'sea' || n === 'blobshadow') return false;
+  if(/Outline$/.test(n)) return false;
+  return __castFor(o);
+}
+function __deskV4Owned(o){
+  var a = o;
+  while(a){ if(a.userData && a.userData.v4anim) return true; a = a.parent; }
+  return false;
+}
+function __deskCastSweep(){
+  if(typeof scene === 'undefined' || !scene) return;
+  if(typeof playerMesh === 'undefined' || !playerMesh) return;
+  if(typeof THREE === 'undefined') return;
+  if(!__deskV) __deskV = new THREE.Vector3();
+  var v = __deskV, px = playerMesh.position.x, pz = playerMesh.position.z;
+  scene.traverse(function(o){
+    if(!(o.isMesh || o.isSkinnedMesh)) return;
+    try {
+      __deskCasters[o.uuid] = o;
+      if(__deskV4Owned(o)) return;
+      /* V3.2.12: tree-impostor pairs (world-objects-v4.js) —
+         this sweep writes castShadow ONLY, never visible, so it
+         cannot fight the impostor system over the pairs: the
+         impostor system is the single owner of pair VISIBILITY
+         (the V3.2.10 lesson — the phone tailor's fight was over
+         its visibility branch, which this sweep does not have).
+         For castShadow the impostor system is never a writer on
+         the real cell after build, so the discipline below is
+         single-writer there too. The billboard member needs no
+         special case: it declares userData.noCast at creation,
+         so __deskCastEligible already excludes it and the sweep
+         only ever switches it off (the world build's scene-wide
+         caster pass can re-light it before the first sweep —
+         after that it stays dark, as designed). */
+      var elig = __deskCastEligible(o), dS;
+      if(o.isInstancedMesh){
+        var bs = o.boundingSphere;
+        if(!bs && o.computeBoundingSphere){ o.computeBoundingSphere(); bs = o.boundingSphere; }
+        if(bs && bs.radius >= 400) return; // continent-wide IM: never distance-gated
+        if(bs) v.copy(bs.center).applyMatrix4(o.matrixWorld);
+        else o.getWorldPosition(v);
+        var cdx = v.x - px, cdz = v.z - pz;
+        dS = Math.sqrt(cdx * cdx + cdz * cdz) - (bs ? bs.radius : 0);
+        if(dS < 0) dS = 0;
+      } else {
+        o.getWorldPosition(v);
+        var dx = v.x - px, dz = v.z - pz;
+        dS = Math.sqrt(dx * dx + dz * dz);
+      }
+      if(o.castShadow && (!elig || dS > 85)){ o.castShadow = false; __deskCastOff[o.uuid] = o; }
+      else if(!o.castShadow && __deskCastOff[o.uuid] && elig && dS < 70){ o.castShadow = true; delete __deskCastOff[o.uuid]; }
+    } catch (e) { __deskErrs++; }
+  });
+  __deskSweptOnce = true;
+}
+if(!EOU_PHONE_TAILOR){
+  var __deskLastSweep = 0;
+  setInterval(function(){
+    var now = performance.now();
+    if(now - __deskLastSweep < (__deskSweptOnce ? 2000 : 250)) return;
+    __deskLastSweep = now;
+    try { __deskCastSweep(); } catch (e) {}
+  }, 250);
+}
+window.__deskCastAudit = function(){ var c = 0, on = 0, off = 0, k; for(k in __deskCasters){ c++; if(__deskCasters[k].castShadow) on++; } for(k in __deskCastOff) off++; return { desktop: !EOU_PHONE_TAILOR, managedMeshes: c, castOn: on, switchedOff: off, sweepErrs: __deskErrs, sweptOnce: __deskSweptOnce }; };
+
+/* ============================================================
    WATER — gentle waves, flowing streams, foaming edges (v21)
    ------------------------------------------------------------
    Painterly, not simulated, and built for phones:

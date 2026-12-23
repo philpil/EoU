@@ -38,6 +38,24 @@
    casts exactly as before. */
 var WO_PHONE = false;
 try { WO_PHONE = ('ontouchstart' in window) && Math.min(window.screen.width || 9999, window.screen.height || 9999) < 500; } catch (e) {}
+/* V3.2.12: tree impostors also run on DESKTOP (Phil approved
+   2026-12-23, after the V3.2.11-staged desktop caster build
+   landed: casters fell ~94% but rendered triangles barely moved
+   — the remaining mass is foliage). Same machinery, wider band:
+   distances are to the cell bounding-sphere SURFACE, as since
+   V3.2.4. Phone band unchanged (real <110, impostor >140, both
+   hidden >520); desktop band: real <200, impostor >240, both
+   hidden only past 1600 — beyond the fog end (~1500), so a
+   desktop skyline never pops out of existence in clear view.
+   The 'far' exit sits at the band midpoint on both platforms
+   (125 phone, as shipped; 220 desktop). WO_PHONE itself is NOT
+   touched: every other phone gate in this module (prop caster
+   flags, template dispose) behaves exactly as before. */
+var WO_IMPOSTORS = true;
+var IMP_IN   = WO_PHONE ? 110 : 200;
+var IMP_OUT  = WO_PHONE ? 140 : 240;
+var IMP_HIDE = WO_PHONE ? 520 : 1600;
+var IMP_FAR_MID = (IMP_IN + IMP_OUT) / 2;
 if(typeof THREE==='undefined' || !window.EoUGLB) return;
 
 var MODELS = {
@@ -337,7 +355,17 @@ var timer = setInterval(function(){
    impostor was built, the impostor is rebuilt to the new bbox on
    the next sweep. Impostors never cast shadows; per-instance
    colour tints are copied from the real cell so the far forest
-   keeps its variation. */
+   keeps its variation.
+   V3.2.12 addendum: enabled on desktop too (Phil, 2026-12-23)
+   under the WO_IMPOSTORS gate with the wider 200/240 m band
+   defined at the top of this module; the phone band, the
+   surface-distance rule and the visibility-only swaps are
+   unchanged. Impostor billboards are born castShadow=false on
+   every platform and declare userData.noCast (below), so the
+   build-time caster pass and both caster sweeps leave them
+   dark by their existing rules; pair VISIBILITY stays owned
+   by this system alone — the desktop caster sweep in world.js
+   writes castShadow only, never visible. */
 var IMP_KINDS = ['tree-broadleaf','tree-pine','tree-palm','tree-twisted','tree-charred','tree-scrub','tree-windbent'];
 var IMP_UV = { /* each sprite's alpha bbox as [u0, vBottom, u1, vTop] (flipY texture space) */
   'tree-broadleaf':[0.180,0.040,0.823,0.950], 'tree-pine':[0.188,0.034,0.819,0.957],
@@ -346,7 +374,7 @@ var IMP_UV = { /* each sprite's alpha bbox as [u0, vBottom, u1, vTop] (flipY tex
   'tree-windbent':[0.208,0.033,0.787,0.950] };
 var impTex = {}, impMat = {}, impPairs = [], impGeoCache = {};
 var impStats = { built:0, showing:0, spritesReady:0 };
-if(WO_PHONE){
+if(WO_IMPOSTORS){
   IMP_KINDS.forEach(function(kind){
     fetch('assets/impostors/' + kind + '.png.b64?v=3200').then(function(r){
       if(!r.ok) throw new Error('HTTP ' + r.status);
@@ -406,7 +434,7 @@ function impGeometry(kind, refGeo){
   return g;
 }
 function sweepImpostors(){
-  if(!WO_PHONE) return;
+  if(!WO_IMPOSTORS) return;
   var sc = findScene(); if(!sc) return;
   sc.traverse(function(o){
     if(!o.isInstancedMesh) return;
@@ -433,6 +461,18 @@ function sweepImpostors(){
     im.name = 'veg-imp-' + n.slice('veg-trees-'.length);
     im.visible = false;
     im.userData.isImpostor = true;
+    /* V3.2.12: declare the billboard non-casting in the game's
+       own idiom. It is born castShadow=false (above), but the
+       world build's scene-wide caster pass (world.js) re-lights
+       every mesh __castFor approves — pairs are built before
+       that pass finishes, so billboards ended up lit (harness
+       census on desktop: 281/281 casting). noCast makes the
+       build-time pass, the phone tailor sweep and the desktop
+       caster sweep all leave it dark by their existing rules.
+       On phones this changes nothing observable: a visible
+       billboard's cell centre is always >140 m away (surface
+       rule), outside every sweep's restore band already. */
+    im.userData.noCast = true;
     sc.add(im);
     pair = { real: o, imp: im, swappedKey: swappedKey, state: 'real' };
     o.userData.__impPair = pair;
@@ -462,19 +502,24 @@ function impTick(){
        still billboards when I got close"). Surface distance is
        the distance to the nearest tree the cell contains. */
     var d = Math.max(0, Math.sqrt(dx * dx + dz * dz) - (bs ? bs.radius : 0));
-    if(d > 520){ p.state = 'far'; }
-    else if(p.state === 'real' && d > 140){ p.state = 'imp'; }
-    else if(p.state === 'imp' && d < 110){ p.state = 'real'; }
-    else if(p.state === 'far'){ p.state = (d > 125) ? 'imp' : 'real'; }
+    /* Band constants are platform-chosen at the top of this
+       module (IMP_IN / IMP_OUT / IMP_HIDE / IMP_FAR_MID):
+       phone 110/140/520/125 as shipped in V3.2.0–V3.2.4;
+       desktop 200/240/1600/220 since V3.2.12. */
+    if(d > IMP_HIDE){ p.state = 'far'; }
+    else if(p.state === 'real' && d > IMP_OUT){ p.state = 'imp'; }
+    else if(p.state === 'imp' && d < IMP_IN){ p.state = 'real'; }
+    else if(p.state === 'far'){ p.state = (d > IMP_FAR_MID) ? 'imp' : 'real'; }
     if(p.state === 'imp'){ p.imp.visible = true; p.real.visible = false; showing++; }
     else if(p.state === 'real'){ p.imp.visible = false; p.real.visible = true; }
     else { p.imp.visible = false; p.real.visible = false; }
   }
   impStats.showing = showing;
 }
-if(WO_PHONE) setInterval(function(){ try { impTick(); } catch (e) {} }, 1000);
+if(WO_IMPOSTORS) setInterval(function(){ try { impTick(); } catch (e) {} }, 1000);
 window.__impostorAudit = function(){
-  return { phone: WO_PHONE, pairs: impPairs.length, built: impStats.built,
+  return { phone: WO_PHONE, enabled: WO_IMPOSTORS, band: [IMP_IN, IMP_OUT, IMP_HIDE],
+           pairs: impPairs.length, built: impStats.built,
            showingImpostors: impStats.showing, spritesReady: impStats.spritesReady };
 };
 

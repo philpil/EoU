@@ -7064,6 +7064,111 @@ function kinariAtSanctuary(regionId){
   // region by default; any linked sanctuary, Crosshaven included).
   return residentsAt(regionId);
 }
+/* ---- V3.2.7: staged instant travel (PHONES ONLY) ----
+   An instant jump (sanctuary teleport, express travel) lands
+   the camera in a neighbourhood whose textures have never
+   rendered: they all upload in the arrival frame window —
+   catch 7's detonation (+95/+121/+103 MB of uploads per 2 s).
+   On phones an instant jump is therefore STAGED: a themed
+   Unity Band travel screen covers the view while the V3.2.6
+   warmer, pointed at the destination (sculpt.js
+   __eouStageWarm), uploads the destination's set at its paced
+   boost rate; the move happens only when the destination is
+   resident, or when the fail-open hold expires — it can never
+   hang. Minimum hold so the screen never just flashes.
+   Desktop keeps the instant jump, byte for byte. The flight
+   recorder keeps sampling through the screen, so a death
+   under it still lands in the crash panel. If teleport is
+   ever cut from the game, this helper and the three sculpt.js
+   stage functions are the whole footprint. */
+var EOU_STAGE_MIN_MS = 1500, EOU_STAGE_MAX_MS = 12000, EOU_STAGE_READY_MB = 1.5;
+var __eouStageActive = null;
+function __eouStagePhone(){
+  try { return !!(window.EoUGov && EoUGov.snapshot().on && window.__eouStageWarm && window.__eouStagePending); } catch (e) { return false; }
+}
+function __eouTravelScreenEl(){
+  var el = byId('eouTravelScreen');
+  if(el) return el;
+  var st = document.createElement('style');
+  st.textContent = '@keyframes eouTsPulse{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.14);opacity:1}}'
+    + '#eouTravelScreen{position:fixed;inset:0;z-index:99990;display:none;align-items:center;justify-content:center;'
+    + 'background:radial-gradient(ellipse at 50% 38%,#17384a 0%,#0d2233 55%,#071521 100%);opacity:0;transition:opacity .3s ease;}'
+    + '#eouTravelScreen .ts-star{font-size:54px;color:#f2c96b;text-shadow:0 0 26px rgba(242,201,107,.55);animation:eouTsPulse 1.6s ease-in-out infinite;text-align:center}'
+    + '#eouTravelScreen .ts-band{margin-top:10px;font-size:12px;letter-spacing:.34em;color:#9fd8e8;text-align:center;text-transform:uppercase}'
+    + '#eouTravelScreen .ts-dest{margin-top:8px;font-size:26px;font-weight:800;color:#fdf6dd;text-align:center;padding:0 24px}'
+    + '#eouTravelScreen .ts-line{margin-top:8px;font-size:14px;color:#cfe6da;text-align:center;padding:0 32px;line-height:1.5}'
+    + '#eouTravelScreen .ts-track{margin:22px auto 0;width:min(320px,72vw);height:6px;border-radius:3px;background:rgba(242,201,107,.16);overflow:hidden}'
+    + '#eouTravelScreen .ts-fill{height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,#d9a441,#f2c96b);transition:width .3s ease}';
+  document.head.appendChild(st);
+  el = document.createElement('div');
+  el.id = 'eouTravelScreen';
+  el.innerHTML = '<div><div class="ts-star">✦</div><div class="ts-band">The Unity Band</div>'
+    + '<div class="ts-dest"></div><div class="ts-line">The Band\u2019s light reaches ahead of you, waking the way\u2026</div>'
+    + '<div class="ts-track"><div class="ts-fill"></div></div></div>';
+  document.body.appendChild(el);
+  return el;
+}
+/* Returns true when the jump has been staged (doMove runs
+   asynchronously once the destination is warm); false when the
+   caller should run doMove immediately (desktop, flight in
+   progress, scenic journey in progress — all keep the old
+   behaviour exactly). */
+function __eouStagedJump(label, x, z, doMove){
+  if(!__eouStagePhone()) return false;
+  if(window.__flightLock || (typeof b4Travel !== 'undefined' && b4Travel)) return false;
+  if(__eouStageActive) return true; /* screen already up and modal — swallow the second request */
+  var el = __eouTravelScreenEl();
+  el.querySelector('.ts-dest').textContent = label;
+  var fill = el.querySelector('.ts-fill'); fill.style.width = '0%';
+  el.style.display = 'flex';
+  requestAnimationFrame(function(){ el.style.opacity = '1'; });
+  closeBandMenu(); closeModals();
+  if(typeof spawnPortal === 'function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
+  window.__eouStageWarm(x, z, 400);
+  var t0 = Date.now();
+  var initial = window.__eouStagePending();
+  __eouStageActive = { label: label };
+  var timer = setInterval(function(){
+    var elap = Date.now() - t0;
+    var pend = window.__eouStagePending();
+    var frac = initial.mb > 0 ? Math.max(0, Math.min(1, 1 - pend.mb / initial.mb)) : 1;
+    fill.style.width = Math.round(frac * 100) + '%';
+    /* Readiness is judged on the INNER set (200 m — what the
+       arrival actually renders); the wider 400 m disc keeps
+       warming meanwhile and finishes under the normal
+       player-focus warmer after arrival. Judging readiness on
+       the whole disc would hold the player for the full
+       ~390 MB town set and peak residency at the worst moment
+       for no visible gain — the warmer uploads nearest-first,
+       so the inner set is resident first anyway. */
+    var pendIn = window.__eouStagePending(200);
+    var ready = (pendIn.n === 0 || pendIn.mb <= EOU_STAGE_READY_MB) && elap >= EOU_STAGE_MIN_MS;
+    if(!ready && elap < EOU_STAGE_MAX_MS) return;
+    clearInterval(timer);
+    __eouStageActive = null;
+    window.__eouStageClear();
+    fill.style.width = '100%';
+    try { doMove(); } catch (e) {}
+    /* Hold the screen a beat over the first destination frames,
+       then fade — the arrival renders underneath the cover. */
+    setTimeout(function(){
+      el.style.opacity = '0';
+      setTimeout(function(){ el.style.display = 'none'; }, 380);
+    }, 420);
+  }, 200);
+  return true;
+}
+function __doTeleportMove(label, x, z, skipOriginPortal){
+  if(!skipOriginPortal && typeof spawnPortal==='function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
+  playerMesh.position.set(x, 0, z); moveTarget=null;
+  if(kinariMesh) kinariMesh.position.set(x-1.4, 0, z+1);
+  if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} } // redraw NOW — never show the pre-teleport area
+  closeBandMenu(); closeModals();
+  if(typeof spawnPortal==='function') spawnPortal(x, z, 0xd9a441, 1.5);
+  bumpStat('teleports',1); checkAchievements();
+  toast('The Unity Band carries you to '+label+'.');
+  updateHUD();
+}
 function teleportToSanctuary(regionId){
   if(!player || !playerMesh) return;
   if(typeof b6Inside!=='undefined'&&b6Inside){ b6Inside=null; b6Return=null; if(typeof b6CamSave!=='undefined'&&b6CamSave){ camDist=b6CamSave.dist; camPitch=b6CamSave.pitch; b6CamSave=null; } }
@@ -7075,15 +7180,8 @@ function teleportToSanctuary(regionId){
     label=r.name+' Sanctuary'; x=r.x; z=r.z+14;
   }
   var cs=clearSpot(x,z,0.4); x=cs[0]; z=cs[1];
-  if(typeof spawnPortal==='function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
-  playerMesh.position.set(x, 0, z); moveTarget=null;
-  if(kinariMesh) kinariMesh.position.set(x-1.4, 0, z+1);
-  if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} } // redraw NOW — never show the pre-teleport area
-  closeBandMenu(); closeModals();
-  if(typeof spawnPortal==='function') spawnPortal(x, z, 0xd9a441, 1.5);
-  bumpStat('teleports',1); checkAchievements();
-  toast('The Unity Band carries you to '+label+'.');
-  updateHUD();
+  if(__eouStagedJump(label, x, z, function(){ __doTeleportMove(label, x, z, true); })) return;
+  __doTeleportMove(label, x, z, false);
 }
 // ---------- SANCTUARY JOBS ----------
 // Per the design docs, sanctuaries are homes for bonded Kinari, and
@@ -12170,11 +12268,19 @@ function startScenicTravel(dest,label,fare,express,onArrive){
   }
   var to=clearSpot(dest[0],dest[1],0.4);
   if(express||fare===0){
-    playerMesh.position.set(to[0],standY(to[0],to[1]),to[1]); moveTarget=null;
-    if(kinariMesh) kinariMesh.position.set(to[0]-1.4,standY(to[0]-1.4,to[1]+1),to[1]+1);
-    toast(label+' — you arrive'+(express?' by express':'')+'.',3200);
-    if(onArrive) onArrive();
-    updateHUD(); saveGame(false); return true;
+    var doJump=function(){
+      playerMesh.position.set(to[0],standY(to[0],to[1]),to[1]); moveTarget=null;
+      if(kinariMesh) kinariMesh.position.set(to[0]-1.4,standY(to[0]-1.4,to[1]+1),to[1]+1);
+      toast(label+' — you arrive'+(express?' by express':'')+'.',3200);
+      if(onArrive) onArrive();
+      updateHUD(); saveGame(false);
+    };
+    /* V3.2.7: instant travel stages on phones like a sanctuary
+       teleport (see __eouStagedJump) — same arrival burst,
+       same cover. Non-express scenic journeys keep their
+       gradual move below, which the approach already paces. */
+    if(__eouStagedJump(label, to[0], to[1], doJump)) return true;
+    doJump(); return true;
   }
   b4Travel={t:0,dur:7,from:[playerMesh.position.x,playerMesh.position.z],to:to,label:label,onArrive:onArrive};
   toast(label+' — sit back and enjoy the journey…',3600);

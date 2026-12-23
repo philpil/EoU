@@ -1616,6 +1616,33 @@ function wildSpeciesForSlot(region,slot){
   if(line&&line.length>1&&((slot*7+region.id.length)%12===5)) return line[1];
   return base;
 }
+/* Spawn variety: a shuffled copy of a region's species pool. The
+   world build deals each region's six wild slots the deck's first
+   six cards, so a fresh world always shows six DIFFERENT species of
+   that region — starters included, as ordinary pool lines. The old
+   deterministic slot%pool pick in wildSpeciesForSlot only ever
+   reached 4–6 of the 12 pool species (five starters could never
+   appear in the wild at all); it is kept above for compatibility
+   but the world build no longer uses it. */
+function wildSpawnDeck(region){
+  var pool=(REGION_KINARI_POOL[region.id]||[region.kinari]).slice();
+  for(var i=pool.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=pool[i]; pool[i]=pool[j]; pool[j]=t; }
+  return pool;
+}
+/* Spawn variety: the species a bonded wild slot comes back as — a
+   fresh roll over the region's whole pool, so every pool species is
+   reachable over repeated bond/respawn cycles and the previous
+   species can only return by the same chance as any other. The old
+   rare-evolved flavour is carried over as odds rather than a fixed
+   slot: about 1 roll in 12 shows the line's FIRST evolution instead
+   of its base form, when the line has one. */
+function wildRespawnSpecies(region){
+  var pool=REGION_KINARI_POOL[region.id]||[region.kinari];
+  var base=pool[Math.floor(Math.random()*pool.length)];
+  var line=EVOLUTION_LINES[base];
+  if(line&&line.length>1&&Math.random()<1/12) return line[1];
+  return base;
+}
 function ensureBatch3(p){
   if(!p) return;
   if(!p.talentDone||typeof p.talentDone!=='object') p.talentDone={};

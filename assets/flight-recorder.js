@@ -20,7 +20,7 @@
 (function(){
 'use strict';
 var KEY = 'echoes-of-unity-flightrec-v1';
-var BUILD = '3.2.6'; /* fallback only — see the VERSION.txt fetch below */
+var BUILD = '3.2.7'; /* fallback only — see the VERSION.txt fetch below */
 var MAX_SAMPLES = 30, MAX_EVENTS = 20, STALE_MS = 15 * 60 * 1000;
 var TICK_MS = 2000;
 

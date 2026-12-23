@@ -292,6 +292,19 @@ function __tailorSweep(){
       if(o.castShadow && (!elig || d2 > 85 * 85)) o.castShadow = false;
       else if(!o.castShadow && elig && d2 < 70 * 70) o.castShadow = true;
       if(o.isInstancedMesh){
+        /* V3.2.10 (Q6): tree-impostor pairs are owned by the
+           impostor system in world-objects-v4.js, which already
+           hides both meshes beyond 520 (surface distance) with a
+           110/140 hysteresis band. This sweep used CENTRE distance
+           with a 460 restore line, so for a wide cell (radius up
+           to ~226) whose centre sat beyond 520 while its surface
+           was inside 520, the impostor system re-showed the
+           billboard every 1 s and this sweep hid it again every
+           ~2 s — distant trees flickering on/off while the player
+           stood still (Phil, Skyridge, V3.2.9). Single owner:
+           skip impostor pairs here. Desktop never builds pairs,
+           so desktop is unchanged. */
+        if(o.userData && (o.userData.isImpostor || o.userData.__impPair)) return;
         var bs2 = o.boundingSphere;
         if(bs2 && bs2.radius > 0 && bs2.radius < 400){
           if(o.visible && d2 > 520 * 520){ o.visible = false; __tailorHiddenIMs[o.uuid] = o; }

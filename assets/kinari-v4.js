@@ -990,6 +990,49 @@ var ACTION_CLIP = { skill:'Skill', surge:'Surge', bond:'Bond', resonance:'Resona
 updateKinariGait = function(mesh, dt, t){
   var va = mesh && mesh.userData && mesh.userData.v4anim;
   if(!va){ origGait(mesh, dt, t); return; }
+  /* V3.2.11: desktop distance discipline for wild/resident Kinari,
+     mirroring the humanoid driver's block (humanoids-v4.js), which
+     Kinari never got — on desktop a Kinari half a map away stayed
+     visible, skinned and casting (the mixer throttle below only
+     ever froze its pose). Beyond ~105 m it is not rendered at all
+     (hide >105 m / show <95 m; only visibility this block set,
+     va.__culled, is ever restored, so other systems' hiding is
+     never overridden); beyond ~45 m it stops casting shadows
+     (off >45 m / on <40 m). Runs BEFORE the visibility early-
+     return below so a culled Kinari can be restored, throttled
+     to a 2 Hz tick like the humanoid block. The companion
+     (kinariMesh) and the player are never culled. Desktop only:
+     on phones the LOD sweep and the world.js tailor own Kinari
+     visibility and caster flags, so this block stands down
+     there and phone behaviour is unchanged. */
+  if(!K4_PHONE){
+    va.__discT = (va.__discT || 0) - (dt || .016);
+    if(va.__discT <= 0){
+      va.__discT = .5;
+      if(typeof playerMesh !== 'undefined' && playerMesh && mesh !== playerMesh
+         && !(typeof kinariMesh !== 'undefined' && mesh === kinariMesh)
+         && typeof scene !== 'undefined' && scene){
+        var kanc = mesh, kInWorld = false;
+        while(kanc){ if(kanc === scene){ kInWorld = true; break; } kanc = kanc.parent; }
+        if(kInWorld){
+          var kdx = mesh.position.x - playerMesh.position.x;
+          var kdz = mesh.position.z - playerMesh.position.z;
+          var kd2 = kdx * kdx + kdz * kdz;
+          if(va.__culled){ if(kd2 < 9025){ mesh.visible = true; va.__culled = false; } }
+          else if(mesh.visible && kd2 > 11025){ mesh.visible = false; va.__culled = true; }
+          if(mesh.visible){
+            var kWantShadow = (va.__shadowOn === false) ? (kd2 < 1600) : (kd2 < 2025);
+            if(va.__shadowOn !== kWantShadow){
+              va.__shadowOn = kWantShadow;
+              mesh.traverse(function(x){
+                if(x.isMesh && !/Outline$/.test(x.name || '')) x.castShadow = kWantShadow;
+              });
+            }
+          }
+        }
+      }
+    }
+  }
   if(!mesh.visible) return;
   var u = mesh.userData;
   if(u.v4Lx === undefined){ u.v4Lx = mesh.position.x; u.v4Lz = mesh.position.z; u.v4Spd = 0; }

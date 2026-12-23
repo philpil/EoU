@@ -474,6 +474,24 @@ var __texCache = {}, __texHits = 0;
        unload paths + cache release here). Fail-open: a build
        gated longer than GOV_GATE_DEADLINE_MS runs anyway — the
        queue may delay a swap, never prevent one.
+       V3.2.9 AMENDMENT: the fail-open above was a BUNCH release
+       in practice — a synchronised backlog crossed the 25 s
+       deadline together and ran together (catch 5: tpl 47.3 MB
+       against the 24 MB ceiling; catch 9: tpl 30/24). The
+       fail-open is now a BOUNDED LIVENESS RELEASE in __pqTick:
+       past the deadline, at most ONE gated job per stagger
+       window (GOV_WINDOW_MS) is released, however deep the
+       backlog; and a job blocked by its OWN class ceiling is
+       never released at all — it gets a forced eviction
+       attempt and otherwise waits for eviction headroom, so
+       the operative 24 MB template ceiling holds in practice,
+       not just in fair weather (the bypass survives only for
+       total/scenery-brake blocks past 60 s, where the job
+       fits its own ceiling). The stagger's >10 s age
+       exemption is also gone
+       (see __govCanBuild): age no longer exempts a job from
+       pacing; the bounded release is the only way past the
+       gate, so the budget binds at every backlog depth.
    (3) STAGGER — once resident GLB texture bytes pass
        GOV_SOFT_FLOOR, new texture bytes are paced to
        GOV_WINDOW_BYTES per GOV_WINDOW_MS: entering a dense area
@@ -497,10 +515,18 @@ var GOV = {
   CEIL_TPL: 24 * 1048576, CEIL_SCENERY: 224 * 1048576, CEIL_TOTAL: 256 * 1048576,
   SOFT_FLOOR: 16 * 1048576, WINDOW_MS: 2000, WINDOW_BYTES: 6 * 1048576,
   GATE_DEADLINE_MS: 25000,
+  /* V3.2.9: a CEILING-blocked job is only liveness-released past
+     this longer deadline (and only after a forced eviction
+     attempt has failed to make room) — see __pqTick. */
+  HARD_DEADLINE_MS: 60000,
   owners: {}, keyOwners: {}, texBytes: {}, keyCls: {},
   totalBytes: 0, tplBytes: 0, sceneryBytes: 0,
   recent: [], evictors: [], cur: null,
-  stats: { gatedTicks: 0, gateWaits: 0, gatedJobs: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0 }
+  /* V3.2.9: bounded-release bookkeeping — the timestamp of the
+     last liveness release and why the most recent gate check
+     blocked ('ceiling' | 'stagger' | null), for the audit. */
+  lastReleaseAt: 0, blockReason: null,
+  stats: { gatedTicks: 0, gateWaits: 0, gatedJobs: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0, releases: 0 }
 };
 var __govTexKey = new WeakMap();
 function __govClsOf(url, exempt){
@@ -568,18 +594,26 @@ function __govCanBuild(url, cls, exempt, ageMs){
        build queue re-checks the gate. */
     if(now - (GOV.lastEvictAt || 0) > 1000){ GOV.lastEvictAt = now; __govMakeRoom(est, cls); }
     total = GOV.totalBytes; classBytes = (cls === 'tpl') ? GOV.tplBytes : GOV.sceneryBytes;
-    if(classBytes + est > classCeil || total + est > GOV.CEIL_TOTAL) return false;
+    if(classBytes + est > classCeil || total + est > GOV.CEIL_TOTAL){ GOV.blockReason = 'ceiling'; return false; }
   }
-  /* Stagger pacing applies to YOUNG jobs only: a job that has
-     already waited 10 s in the queue is not part of an entry burst
-     any more, and letting the window block it indefinitely would
-     starve the queue's drain (and, via the fetch gate's build cap,
-     new downloads too). The ceiling check above keeps its own
-     25 s fail-open in __pqTick. */
-  if(total > GOV.SOFT_FLOOR && !(ageMs > 10000)){
+  /* Stagger pacing. V3.2.9: the >10 s AGE EXEMPTION IS REMOVED.
+     It read "a job that has already waited 10 s is not part of an
+     entry burst any more" — true of one job, false of a backlog:
+     at a cold spawn the whole queue ages past 10 s TOGETHER, the
+     exemption switched pacing off exactly when the burst was
+     biggest, and decode ran at ~20 MB/s against the 3 MB/s
+     design rate (catch 7). Pacing now applies at every age; the
+     window cannot deadlock (it only blocks while bytes are
+     landing, and an idle window empties within WINDOW_MS), and
+     liveness for genuinely stuck jobs is provided by __pqTick's
+     bounded release (one job per window past the deadline),
+     not by exempting the flood. ageMs is kept in the signature
+     for the caller; it no longer changes the verdict. */
+  if(total > GOV.SOFT_FLOOR){
     var win = 0; for(var i = 0; i < GOV.recent.length; i++) win += GOV.recent[i][1];
-    if(win + est > GOV.WINDOW_BYTES){ GOV.stats.gateWaits++; return false; }
+    if(win + est > GOV.WINDOW_BYTES){ GOV.stats.gateWaits++; GOV.blockReason = 'stagger'; return false; }
   }
+  GOV.blockReason = null;
   return true;
 }
 /* Called by the character loaders after their own dispose path
@@ -616,6 +650,7 @@ window.EoUGov = {
       tplMB: +(GOV.tplBytes / 1048576).toFixed(1), sceneryMB: +(GOV.sceneryBytes / 1048576).toFixed(1),
       ceilTplMB: GOV.CEIL_TPL / 1048576, ceilSceneryMB: GOV.CEIL_SCENERY / 1048576, ceilTotalMB: GOV.CEIL_TOTAL / 1048576,
       owners: Object.keys(GOV.owners).length, gatedWaits: GOV.stats.gateWaits, gatedJobs: GOV.stats.gatedJobs,
+      releases: GOV.stats.releases, blockReason: GOV.blockReason,
       evictions: GOV.stats.evictions, evictedMB: +(GOV.stats.evictedBytes / 1048576).toFixed(1),
       releasedMB: +(GOV.stats.releasedBytes / 1048576).toFixed(1), releasedTex: GOV.stats.releasedTex,
       /* V3.2.6: upload-time view (UP is defined below; snapshot is
@@ -1376,6 +1411,12 @@ var __pqBroken = false, __pqBypassed = 0, __fetchOverflow = 0;
 var PQ_DEADLINE_MS = 4000;   /* hard deadline for build jobs */
 var FETCH_WAIT_MS = 10000;   /* gate-wait deadline, then proceed slotless */
 var FETCH_SLOT_MS = 45000;   /* slot-holding deadline, then free the slot */
+/* V3.2.9 fetch-escape desync (see __fetchGate): the slotless
+   escape is rate-spaced and concurrency-capped so a backlog
+   that was enqueued together cannot escape together. */
+var FETCH_ESCAPE_GAP_MS = 750;  /* min spacing between slotless escapes */
+var FETCH_OVERFLOW_MAX = 2;     /* max slotless fetches in flight at once */
+var __fetchEscapeNextAt = 0, __fetchOverflowLive = 0;
 /* ============================================================
    V3.2.2 — distance-prioritised fetching + build backpressure.
    V3.2.1 evidence (Phil's playtest + harness): encounter swaps
@@ -1525,14 +1566,83 @@ function __pqTick(ts){
       /* V3.2.4 governor gate: a non-exempt build that would cross
          the texture ceiling (after eviction has had its chance)
          or the stagger window WAITS in the queue — its fallback
-         stays on screen. Fail-open past GOV_GATE_DEADLINE_MS so
-         the gate can delay but never prevent a load. */
+         stays on screen.
+         V3.2.9: the old fail-open (age >= GOV_GATE_DEADLINE_MS
+         ran the job UNCHECKED) is replaced by a BOUNDED LIVENESS
+         RELEASE. The bunch was the bug: a synchronised backlog
+         crossed 25 s together, so "fail-open" released the whole
+         wave in a few frames (catch 5 tpl 47.3/24, catch 9 tpl
+         30/24). Now a gated job past the deadline may run only
+         if no other gated job has been released within the last
+         GOV.WINDOW_MS — at most one release per pacing window,
+         however deep the backlog. The gate can still never
+         prevent a load outright (a lone stuck job releases at
+         its deadline + up to one window), but the ceiling is
+         crossed at a bounded rate — one job's bytes per 2 s in
+         the worst, nothing-evictable case — never by a wave.
+         CEILING blocks are stricter (candidate stands,
+         fix-v329): a soft-deadline release at tpl 21.3 MB
+         admitted a 4 MB job and tpl printed 25.3; even a 60 s
+         hard-deadline bypass crossed at Frostmere (22.7 + 4 =
+         26.7) — at a town-centre spawn most resident templates
+         are eviction-protected (instances within 170 m or
+         swapped), so "nothing evictable" is the NORMAL case
+         there, not an exotic one, and any bypass of the tpl
+         ceiling re-opens the catch-9 leak. Rule now: a
+         ceiling-blocked job past the soft deadline first gets
+         a FORCED EVICTION attempt and runs as a normal
+         admission if room was made. A job whose OWN class
+         ceiling is the binding constraint is NEVER bypassed —
+         it waits for eviction headroom (instances wander, the
+         far unload frees templates, headroom recurs; its
+         fallback stays on screen meanwhile). The bounded
+         bypass remains only for blocks where the job FITS its
+         own class ceiling and the binding constraint is the
+         total/scenery brake (224/256 MB, far above the ~175 MB
+         scenery baseline), past GOV.HARD_DEADLINE_MS. Stagger
+         blocks keep the 25 s release: the window self-clears
+         and a stagger release cannot cross a ceiling by itself
+         (the ceiling check inside __govCanBuild already passed
+         for that job — it was admitted under both ceilings and
+         only the pace window said wait). */
       if(GOV.on && job.meta && !job.meta.exempt
-         && age < GOV.GATE_DEADLINE_MS
          && !__govCanBuild(job.meta.url, job.meta.cls, false, age)){
-        GOV.stats.gatedTicks++;
-        if(!job.meta._gatedCounted){ job.meta._gatedCounted = true; GOV.stats.gatedJobs++; }
-        continue;
+        var govRun = false;
+        if(age >= GOV.GATE_DEADLINE_MS
+           && (now - (GOV.lastReleaseAt || 0)) >= GOV.WINDOW_MS){
+          if(GOV.blockReason === 'ceiling'){
+            var jobEst = __govEstFor(job.meta.url, job.meta.cls);
+            __govMakeRoom(jobEst, job.meta.cls);
+            if(__govCanBuild(job.meta.url, job.meta.cls, false, age)){
+              govRun = true; /* eviction serviced it: normal admission */
+            } else if(age >= GOV.HARD_DEADLINE_MS
+                       && (job.meta.cls !== 'tpl'
+                           || GOV.tplBytes + jobEst <= GOV.CEIL_TPL
+                           || __pvOf(job) <= 100)){
+              /* The third condition is the SWAP-DUE exception:
+                 for character jobs the queue priority IS the
+                 live nearest-instance distance (metres), so a
+                 tpl job at <= 100 m has a swap due in the
+                 player's face — it takes the bounded release
+                 rather than leaving a fallback standing there
+                 indefinitely. Mid-ring tpl jobs (> 100 m) still
+                 wait for eviction headroom: the ceiling holds
+                 for everything not immediately due. */
+              GOV.lastReleaseAt = now;
+              GOV.stats.releases++;
+              govRun = true;
+            }
+          } else {
+            GOV.lastReleaseAt = now;
+            GOV.stats.releases++;
+            govRun = true;
+          }
+        }
+        if(!govRun){
+          GOV.stats.gatedTicks++;
+          if(!job.meta._gatedCounted){ job.meta._gatedCounted = true; GOV.stats.gatedJobs++; }
+          continue;
+        }
       }
       __pq.splice(idx, 1);
       __pqRunJob(job);
@@ -1608,19 +1718,56 @@ function __fetchGate(pri, dropIf){
         res('dropped');
         return;
       }
-      if(__pq.length < FETCH_BUILD_CAP){
-        w.settled = true;
-        __fetchWaiters.splice(__fetchWaiters.indexOf(w), 1);
-        __fetchOverflow++;
-        res(true); /* waited past the deadline: proceed without a slot */
-      } else {
+      if(__pq.length >= FETCH_BUILD_CAP){
         /* Build queue saturated: a slotless fetch would only add
            another raw payload to the pile. Re-arm instead — the
            grant scan runs on every build completion and builds
            cannot stall permanently, so this waiter is guaranteed
            a grant or a short-queue escape later. */
         w.timer = setTimeout(escape, FETCH_WAIT_MS);
+        return;
       }
+      /* V3.2.9 ESCAPE DESYNC. The pre-V3.2.9 escape fired for
+         EVERY waiter the moment its own 10 s timer expired while
+         the build queue happened to be short. At a cold spawn
+         the whole backlog is enqueued within ~1 s, so the timers
+         expire within ~1 s of each other and the escape becomes
+         a WAVE: dozens of slotless fetches run concurrently
+         (past the 3-slot cap entirely), land their payloads
+         together and synchronise the build/upload flood the
+         governor then has to absorb (catches 7/8/9; the V3.2.7
+         stand run watched overflow climb 62 -> 82 while the
+         player simply stood still). Two bounds now apply:
+         (1) RATE — escapes are spaced at least
+             FETCH_ESCAPE_GAP_MS apart globally; a waiter whose
+             turn has not come re-arms for the remaining gap plus
+             a small per-waiter jitter (from its enqueue time),
+             so a synchronised backlog leaves as a spread, not a
+             step.
+         (2) CONCURRENCY — at most FETCH_OVERFLOW_MAX slotless
+             fetches are in flight at once (counted in
+             __fetchOverflowLive, released by __fetchRaw when
+             the fetch settles); a waiter that finds the cap
+             full re-checks shortly.
+         The anti-wedge property is unchanged: a lone waiter
+         still escapes at its deadline (the gap starts empty and
+         the cap starts free), and every waiter keeps re-arming
+         until it is granted, dropped as stale, or escapes. */
+      var nowE = performance.now();
+      if(__fetchOverflowLive >= FETCH_OVERFLOW_MAX){
+        w.timer = setTimeout(escape, 500);
+        return;
+      }
+      if(nowE < __fetchEscapeNextAt){
+        w.timer = setTimeout(escape, (__fetchEscapeNextAt - nowE) + (w.enq % 250));
+        return;
+      }
+      __fetchEscapeNextAt = nowE + FETCH_ESCAPE_GAP_MS;
+      __fetchOverflowLive++;
+      w.settled = true;
+      __fetchWaiters.splice(__fetchWaiters.indexOf(w), 1);
+      __fetchOverflow++;
+      res(true); /* waited past the deadline: proceed without a slot */
     }, FETCH_WAIT_MS);
   });
 }
@@ -1635,6 +1782,11 @@ function __fetchRaw(url, pri, opts){
     function freeSlot(){
       if(freed) return; freed = true;
       if(!overflow) __fetchRelease();
+      /* V3.2.9: a settled slotless fetch returns its overflow
+         token (see the escape desync in __fetchGate). Runs once
+         via the freed flag, on completion, failure or the
+         FETCH_SLOT_MS timer — whichever comes first. */
+      else if(__fetchOverflowLive > 0) __fetchOverflowLive--;
     }
     /* A fetch that holds its slot past FETCH_SLOT_MS frees the
        slot anyway; the fetch itself still delivers to its caller
@@ -1660,7 +1812,7 @@ function __fetchRaw(url, pri, opts){
   });
 }
 window.__glbQueueAudit = function(){
-  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow, dropped: __pqDropped, gov: window.EoUGov.snapshot() };
+  return { phoneQueue: EOU_PHONE_Q, queued: __pq.length, builtViaQueue: __pqBuilt, fetchInFlight: __fetchInFlight, fetchWaiters: __fetchWaiters.length, fetchBuildCap: FETCH_BUILD_CAP, queueBroken: __pqBroken, bypassed: __pqBypassed, fetchOverflow: __fetchOverflow, fetchOverflowLive: __fetchOverflowLive, dropped: __pqDropped, gov: window.EoUGov.snapshot() };
 };
 function __directLoadGLB(url){
   var p = Array.isArray(url) ? fetchAssetParts(url) : fetchAsset(url);

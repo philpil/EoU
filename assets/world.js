@@ -6280,37 +6280,36 @@ async function initWorld(){
       if(spec[2]==='tree') makeTreeNode(gp[0], gp[1], TREE_NAMES[r.id], true);
       else makeRockNode(gp[0], gp[1], ROCK_NAMES[r.id], true, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
     });
-    // Wild Kinari roaming the road — FOUR per road now, so every stretch
-    // holds several of the region's species and duplicates are there to
-    // be bonded. Each one respawns ~20s after it leaves through a portal.
+    // Wild Kinari — SIX slots per region: four on the road, two in the
+    // region itself (below). The region's 12-species pool is shuffled
+    // once (wildSpawnDeck, game.js) and the six slots are dealt
+    // DISTINCT species from it, so a fresh world always shows six
+    // different species of the region — starters included, as ordinary
+    // pool lines. Each slot respawns ~20s after its Kinari leaves
+    // through a portal, re-rolled over the whole pool and re-scattered
+    // in its home territory (see respawnWildSlot).
+    var spawnDeck = (typeof wildSpawnDeck==='function') ? wildSpawnDeck(r) : [r.kinari];
     [[.24,7],[.44,-7],[.64,7],[.84,-7]].forEach(function(spec, slot){
-      // Two species share every road now: the starter Kinari takes
-      // slots 0 and 2, the region's second species slots 1 and 3 —
-      // same dry-land placement rules for both.
-      var sp2 = (typeof wildSpeciesForSlot==='function') ? wildSpeciesForSlot(r, slot + (r.id.length*3)) : r.kinari;
+      var sp2 = spawnDeck[slot] || r.kinari;
       var wp=rp(spec[0], spec[1]);
       if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
       wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
       if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]);
-      var wm=makeKinariMesh(KINARI[sp2], true); wm.position.set(wp[0],0,wp[1]); wm.scale.set(.85,.85,.85);
-      var wl=labelSprite('Wild '+KINARI[sp2].name, KINARI[sp2].css, 5.5); wl.position.y=1.9; wm.add(wl);
-      var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
-      ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; wm.add(ring);
-      scene.add(wm);
-      wildKinari.push({mesh:wm, ring:ring, species:sp2, region:r.id, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
+      var built2=makeWildMesh(sp2);
+      built2.mesh.position.set(wp[0],0,wp[1]);
+      scene.add(built2.mesh);
+      wildKinari.push({mesh:built2.mesh, ring:built2.ring, species:sp2, region:r.id, road:true, ax:wp[0], az:wp[1], x:wp[0], z:wp[1], phase:Math.random()*6, respawnAt:0});
     });
-    // Wild Kinari roaming the region itself — two more per region
+    // Wild Kinari roaming the region itself — two more per region,
+    // dealt the deck's remaining two species.
     [[102,.7],[132,2.6]].forEach(function(spec, slot){
-      // One of the region's starter species, one of its second species
-      var sp3 = (typeof wildSpeciesForSlot==='function') ? wildSpeciesForSlot(r, slot + 4 + (r.id.length*5)) : r.kinari;
+      var sp3 = spawnDeck[4+slot] || r.kinari;
       var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
       if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
-      var wm2=makeKinariMesh(KINARI[sp3], true); wm2.position.set(wx,0,wz); wm2.scale.set(.85,.85,.85);
-      var wl2=labelSprite('Wild '+KINARI[sp3].name, KINARI[sp3].css, 5.5); wl2.position.y=1.9; wm2.add(wl2);
-      var ring2=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
-      ring2.rotation.x=Math.PI/2; ring2.position.y=.12; ring2.visible=false; wm2.add(ring2);
-      scene.add(wm2);
-      wildKinari.push({mesh:wm2, ring:ring2, species:sp3, region:r.id, ax:wx, az:wz, x:wx, z:wz, phase:Math.random()*6, respawnAt:0});
+      var built3=makeWildMesh(sp3);
+      built3.mesh.position.set(wx,0,wz);
+      scene.add(built3.mesh);
+      wildKinari.push({mesh:built3.mesh, ring:built3.ring, species:sp3, region:r.id, road:false, ax:wx, az:wz, x:wx, z:wz, phase:Math.random()*6, respawnAt:0});
     });
     // Roaming Hollow shades on the road (kept on dry road)
     [[.56,3],[.87,-3]].forEach(function(spec){
@@ -7059,6 +7058,99 @@ function openKinariPanel(w){
     addBtn('Step Back', function(){ closeModals(); });
   }
   openModal('kinariModal');
+}
+/* ================================================================
+   Wild Kinari spawn variety — ONE construction path for a wild
+   mesh, shared by the world build and the bond respawn.
+   makeKinariMesh is the V4 builder: the procedural stand-in shows
+   immediately and the Meshy model swaps in through the existing
+   gated/governed loader. The name label and target ring are
+   per-instance, so they are tagged on userData for release.
+   ================================================================ */
+function makeWildMesh(speciesId){
+  var k=KINARI[speciesId];
+  var m=makeKinariMesh(k, true);
+  m.scale.set(.85,.85,.85);
+  var wl=labelSprite('Wild '+k.name, k.css, 5.5); wl.position.y=1.9; m.add(wl);
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(.62,.06,8,20), new THREE.MeshLambertMaterial({color:0xf2c96b, emissive:0x6b4a00}));
+  ring.rotation.x=Math.PI/2; ring.position.y=.12; ring.visible=false; m.add(ring);
+  m.userData.wildLabel=wl; m.userData.wildRing=ring;
+  return {mesh:m, ring:ring};
+}
+function releaseWildMesh(w){
+  var m=w.mesh; if(!m) return;
+  scene.remove(m);
+  var wl=m.userData.wildLabel, ring=m.userData.wildRing;
+  if(wl){
+    var li=LABEL_SPRITES.indexOf(wl); if(li>=0) LABEL_SPRITES.splice(li,1);
+    if(wl.material){ if(wl.material.map) wl.material.map.dispose(); wl.material.dispose(); }
+  }
+  if(ring){ if(ring.geometry) ring.geometry.dispose(); if(ring.material) ring.material.dispose(); }
+  /* The body itself is deliberately NOT disposed: the procedural
+     fallback shares cached geometry/materials across instances and
+     a swapped-in model belongs to the shared species template —
+     both are owned and released by kinari-v4's LOD/template
+     systems, exactly as when a sanctuary resident is removed
+     (scene.remove only). If the old species' template is still
+     loading, it resolves into this detached group and is ignored;
+     on phones the LOD sweep prunes the orphaned entry within
+     seconds, and the template unload/governor logic reads live
+     anchors from wildKinari, which already point at the new
+     species by the time the rebuild happens. */
+}
+/* A fresh anchor for a respawned REGION slot: a random point in the
+   region's disc at the same range as the two authored offsets
+   (102–132 units from the region centre — outside the town plan),
+   dry-land checked with the same helpers as placement. Returns null
+   if no dry point turns up, so the caller keeps the old anchor and
+   a respawn can never strand a Kinari in water. */
+function wildRegionAnchor(r){
+  for(var i=0;i<24;i++){
+    var a=Math.random()*Math.PI*2, rad=102+Math.random()*30;
+    var x=r.x+Math.cos(a)*rad, z=r.z+Math.sin(a)*rad;
+    if(inTownPlan(x, z, 2)) continue;
+    if(isWet(x, z, 2) || distToRoad(x, z)<5){ var dry=findDry(x, z, r.x, r.z); x=dry[0]; z=dry[1]; }
+    if(isWet(x, z, 2) || inTownPlan(x, z, 2)) continue;
+    return [x, z];
+  }
+  return null;
+}
+/* A fresh anchor for a respawned ROAD slot: a random fraction along
+   the region's Crosshaven road corridor (the authored fractions run
+   .24–.84) with the authored ±7 side offset, dry-land and moat
+   checked with the same helpers as placement. */
+function wildRoadAnchor(r){
+  var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
+  function rp(t, off){ return [ux*len*t + px*off, uz*len*t + pz*off]; }
+  var t=.24+Math.random()*.62, off=(Math.random()<.5 ? -7 : 7);
+  var wp=rp(t, off);
+  if(isWet(wp[0], wp[1], 2)){ var alt=rp(t, -off); wp = isWet(alt[0], alt[1], 2) ? findDry(wp[0], wp[1], ux*len*t, uz*len*t) : alt; }
+  wp=offMoat(wp[0], wp[1]);
+  if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*t, uz*len*t);
+  return wp;
+}
+/* A bonded slot comes back as a NEW wild Kinari, not the same one:
+   its species is re-rolled over the region's whole pool
+   (wildRespawnSpecies, game.js) and it re-scatters to a fresh
+   anchor in its home territory — region slots in the region disc,
+   road slots along their road corridor. Species and anchor are
+   updated BEFORE the mesh is rebuilt, so the gated template loader
+   sees the new species at the new anchor (its proximity gate reads
+   wild slots) and the scan/minimap read the new species from the
+   slot. The mesh is rebuilt through the same construction path as
+   the world build, so a slot never shows the previous species'
+   model and never goes missing. */
+function respawnWildSlot(w){
+  var r=regionById(w.region);
+  w.species=(typeof wildRespawnSpecies==='function') ? wildRespawnSpecies(r) : r.kinari;
+  var na=w.road ? wildRoadAnchor(r) : wildRegionAnchor(r);
+  if(na){ w.ax=na[0]; w.az=na[1]; }
+  w.x=w.ax; w.z=w.az;
+  releaseWildMesh(w);
+  var built=makeWildMesh(w.species);
+  w.mesh=built.mesh; w.ring=built.ring;
+  w.mesh.position.set(w.ax, groundY(w.ax, w.az), w.az);
+  scene.add(w.mesh);
 }
 function bondWild(method){
   var w=currentWild; if(!w||!player) return;
@@ -8949,16 +9041,17 @@ function loop(){
     window.__clouds.rotation.y += dt*.0016;
   }
 
-  // Wild Kinari wander their stretch of road; a bonded slot respawns a
-  // fresh wild Kinari ~20s later, so the world stays populated and
-  // duplicates of every species remain there to be bonded.
+  // Wild Kinari wander their stretch of road; a bonded slot respawns
+  // ~20s later as a NEW wild Kinari — species re-rolled over the
+  // region's whole pool and anchor re-scattered in its home
+  // territory (respawnWildSlot) — so the world stays populated and
+  // every species of the region remains there to be bonded.
   wildKinari.forEach(function(w){
     if(w.goneHome){
       w.mesh.visible=false;
       if(w.respawnAt && t>=w.respawnAt){
         w.goneHome=false; w.respawnAt=0; w.departing=false;
-        w.mesh.scale.set(.85,.85,.85); w.mesh.rotation.y=0;
-        w.mesh.position.set(w.ax, groundY(w.ax,w.az), w.az);
+        respawnWildSlot(w);
         w.mesh.visible=true;
         spawnPortal(w.ax, w.az, KINARI[w.species].color, 1.1);
       }

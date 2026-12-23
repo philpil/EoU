@@ -20,7 +20,7 @@
 (function(){
 'use strict';
 var KEY = 'echoes-of-unity-flightrec-v1';
-var BUILD = '3.2.7'; /* fallback only — see the VERSION.txt fetch below */
+var BUILD = '3.2.8'; /* fallback only — see the VERSION.txt fetch below */
 var MAX_SAMPLES = 30, MAX_EVENTS = 20, STALE_MS = 15 * 60 * 1000;
 var TICK_MS = 2000;
 
@@ -278,7 +278,7 @@ function showPanel(){
       }
     }
     lines.push('');
-    lines.push('Please screenshot this panel and send it to Muse.');
+    lines.push('Tap "Copy report" above and paste the report to Muse — or screenshot this panel and send it.');
 
     var el = document.createElement('div');
     el.id = 'flightRecPanel';
@@ -288,18 +288,58 @@ function showPanel(){
       'background:rgba(10,18,32,.96);border:2px solid #c9a227;border-radius:10px;' +
       'color:#f3e9cf;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;' +
       'padding:12px 14px;box-shadow:0 8px 32px rgba(0,0,0,.6);');
+    var reportText = lines.join('\n');
     var head = document.createElement('div');
     head.setAttribute('style', 'display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;');
     var title = document.createElement('div');
     title.textContent = '⚠ Previous session crash report — flight recorder';
     title.setAttribute('style', 'color:#f2c96b;font-weight:bold;font-size:13px;font-family:inherit;');
+    var btns = document.createElement('div');
+    btns.setAttribute('style', 'display:flex;gap:6px;flex:none;margin-left:8px;');
+    /* V3.2.8: Copy report button (Phil's request, 2026-12-23) — copies
+       the EXACT reportText rendered below so Phil can paste it to
+       Muse instead of screenshotting two phone screens. The
+       clipboard call stays inside the tap handler (iOS Safari only
+       grants clipboard access from a user gesture); older Safari
+       falls back to a temporary textarea + execCommand('copy').
+       Success/failure is always shown on the button — never silent. */
+    var copyBtn = document.createElement('button');
+    copyBtn.textContent = 'Copy report';
+    copyBtn.setAttribute('style', 'background:#c9a227;color:#101828;border:0;border-radius:6px;padding:4px 10px;font:bold 12px inherit;cursor:pointer;');
+    copyBtn.addEventListener('click', function(){
+      var done = function(ok){
+        copyBtn.textContent = ok ? 'Copied ✓' : 'Copy failed — screenshot instead';
+        setTimeout(function(){ copyBtn.textContent = 'Copy report'; }, 2500);
+      };
+      var fallbackCopy = function(){
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = reportText;
+          ta.setAttribute('readonly', '');
+          ta.setAttribute('style', 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;');
+          document.body.appendChild(ta);
+          ta.select();
+          try { ta.setSelectionRange(0, ta.value.length); } catch(e){}
+          var ok = false;
+          try { ok = document.execCommand('copy'); } catch(e){}
+          document.body.removeChild(ta);
+          done(!!ok);
+        } catch(e){ done(false); }
+      };
+      try {
+        if(navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+          navigator.clipboard.writeText(reportText).then(function(){ done(true); }, fallbackCopy);
+        } else { fallbackCopy(); }
+      } catch(e){ fallbackCopy(); }
+    });
     var btn = document.createElement('button');
     btn.textContent = 'Dismiss ✕';
     btn.setAttribute('style', 'background:#c9a227;color:#101828;border:0;border-radius:6px;padding:4px 10px;font:bold 12px inherit;cursor:pointer;');
     btn.addEventListener('click', hidePanel);
-    head.appendChild(title); head.appendChild(btn);
+    btns.appendChild(copyBtn); btns.appendChild(btn);
+    head.appendChild(title); head.appendChild(btns);
     var body = document.createElement('pre');
-    body.textContent = lines.join('\n');
+    body.textContent = reportText;
     body.setAttribute('style', 'margin:0;white-space:pre-wrap;word-break:break-word;font:inherit;');
     el.appendChild(head); el.appendChild(body);
     document.body.appendChild(el);

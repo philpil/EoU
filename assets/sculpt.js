@@ -151,7 +151,7 @@ function meshSDF(f, bounds, res, paint, cacheKey){
       if(i<nx){ var v1=field[idx(i+1,j,k)]; if((v0<0)!==(v1<0))
         quad(cv(i,j-1,k-1),cv(i,j,k-1),cv(i,j,k),cv(i,j-1,k), v0>=0); }
       if(j<ny){ var v2=field[idx(i,j+1,k)]; if((v0<0)!==(v2<0))
-        quad(cv(i-1,j,k-1),cv(i-1,j,k),cv(i,j,k),cv(i,j,k-1), v0<0); }
+        quad(cv(i-1,j,k-1),cv(i-1,j,k),cv(i,j,k),cv(i,j,k-1), v0>=0); }
       if(k<nz){ var v3=field[idx(i,j,k+1)]; if((v0<0)!==(v3<0))
         quad(cv(i-1,j-1,k),cv(i,j-1,k),cv(i,j,k),cv(i-1,j,k), v0>=0); }
     }

@@ -526,12 +526,44 @@ var GOV = {
      last liveness release and why the most recent gate check
      blocked ('ceiling' | 'stagger' | null), for the audit. */
   lastReleaseAt: 0, blockReason: null,
-  stats: { gatedTicks: 0, gateWaits: 0, gatedJobs: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0, releases: 0 }
+  stats: { gatedTicks: 0, gateWaits: 0, gatedJobs: 0, evictions: 0, evictedBytes: 0, releasedBytes: 0, releasedTex: 0, releases: 0, fastLane: 0, fastEstBytes: 0 }
 };
 var __govTexKey = new WeakMap();
 function __govClsOf(url, exempt){
   if(exempt) return 'exempt';
   return (url && (url.indexOf('kinari-') >= 0 || url.indexOf('humanoid-') >= 0)) ? 'tpl' : 'scenery';
+}
+/* V3.2.14 — Phil's streaming tiers (2026-12-24), derived centrally
+   here from the model URL so EVERY caller of loadGLB is covered
+   without touching call sites: tier 1 = Kinari/NPC templates and
+   flight craft/docks/ports; tier 2 = world-object tree templates;
+   tier 3 = buildings; tier 4 = rocks/grass/flowers-class world
+   objects; tier 5 = everything else. Player/companion never reach
+   this function (they bypass the queue in loadGLB). */
+function __tierOfUrl(url){
+  var u = ('' + (Array.isArray(url) ? url[0] : url) || '').toLowerCase();
+  if(u.indexOf('kinari-') >= 0 || u.indexOf('humanoid-') >= 0
+     || u.indexOf('flight-dock') >= 0 || u.indexOf('flight-balloon') >= 0
+     || u.indexOf('flight-roost') >= 0 || u.indexOf('airship-port') >= 0
+     || u.indexOf('sea-port') >= 0) return 1;
+  if(u.indexOf('obj-tree-') >= 0) return 2;
+  if(u.indexOf('obj-rock-') >= 0 || u.indexOf('obj-bush') >= 0
+     || u.indexOf('obj-forage-bush') >= 0 || u.indexOf('obj-glow-mushroom') >= 0
+     || u.indexOf('obj-crystal-cluster') >= 0 || u.indexOf('obj-coral') >= 0
+     || u.indexOf('obj-planter') >= 0 || u.indexOf('obj-bloom-shell') >= 0) return 4;
+  var B = ['arena','castle-','guildhall','house-cottage','your-home','kinari-centre',
+           'med-centre','research-centre','sanctuary','market-stall','tavern','townhall',
+           'watchtower','smelter','lighthouse','tree-observatory','windmill',
+           'quarry-office','storm-beacon','swamp-dock','aurora-lodge'];
+  for(var i = 0; i < B.length; i++) if(u.indexOf(B[i]) >= 0) return 3;
+  return 5;
+}
+function __tierOfJob(job){
+  if(job && job.meta){
+    if(typeof job.meta.tier === 'number') return job.meta.tier;
+    if(job.meta.url) return __tierOfUrl(job.meta.url);
+  }
+  return 5;
 }
 function __govNoteTex(tex, bytes){
   if(!GOV.on || !tex || !(bytes > 0)) return;
@@ -566,7 +598,17 @@ function __govEstFor(url, cls){
     var b = 0; for(var k in ow.keys) b += GOV.texBytes[k] || 0;
     if(b > 0) return b;
   }
-  return cls === 'tpl' ? 4 * 1048576 : 3 * 1048576;
+  /* V3.2.14: the unknown-template estimate is per class. The old
+     flat 4 MB for every tpl URL overstates a Kinari template 3x
+     (measured: exactly one 1.33 MB texture per Kinari template in
+     the harness admission log) — at tpl 21.3 MB that phantom
+     estimate ceiling-blocked Kinari builds whose real 1.33 MB
+     fitted the remaining headroom, stalling near swaps the
+     ordering had correctly prioritised. NPC templates really are
+     ~4 MB (3 x 1.33 MB notes), so their estimate is unchanged.
+     Known owners still return their real noted bytes above. */
+  if(cls === 'tpl') return (url && url.indexOf('kinari-') >= 0) ? Math.round(1.5 * 1048576) : 4 * 1048576;
+  return 3 * 1048576;
 }
 function __govMakeRoom(needBytes, cls){
   var freed = 0, guard = 0;
@@ -581,7 +623,7 @@ function __govMakeRoom(needBytes, cls){
   }
   return freed;
 }
-function __govCanBuild(url, cls, exempt, ageMs){
+function __govCanBuild(url, cls, exempt, ageMs, fast){
   if(!GOV.on || exempt) return true;
   var est = __govEstFor(url, cls);
   var now = performance.now();
@@ -611,7 +653,17 @@ function __govCanBuild(url, cls, exempt, ageMs){
      for the caller; it no longer changes the verdict. */
   if(total > GOV.SOFT_FLOOR){
     var win = 0; for(var i = 0; i < GOV.recent.length; i++) win += GOV.recent[i][1];
-    if(win + est > GOV.WINDOW_BYTES){ GOV.stats.gateWaits++; GOV.blockReason = 'stagger'; return false; }
+    if(win + est > GOV.WINDOW_BYTES){
+      /* V3.2.14 FAST LANE: a tier-1 character job whose nearest
+         instance is within 50 m may proceed ahead of the stagger
+         pacing — the ceiling checks above have ALREADY passed for
+         this job, so the fast lane can never cross a ceiling; it
+         only borrows pace. The borrow is accounted here
+         (stats.fastLane / fastEstBytes, shown in the snapshot and
+         the recorder's gov line), never hidden. */
+      if(fast){ GOV.stats.fastLane++; GOV.stats.fastEstBytes += est; GOV.blockReason = null; return true; }
+      GOV.stats.gateWaits++; GOV.blockReason = 'stagger'; return false;
+    }
   }
   GOV.blockReason = null;
   return true;
@@ -650,7 +702,7 @@ window.EoUGov = {
       tplMB: +(GOV.tplBytes / 1048576).toFixed(1), sceneryMB: +(GOV.sceneryBytes / 1048576).toFixed(1),
       ceilTplMB: GOV.CEIL_TPL / 1048576, ceilSceneryMB: GOV.CEIL_SCENERY / 1048576, ceilTotalMB: GOV.CEIL_TOTAL / 1048576,
       owners: Object.keys(GOV.owners).length, gatedWaits: GOV.stats.gateWaits, gatedJobs: GOV.stats.gatedJobs,
-      releases: GOV.stats.releases, blockReason: GOV.blockReason,
+      releases: GOV.stats.releases, fastLane: GOV.stats.fastLane, fastLaneMB: +(GOV.stats.fastEstBytes / 1048576).toFixed(1), blockReason: GOV.blockReason,
       evictions: GOV.stats.evictions, evictedMB: +(GOV.stats.evictedBytes / 1048576).toFixed(1),
       releasedMB: +(GOV.stats.releasedBytes / 1048576).toFixed(1), releasedTex: GOV.stats.releasedTex,
       /* V3.2.6: upload-time view (UP is defined below; snapshot is
@@ -840,11 +892,22 @@ function __upWarmTick(){
     pendN++;
     if(!__upReady(ent.tex)) return;
     pendB += ent.bytes;
-    cands.push({ key: ent.key, tex: ent.tex, bytes: ent.bytes, d: d });
+    cands.push({ key: ent.key, tex: ent.tex, bytes: ent.bytes, d: d, cls: ent.cls });
   });
   UP.warmPending = pendN; UP.warmPendingMB = pendB;
   if(!cands.length) return;
-  cands.sort(function(a, b){ return (a.d - b.d) || (b.bytes - a.bytes); });
+  /* V3.2.14: Phil's tier order applied to warming as far as the
+     pool can see it — character-template textures (cls 'tpl',
+     tier 1) warm before scenery GLB textures (tier 2–3 class),
+     which warm before canvas/other; nearest-first within a
+     class. Finer scenery tiers are NOT identifiable here: pool
+     keys are content hashes, not URLs (stated in the report). */
+  cands.sort(function(a, b){
+    var ta = a.cls === 'tpl' ? 1 : (a.cls === 'scenery' ? 3 : 5);
+    var tb = b.cls === 'tpl' ? 1 : (b.cls === 'scenery' ? 3 : 5);
+    if(ta !== tb) return ta - tb;
+    return (a.d - b.d) || (b.bytes - a.bytes);
+  });
   var spent = 0, done = 0;
   for(var c = 0; c < cands.length && done < maxN && spent < budget; c++){
     try { R.initTexture(cands[c].tex); } catch (e) { continue; }
@@ -1534,13 +1597,22 @@ function __pqTick(ts){
        that let the flight flood pile up (fix-v325/REPORT.md Q4).
        The gate may still delay any individual job exactly as
        before; it can no longer freeze the whole queue. */
+    /* V3.2.14 ORDER (Phil, 2026-12-24): tier first, then LIVE
+       priority (for character jobs the priority IS the nearest-
+       instance distance in metres — closest first), then enqueue
+       time. The pre-V3.2.14 sort put every job older than the 4 s
+       deadline into an oldest-first bucket ahead of live priority;
+       at a cold spawn the whole backlog crosses 4 s together while
+       gated, so selection degenerated to FIFO and the bounded
+       liveness release was spent on the OLDEST gated job, not the
+       nearest — the swap starvation of catch 12. The deadline
+       still governs the headroom rule and release eligibility
+       below; it no longer overrides distance. */
     var order = __pq.map(function(_, i){ return i; });
     order.sort(function(a, b){
       var ja = __pq[a], jb = __pq[b];
-      var da = (now - ja.enq > PQ_DEADLINE_MS) ? 0 : 1;
-      var db = (now - jb.enq > PQ_DEADLINE_MS) ? 0 : 1;
-      if(da !== db) return da - db;
-      if(da === 0) return ja.enq - jb.enq;
+      var ta = __tierOfJob(ja), tb = __tierOfJob(jb);
+      if(ta !== tb) return ta - tb;
       var pa = __pvOf(ja), pb = __pvOf(jb);
       if(pa !== pb) return pa - pb;
       return ja.enq - jb.enq;
@@ -1605,8 +1677,9 @@ function __pqTick(ts){
          (the ceiling check inside __govCanBuild already passed
          for that job — it was admitted under both ceilings and
          only the pace window said wait). */
+      var jobFast = !!(job.meta && job.meta.cls === 'tpl' && __tierOfJob(job) === 1 && __pvOf(job) <= 50);
       if(GOV.on && job.meta && !job.meta.exempt
-         && !__govCanBuild(job.meta.url, job.meta.cls, false, age)){
+         && !__govCanBuild(job.meta.url, job.meta.cls, false, age, jobFast)){
         var govRun = false;
         if(age >= GOV.GATE_DEADLINE_MS
            && (now - (GOV.lastReleaseAt || 0)) >= GOV.WINDOW_MS){
@@ -1617,17 +1690,21 @@ function __pqTick(ts){
               govRun = true; /* eviction serviced it: normal admission */
             } else if(age >= GOV.HARD_DEADLINE_MS
                        && (job.meta.cls !== 'tpl'
-                           || GOV.tplBytes + jobEst <= GOV.CEIL_TPL
-                           || __pvOf(job) <= 100)){
-              /* The third condition is the SWAP-DUE exception:
-                 for character jobs the queue priority IS the
-                 live nearest-instance distance (metres), so a
-                 tpl job at <= 100 m has a swap due in the
-                 player's face — it takes the bounded release
-                 rather than leaving a fallback standing there
-                 indefinitely. Mid-ring tpl jobs (> 100 m) still
-                 wait for eviction headroom: the ceiling holds
-                 for everything not immediately due. */
+                           || GOV.tplBytes + jobEst <= GOV.CEIL_TPL)){
+              /* V3.2.14: the former third condition — the
+                 SWAP-DUE exception, which released a tpl job at
+                 <= 100 m even when tplBytes + est crossed the
+                 24 MB ceiling — is REMOVED. It is the proven
+                 catch-12 leak: the harness reproduced tpl
+                 24.0 -> 28.0 -> 32 MB through exactly this arm
+                 (two near NPC jobs whose forced eviction could
+                 make no room at a town spawn). Near jobs now get
+                 their priority from ORDER (tier + nearest-first
+                 sort, above) and the stagger fast lane — both of
+                 which respect the ceiling — never from a ceiling
+                 bypass. A tpl job whose own ceiling binds waits
+                 for eviction headroom, as the V3.2.9 rule already
+                 stated for > 100 m jobs. */
               GOV.lastReleaseAt = now;
               GOV.stats.releases++;
               govRun = true;
@@ -1687,7 +1764,8 @@ function __fetchGrantScan(){
     for(var i = 0; i < __fetchWaiters.length; i++){
       var w = __fetchWaiters[i];
       if(w.settled) continue;
-      if(!best || __pvOf(w) < __pvOf(best)) best = w;
+      /* V3.2.14: tier first, then live priority (distance). */
+      if(!best || w.tier < best.tier || (w.tier === best.tier && __pvOf(w) < __pvOf(best))) best = w;
     }
     if(!best) return;
     best.settled = true;
@@ -1697,9 +1775,9 @@ function __fetchGrantScan(){
     best.res(false);
   }
 }
-function __fetchGate(pri, dropIf){
+function __fetchGate(pri, dropIf, tier){
   return new Promise(function(res){
-    var w = { res: res, settled: false, timer: null, pri: pri, dropIf: dropIf || null, enq: performance.now() };
+    var w = { res: res, settled: false, timer: null, pri: pri, dropIf: dropIf || null, tier: (typeof tier === 'number') ? tier : 5, enq: performance.now() };
     __fetchWaiters.push(w);
     __fetchGrantScan();
     if(w.settled) return;
@@ -1776,7 +1854,7 @@ function __fetchRelease(){
   __fetchGrantScan();
 }
 function __fetchRaw(url, pri, opts){
-  return __fetchGate(pri, opts && opts.dropIf).then(function(overflow){
+  return __fetchGate(pri, opts && opts.dropIf, (opts && typeof opts.tier === 'number') ? opts.tier : __tierOfUrl(url)).then(function(overflow){
     if(overflow === 'dropped') throw __pqDropErr();
     var freed = false;
     function freeSlot(){
@@ -1845,11 +1923,12 @@ function loadGLB(url, pri, opts){
     return __directLoadGLB(url);
   }
   var base = Array.isArray(url) ? url[0] : url;
-  return __fetchRaw(url, pri, opts).then(function(raw){
+  var jobTier = __tierOfUrl(base);
+  return __fetchRaw(url, pri, { dropIf: (opts && opts.dropIf) || null, tier: jobTier }).then(function(raw){
     return __pqEnqueue(function(){
       var buf = (raw.text !== undefined) ? b64ToBuffer(raw.text) : raw.buf;
       return __govBuild(base, pri, false, function(){ return buildGLBScene(parseGLB(buf), base); });
-    }, pri, { url: base, cls: __govClsOf(base, false), exempt: false, dropIf: (opts && opts.dropIf) || null }).then(function(r){
+    }, pri, { url: base, cls: __govClsOf(base, false), exempt: false, tier: jobTier, dropIf: (opts && opts.dropIf) || null }).then(function(r){
       if(r === PQ_DROPPED) throw __pqDropErr();
       return r;
     });

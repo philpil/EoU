@@ -6847,7 +6847,7 @@ function bindWorldInput(){
     if(Math.abs(dx)+Math.abs(dy)>2){ var _sens=(player&&player.settings&&player.settings.cameraSensitivity)||1; camYaw-=dx*.005*_sens; camPitch=Math.min(1.1,Math.max(.12,camPitch+dy*.004*_sens)); moveTarget=null; camHoldT=1.6; }
   });
   // Exposed for testing the joystick/camera separation.
-  window.__getCam=function(){ return {yaw:camYaw, pitch:camPitch, dist:camDist, dragging:dragging, dragId:camDragId}; };
+  window.__getCam=function(){ return {yaw:camYaw, pitch:camPitch, dist:camDist, dragging:dragging, dragId:camDragId, flightZoomT:__flightZoomT}; };
   window.__testCamFollow=function(){
     // Steps the real auto-follow logic with synthetic frames:
     // 1) steady travel must swing the camera to behind the character;
@@ -9267,18 +9267,44 @@ function loop(){
   /* V3.2.6: balloon flight — ease the follow distance OUT as well
      (Phil, 2026-12-22 21:03: wider framing while in the balloon,
      "see more of the balloon"), easing back to the normal follow
-     distance after landing. __flightZoomT eases 0->1 over ~2.5 s
-     under the flight lock and back 1->0 over ~2.5 s after the
-     lock releases; the effective distance is
-     camDist * (1 + 0.65 * t) — at the default 8.5 m follow that
-     is ~14.0 m in flight, enough to frame balloon + basket +
-     surroundings without becoming a drone shot. camDist itself
-     is never written, so wheel zoom and the arena/interior
-     save-restore systems are untouched, and on foot (t == 0)
-     the distance is exactly camDist, as before. */
-  if(window.__flightLock) __flightZoomT=Math.min(1, __flightZoomT+dt/2.5);
-  else __flightZoomT=Math.max(0, __flightZoomT-dt/2.5);
-  var __distEff=camDist*(1+0.65*__flightZoomT);
+     distance after landing.
+     V3.2.15: Phil's playtest of V3.2.14 (2026-12-26): the V3.2.6
+     framing (~14 m) still cropped the balloon — "make the camera
+     zoom out once up in the air so they can see the whole
+     balloon". The shipped balloon measures 20.0 m tall and
+     16.9 m across IN THE GAME (Box3 of the installed mesh; the
+     raw GLB geometry spans only 12.2 m, which understated the
+     in-game size and is why a first 30 m attempt still cropped
+     the envelope's sides in a portrait viewport — projection
+     probe, harness/probe-frame.mjs: at 30 m the envelope's
+     widest extreme projected to NDC x 1.09, outside the frame).
+     At the game's 55 deg vertical FOV, a portrait phone viewport
+     (aspect ~0.46) has a horizontal half-FOV of only ~13.5 deg,
+     so the envelope's 8.45 m half-width needs ~35 m just to
+     touch the edges. So: __flightZoomT is now driven by ALTITUDE
+     (basket height above the ground below, from __flightCamY):
+     0 on the deck and while boarding, easing to 1 between 4 m
+     and 14 m of altitude, and back to 0 during descent — the
+     zoom happens once the flight is properly airborne, per
+     Phil's wording. The effective distance lerps camDist -> 42 m
+     (38 m put the crown inside but left the envelope's widest
+     ring kissing the right edge — the balloon rides ~0.26 NDC
+     right of centre in flight; 42 m restores a margin all round:
+     probe NDCs at 38 m were crown y 0.71, worst envelope extreme
+     x 0.87, basket floor y -0.36, scaling as 1/distance)
+     and the lookAt rises by up to 7.5 m (toward mid-balloon),
+     both scaled by __flightZoomT. camDist itself is never
+     written, so wheel zoom and the arena/interior save-restore
+     systems are untouched, and on foot (t == 0) the distance
+     and lookAt are exactly as before. */
+  var __zoomTgt=0;
+  if(window.__flightLock && typeof window.__flightCamY==='number'){
+    var __altAir=window.__flightCamY-groundY(playerMesh.position.x, playerMesh.position.z);
+    __zoomTgt=Math.max(0, Math.min(1, (__altAir-4)/10));
+  }
+  if(__flightZoomT<__zoomTgt) __flightZoomT=Math.min(__zoomTgt, __flightZoomT+dt/2.2);
+  else if(__flightZoomT>__zoomTgt) __flightZoomT=Math.max(__zoomTgt, __flightZoomT-dt/2.2);
+  var __distEff=camDist+(42-camDist)*__flightZoomT;
   var cx=playerMesh.position.x + Math.sin(camYaw)*Math.cos(camPitch)*__distEff;
   var cz=playerMesh.position.z + Math.cos(camYaw)*Math.cos(camPitch)*__distEff;
   var cy=__followY + 1.8 + Math.sin(camPitch)*__distEff;
@@ -9290,7 +9316,10 @@ function loop(){
     if(aSpot&&Math.hypot(cx-aSpot.x,cz-aSpot.z)>11.2) cy=Math.max(cy,groundY(aSpot.x,aSpot.z)+11);
   }
   camera.position.set(cx,cy,cz);
-  camera.lookAt(playerMesh.position.x, __followY+1.6, playerMesh.position.z);
+  /* V3.2.15: while airborne in the balloon, raise the lookAt
+     toward mid-balloon (see the zoom block above) so the whole
+     balloon — crown to basket — stays in frame. */
+  camera.lookAt(playerMesh.position.x, __followY+1.6+7.5*__flightZoomT, playerMesh.position.z);
   updateLabels();
 
   miniT-=dt;
@@ -12573,10 +12602,10 @@ function ensureFmTravelBtn(){
 
 /* ---- 20. Flight network ---- */
 function flightDefs(){
-  var defs=[{id:'flight-crosshaven',region:null,name:'Crosshaven Airship Port Roost',x:-70,z:-66,keeper:'Flight Keeper of Crosshaven'}];
+  var defs=[{id:'flight-crosshaven',region:null,name:'Crosshaven Airship Port Roost',x:-70,z:-66,keeper:'Flight Guide'}]; // V3.2.15: guides are just "Flight Guide" (Phil, 2026-12-26) — was 'Flight Keeper of Crosshaven'
   REGIONS.forEach(function(r){
     var o=B4_FLIGHT_OFFSET[r.id];
-    defs.push({id:'flight-'+r.id,region:r.id,name:(r.id==='skyridge'?'Aerlith Sky Docks':r.name+' Flight Roost'),x:r.x+o[0],z:r.z+o[1],keeper:'Flight Keeper of '+r.name});
+    defs.push({id:'flight-'+r.id,region:r.id,name:(r.id==='skyridge'?'Aerlith Sky Docks':r.name+' Flight Roost'),x:r.x+o[0],z:r.z+o[1],keeper:'Flight Guide'}); // V3.2.15: was 'Flight Keeper of '+r.name
   });
   return defs;
 }

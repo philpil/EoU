@@ -23,6 +23,15 @@
       that is dry, gentle and clear of colliders; whatever it
       had to adjust is recorded on the dock record and shown
       by __dockAudit (never a silent shrink).
+      V3.2.15 addendum: the balloon's gondola basket read far
+      too big in Phil's V3.2.14 playtest (outer ~6.6 x 6.3 m,
+      rim ~3.2 m above its floor — occupants stood in a wicker
+      room). installBalloon now shrinks the basket band of the
+      merged GLB geometry per install (see shrinkBasket), the
+      animated burner cones sit on the modelled flame instead
+      of below it (see setBurnVisual), and the Kinari slot and
+      basket collider follow the new size. The envelope, dock
+      and all flight procedure are unchanged.
       Orientation also changed: the stairs now face TOWARD
       the roost/approach point (V2.6.35 faced them away,
       which only worked at the small footprint).
@@ -87,8 +96,26 @@ var RAMP_FOOT_LIFT = 0.15;           // ramp meets the ground 0.15 m above baseY
 var BALLOON_S = 10.5;                // balloon scale (V2.6.35: 3.5, x3 per Phil)
 var BASKET_DROP = 0.952 * BALLOON_S; // model centre -> basket floor = 10.0 m
 var BASKET_LOCAL = [0, -1.44];       // basket centre on the deck (V2.6.35 local x3)
-var KEEPER_LOCAL = [2.85, -4.05];    // keeper post on the deck (V2.6.35 local x3)
+var KEEPER_LOCAL = [-3.10, 0.60];    // keeper post on the deck — V3.2.15: moved from
+                                     // [2.85, -4.05] (behind the basket, at the deck's back
+                                     // edge) to the TOP OF THE STAIRS (Phil, 2026-12-26):
+                                     // on the plateau just left of the stair lane
+                                     // (lane |lx| <= 2.55, plateau lz < 1.10, deck
+                                     // |lx| <= 3.87), clear of the lantern post at
+                                     // (+3.22, +0.67) and of the basket (3.7 m away).
+                                     // The guide is the first person met on climbing
+                                     // the stairs; installDock, the keeper collider,
+                                     // swapKeepers and the hop-out all read this one
+                                     // post via d.keeperWorld, so every dock moves.
 var BURNER_LOCAL_Y = -0.55 * BALLOON_S; // burner height in balloon-group space
+/* V3.2.15: base of the burner's MODELLED flame in balloon-group
+   space, measured from the shipped GLB (the flame is a thin
+   teardrop on the axis, local y -0.41..-0.245, max radius
+   ~0.041 local = 0.43 m, sitting on the burner nozzle above the
+   burner block). The animated FX cones are seated on this line
+   (see setBurnVisual) — they used to be centred near
+   BURNER_LOCAL_Y and hung below the modelled flame. */
+var FLAME_BASE_Y = -0.41 * BALLOON_S;
 var FARE = 12;
 
 var MODELS = {
@@ -425,6 +452,46 @@ function removeBalloon(d){
   d.balloon=null; d.balloonState=null;
 }
 
+/* V3.2.15: the basket shrink. The balloon GLB is a SINGLE merged
+   mesh (1 node / 1 mesh / 1 material), so the basket cannot be
+   scaled as a part. The finest-grained fix available: edit the
+   cloned geometry's vertices by height band. Everything at or
+   below the gondola rim (local y <= -0.68) is pulled toward the
+   axis (x/z x 0.50) and toward the basket floor (y compressed
+   x 0.35 about the floor line -0.952); a smoothstep blend band
+   (-0.68..-0.58) eases the factor back to 1 so the burner frame
+   and envelope are untouched and no vertex tears. Measured
+   result (GLB units x 10.5): gondola outer 6.57 x 6.28 m ->
+   3.29 x 3.14 m, floor 5.25 x 5.23 m -> 2.63 x 2.62 m, rim
+   height above the floor 3.17 m -> 1.11 m (hip height on the
+   player — the 2026-12-16 balloon-v2 proof standard). The floor
+   line itself does not move, so BASKET_DROP, the occupant slots,
+   boarding hops and __flightCamY are unchanged. Phil's playtest
+   of V3.2.14 (2026-12-26): "We made the basket bigger and now
+   it's gone too big." The template geometry is never touched —
+   each installed balloon edits its own clone. */
+function shrinkBasket(root){
+  var FLOOR=-0.952, CUT0=-0.68, CUT1=-0.58, KX=0.50, KY=0.35;
+  root.traverse(function(o){
+    if(!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+    var g=o.geometry.clone();
+    var arr=g.attributes.position.array;
+    for(var i=0;i<arr.length;i+=3){
+      var x=arr[i], y=arr[i+1], z=arr[i+2], kx=1, yy=y;
+      if(y<=CUT0){ kx=KX; yy=FLOOR+(y-FLOOR)*KY; }
+      else if(y<CUT1){
+        var t=(y-CUT0)/(CUT1-CUT0); t=t*t*(3-2*t);
+        kx=KX+(1-KX)*t; yy=(FLOOR+(y-FLOOR)*KY)*(1-t)+y*t;
+      }
+      arr[i]=x*kx; arr[i+1]=yy; arr[i+2]=z*kx;
+    }
+    g.attributes.position.needsUpdate=true;
+    g.computeVertexNormals();
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    o.geometry=g;
+  });
+}
+
 function installBalloon(d){
   if(d.balloon || !templates.balloon) return;
   var bg=new THREE.Group();
@@ -436,6 +503,7 @@ function installBalloon(d){
   bclone.traverse(function(o){
     if(o.isMesh){ o.castShadow=true; o.receiveShadow=true; o.userData.noMerge=true; }
   });
+  shrinkBasket(bclone);
   bg.add(bclone);
   // burner FX (children of the unscaled balloon group): a flame
   // cone at the burner and a warm glow sprite just inside the
@@ -443,11 +511,11 @@ function installBalloon(d){
   // invisible while moored.
   var flameMat=new THREE.MeshBasicMaterial({ color:0xff9a2e, transparent:true, opacity:0, depthWrite:false });
   var flame=new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.6, 10, 1, true), flameMat);
-  flame.position.set(0, BURNER_LOCAL_Y+0.7, 0); flame.visible=false;
+  flame.position.set(0, FLAME_BASE_Y+0.28, 0); flame.visible=false;
   bg.add(flame);
   var flameMat2=new THREE.MeshBasicMaterial({ color:0xffe3ae, transparent:true, opacity:0, depthWrite:false });
   var flame2=new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.05, 8, 1, true), flameMat2);
-  flame2.position.set(0, BURNER_LOCAL_Y+0.5, 0); flame2.visible=false;
+  flame2.position.set(0, FLAME_BASE_Y+0.21, 0); flame2.visible=false;
   bg.add(flame2);
   if(!haloTex) haloTex=makeHaloTex();
   var burnGlowMat=new THREE.SpriteMaterial({ map:haloTex, transparent:true, opacity:0,
@@ -461,7 +529,7 @@ function installBalloon(d){
   bg.userData.fx={ flame:flame, flameMat:flameMat, flame2:flame2, flameMat2:flameMat2, burnGlowMat:burnGlowMat };
   scene.add(bg);
   d.balloon=bg; d.balloonState='moored'; d.basketWorld=[bc[0], d.deckTopY, bc[1]];
-  colliders.push({x:bc[0], z:bc[1], r:3.1, kind:'dockballoon'});
+  colliders.push({x:bc[0], z:bc[1], r:1.85, kind:'dockballoon'}); // V3.2.15: r matches the shrunken basket (outer ~3.3 m; was 3.1 for the 6.6 m gondola)
 }
 
 var installedFor={};
@@ -494,7 +562,7 @@ window.__flightCamY = null;
    null otherwise. Published every flyTick, cleared on finish. */
 window.__flightDest = null;
 
-var SLOT_PLAYER = [0.75, 0.55], SLOT_KEEPER = [-0.85, 0.60], SLOT_KINARI = [-0.10, -1.15];
+var SLOT_PLAYER = [0.75, 0.55], SLOT_KEEPER = [-0.85, 0.60], SLOT_KINARI = [-0.10, -0.85]; // V3.2.15: Kinari slot pulled in from -1.15 to fit the shrunken basket (interior half-depth ~1.16 m)
 
 function flightDefById(id){
   var out=null;
@@ -508,9 +576,25 @@ function setBurnVisual(bg, b, t){
   var v=Math.max(0, b)*flick;
   fx.flame.visible = v>0.03; fx.flame2.visible = v>0.03;
   fx.flameMat.opacity = 0.88*v; fx.flameMat2.opacity = 0.9*v;
-  var sy=0.55+1.15*v;
-  fx.flame.scale.set(0.75+0.45*v, sy, 0.75+0.45*v);
-  fx.flame2.scale.set(0.8+0.3*v, 0.6+0.9*v, 0.8+0.3*v);
+  /* V3.2.15: the cones are now seated ON the burner nozzle —
+     bases pinned at the modelled flame's base (FLAME_BASE_Y),
+     growing upward only, sized to coincide with the modelled
+     flame at full burn (1.76 m tall / 0.44 m base radius vs the
+     model's 1.73 m / 0.43 m). They used to be centred near
+     BURNER_LOCAL_Y and scaled about their centres, so at full
+     burn the cone spanned -6.44..-3.71 in group space and its
+     visible bulk hung below the burner ring while the model's
+     own flame burned above it — two separate fires (Phil,
+     2026-12-26). The modelled flame is merged into the
+     balloon's single mesh and cannot be removed separately;
+     with the cone coincident, the pair reads as one flame
+     whose body animates with the burn. */
+  var sy=0.35+0.75*v;
+  fx.flame.scale.set(0.55+0.25*v, sy, 0.55+0.25*v);
+  fx.flame.position.y = FLAME_BASE_Y + 0.8*sy;
+  var sy2=0.40+0.85*v;
+  fx.flame2.scale.set(0.7+0.3*v, sy2, 0.7+0.3*v);
+  fx.flame2.position.y = FLAME_BASE_Y + 0.525*sy2;
   fx.burnGlowMat.opacity = 0.5*v;
 }
 function makeHop(mesh, to, delay){
@@ -637,7 +721,7 @@ function touchdown(){
   F.bg.rotation.set(0, B.ry, 0);
   setBurnVisual(F.bg, 0, 0);
   B.balloon=F.bg; B.balloonState='moored'; B.basketWorld=[F.x2, F.y2, F.z2];
-  colliders.push({x:F.x2, z:F.z2, r:3.1, kind:'dockballoon'});
+  colliders.push({x:F.x2, z:F.z2, r:1.85, kind:'dockballoon'}); // V3.2.15: r as in installBalloon
   // a balloon spawns back at the origin dock
   installBalloon(F.from);
   // keeper rotation mirrors the balloon rule

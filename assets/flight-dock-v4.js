@@ -469,9 +469,15 @@ function removeBalloon(d){
    boarding hops and __flightCamY are unchanged. Phil's playtest
    of V3.2.14 (2026-12-26): "We made the basket bigger and now
    it's gone too big." The template geometry is never touched —
-   each installed balloon edits its own clone. */
+   each installed balloon edits its own clone.
+   V3.2.16: Phil's playtest of V3.2.15 (2026-12-26): "the basket
+   is too small, should be like 10-15% bigger." Same band edit,
+   factors scaled x1.12: KX 0.50 -> 0.56, KY 0.35 -> 0.39.
+   Result: outer 3.68 x 3.52 m, floor 2.94 x 2.93 m, rim
+   1.24 m above the floor (waist height). Occupant slots and
+   the basket collider are scaled by the same 1.12 (below). */
 function shrinkBasket(root){
-  var FLOOR=-0.952, CUT0=-0.68, CUT1=-0.58, KX=0.50, KY=0.35;
+  var FLOOR=-0.952, CUT0=-0.68, CUT1=-0.58, KX=0.56, KY=0.39;
   root.traverse(function(o){
     if(!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
     var g=o.geometry.clone();
@@ -529,7 +535,7 @@ function installBalloon(d){
   bg.userData.fx={ flame:flame, flameMat:flameMat, flame2:flame2, flameMat2:flameMat2, burnGlowMat:burnGlowMat };
   scene.add(bg);
   d.balloon=bg; d.balloonState='moored'; d.basketWorld=[bc[0], d.deckTopY, bc[1]];
-  colliders.push({x:bc[0], z:bc[1], r:1.85, kind:'dockballoon'}); // V3.2.15: r matches the shrunken basket (outer ~3.3 m; was 3.1 for the 6.6 m gondola)
+  colliders.push({x:bc[0], z:bc[1], r:2.07, kind:'dockballoon'}); // V3.2.16: r scaled x1.12 with the basket (outer ~3.7 m; V3.2.15: 1.85 for the 3.3 m basket)
 }
 
 var installedFor={};
@@ -548,6 +554,18 @@ function sweep(){
    ============================================================ */
 var flight = null;
 window.__flightLock = false;
+/* V3.2.16: true only while a flight is in its airborne 'fly'
+   phase (set every __flightTick, cleared on finish). world.js
+   gates its ground systems on this — interaction prompts, the
+   scan card, shade AI and the player's own ground-target
+   actions — because those key off XZ proximity to the player's
+   grounded logical position and would otherwise treat the
+   passenger as standing on the ground below the balloon
+   (Phil, 2026-12-26: "when I am in the air it's as if I'm on
+   the ground"). Boarding ('board') and hop-out ('land') are
+   NOT airborne: the party is on the destination/origin deck
+   and ground behaviour there is unchanged. */
+window.__flightAirborne = false;
 /* V3.2.5: the basket's current height, published every flight tick
    for the follow camera in world.js. world.js's own per-frame
    ground snap overwrites playerMesh.position.y BEFORE its camera
@@ -562,7 +580,7 @@ window.__flightCamY = null;
    null otherwise. Published every flyTick, cleared on finish. */
 window.__flightDest = null;
 
-var SLOT_PLAYER = [0.75, 0.55], SLOT_KEEPER = [-0.85, 0.60], SLOT_KINARI = [-0.10, -0.85]; // V3.2.15: Kinari slot pulled in from -1.15 to fit the shrunken basket (interior half-depth ~1.16 m)
+var SLOT_PLAYER = [0.84, 0.62], SLOT_KEEPER = [-0.95, 0.67], SLOT_KINARI = [-0.11, -0.95]; // V3.2.16: all slots scaled x1.12 with the enlarged basket (V3.2.15: [0.75,0.55] / [-0.85,0.60] / [-0.10,-0.85]; interior half-depth now ~1.30 m)
 
 function flightDefById(id){
   var out=null;
@@ -721,7 +739,7 @@ function touchdown(){
   F.bg.rotation.set(0, B.ry, 0);
   setBurnVisual(F.bg, 0, 0);
   B.balloon=F.bg; B.balloonState='moored'; B.basketWorld=[F.x2, F.y2, F.z2];
-  colliders.push({x:F.x2, z:F.z2, r:1.85, kind:'dockballoon'}); // V3.2.15: r as in installBalloon
+  colliders.push({x:F.x2, z:F.z2, r:2.07, kind:'dockballoon'}); // V3.2.16: r as in installBalloon
   // a balloon spawns back at the origin dock
   installBalloon(F.from);
   // keeper rotation mirrors the balloon rule
@@ -741,6 +759,7 @@ function finishFlight(){
   var F=flight;
   F.keeperNpc.x=F.to.keeperWorld[0]; F.keeperNpc.z=F.to.keeperWorld[2];
   window.__flightLock=false;
+  window.__flightAirborne=false;
   window.__flightCamY=null;
   window.__flightDest=null;
   if(lampLight){ lampLight.distance=17; lampLight.intensity=0; lampLight.userData.dockId=null; }
@@ -827,6 +846,10 @@ window.__flightTick=function(dt){
   } else if(flight.phase==='land'){
     if(runHops(flight.hopsOut, flight.phaseT) && flight.phaseT>1.4) finishFlight();
   }
+  /* V3.2.16: publish the airborne gate (see __flightAirborne
+     declaration). Runs after the phase transitions above, so
+     the flag tracks the phase the flight is actually in. */
+  if(flight) window.__flightAirborne=(flight.phase==='fly');
 };
 
 /* ---------- audits ---------- */
@@ -851,7 +874,7 @@ window.__dockAudit=function(){
 };
 window.__flightAudit=function(){
   return {
-    active:!!flight, phase:flight?flight.phase:null, lock:!!window.__flightLock,
+    active:!!flight, phase:flight?flight.phase:null, lock:!!window.__flightLock, airborne:!!window.__flightAirborne,
     gold:(typeof player!=='undefined')?player.gold:null,
     docks:docks.map(function(d){
       return { id:d.flightId, balloon:!!d.balloon, balloonState:d.balloonState,

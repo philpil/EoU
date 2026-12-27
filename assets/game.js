@@ -619,7 +619,7 @@ function continueJourney(slot){
   if(pendingSpawn && playerMesh){
     var csx = (typeof clearSpot==='function') ? clearSpot(pendingSpawn.x, pendingSpawn.z, 0.4) : [pendingSpawn.x, pendingSpawn.z];
     playerMesh.position.set(csx[0], 0, csx[1]);
-    if(kinariMesh) kinariMesh.position.set(csx[0] - 1.4, 0, csx[1] + 1);
+    if(kinariMesh) kinariMesh.position.set((typeof __compOffX==='function')?__compOffX(csx[0]):csx[0] - 1.4, 0, (typeof __compOffZ==='function')?__compOffZ(csx[1]):csx[1] + 1);
     pendingSpawn = null;
   }
   syncShardVisibility();
@@ -889,7 +889,7 @@ function enterWorldNow(){
   if(pendingSpawn && typeof playerMesh !== 'undefined' && playerMesh){
     var csy = (typeof clearSpot==='function') ? clearSpot(pendingSpawn.x, pendingSpawn.z, 0.4) : [pendingSpawn.x, pendingSpawn.z];
     playerMesh.position.set(csy[0], 0, csy[1]);
-    if(typeof kinariMesh !== 'undefined' && kinariMesh) kinariMesh.position.set(csy[0] - 1.4, 0, csy[1] + 1);
+    if(typeof kinariMesh !== 'undefined' && kinariMesh) kinariMesh.position.set((typeof __compOffX==='function')?__compOffX(csy[0]):csy[0] - 1.4, 0, (typeof __compOffZ==='function')?__compOffZ(csy[1]):csy[1] + 1);
     pendingSpawn = null;
   }
   updateHUD();

@@ -711,7 +711,8 @@ window.EoUGov = {
       upScenMB: +(UP.scenBytes / 1048576).toFixed(1), upOtherMB: +(UP.otherBytes / 1048576).toFixed(1),
       upRateMB: +(__upRateBytes() / 1048576).toFixed(1),
       warmPending: UP.warmPending, warmPendingMB: +(UP.warmPendingMB / 1048576).toFixed(1),
-      warmedMB: +(UP.warmedMB / 1048576).toFixed(1) };
+      warmedMB: +(UP.warmedMB / 1048576).toFixed(1),
+      warmWinMB: +(__upWarmWindowBytes() / 1048576).toFixed(1), warmCapMB: UP_WARM_CAP_10S / 1048576 };
   }
 };
 window.__texPressure = function(){ return window.EoUGov.pressure(); };
@@ -768,8 +769,34 @@ var UP = {
   totalBytes: 0, tplBytes: 0, scenBytes: 0, otherBytes: 0,
   recent: [],          /* [ms, bytes] first-upload events, 10 s rate window */
   warmPending: 0, warmPendingMB: 0, warmedTex: 0, warmedMB: 0,
-  poolKeys: -1, tickN: 0
+  poolKeys: -1, tickN: 0,
+  /* V3.2.18: attribution logs (rings, newest last). uploadEvents:
+     every first-upload the census counts, with class/key/name/
+     size — the flight recorder asks __upBurstInfo() who made up
+     an upload burst (catch 14's +37 MB step was unattributable).
+     warmEvents/warmRecent: the warmer's own spends, for the
+     warmer-vs-binds split and the per-10 s warmer budget. */
+  uploadEvents: [], warmEvents: [], warmRecent: []
 };
+/* V3.2.18: per-10 s pre-warmer budget — 12 MB. Rationale: the
+   warmer is speculative; its job is to smooth the stockpile
+   drain, not to win it. Catch 12 (the longest survival of the
+   post-3.2.10 catches) averaged ~12.8 MB per 10 s across ALL
+   uploads; catch 14's warmer alone averaged ~9.7 MB/10 s, so
+   12 MB/10 s does not slow the observed normal ramp — it only
+   removes the warmer's ability to step tens of MB in a couple
+   of seconds (its raw tick budget otherwise allows 16 MB/s).
+   The cap binds ONLY the warmer: first-render binds and every
+   gameplay load path are untouched, and an explicit staging
+   request (UP_STAGE — the game itself is holding the player on
+   a travel screen) is exempt. */
+var UP_WARM_CAP_10S = 12 * 1048576;
+function __upWarmWindowBytes(){
+  var now = performance.now(), b = 0;
+  while(UP.warmRecent.length && now - UP.warmRecent[0][0] > 10000) UP.warmRecent.shift();
+  for(var i = 0; i < UP.warmRecent.length; i++) b += UP.warmRecent[i][1];
+  return b;
+}
 function __upRateBytes(){
   var now = performance.now(), b = 0;
   for(var i = 0; i < UP.recent.length; i++) if(now - UP.recent[i][0] <= 10000) b += UP.recent[i][1];
@@ -861,6 +888,16 @@ function __upCensus(R){
     else if(ent.cls === 'scenery') UP.scenBytes += ent.bytes;
     else UP.otherBytes += ent.bytes;
     UP.recent.push([now, ent.bytes]);
+    /* V3.2.18: keep the identity of the upload for burst
+       attribution (class + governor key or texture name + pixel
+       size — the best tags available; pool keys are content
+       keys, not URLs). Ring-capped; written only here, on the
+       census tick, never per frame. */
+    UP.uploadEvents.push({ t: now, bytes: ent.bytes, cls: ent.cls, key: ent.key || null,
+      name: (ent.tex && ent.tex.name) || null,
+      w: (ent.tex && ent.tex.image && ent.tex.image.width) || 0,
+      h: (ent.tex && ent.tex.image && ent.tex.image.height) || 0 });
+    if(UP.uploadEvents.length > 256) UP.uploadEvents.splice(0, UP.uploadEvents.length - 256);
   });
 }
 function __upWarmTick(){
@@ -908,11 +945,27 @@ function __upWarmTick(){
     if(ta !== tb) return ta - tb;
     return (a.d - b.d) || (b.bytes - a.bytes);
   });
+  /* V3.2.18: the per-10 s warmer budget (UP_WARM_CAP_10S above)
+     trims this tick's byte budget to whatever is left in the
+     rolling window. UP_STAGE is exempt — an explicit staging
+     request means the game is holding the player on a travel
+     screen for exactly this load. Nothing else is gated: a
+     capped warmer simply leaves textures to upload lazily on
+     first render, exactly as they did before the warmer
+     existed. */
+  if(!UP_STAGE){
+    var capLeft = UP_WARM_CAP_10S - __upWarmWindowBytes();
+    if(capLeft <= 0) return;
+    if(capLeft < budget) budget = capLeft;
+  }
   var spent = 0, done = 0;
   for(var c = 0; c < cands.length && done < maxN && spent < budget; c++){
     try { R.initTexture(cands[c].tex); } catch (e) { continue; }
     spent += cands[c].bytes; done++;
     UP.warmedTex++; UP.warmedMB += cands[c].bytes;
+    UP.warmRecent.push([performance.now(), cands[c].bytes]);
+    UP.warmEvents.push({ t: performance.now(), bytes: cands[c].bytes, cls: cands[c].cls, key: cands[c].key || null });
+    if(UP.warmEvents.length > 256) UP.warmEvents.shift();
   }
 }
 /* ============================================================
@@ -960,7 +1013,32 @@ window.__upAudit = function(){
     upScenMB: +(UP.scenBytes / 1048576).toFixed(1), upOtherMB: +(UP.otherBytes / 1048576).toFixed(1),
     upRateMB: +(__upRateBytes() / 1048576).toFixed(1),
     warmPending: UP.warmPending, warmPendingMB: +(UP.warmPendingMB / 1048576).toFixed(1),
-    warmedMB: +(UP.warmedMB / 1048576).toFixed(1), poolTextures: UP.pool.size };
+    warmedMB: +(UP.warmedMB / 1048576).toFixed(1), poolTextures: UP.pool.size,
+    warmWinMB: +(__upWarmWindowBytes() / 1048576).toFixed(1), warmCapMB: UP_WARM_CAP_10S / 1048576 };
+};
+/* V3.2.18: burst attribution for the flight recorder. Given a
+   performance.now() timestamp, returns the uploads the census
+   counted after it: total bytes/count, the warmer's share
+   (from its own spend log), the remainder (first-render binds),
+   and the five largest individual textures with the best tags
+   available (governor key or texture name, class, pixel size).
+   Called only on burst samples — no per-frame cost. */
+window.__upBurstInfo = function(sincePerf){
+  var total = 0, evs = [];
+  for(var i = 0; i < UP.uploadEvents.length; i++){
+    var e = UP.uploadEvents[i];
+    if(e.t > sincePerf){ total += e.bytes; evs.push(e); }
+  }
+  var warm = 0;
+  for(var j = 0; j < UP.warmEvents.length; j++) if(UP.warmEvents[j].t > sincePerf) warm += UP.warmEvents[j].bytes;
+  evs.sort(function(a, b){ return b.bytes - a.bytes; });
+  return { totalMB: +(total / 1048576).toFixed(1), count: evs.length,
+    warmerMB: +(warm / 1048576).toFixed(1),
+    bindMB: +((total - warm) / 1048576).toFixed(1),
+    top: evs.slice(0, 5).map(function(x){
+      return { cls: x.cls, mb: +(x.bytes / 1048576).toFixed(1),
+               tag: x.key || x.name || '', w: x.w, h: x.h };
+    }) };
 };
 /* ============================================================
    V3.2.5 — proximity gate radius, shared by the character loaders.

@@ -474,18 +474,15 @@ function __gateR2(){
   var r = (typeof window.__eouGateRadius === 'function') ? window.__eouGateRadius() : 600;
   return r * r;
 }
-function __speciesNear(base){
-  var __rp = __refPos();
-  if(!__rp) return true;
+/* V3.2.18: is `base` the active companion species of ANY saved
+   character slot? Campsite select has no live player yet
+   (getCompanionDef falls back to the boot draft's region starter),
+   but it builds every slot's active companion — a companion's
+   template must never be gated or dropped, in the menu or in the
+   world. Extracted from __speciesNear so the priority path
+   (__lodPri) can apply the same exemption. */
+function __isSlotCompanion(base){
   try {
-    if(typeof getCompanionDef === 'function'){
-      var cd = getCompanionDef();
-      if(cd && (baseOf(cd) === base || cd.id === base)) return true;
-    }
-    /* Campsite select has no live player yet (getCompanionDef falls
-       back to the region starter), but it builds every slot's active
-       companion — a companion's template must never be gated, in the
-       menu or in the world. */
     if(typeof readSlot === 'function'){
       for(var si=1; si<=4; si++){
         var sv = readSlot(si);
@@ -496,6 +493,18 @@ function __speciesNear(base){
         }
       }
     }
+  } catch(e){}
+  return false;
+}
+function __speciesNear(base){
+  var __rp = __refPos();
+  if(!__rp) return true;
+  try {
+    if(typeof getCompanionDef === 'function'){
+      var cd = getCompanionDef();
+      if(cd && (baseOf(cd) === base || cd.id === base)) return true;
+    }
+    if(__isSlotCompanion(base)) return true;
   } catch(e){}
   var px = __rp.x, pz = __rp.z, near = false;
   /* V3.2.5: the ring shrinks to 170 m during balloon flight
@@ -529,6 +538,18 @@ function __watchGate(base){
    companion's species goes first, then nearest-instance distance,
    so a town arrival builds what the player is looking at first. */
 function __lodPri(base){
+  /* V3.2.18: ANY saved slot's active companion is bypass-class,
+     not just the live/boot-draft companion. Before this, at the
+     campsite `player` was null, getCompanionDef() fell back to
+     the boot draft (Cinderpup), and every other slot companion
+     loaded at pri 5000 with dropIf permanently true (no world
+     instances at the menu → nearest distance is the 5000
+     sentinel), so the fetch gate dropped it as stale on every
+     gate-watch retry, forever (diag-catch14 issue 2, proven).
+     Returning -999999 here also makes dropIf (__lodPri > 800)
+     false for those species. In-world behaviour for
+     non-companion species is unchanged. */
+  if(__isSlotCompanion(base)) return -999999;
   try {
     if(typeof getCompanionDef === 'function'){
       var cd = getCompanionDef();
@@ -710,6 +731,21 @@ function applyVariant(group, tpl, k, base, stage){
   group.userData.rig = { v4:true, bodyG:model, head:new THREE.Group(),
     tail:new THREE.Group(), wingL:null, wingR:null, hoverH:hoverH };
   group.userData.v4kinari = { blender:true, base:base, stage:stage, meshes:0, tris:0 };
+  /* V3.2.18: measured body radius of the swapped model (half the
+     longest horizontal bounds extent, at the stage scale applied
+     above). world.js reads this off the companion group to size
+     its spawn offset, follow stand-off, separation push-out and
+     collider radius — the fixed constants they replaced were
+     sized for the small procedural fallback, so a ~2.5-unit Meshy
+     body spawned and followed inside the player (diag-catch14
+     issue 3). Recomputed on every swap (incl. evolution, which
+     re-runs applyVariant at the new stage scale). */
+  try {
+    model.updateMatrixWorld(true);
+    var __bb = new THREE.Box3().setFromObject(model);
+    var __br = Math.max(__bb.max.x - __bb.min.x, __bb.max.z - __bb.min.z) / 2;
+    if(__br > 0.1 && __br < 4) group.userData.bodyR = __br;
+  } catch(e){}
   model.traverse(function(o){
     if(o.isMesh && o.visible && o.name.indexOf('Outline') < 0){
       group.userData.v4kinari.meshes++;
@@ -847,6 +883,7 @@ function __lodRevert(entry){
   }
   if(model) group.remove(model);
   delete group.userData.v4model;
+  delete group.userData.bodyR; /* V3.2.18: fallback again — world.js uses its default radius */
   group.userData.rig = entry.fallback.userData.rig;
   group.userData.v4kinari = { blender:false, base:entry.base, stage:entry.stage, pending:false, lod:true };
   group.add(entry.fallback);
@@ -1091,7 +1128,11 @@ window.EoUKinariV4 = {
   build:buildV4, loadTemplate:loadTemplate, bases:BASES,
   audit:function(){
     var loaded = Object.keys(templates).filter(function(x){
-      return templates[x] !== 'loading' && templates[x] !== 'failed'; });
+      /* V3.2.18: truthiness check added — a key parked as
+         `undefined` (gate watch) used to count as "loaded" and
+         misled the catch-14 diagnosis; templatesResident in the
+         LOD audit is the reliable count, this now agrees. */
+      return !!templates[x] && templates[x] !== 'loading' && templates[x] !== 'failed'; });
     var failed = Object.keys(templates).filter(function(x){ return templates[x] === 'failed'; });
     return { templatesLoaded:loaded, templatesFailed:failed, stats:stats,
              materials:Object.keys(matCache).length,

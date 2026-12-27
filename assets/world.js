@@ -3344,6 +3344,32 @@ function clearSpot(x,z,radius){
 window.__townPlan=townPlan;
 window.__clearSpot=clearSpot;
 window.__resolveColliders=resolveColliders;
+/* V3.2.18: size-aware companion placement. The Meshy companion
+   bodies are far bigger than the procedural fallback the old
+   fixed offsets were sized for (the shipped Ripplekin measures
+   ~2.83 units long, ~2.49 at stage-0 scale), so spawn offset,
+   follow stand-off, separation and the companion's collider
+   radius now scale with a body radius measured from the swapped
+   model (kinari-v4 stores it on the group as userData.bodyR at
+   swap time, recomputed on evolution). Until the swap lands —
+   and for the small fallback — a 0.5 default reproduces the
+   historic spacing exactly (scale clamps at 1). COMP_PLAYER_R
+   matches the on-foot radius of the player's own
+   resolveColliders call in the follow block. */
+var COMP_PLAYER_R = 0.38;
+function __compBodyR(){
+  try {
+    if(typeof kinariMesh !== 'undefined' && kinariMesh && kinariMesh.userData
+       && typeof kinariMesh.userData.bodyR === 'number') return kinariMesh.userData.bodyR;
+  } catch(e){}
+  return 0.5;
+}
+function __compOffScale(){
+  return Math.max(1, (__compBodyR() + COMP_PLAYER_R + 0.35) / 1.7205);
+}
+function __compOffX(x){ return x - 1.4 * __compOffScale(); }
+function __compOffZ(z){ return z + 1.0 * __compOffScale(); }
+window.__compBodyR = __compBodyR;
 window.__dryAudit=function(){
   var bad=[], tot=0;
   function chk(kind,x,z){ tot++; if(isWet(x,z,1)) bad.push(kind+'@'+Math.round(x)+','+Math.round(z)); }
@@ -5078,7 +5104,7 @@ async function initWorld(){
     playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
     playerMesh.position.set(SPAWN.x,0,SPAWN.z); scene.add(playerMesh);
     if(player) ensureCollection();
-    kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(SPAWN.x-1.4,0,SPAWN.z+1); scene.add(kinariMesh);
+    kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(__compOffX(SPAWN.x),0,__compOffZ(SPAWN.z)); scene.add(kinariMesh);
     enableShadows(playerMesh); enableShadows(kinariMesh);
     shades.forEach(function(s){ if(s.userData.dead) respawnShade(s); });
     refreshSanctuaryVisuals(); syncResidents();
@@ -6849,7 +6875,7 @@ async function initWorld(){
   if(player) ensureCollection();
   playerMesh=humanoid(new THREE.Color(draft.skin).getHex(), playerTunicHex(), new THREE.Color(draft.hairColor).getHex(), draft.hairStyle, draft.body, draft.accessory, playerHumanoidOpts());
   playerMesh.position.set(SPAWN.x,0,SPAWN.z); scene.add(playerMesh);
-  kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(SPAWN.x-1.4,0,SPAWN.z+1); scene.add(kinariMesh);
+  kinariMesh=makeKinariMesh(getCompanionDef()); kinariMesh.position.set(__compOffX(SPAWN.x),0,__compOffZ(SPAWN.z)); scene.add(kinariMesh);
   enableShadows(playerMesh); enableShadows(kinariMesh);
 
   refreshSanctuaryVisuals(); syncResidents();
@@ -6859,7 +6885,7 @@ async function initWorld(){
   if(pendingSpawn && playerMesh){
     var cs3=clearSpot(pendingSpawn.x,pendingSpawn.z,0.4);
     playerMesh.position.set(cs3[0], 0, cs3[1]);
-    if(kinariMesh) kinariMesh.position.set(cs3[0]-1.4, 0, cs3[1]+1);
+    if(kinariMesh) kinariMesh.position.set(__compOffX(cs3[0]), 0, __compOffZ(cs3[1]));
     pendingSpawn=null;
     syncShardVisibility();
   }
@@ -7535,7 +7561,7 @@ function __eouStagedJump(label, x, z, doMove){
 function __doTeleportMove(label, x, z, skipOriginPortal){
   if(!skipOriginPortal && typeof spawnPortal==='function') spawnPortal(playerMesh.position.x, playerMesh.position.z, 0xd9a441, 1.5);
   playerMesh.position.set(x, 0, z); moveTarget=null;
-  if(kinariMesh) kinariMesh.position.set(x-1.4, 0, z+1);
+  if(kinariMesh) kinariMesh.position.set(__compOffX(x), 0, __compOffZ(z));
   if(typeof drawMinimap==='function'){ try{ drawMinimap(); }catch(e){} } // redraw NOW — never show the pre-teleport area
   closeBandMenu(); closeModals();
   if(typeof spawnPortal==='function') spawnPortal(x, z, 0xd9a441, 1.5);
@@ -8265,7 +8291,7 @@ function refreshCompanionMesh(){
   var px=playerMesh? playerMesh.position.x : 0, pz=playerMesh? playerMesh.position.z : SPAWN.z;
   if(kinariMesh){ scene.remove(kinariMesh); }
   kinariMesh=makeKinariMesh(def);
-  kinariMesh.position.set(px-1.4, 0, pz+1);
+  kinariMesh.position.set(__compOffX(px), 0, __compOffZ(pz));
   enableShadows(kinariMesh);
   scene.add(kinariMesh);
 }
@@ -9180,8 +9206,16 @@ function loop(){
   // corners, which used to drag the companion through the moat beside
   // the bridges; now a wet step is pulled back toward the (dry)
   // player, so the companion crosses on the deck like everything else.
-  var kx=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.x:playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5 - .7;
-  var kz=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.z:playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5;
+  /* V3.2.18: the follow stand-off scales with the companion's
+     measured body radius — the historic |(1.5, 0.7)| ≈ 1.66
+     stand-off put a big Meshy body's nose inside the player.
+     Scale is 1 for fallback-sized companions, and in balloon
+     flight (flight-dock positions the companion in the basket
+     itself; the pre-3.2.18 target is kept there untouched). */
+  var __cbr=__compBodyR();
+  var __fScale=window.__flightLock ? 1 : Math.max(1, (__cbr + COMP_PLAYER_R + 0.3) / 1.655);
+  var kx=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.x:playerMesh.position.x - Math.sin(playerMesh.rotation.y)*1.5*__fScale - .7*__fScale;
+  var kz=(typeof mountState!=='undefined'&&mountState.mounted)?playerMesh.position.z:playerMesh.position.z - Math.cos(playerMesh.rotation.y)*1.5*__fScale;
   var knx=kinariMesh.position.x + (kx-kinariMesh.position.x)*Math.min(1,dt*4);
   var knz=kinariMesh.position.z + (kz-kinariMesh.position.z)*Math.min(1,dt*4);
   if(!(typeof b6Inside!=='undefined'&&b6Inside) && isWet(knx, knz, .5) && !isWet(playerMesh.position.x, playerMesh.position.z, .5)){
@@ -9189,8 +9223,26 @@ function loop(){
     knx=kDry[0]; knz=kDry[1];
   }
   kinariMesh.position.x=knx; kinariMesh.position.z=knz;
-  if(!(typeof mountState!=='undefined'&&mountState.mounted) && !window.__flightLock)
-    resolveColliders(kinariMesh.position,0.34);
+  if(!(typeof mountState!=='undefined'&&mountState.mounted) && !window.__flightLock){
+    resolveColliders(kinariMesh.position,__cbr);
+    /* V3.2.18: minimum player↔companion separation. The player
+       is not in the static collider list, so nothing stopped a
+       turn from dragging the companion's centre through the
+       player. This is a projection (the same circle math as
+       resolveOneCollider), not a spring, so it cannot jitter;
+       the companion always yields, never the player. It runs
+       after the static resolve so the invariant — companion
+       centre never closer than player radius + body radius —
+       holds whatever the colliders did. */
+    var __sdx=kinariMesh.position.x-playerMesh.position.x;
+    var __sdz=kinariMesh.position.z-playerMesh.position.z;
+    var __sd=Math.hypot(__sdx,__sdz), __minD=__cbr + COMP_PLAYER_R + 0.02;
+    if(__sd<__minD){
+      if(__sd<0.001){ __sdx=-Math.sin(playerMesh.rotation.y); __sdz=-Math.cos(playerMesh.rotation.y); __sd=1; }
+      kinariMesh.position.x=playerMesh.position.x+__sdx/__sd*__minD;
+      kinariMesh.position.z=playerMesh.position.z+__sdz/__sd*__minD;
+    }
+  }
   kinariMesh.position.y=((typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(kinariMesh.position.x, kinariMesh.position.z))+.02;
   kinariMesh.rotation.y=playerMesh.rotation.y - Math.PI/2;
   updateKinariGait(kinariMesh, dt, t);
@@ -12703,7 +12755,7 @@ function startScenicTravel(dest,label,fare,express,onArrive){
   if(express||fare===0){
     var doJump=function(){
       playerMesh.position.set(to[0],standY(to[0],to[1]),to[1]); moveTarget=null;
-      if(kinariMesh) kinariMesh.position.set(to[0]-1.4,standY(to[0]-1.4,to[1]+1),to[1]+1);
+      if(kinariMesh) kinariMesh.position.set(__compOffX(to[0]),standY(__compOffX(to[0]),__compOffZ(to[1])),__compOffZ(to[1]));
       toast(label+' — you arrive'+(express?' by express':'')+'.',3200);
       if(onArrive) onArrive();
       updateHUD(); saveGame(false);
@@ -12729,11 +12781,11 @@ function updateB4Travel(dt){
   var lift=Math.sin(f*Math.PI)*26;
   playerMesh.position.set(x,Math.max(groundY(x,z),0)+lift,z);
   playerMesh.rotation.y=Math.atan2(b4Travel.to[0]-b4Travel.from[0],b4Travel.to[1]-b4Travel.from[1]);
-  if(kinariMesh) kinariMesh.position.set(x-1.4,playerMesh.position.y,z+1);
+  if(kinariMesh) kinariMesh.position.set(__compOffX(x),playerMesh.position.y,__compOffZ(z));
   if(f>=1){
     var done=b4Travel; b4Travel=null;
     playerMesh.position.set(done.to[0],standY(done.to[0],done.to[1]),done.to[1]); moveTarget=null;
-    if(kinariMesh) kinariMesh.position.set(done.to[0]-1.4,standY(done.to[0]-1.4,done.to[1]+1),done.to[1]+1);
+    if(kinariMesh) kinariMesh.position.set(__compOffX(done.to[0]),standY(__compOffX(done.to[0]),__compOffZ(done.to[1])),__compOffZ(done.to[1]));
     toast(done.label+' — you arrive safely.',3400);
     if(done.onArrive) done.onArrive();
     updateHUD(); saveGame(false);
@@ -15374,7 +15426,7 @@ function enterInterior(interior){
   moveTarget=null;
   playerMesh.position.set(interior.spawnX,0,interior.spawnZ);
   playerMesh.rotation.y=Math.PI;
-  if(kinariMesh) kinariMesh.position.set(interior.spawnX-1.6,.02,interior.spawnZ+.6);
+  if(kinariMesh) kinariMesh.position.set(interior.spawnX-1.6*__compOffScale(),.02,interior.spawnZ+.6*__compOffScale());
   camDist=10.5; camPitch=.58; camYaw=0; /* indoor camera over the low cutaway south wall */
   b6().visitedInteriors[interior.id]=true;
   if(interior.type==='home') syncHomeSigils();
@@ -15391,7 +15443,7 @@ function exitInterior(){
   var cs2=clearSpot(ret.x,ret.z,0.4); ret={x:cs2[0],z:cs2[1],yaw:ret.yaw};
   playerMesh.position.set(ret.x,standY(ret.x,ret.z),ret.z);
   playerMesh.rotation.y=ret.yaw||0;
-  if(kinariMesh) kinariMesh.position.set(ret.x-1.4,standY(ret.x-1.4,ret.z+1)+.02,ret.z+1);
+  if(kinariMesh) kinariMesh.position.set(__compOffX(ret.x),standY(__compOffX(ret.x),__compOffZ(ret.z))+.02,__compOffZ(ret.z));
   if(b6CamSave){ camDist=b6CamSave.dist; camPitch=b6CamSave.pitch; camYaw=b6CamSave.yaw; b6CamSave=null; }
   tone(460,.15); saveGame(false); updateHUD();
   return true;

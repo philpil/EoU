@@ -8230,6 +8230,16 @@ function doAttune(r){
 // Returns {icon,label,sub,action} — used by both the button face and the press.
 function contextAction(){
   if(!playerMesh || !player) return {icon:'✦', label:'Interact', sub:'', kind:'none'};
+  /* V3.2.16: airborne in a balloon = not on the ground. While a
+     flight is in its 'fly' phase (flight-dock publishes
+     window.__flightAirborne), nothing on the ground is in reach:
+     every scan below keys off XZ proximity to the player's
+     logical position, which tracks the ground under the balloon,
+     so prompts were offered for whatever was directly below
+     (Phil, 2026-12-26 — a "Voltweaver · Interact to scan · 11m"
+     prompt mid-flight). Returning 'none' here also makes
+     doContextInteract a no-op for ground targets. */
+  if(window.__flightAirborne) return {icon:'✦', label:'Interact', sub:'', kind:'none'};
   var npc=nearest(npcs, 3.8);
   if(npc) return {icon:'»', label:'Talk', sub:npc.name, kind:'talk', target:npc};
   var att=null;
@@ -8271,6 +8281,11 @@ function doContextInteract(){
   if(!playerMesh || !player) return;
   // If the Band menu is open, Interact closes it first (tap-outside behaviour)
   if(isBandMenuOpen()){ closeBandMenu(); return; }
+  /* V3.2.16: while airborne in a balloon, Interact does nothing
+     for ground targets — and stays silent (contextAction is
+     gated too; this early return also suppresses the
+     'Nothing in reach' toast, which would be wrong mid-flight). */
+  if(window.__flightAirborne) return;
   var ctx=contextAction();
   if(ctx.kind==='talk'){ talkTo(ctx.target); return; }
   if(ctx.kind==='attune'){ doAttune(ctx.target); return; }
@@ -8469,12 +8484,14 @@ function damageShade(sh, dmg, label){
 }
 function swingArms(){ triggerCharAction('strike'); }
 function doAttack(){
+  if(window.__flightAirborne) return; // V3.2.16: no striking ground targets from a balloon
   if(!playerMesh||!player||cds.strike>0) return;
   cds.strike=.5*(typeof v220CdMul==='function'?v220CdMul():1); triggerCharAction('strike');
   var sh=nearestShade(2.9);
   if(sh){ tone(220,.08); damageShade(sh, Math.round((player.atk + Math.floor(Math.random()*5))*(typeof v220StrikeMul==='function'?v220StrikeMul():1)), 'Strike hits'); }
 }
 function doSkill(){
+  if(window.__flightAirborne) return; // V3.2.16: no striking ground targets from a balloon
   if(!playerMesh||!player||cds.skill>0) return;
   var act=getActiveInstance();
   if(act && act.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
@@ -8484,6 +8501,7 @@ function doSkill(){
   act.energy=Math.max(0,(act.energy==null?80:act.energy)-4); damageShade(sh, Math.round(player.atk*1.8*(hasPerk(act,'guardian')?1.15:1)), getCompanionDef().name+' uses '+getCompanionDef().skill+'!');
 }
 function doSurge(){
+  if(window.__flightAirborne) return; // V3.2.16: no striking ground targets from a balloon
   if(!playerMesh||!player||cds.surge>0) return;
   var act2=getActiveInstance();
   if(act2 && act2.hp<=0){ toast(getCompanionDef().name+' is exhausted — heal it from the Kinari Collection in the Unity Band menu.'); return; }
@@ -9164,6 +9182,14 @@ function loop(){
   // Shades AI
   shades.forEach(function(sh){
     if(sh.userData.dead) return;
+    /* V3.2.16: while the player is airborne in a balloon, shades
+       neither chase nor strike — every range in this loop is
+       XZ-only, so a shade on the ground below the flight path
+       was in aggro/attack range of the passenger (Phil,
+       2026-12-26). Shades simply hold while a flight passes;
+       the companion rides in the basket and is covered by the
+       same skip (its knock-on damage lives in the attack below). */
+    if(window.__flightAirborne) return;
     sh.position.y=standY(sh.position.x, sh.position.z)+.18+Math.sin(t*2+sh.position.x)*.12;
     var dx=playerMesh.position.x-sh.position.x, dz=playerMesh.position.z-sh.position.z, d=Math.hypot(dx,dz);
     var shSpd=2.2*(sh.userData.speedMul||1), shRange=sh.userData.aggro||14;
@@ -11590,7 +11616,10 @@ function updateBatch2HUD(dt){
     if(!s.scanCard){ card.classList.remove('show'); }
     else{
       var best=null,bd=14;
-      wildKinari.forEach(function(w){ if(w.goneHome||w.departing)return; var d=Math.hypot(w.mesh.position.x-playerMesh.position.x,w.mesh.position.z-playerMesh.position.z); if(d<bd){bd=d;best=w;} });
+      /* V3.2.16: no scan card while airborne in a balloon — the
+         scan below is XZ-only and showed Kinari on the ground
+         directly under the flight path (Phil, 2026-12-26). */
+      if(!window.__flightAirborne) wildKinari.forEach(function(w){ if(w.goneHome||w.departing)return; var d=Math.hypot(w.mesh.position.x-playerMesh.position.x,w.mesh.position.z-playerMesh.position.z); if(d<bd){bd=d;best=w;} });
       if(best){
         var k=KINARI[best.species], st=wildState(best);
         card.innerHTML='<b style="color:'+k.css+'">◈ '+k.name+'</b> <span>'+k.element+'</span>'

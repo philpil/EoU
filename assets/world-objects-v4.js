@@ -93,13 +93,89 @@ var failed = {};
 var stats = { loaded:0, failed:0, imSwapped:0, spotsSwapped:0, lampsBuilt:0 };
 
 function extractTemplate(scene){
-  var mesh=null;
-  scene.traverse(function(o){ if(!mesh && o.isMesh) mesh=o; });
-  if(!mesh) return null;
-  var geo = mesh.geometry.clone();
-  geo.computeBoundingBox();
-  var bb = geo.boundingBox;
-  return { geo:geo, mat:mesh.material,
+  /* V3.2.16: capture the WHOLE model, not just the first mesh.
+     The custom GLB loader (sculpt.js) builds one Mesh per primitive,
+     so the old first-mesh-only template silently dropped every
+     primitive after the first: swapped broadleaf trees kept 62% of
+     their vertices, pine 32%, twisted 28%, bush 45%, glow-mushroom
+     66% (diag-catch13, proven) — near trees rendered shattered while
+     single-primitive types (windbent, palm, charred, scrub, boulder,
+     crystal, coral) were complete. Merge every mesh in the loaded
+     scene into one geometry, in the FIRST mesh's frame (each other
+     mesh's geometry is transformed by its world matrix relative to
+     the first mesh's, so single-primitive models — and the first
+     primitive of every model — land exactly where they did before),
+     preserving per-primitive materials as geometry groups + a
+     material array. All primitives of a model share one texture
+     image (verified in the diagnosis), so the grouped merge renders
+     identically to the source GLB. Consumers (normalisedGeo clones,
+     InstancedMesh/Mesh material assignment) accept groups + array
+     unchanged; when a model has a single mesh the template is built
+     exactly as before (scalar material, no groups). */
+  var meshes=[];
+  scene.updateMatrixWorld(true);
+  scene.traverse(function(o){ if(o.isMesh && o.geometry) meshes.push(o); });
+  if(!meshes.length) return null;
+  if(meshes.length===1){
+    var geo1 = meshes[0].geometry.clone();
+    geo1.computeBoundingBox();
+    var bb1 = geo1.boundingBox;
+    return { geo:geo1, mat:meshes[0].material,
+      h:(bb1.max.y-bb1.min.y)||1, minY:bb1.min.y,
+      cx:(bb1.min.x+bb1.max.x)/2, cz:(bb1.min.z+bb1.max.z)/2 };
+  }
+  var invFirst = new THREE.Matrix4().copy(meshes[0].matrixWorld).invert();
+  // attribute union across primitives (a prim missing an attribute
+  // gets a neutral fill: 0, or 1 for colour so vertex-colour
+  // materials don't blacken the filled vertices)
+  var attrNames=[], attrSeen={};
+  meshes.forEach(function(m){
+    Object.keys(m.geometry.attributes).forEach(function(name){
+      if(!attrSeen[name]){ attrSeen[name]=1; attrNames.push(name); }
+    });
+  });
+  var totalVerts=0, totalIdx=0;
+  var parts = meshes.map(function(m){
+    var g = m.geometry.clone();
+    var rel = new THREE.Matrix4().multiplyMatrices(invFirst, m.matrixWorld);
+    if(!rel.equals(new THREE.Matrix4())) g.applyMatrix4(rel);
+    var vc = g.attributes.position.count;
+    var ic = g.index ? g.index.count : vc;
+    totalVerts += vc; totalIdx += ic;
+    return { g:g, mat:m.material, vc:vc, ic:ic };
+  });
+  var merged = new THREE.BufferGeometry();
+  attrNames.forEach(function(name){
+    var itemSize = null, Ctor = null;
+    parts.forEach(function(p){
+      var a = p.g.attributes[name];
+      if(a && itemSize===null){ itemSize=a.itemSize; Ctor=a.array.constructor; }
+    });
+    var arr = new Ctor(totalVerts*itemSize);
+    var fill = (name==='color') ? 1 : 0;
+    if(fill) arr.fill(fill);
+    var off=0;
+    parts.forEach(function(p){
+      var a = p.g.attributes[name];
+      if(a) arr.set(a.array, off);
+      off += p.vc*itemSize;
+    });
+    merged.setAttribute(name, new THREE.BufferAttribute(arr, itemSize));
+  });
+  var idxArr = new Uint32Array(totalIdx);
+  var vOff=0, iOff=0;
+  parts.forEach(function(p, pi){
+    if(p.g.index){ var ia=p.g.index.array; for(var i=0;i<ia.length;i++) idxArr[iOff+i]=ia[i]+vOff; }
+    else { for(var j=0;j<p.vc;j++) idxArr[iOff+j]=j+vOff; }
+    merged.addGroup(iOff, p.ic, pi);
+    vOff += p.vc; iOff += p.ic;
+    p.g.dispose && p.g.dispose();
+  });
+  merged.setIndex(new THREE.BufferAttribute(idxArr,1));
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  var bb = merged.boundingBox;
+  return { geo:merged, mat:parts.map(function(p){ return p.mat; }),
     h:(bb.max.y-bb.min.y)||1, minY:bb.min.y,
     cx:(bb.min.x+bb.max.x)/2, cz:(bb.min.z+bb.max.z)/2 };
 }

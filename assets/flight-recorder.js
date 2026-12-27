@@ -109,6 +109,8 @@ try {
 /* ---------- sampling ---------- */
 var wasInWorld = false, lastPreset = null, prevKinLoaded = null, prevHumLoaded = null;
 var ctxHooked = false;
+/* V3.2.18: upload-burst attribution state (see takeSample). */
+var prevUpMB = null, lastSamplePerf = 0, lastSampleT = 0;
 
 function inWorld(){
   try {
@@ -157,6 +159,38 @@ function takeSample(){
   if(kx) s.ktx2 = { state: kx.state, transcoded: kx.transcoded, failed: kx.failed, pending: kx.pending, capped: kx.cappedTextures };
   var q = call(function(){ return window.__glbQueueAudit(); });
   if(q) s.queue = { queued: q.queued, fetchInFlight: q.fetchInFlight, fetchWaiters: q.fetchWaiters, fetchOverflow: q.fetchOverflow, dropped: q.dropped || 0, broken: !!q.queueBroken, gov: q.gov || null };
+  /* V3.2.18: upload-burst attribution. Catch 14 died ~6 s after a
+     +37 MB upload step whose contents the recorder could not
+     name. Now, when GPU uploads jump by more than 8 MB between
+     consecutive samples, sculpt.js is asked (__upBurstInfo) which
+     textures the census counted in that window, how much was the
+     pre-warmer vs first-render binds, and the five largest are
+     stored as an 'upload-burst' event for the crash panel.
+     Cheap: the check is two number reads per sample; the
+     attribution call happens only on burst samples. */
+  var perfNow = 0;
+  try { perfNow = performance.now(); } catch(e){}
+  if(s.queue && s.queue.gov && s.queue.gov.upTotalMB != null){
+    if(prevUpMB != null && lastSamplePerf){
+      var dUp = s.queue.gov.upTotalMB - prevUpMB;
+      if(dUp > 8){
+        var bi = call(function(){ return window.__upBurstInfo(lastSamplePerf); });
+        var det = '+' + dUp.toFixed(1) + 'MB in ~' + Math.max(1, Math.round((now() - lastSampleT) / 1000)) + 's';
+        if(bi){
+          det += ' · census ' + bi.totalMB + 'MB/' + bi.count + 'tex · warmer ' + bi.warmerMB + 'MB · binds ' + bi.bindMB + 'MB';
+          if(bi.top && bi.top.length){
+            det += ' · top: ' + bi.top.map(function(x){
+              return x.cls + (x.tag ? ':' + String(x.tag).slice(-24) : '') + ' ' + x.mb + 'MB' + (x.w ? ' ' + x.w + 'x' + x.h : '');
+            }).join(', ');
+          }
+        }
+        pushEvent('upload-burst', { detail: det });
+      }
+    }
+    prevUpMB = s.queue.gov.upTotalMB;
+  }
+  if(perfNow) lastSamplePerf = perfNow;
+  lastSampleT = now();
   var kin = call(function(){ return window.__v4KinariAudit(); });
   var kinLod = call(function(){ return window.__v4KinariLodAudit(); });
   if(kin){
@@ -259,7 +293,7 @@ function showPanel(){
       lines.push('— EVENTS —');
       for(var i = 0; i < events.length; i++){
         var ev = events[i];
-        lines.push(fmtClock(ev.t) + '  ' + ev.type + (ev.from ? ' (' + ev.from + ' → ' + ev.to + ')' : ''));
+        lines.push(fmtClock(ev.t) + '  ' + ev.type + (ev.from ? ' (' + ev.from + ' → ' + ev.to + ')' : '') + (ev.detail ? ' — ' + ev.detail : ''));
       }
     }
     if(samples.length > 1){

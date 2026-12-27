@@ -540,6 +540,48 @@ function macroTexture(){
   t.userData.terrain='macro';
   macroTex=t;return t;
 }
+/* V3.2.17 (shipped; proofed 2026-12-27 as the polish proof):
+   near-camera detail layer for the ground. A 512px tileable
+   grain (two fBm fields +
+   fine speckle), sampled in the ground shader at ~2.9-unit
+   world scale and faded OUT with camera distance (full under
+   20 m, gone by 45 m) so it can neither shimmer at range nor
+   cost anything visible far away — it only exists to give the
+   ground tooth at boot level, where the 14-unit base tile
+   reads flat. Neutral luminance data (no sRGB): the shader
+   turns it into a ±22% multiplier, gentler on non-grass
+   (snow/sand/rock) via the biome grass factor. ~1.4 MB GPU
+   with mips.
+   Strengthened pass (Phil's verdict on v1: "make the ground
+   detail stronger first"): v1 was ±11% at a 2-unit scale and
+   read too subtle in pair D. This version doubles the amplitude to ±22%, enlarges the
+   grain (0.5 -> 0.34 world scale) and drops the finest noise
+   octave + most of the per-pixel speckle, so the stronger
+   swing reads as soft ground blotches, not TV static. */
+var detailTex=null;
+function detailTexture(){
+  if(detailTex)return detailTex;
+  var S=512;
+  var nA=makeNoise(20261231),nB=makeNoise(20261337),r=rng(20261241);
+  var c=document.createElement('canvas');c.width=c.height=S;
+  var g=c.getContext('2d'),img=g.createImageData(S,S),d=img.data;
+  for(var y=0;y<S;y++)for(var x=0;x<S;x++){
+    var u=x/S,v=y/S;
+    // V2: both fields at 4 octaves (no lattice-64 octave) and
+    // speckle cut to ±0.03 — at the stronger v2 amplitude the
+    // finest octave would read as static, not ground texture.
+    var f=nA(u,v,4)*0.60+nB(u,v,4)*0.40+(r()-0.5)*0.06;
+    f=Math.max(0,Math.min(1,f));
+    var b=Math.round(f*255),i=(y*S+x)*4;
+    d[i]=b;d[i+1]=b;d[i+2]=b;d[i+3]=255;
+  }
+  g.putImageData(img,0,0);
+  var t=new THREE.CanvasTexture(c);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.generateMipmaps=true;
+  t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;
+  t.userData.terrain='detail';
+  detailTex=t;return t;
+}
 /* V3.2.10: clone cache. material() caches MATERIALS by tint, so
    every tinted town floor used to clone the same terrain set
    again — 23 paveRect tints produced 23 identical triples of the
@@ -606,6 +648,7 @@ function material(name,tint,rx,ry,opts){
     m.onBeforeCompile=function(sh){
       var dv=variantTextures('dirt'),rv=variantTextures('rock');
       sh.uniforms.uEouNoise={value:macroTexture()};
+      sh.uniforms.uEouDetail={value:detailTexture()};
       sh.uniforms.uEouDirtMap={value:dv.map};
       sh.uniforms.uEouDirtNrm={value:dv.normalMap};
       sh.uniforms.uEouRockMap={value:rv.map};
@@ -619,6 +662,7 @@ function material(name,tint,rx,ry,opts){
         'varying vec3 vEouWPos;\n'+
         'varying vec3 vEouWNrm;\n'+
         'uniform sampler2D uEouNoise;\n'+
+        'uniform sampler2D uEouDetail;\n'+
         'uniform sampler2D uEouDirtMap;\n'+
         'uniform sampler2D uEouDirtNrm;\n'+
         'uniform sampler2D uEouRockMap;\n'+
@@ -646,6 +690,7 @@ function material(name,tint,rx,ry,opts){
           'vec2 eouDirtUv=vMapUv*1.5556;\n'+           // dirt tile = 9 units (ground tile is 14)
           'vec2 eouRockUv=vMapUv*1.2727;\n'+           // rock tile = 11 units
           'vec4 eouMacro=texture2D(uEouNoise,vEouWPos.xz*0.003846);\n'+  // ~260-unit macro field
+          'vec4 eouMacro2=texture2D(uEouNoise,vEouWPos.xz*0.0011);\n'+  // V3.2.17: ~900-unit very-broad field
           'vec4 eouPatch=texture2D(uEouNoise,vEouWPos.xz*0.02941+0.371);\n'+ // ~34-unit patch field
           'float eouSlope=1.0-normalize(vEouWNrm).y;\n'+
           'float eouRockW=smoothstep(0.13,0.30,eouSlope);\n'+
@@ -658,9 +703,20 @@ function material(name,tint,rx,ry,opts){
           'eouAlb=mix(eouAlb,texture2D(uEouRockMap,eouRockUv).rgb,eouRockW);\n'+
           'float eouLum=dot(eouAlb,vec3(0.299,0.587,0.114));\n'+
           'vec3 eouDetail=mix(vec3(0.72+eouLum*0.55),eouAlb*vec3('+b[0]+','+b[1]+','+b[2]+'),eouGrass);\n'+
-          'eouDetail*=0.93+eouMacro.r*0.14;\n'+
+          'eouDetail*=0.88+eouMacro.r*0.24;\n'+   // V3.2.17: macro swing ±7% -> ±12%
+          'eouDetail*=0.95+eouMacro2.b*0.10;\n'+  // V3.2.17: very-broad patchiness ±5%
           'eouDetail*=mix(vec3(1.0),vec3(1.06,1.0,0.86),(eouMacro.g-0.5)*0.5);\n'+
           'diffuseColor.rgb*=eouDetail;\n'+
+          // V3.2.17: near-camera detail grain. vViewPosition
+          // length is the view distance; the layer is full under
+          // 20 m and gone by 45 m, so at range (and from the
+          // balloon) only the strengthened macro fields speak.
+          // Amplitude is halved where the biome grass factor is
+          // low, so snow and sand get a whisper, not a crunch.
+          // V2: ±11% @ 2-unit scale -> ±22% @ ~2.9-unit scale
+          // (0.89+det*0.22 -> 0.78+det*0.44; uv 0.5 -> 0.34).
+          'float eouDetW=(1.0-smoothstep(20.0,45.0,length(vViewPosition)))*mix(0.5,1.0,eouGrass);\n'+
+          'if(eouDetW>0.003){ float eouDet=texture2D(uEouDetail,vEouWPos.xz*0.34).r; diffuseColor.rgb*=mix(1.0,0.78+eouDet*0.44,eouDetW); }\n'+
           'vec3 eouN=mix(texture2D(normalMap,vNormalMapUv).xyz*2.0-1.0,texture2D(uEouDirtNrm,eouDirtUv).xyz*2.0-1.0,eouDirtW);\n'+
           'eouN=mix(eouN,texture2D(uEouRockNrm,eouRockUv).xyz*2.0-1.0,eouRockW);\n'+
           'vec3 eouNL=texture2D(normalMap,vNormalMapUv*0.1667).xyz*2.0-1.0;\n'+
@@ -676,7 +732,7 @@ function material(name,tint,rx,ry,opts){
         .replace('#include <normal_fragment_maps>',
           'normal = normalize( tbn * eouNrmTS );');
     };
-    m.customProgramCacheKey=function(){return 'eou-ground-proof-2637';};
+    m.customProgramCacheKey=function(){return 'eou-ground-v3217';};
   }
   if(opts.featherU||opts.featherV){
     var f=feather().clone();f.needsUpdate=true;
@@ -702,6 +758,7 @@ function audit(){
     out.estGpuMB+=mb;
   });
   if(macroTex){ out.materials['macro-noise']={size:512,estMB:1.4}; out.estGpuMB+=1.4; }
+  if(detailTex){ out.materials['detail']={size:512,estMB:1.4}; out.estGpuMB+=1.4; }
   out.estGpuMB=+out.estGpuMB.toFixed(1);
   out.sharedMaterials=Object.keys(matCache).length;
   return out;

@@ -2921,6 +2921,49 @@ function offMoat(x, z){
   var nr = rad<177 ? 100 : 256; // the nearer shore
   return [bux*nr - buz*lat, buz*nr + bux*lat];
 }
+// V3.2.17 placement fix: offMoat's deck exception ("on a bridge deck —
+// dry footing") also kept roadside content that findDry had dragged
+// onto the deck's EDGE strip (|lat| ~4.1 against the deck's 4.3
+// half-width) — gather nodes and wild Kinari standing on the bridge
+// itself. Any roadside point in the moat annulus within 5.2 of a road
+// line belongs on a shore instead: slide it along its road to the
+// nearer bank (offMoat's own shore radii), keeping its side offset.
+function offDeck(x, z){
+  ensureSolids();
+  var r=Math.hypot(x, z);
+  if(r<=108 || r>=252) return [x, z];
+  if(distToRoad(x, z) > 5.2) return [x, z];
+  var bux=0, buz=0, bd=1e9;
+  REGIONS.forEach(function(rg){
+    var rl=Math.hypot(rg.x, rg.z); if(!rl) return;
+    var ux=rg.x/rl, uz=rg.z/rl;
+    var ax=ux*ROAD_START, az=uz*ROAD_START, vx=rg.x-ax, vz=rg.z-az, wx=x-ax, wz=z-az;
+    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
+    var d=Math.hypot(wx-vx*t, wz-vz*t);
+    if(d<bd){ bd=d; bux=ux; buz=uz; }
+  });
+  if(!bux && !buz) return [x, z];
+  var rad=x*bux + z*buz, lat=-x*buz + z*bux;
+  function shoreOk(cx, cz){
+    return !isWet(cx, cz, 2) && solidClear(cx, cz, 1.5) && !inTownPlan(cx, cz, 1) && deckY(cx, cz) <= groundY(cx, cz) + 0.25;
+  }
+  var shores = rad<177 ? [100, 256] : [256, 100];
+  for(var si=0; si<2; si++){
+    var cx=bux*shores[si] - buz*lat, cz=buz*shores[si] + bux*lat;
+    if(shoreOk(cx, cz)) return [cx, cz];
+  }
+  /* Last resort (one Greenhollow road slot: both banks are river
+     basin or gate solids): walk along the road, out of the annulus
+     in whichever direction first finds dry, clear, deck-free
+     ground at the same side offset. */
+  for(var wk=0; wk<48; wk++){
+    var wr8 = rad + (wk%2 ? -1 : 1) * Math.ceil((wk+1)/2) * 6;
+    if(wr8 < 70 || wr8 > 320) continue;
+    var wx8=bux*wr8 - buz*lat, wz8=buz*wr8 + bux*lat;
+    if(shoreOk(wx8, wz8)) return [wx8, wz8];
+  }
+  return [x, z];
+}
 function findDry(x, z, towardX, towardZ){
   if(!isWet(x,z,1.5)) return [x,z];
   // Walk toward a known-dry anchor (road centre / region heart) until dry
@@ -2963,7 +3006,12 @@ var TOWN_COTTAGE_SLOTS=[
   [-13,17,'-V'],[-13,-17,'V'],[45.5,10.5,'-V'],[14,17,'-V']
 ];
 var TOWN_STALL_LOCAL=[[-8.5,8.5],[8.5,8.5],[-8.5,-8.5],[8.5,-8.5]];
-var TOWN_LAMP_LOCAL=[[-11.5,11.5],[11.5,11.5],[-11.5,-11.5],[11.5,-11.5],
+/* V3.2.17 placement fix: the first lamp stood at (-11.5,11.5) — 0.7
+   from the well at (-11,11), inside the well in all nine towns. It
+   now stands at (-13.8,10.2), 2.9 from the well: beside the well,
+   outside its rim, and clear of the cottage plots the lamp
+   system's own checks measure against. */
+var TOWN_LAMP_LOCAL=[[-13.8,10.2],[11.5,11.5],[-11.5,-11.5],[11.5,-11.5],
   [21.8,6.3],[21.8,-6.3],[31.3,6.3],[31.3,-6.3],[40.8,6.3],[-8.5,13.8],[-8.5,-13.8]];
 function townPoint(plan,u,v){
   var vv=v*(plan.mirror||1);
@@ -3157,6 +3205,15 @@ function ensureSolids(){
   addSolid(0,-58,19,'arena'); addSolid(-24,-20,2.8,'desk');
   if(typeof TRIAL_DEFS!=='undefined') REGIONS.forEach(function(r){ var td=TRIAL_DEFS[r.id];
     if(td) addSolid(r.x+td.arena[0],r.z+td.arena[1],19,'arena'); });
+  /* V3.2.17 placement fix: the three named bridges join the solids
+     set, so every solidClear-based placer (detail scatter, wild
+     cottages, gather/wild slides) keeps off their decks and
+     landings, not just the scatterPos systems. */
+  REGIONS.forEach(function(rg){ (rg.subs||[]).forEach(function(sb){
+    if(sb[0]==='Fernbridge') addSolid(rg.x+sb[1], rg.z+sb[2], 11, 'bridge');
+    else if(sb[0]==='Stonebridge') addSolid(rg.x+sb[1], rg.z+sb[2], 14, 'bridge');
+    else if(sb[0]==='Skybridge Flats') addSolid(rg.x+sb[1], rg.z+sb[2], 13, 'bridge');
+  }); });
 }
 /* Is a point inside any town's street plan (square, streets,
    building rows)? Scatter vegetation/props must keep out. */
@@ -3317,6 +3374,20 @@ function scatterPos(minR, maxR){
     var x=Math.cos(a)*r, z=Math.sin(a)*r;
     if(Math.hypot(x,z)<102) continue; // Crosshaven's island shore — no scatter in the city or its moat
     var rrC=Math.hypot(x,z); if(rrC>111 && rrC<136) continue; // the castle wall ring and the moat's inner bank stay clear of scatter
+    /* V3.2.17 placement fix: keep scatter off the three named bridges
+       and their landings (a tree stood at the Skybridge rope-bridge
+       landing) — the bridge discs join the exclusion set. */
+    if(!scatterPos.__bridges){
+      scatterPos.__bridges=[];
+      REGIONS.forEach(function(rg){ (rg.subs||[]).forEach(function(sb){
+        if(sb[0]==='Fernbridge') scatterPos.__bridges.push([rg.x+sb[1], rg.z+sb[2], 11]);
+        else if(sb[0]==='Stonebridge') scatterPos.__bridges.push([rg.x+sb[1], rg.z+sb[2], 14]);
+        else if(sb[0]==='Skybridge Flats') scatterPos.__bridges.push([rg.x+sb[1], rg.z+sb[2], 13]);
+      }); });
+    }
+    var onBridge=false;
+    for(var bgi=0; bgi<scatterPos.__bridges.length; bgi++){ var bgc=scatterPos.__bridges[bgi]; if(Math.hypot(x-bgc[0], z-bgc[1])<bgc[2]){ onBridge=true; break; } }
+    if(onBridge) continue;
     var nearCentre=false;
     REGIONS.forEach(function(rg){ if(Math.hypot(x-rg.x,z-rg.z)<45) nearCentre=true; });
     if(nearCentre) continue;
@@ -4886,6 +4957,11 @@ function buildWorldDetail(){
         if(isWet(x, z, 2) || distToRoad(x, z) < 5 || groundY(x, z) < .2) continue;
         if(inTownPlan(x, z, 1) || !solidClear(x, z, 0.8)) continue; // never on paving/building plots
         if(accept && !accept(x, z)) continue;
+        /* V3.2.17 placement fix: detail items self-clustered in
+           pairs — keep a minimum 1.6 spacing within one scatter run. */
+        var tooClose=false;
+        for(var oi=0; oi<out.length; oi++){ if(Math.hypot(x-out[oi][0], z-out[oi][1])<1.6){ tooClose=true; break; } }
+        if(tooClose) continue;
         out.push([x, z]);
       }
       return out;
@@ -4916,6 +4992,11 @@ function buildWorldDetail(){
         var gy = groundY(x, z);
         if(gy < .3 || gy > 2.4 || distToRoad(x, z) < 4) continue;
         if(inTownPlan(x, z, 1) || !solidClear(x, z, 0.8)) continue;
+        /* V3.2.17 placement fix: same 1.6 self-spacing as scatterIn —
+           ring items from neighbouring pools interleaved into pairs. */
+        var cToo=false;
+        for(var ci2=0; ci2<coralPts.length; ci2++){ if(Math.hypot(x-coralPts[ci2][0], z-coralPts[ci2][1])<1.6){ cToo=true; break; } }
+        if(cToo) continue;
         coralPts.push([x, z]);
       }
     });
@@ -4938,6 +5019,10 @@ function buildWorldDetail(){
         var x = wp.x + Math.cos(a)*rr, z = wp.z + Math.sin(a)*rr;
         if(isWet(x, z, 1)) continue;
         if(inTownPlan(x, z, 1) || distToRoad(x, z) < 4 || !solidClear(x, z, 0.8)) continue;
+        /* V3.2.17: same 1.6 self-spacing as scatterIn (see coral). */
+        var mToo=false;
+        for(var mi2=0; mi2<mushPts.length; mi2++){ if(Math.hypot(x-mushPts[mi2][0], z-mushPts[mi2][1])<1.6){ mToo=true; break; } }
+        if(mToo) continue;
         mushPts.push([x, z]);
       }
     });
@@ -5683,7 +5768,12 @@ async function initWorld(){
     });
     // Crosshaven facilities — the places the key art names: market
     // stalls on Market Street and the Research Hub tower.
-    [[15.5,8.6],[15.5,-8.6]].map(function(off){ return townPoint(townPlan('crosshaven'),off[0],off[1]); })
+    /* V3.2.17 placement fix: the stalls stood at (15.5,±8.6) — inside
+       the Med Centre / Workshop footprints (their slots sit at
+       (17,±10.5), 2.4 away). They now stand at (10,±3): still on
+       Market Street, pulled to the street edge off the square,
+       clear of every building disc (probe-verified solidClear). */
+    [[10,3],[10,-3]].map(function(off){ return townPoint(townPlan('crosshaven'),off[0],off[1]); })
     .forEach(function(sp2, si2){
       var stall=new THREE.Group();
       var counter=new THREE.Mesh(new THREE.BoxGeometry(3.4,1,1.6), woodM); counter.position.y=.5; stall.add(counter);
@@ -6030,13 +6120,30 @@ async function initWorld(){
   REGIONS.forEach(function(r, ri){
     for(var hj=0; hj<3; hj++){
       var a=(hj/3)*Math.PI*2 + ri*.8 + .9, rr=72+hj*15, hx=0, hz=0, placedH=false;
+      /* V3.2.17 placement fix: a cottage must also clear the region's
+         trial-arena ring (wall ring at ~19 + the cottage's own
+         footprint), not just the solids registry's nominal disc. */
+      var tdW=(typeof TRIAL_DEFS!=='undefined')?TRIAL_DEFS[r.id]:null;
+      function cottageOk(x, z){
+        if(isWet(x, z, 2.5) || distToRoad(x, z)<8.5 || inTownPlan(x, z, 4) || !solidClear(x, z, 3.2)) return false;
+        if(tdW && Math.hypot(x-(r.x+tdW.arena[0]), z-(r.z+tdW.arena[1]))<24.5) return false;
+        return true;
+      }
       for(var attempt=0; attempt<24 && !placedH; attempt++){
         hx=r.x+Math.cos(a)*rr; hz=r.z+Math.sin(a)*rr;
-        if(!isWet(hx, hz, 2.5) && distToRoad(hx, hz)>=8.5 && !inTownPlan(hx,hz,4) && solidClear(hx,hz,3.2)){ placedH=true; }
+        if(cottageOk(hx, hz)){ placedH=true; }
         else a+=.55;
       }
-      if(!placedH){ var hd=findDry(hx, hz, r.x, r.z); hx=hd[0]; hz=hd[1]; }
-      house(hx, hz, -a, ri+hj);
+      /* V3.2.17: the old give-up fallback findDry'd toward the region
+         heart and placed anyway — Azure's third wild cottage landed
+         inside the trial-arena wall. Keep searching wider instead,
+         and skip the cottage rather than place it inside something. */
+      for(var attempt2=0; attempt2<48 && !placedH; attempt2++){
+        a+=.55; rr=72+((hj+attempt2)%3)*15;
+        hx=r.x+Math.cos(a)*rr; hz=r.z+Math.sin(a)*rr;
+        if(cottageOk(hx, hz)) placedH=true;
+      }
+      if(placedH) house(hx, hz, -a, ri+hj);
     }
     townPlan(r.id).cottages.forEach(function(c,tj){ house(c.x, c.z, c.ry, ri*3+tj+1); });
   });
@@ -6153,9 +6260,14 @@ async function initWorld(){
     for(var ftry=0;ftry<8&&(distToRoad(fx,fz)<4||isWet(fx,fz,2.5)||inTownPlan(fx,fz,1));ftry++){
       fa+=.7; fx=-450+Math.cos(fa)*fr2; fz=30+Math.sin(fa)*fr2;
     }
-    if(distToRoad(fx,fz)<4 || isWet(fx,fz,2.5)){ var fd=findDry(fx,fz,-450,30); fx=fd[0]; fz=fd[1]; }
-    (window.__flowerPts=window.__flowerPts||[]).push([fx,fz]);
-    var fs=.7+Math.random()*.9;
+    /* V3.2.17 placement fix: the old findDry fallback dragged the
+       flower toward the region heart — i.e. onto the road at the
+       town end. Keep rotating instead, and skip the flower entirely
+       if no clean spot turns up. */
+    for(var ft2=0; ft2<24 && (distToRoad(fx,fz)<4 || isWet(fx,fz,2.5) || inTownPlan(fx,fz,1)); ft2++){ fa+=.7; fx=-450+Math.cos(fa)*fr2; fz=30+Math.sin(fa)*fr2; }
+    var fskip=(distToRoad(fx,fz)<4 || isWet(fx,fz,2.5) || inTownPlan(fx,fz,1));
+    if(!fskip) (window.__flowerPts=window.__flowerPts||[]).push([fx,fz]);
+    var fs=fskip?0:(.7+Math.random()*.9);
     dummy.position.set(fx, groundY(fx,fz)-.02, fz); dummy.scale.set(fs,fs,fs); dummy.rotation.set(0,0,0); dummy.updateMatrix();
     flowerIM.setMatrixAt(fi, dummy.matrix);
     flowerIM.setColorAt(fi, fCols[fi%4]);
@@ -6277,6 +6389,7 @@ async function initWorld(){
         gp=rp(spec[0]+(sh+1)*0.025*(sh%2? -1:1), spec[1]);
         gp=offMoat(gp[0],gp[1]);
       }
+      gp=offDeck(gp[0], gp[1]); // V3.2.17: never left standing on a moat bridge deck edge
       if(spec[2]==='tree') makeTreeNode(gp[0], gp[1], TREE_NAMES[r.id], true);
       else makeRockNode(gp[0], gp[1], ROCK_NAMES[r.id], true, (r.id==='embercrag'||r.id==='skyridge')?'essence':null);
     });
@@ -6295,6 +6408,14 @@ async function initWorld(){
       if(isWet(wp[0], wp[1], 2)){ var alt2=rp(spec[0], -spec[1]); wp = isWet(alt2[0], alt2[1], 2) ? findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]) : alt2; }
       wp=offMoat(wp[0], wp[1]); // road Kinari anchor on a shore, never in the moat
       if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*spec[0], uz*len*spec[0]);
+      wp=offDeck(wp[0], wp[1]); // V3.2.17: …and never on the bridge deck edge either
+      // V3.2.17: nor inside a solid — slide along the road like the gather nodes
+      for(var sh2=0;sh2<8&&!solidClear(wp[0],wp[1],1.2);sh2++){
+        wp=rp(spec[0]+(sh2+1)*0.025*(sh2%2? -1:1), spec[1]);
+        wp=offMoat(wp[0],wp[1]);
+        if(isWet(wp[0],wp[1],2)) wp=findDry(wp[0],wp[1],ux*len*spec[0],uz*len*spec[0]);
+        wp=offDeck(wp[0],wp[1]);
+      }
       var built2=makeWildMesh(sp2);
       built2.mesh.position.set(wp[0],0,wp[1]);
       scene.add(built2.mesh);
@@ -6306,6 +6427,15 @@ async function initWorld(){
       var sp3 = spawnDeck[4+slot] || r.kinari;
       var wx=r.x+Math.cos(spec[1])*spec[0], wz=r.z+Math.sin(spec[1])*spec[0];
       if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry=findDry(wx, wz, r.x, r.z); wx=dry[0]; wz=dry[1]; }
+      /* V3.2.17 placement fix: region wild siting checked water/road
+         but not solids — anchors could land inside a tree cluster or
+         a building disc. Step around the region heart until clear. */
+      ensureSolids();
+      for(var wt=0; wt<10 && !solidClear(wx, wz, 1.2); wt++){
+        var wa2=Math.atan2(wz-r.z, wx-r.x)+0.35, wr3=Math.hypot(wx-r.x, wz-r.z);
+        wx=r.x+Math.cos(wa2)*wr3; wz=r.z+Math.sin(wa2)*wr3;
+        if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry5=findDry(wx, wz, r.x, r.z); wx=dry5[0]; wz=dry5[1]; }
+      }
       var built3=makeWildMesh(sp3);
       built3.mesh.position.set(wx,0,wz);
       scene.add(built3.mesh);
@@ -6555,6 +6685,10 @@ async function initWorld(){
         ang+=.45; px5=r.x+Math.cos(ang)*dist; pz5=r.z+Math.sin(ang)*dist;
       }
       if(isWet(px5,pz5,2)){ var dd=findDry(px5,pz5,r.x,r.z); px5=dd[0]; pz5=dd[1]; }
+      /* V3.2.17 placement fix: the old code placed the prop anyway
+         when every retry failed — the give-up fallback put a prop on
+         the Azure road. Skip the prop instead. */
+      if(inTownPlan(px5,pz5,1)||distToRoad(px5,pz5)<5||!solidClear(px5,pz5,1)) return;
       (window.__propPts=window.__propPts||[]).push([px5,pz5]);
       mesh.position.set(px5, groundY(px5,pz5), pz5); mesh.castShadow=true; scene.add(mesh);
     }
@@ -6666,9 +6800,16 @@ async function initWorld(){
     {name:'Petra the Herbalist', home:true, roam:17, skin:0xe0ac7e, tunic:0x2e6b4f, hair:0x7a2e2e, hairStyle:'long',
      lines:['Greenhollow grows a remedy for everything except impatience. Still working on that one.','Sella taught me herbs; I teach the Kinari which berries are safe. Fair trade.','Gather from the gold-ringed trees, Explorer — the plain forest is habitat, not firewood.']}
   ];
+  var PLAZA_SPOTS=[[-39,39],[33,-45],[45,30],[24,-44]];
+  var plazaN=0;
   wanderData.forEach(function(wd, wi){
     var hx, hz, anchorR;
-    if(wd.plaza){ hx=(wi%2? -39:33); hz=(wi%2? 39:-45); anchorR={x:0,z:0}; }
+    if(wd.plaza){ /* V3.2.17 placement fix: the old parity rule gave
+       every second plaza wanderer the SAME spot — Tamsin the Bard and
+       Brother Cole stood inside each other at (-39,39). Plaza
+       wanderers now take distinct anchors from a small ring. */
+      var ps=PLAZA_SPOTS[plazaN%PLAZA_SPOTS.length]; plazaN++;
+      hx=ps[0]; hz=ps[1]; anchorR={x:0,z:0}; }
     else if(wd.home){ var ghR=regionById('greenhollow'); hx=ghR.x+78; hz=ghR.z+102; anchorR=ghR; }
     else { var rr2=regionById(wd.road); hx=rr2.x*wd.f; hz=rr2.z*wd.f; anchorR=rr2; }
     var dryA=findDry(hx, hz, anchorR.x, anchorR.z); hx=dryA[0]; hz=dryA[1];
@@ -7111,6 +7252,7 @@ function wildRegionAnchor(r){
     if(inTownPlan(x, z, 2)) continue;
     if(isWet(x, z, 2) || distToRoad(x, z)<5){ var dry=findDry(x, z, r.x, r.z); x=dry[0]; z=dry[1]; }
     if(isWet(x, z, 2) || inTownPlan(x, z, 2)) continue;
+    if(!solidClear(x, z, 1.2)) continue; // V3.2.17: never inside a solid footprint
     return [x, z];
   }
   return null;
@@ -7127,6 +7269,15 @@ function wildRoadAnchor(r){
   if(isWet(wp[0], wp[1], 2)){ var alt=rp(t, -off); wp = isWet(alt[0], alt[1], 2) ? findDry(wp[0], wp[1], ux*len*t, uz*len*t) : alt; }
   wp=offMoat(wp[0], wp[1]);
   if(isWet(wp[0], wp[1], 2)) wp=findDry(wp[0], wp[1], ux*len*t, uz*len*t);
+  wp=offDeck(wp[0], wp[1]); // V3.2.17: respawned road slots obey the same deck rule
+  // V3.2.17: and never inside a solid — jitter along the road until clear
+  for(var wt2=0; wt2<8 && !solidClear(wp[0], wp[1], 1.2); wt2++){
+    var t2=Math.max(.05, Math.min(.95, t+(wt2+1)*0.03*(wt2%2? -1:1)));
+    var wp2=rp(t2, off);
+    if(isWet(wp2[0], wp2[1], 2)) continue;
+    wp2=offDeck(wp2[0], wp2[1]);
+    if(solidClear(wp2[0], wp2[1], 1.2)){ wp=wp2; break; }
+  }
   return wp;
 }
 /* A bonded slot comes back as a NEW wild Kinari, not the same one:
@@ -12742,6 +12893,23 @@ function buildBatch4World(){
   // Resonance waypoint structures: stone ring, leaning pillars, affinity crystal
   waypointDefs().forEach(function(w){
     var d=b4Dry(w.x,w.z); w.x=d[0]; w.z=d[1];
+    /* V3.2.17 placement fix: waypoint siting checked water only —
+       the Azure waypoint stood inside the trial-arena wall ring
+       (its r3.4 stone ring overlapping the wall colliders). Step
+       around the region heart until it clears every solid; the
+       other waypoints already clear, so they never move. */
+    ensureSolids();
+    var anchorW = w.region ? regionById(w.region) : null;
+    for(var wp9=0; wp9<14 && !solidClear(w.x,w.z,3.4); wp9++){
+      var nx9, nz9;
+      if(anchorW){
+        var wa9=Math.atan2(w.z-anchorW.z, w.x-anchorW.x)+0.22, wr9=Math.hypot(w.x-anchorW.x, w.z-anchorW.z);
+        nx9=anchorW.x+Math.cos(wa9)*wr9; nz9=anchorW.z+Math.sin(wa9)*wr9;
+      } else {
+        nx9=w.x+Math.cos(wp9*2.4)*3; nz9=w.z+Math.sin(wp9*2.4)*3;
+      }
+      var nd9=b4Dry(nx9,nz9); w.x=nd9[0]; w.z=nd9[1];
+    }
     var g=new THREE.Group(); var gy=groundY(w.x,w.z); g.position.set(w.x,gy,w.z);
     var accent=B4_ACCENT[w.region||'crosshaven'];
     b4Cyl(g,B4_STONE_D,3.4,3.8,.5,18,0,.25,0);
@@ -12855,6 +13023,16 @@ function buildBatch4World(){
   RESTORATION_DEFS.forEach(function(site){
     var r=regionById(site.region);
     var d=b4Dry(r.x+site.off[0],r.z+site.off[1]);
+    /* V3.2.17 placement fix: restoration siting checked water only —
+       two stones stood against cottage walls. Step the offset around
+       the region heart until the spot clears every solid. */
+    ensureSolids();
+    var rox=site.off[0], roz=site.off[1];
+    for(var rt=0; rt<12 && !solidClear(d[0],d[1],2.2); rt++){
+      var ra2=Math.atan2(roz,rox)+0.3, rd2=Math.hypot(rox,roz);
+      rox=Math.cos(ra2)*rd2; roz=Math.sin(ra2)*rd2;
+      d=b4Dry(r.x+rox, r.z+roz);
+    }
     site.x=d[0]; site.z=d[1];
     window.__b4RestorationPts[site.id]=[site.x,site.z];
     var g=new THREE.Group(); g.position.set(site.x,groundY(site.x,site.z),site.z);
@@ -12977,9 +13155,31 @@ function buildGrowthAndSignposts(){
   // Signposts: Crosshaven gates + road midpoints, with distances
   REGIONS.forEach(function(r){
     var ang=Math.atan2(r.z,r.x), dist=Math.round(Math.hypot(r.x,r.z));
-    [[Math.cos(ang)*152,Math.sin(ang)*152,'→ '+r.name+' · '+dist+'m'],
-     [r.x*.55,r.z*.55,'→ '+r.name+' · '+Math.round(dist*.45)+'m  ·  ← Crosshaven · '+Math.round(dist*.55)+'m']].forEach(function(sp){
-      var d=b4Dry(sp[0],sp[1]);
+    var ux=Math.cos(ang), uz=Math.sin(ang), px=-uz, pz=ux;
+    /* V3.2.17 placement fix: both posts stood ON the road centreline
+       (the radius-152 post mid-bridge, in the walking surface). They
+       now stand at the roadside, 5 units off the line: the gate post
+       on the Crosshaven shore just before its bridge (radius 126 —
+       the moat band beside a deck is water by the game's own isWet
+       rule, so a mid-moat roadside post would stand in the lake),
+       the mid-road post at the same 55% pitch as before. A bounded
+       ring search steps a post around its pitch until it stands
+       dry, off the road and clear of solids (Greenhollow's mid-road
+       pitch sits in the river basin and needs the steps). */
+    [[126,'→ '+r.name+' · '+dist+'m'],
+     [Math.round(dist*.55),'→ '+r.name+' · '+Math.round(dist*.45)+'m  ·  ← Crosshaven · '+Math.round(dist*.55)+'m']].forEach(function(sp){
+      var bx=ux*sp[0]+px*5, bz=uz*sp[0]+pz*5, d=null;
+      ensureSolids();
+      for(var ring=0; ring<=40 && !d; ring+=10){
+        var npts=(ring===0)?1:8;
+        for(var k=0; k<npts && !d; k++){
+          var ka=k/8*Math.PI*2;
+          var cx=bx+Math.cos(ka)*ring, cz=bz+Math.sin(ka)*ring;
+          if(isWet(cx,cz,1.5) || distToRoad(cx,cz)<4.5 || !solidClear(cx,cz,0.9)) continue;
+          d=b4Dry(cx,cz);
+        }
+      }
+      if(!d) d=b4Dry(bx,bz);
       var g=new THREE.Group(); g.position.set(d[0],groundY(d[0],d[1]),d[1]); g.rotation.y=-ang+Math.PI/2;
       g.userData.woType='signpost'; (window.__woSpots=window.__woSpots||[]).push(g);
       b4Cyl(g,B4_WOOD_D,.12,.16,3.1,7,0,1.55,0);
@@ -12988,7 +13188,7 @@ function buildGrowthAndSignposts(){
       /* V3: second finger board + hanging lantern */
       var board2=b4Box(g,B4_WOOD,2.1,.55,.1,-.2,1.95,0); board2.rotation.z=-.04;
       b4Box(g,b4Mat(0xffd98a,{rough:.4,emissive:0xa86f14,ei:.9}),.26,.36,.26,1.05,2.95,.18);
-      var lb=labelSprite(sp[2],'#ffe9a3',6.5); lb.position.y=3.9; g.add(lb);
+      var lb=labelSprite(sp[1],'#ffe9a3',6.5); lb.position.y=3.9; g.add(lb);
       archTag(g); scene.add(g); colliders.push({x:d[0],z:d[1],r:.7,kind:'signpost'}); addSolid(d[0],d[1],.8,'signpost');
     });
   });
@@ -13169,7 +13369,7 @@ var TRIAL_DEFS={
  embercrag:{name:'Trial of Resolve',motto:'Fiery paths. Stronger souls.',keeper:'Keeper Asha',arena:[52,-52]},
  skyridge:{name:'Trial of Agility',motto:'Higher together.',keeper:'Keeper Wrenna',arena:[-52,-34]},
  frostmere:{name:'Trial of Control',motto:'Still places. Stronger people.',keeper:'Keeper Ilya',arena:[54,40]},
- duskmire:{name:'Trial of Perception',motto:'Deeper roots. Brighter tomorrows.',keeper:'Keeper Odette',arena:[58,-52]}
+ duskmire:{name:'Trial of Perception',motto:'Deeper roots. Brighter tomorrows.',keeper:'Keeper Odette',arena:[26,-74]} /* V3.2.17: was [58,-52] — 4.2 off the road line, and the siting slide dragged the built arena to 0.7 from the centreline. [26,-74] sits 33.9 clear, same quadrant, same distance out. */
 };
 var CROP_DEFS={
  greenhollow:{id:'heartberry',name:'Heartberry',icon:'🍓',color:0xe2547a,price:9},
@@ -13505,6 +13705,18 @@ function buildBatch5World(){
   REGIONS.forEach(function(r,ri){
     var td=TRIAL_DEFS[r.id], accent=B4_ACCENT[r.id];
     var ad=findDry(r.x+td.arena[0],r.z+td.arena[1],r.x,r.z);
+    /* V3.2.17 placement fix: findDry's slide toward the region heart
+       dragged the Duskmire arena onto its road (the heart sits on the
+       road line, so the slide walked straight down it). No arena may
+       end within 18 of its road line: push it out perpendicular,
+       away from the line, until it clears. The other seven arenas
+       sit 52+ clear, so the guard never moves them. */
+    for(var ag=0; ag<12 && distToRoad(ad[0],ad[1])<18; ag++){
+      var rl2=Math.hypot(r.x,r.z), ux2=r.x/rl2, uz2=r.z/rl2;
+      var lat2=-uz2*ad[0]+ux2*ad[1], sgn2=(lat2<0?-1:1);
+      ad[0]+=-uz2*sgn2*2; ad[1]+=ux2*sgn2*2;
+    }
+    if(isWet(ad[0],ad[1],1.5)){ var adw=findDry(ad[0],ad[1],ad[0],ad[1]); if(distToRoad(adw[0],adw[1])>=18) ad=adw; }
     var ax=ad[0], az=ad[1]; b5ArenaPts[r.id]={x:ax,z:az};
     /* V2.5.5: Blender arena, gate facing the region heart */
     var spot=registerArenaSpot(r.id,r.id,ax,az,r.x-ax,r.z-az,'🏟 '+td.name+' — '+r.name,accent);
@@ -13536,6 +13748,14 @@ function buildBatch5World(){
         var fa=(ri*1.7+fi*2.1), fr=52+fi*16;
         var fx=r.x+Math.cos(fa)*fr, fz=r.z+Math.sin(fa)*fr;
         var fd=findDry(fx,fz,r.x,r.z); fx=fd[0]; fz=fd[1];
+        /* V3.2.17 placement fix: forage siting checked water only —
+           two bushes stood inside Kinari Centre walls. Step the
+           angle until the spot clears every solid, like the scatter. */
+        ensureSolids();
+        for(var ft=0; ft<12 && !solidClear(fx,fz,2.2); ft++){
+          fa+=0.35; fx=r.x+Math.cos(fa)*fr; fz=r.z+Math.sin(fa)*fr;
+          var fd2=findDry(fx,fz,r.x,r.z); fx=fd2[0]; fz=fd2[1];
+        }
         var fg=new THREE.Group(); fg.position.set(fx,groundY(fx,fz),fz); fg.userData.woType='forage-bush'; (window.__woSpots=window.__woSpots||[]).push(fg);
         b4Cyl(fg,b5Mat(0x3f6b34,{rough:.95}),.5,.8,.5,9,0,.25,0);
         for(var s=0;s<5;s++){

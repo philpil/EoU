@@ -2548,32 +2548,262 @@ function syncResidents(){
   Object.keys(want).forEach(function(id){ spawnResident(want[id]); });
   syncResidentsListFromCollection();
 }
-var ROAD_START = 120; // roads end at Crosshaven's edge — the Grand Gate shore
-function distToRoad(x, z){
-  var best=1e9;
-  REGIONS.forEach(function(r){
-    // distance from point to segment (Crosshaven's edge)-(r.x,r.z):
-    // the roads no longer run through the city to the centre — inside
-    // Crosshaven you walk the plaza on foot.
-    var rl=Math.hypot(r.x, r.z); if(!rl) return;
-    var ax=r.x/rl*ROAD_START, az=r.z/rl*ROAD_START;
-    var vx=r.x-ax, vz=r.z-az, wx=x-ax, wz=z-az;
-    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
-    var dx=wx-vx*t, dz=wz-vz*t, d=Math.hypot(dx,dz);
-    if(d<best) best=d;
+var ROAD_START = 120; // legacy anchor for townPlan arrival maths; the roads themselves are data now
+/* ---------- NEW WORLD DATA (integration build — Map Data v6.34 + I-51) ----------
+   The continent's geography is baked data (assets/world-data.js ->
+   window.EOU_NW), extracted from the proven prototype page: a 320x320
+   height grid, per-node water levels and road distances, region
+   polygons, bridge deck segments, road/path polylines, town pads.
+   The functions below keep their old names and contracts — only
+   their answers change. Grid node (i,j) sits at world
+   (-1180 + i*GCELLW, -1180 + j*GCELLW). */
+var NW = window.EOU_NW || null;
+/* V3.3.1 — Crosshaven plateau + gate deck re-grade (Phil's playtest,
+   2026-12-31: "the gate and bridge need to be higher and central
+   island is flat raised surface like crosshaven floor"). The baked
+   island is a DOME: the plaza sits at ~15.6 but the ground falls
+   8-12u to the wall ring, while the eight bridge decks leave their
+   gates at 3.1-9.7 — so every gate threshold was a height break
+   (the Azure deck even starts BELOW its gate's ground, and the
+   Skyridge deck floats ~5.7u over it: you clipped through the
+   floor or walked under the bridge). Route chosen: Phil's second
+   one. (1) The island inside r<134 is levelled to the plaza
+   height, feathering down a rock skirt to the baked shore at
+   r=146 — one flat raised castle floor (the gate points sit at
+   r 126.3-131.5, OUTSIDE the wall circle, so the flat has to
+   cover them, not just the wall ring). (2) Each gate's deck chain
+   is re-graded from the plateau height at its island end,
+   descending at a steady grade to land exactly on its original
+   profile where that profile first meets the ground beyond the
+   island; past the landing the original heights stand (max()
+   floor), so nothing downstream changes, and a second floor —
+   never below the NEW ground — keeps the deck hugging the
+   island skirt instead of burying into it or floating over it.
+   Deck chains are stored as unordered segment runs and several
+   gates sit MID-segment, so each chain is assembled by extending
+   the gate's segment both ways and orienting it island-end-first
+   (smallest radius). Runs ONCE here, before any build reads the
+   data: the terrain mesh, groundY(), deckY(), the deck meshes,
+   the castle and the town all derive from NW.H / NW.decks, so
+   visuals and heights stay in lockstep. */
+(function(){
+  if(!NW || !NW.H || !NW.decks || !NW.gates) return;
+  var GN=NW.GN, CELL=NW.GCELLW;
+  var H0=NW.H.slice(); // original heights, for landing tests
+  function h0(x, z){
+    var fi=Math.max(0, Math.min(GN-1.001, (x+1180)/CELL)), fj=Math.max(0, Math.min(GN-1.001, (z+1180)/CELL));
+    var i=Math.floor(fi), j=Math.floor(fj), tx=fi-i, tz=fj-j;
+    var a=H0[j*GN+i], b=H0[j*GN+i+1], c=H0[(j+1)*GN+i], d=H0[(j+1)*GN+i+1];
+    return a*(1-tx)*(1-tz)+b*tx*(1-tz)+c*(1-tx)*tz+d*tx*tz;
+  }
+  function g0(x, z){ var h=h0(x, z); return h<-1.4 ? -1.4 : h; } // groundY's floor clamp (its Aurora rule is Frostmere-only)
+  var PLAT=g0(0, 0), RIN=134, ROUT=146;
+  for(var j=0; j<GN; j++) for(var i=0; i<GN; i++){
+    var x=-1180+i*CELL, z=-1180+j*CELL, r=Math.hypot(x, z), k=j*GN+i;
+    if(r<RIN) NW.H[k]=PLAT;
+    else if(r<ROUT){ var t=(r-RIN)/(ROUT-RIN), s=t*t*(3-2*t); NW.H[k]=PLAT*(1-s)+H0[k]*s; }
+  }
+  function gN(x, z){ // ground height AFTER the plateau (bilinear on the mutated grid)
+    var fi=Math.max(0, Math.min(GN-1.001, (x+1180)/CELL)), fj=Math.max(0, Math.min(GN-1.001, (z+1180)/CELL));
+    var i=Math.floor(fi), j=Math.floor(fj), tx=fi-i, tz=fj-j;
+    var a=NW.H[j*GN+i], b=NW.H[j*GN+i+1], c=NW.H[(j+1)*GN+i], d=NW.H[(j+1)*GN+i+1];
+    var h=a*(1-tx)*(1-tz)+b*tx*(1-tz)+c*(1-tx)*tz+d*tx*tz;
+    return h<-1.4 ? -1.4 : h;
+  }
+  // Deck vertices, shared between segments (0.75u snap).
+  var verts=[];
+  function vtx(x, z, y){
+    for(var vi=0; vi<verts.length; vi++){ var v=verts[vi]; if(Math.abs(v.x-x)<0.75 && Math.abs(v.z-z)<0.75) return v; }
+    var nv={x:x, z:z, oy:y, ny:y}; verts.push(nv); return nv;
+  }
+  var segs=NW.decks, segEnds=[];
+  segs.forEach(function(sg, si){ segEnds[si]={a:vtx(sg.ax, sg.az, sg.yA), b:vtx(sg.bx, sg.bz, sg.yB)}; });
+  function nearEnd(sg, x, z){
+    var da=Math.hypot(sg.ax-x, sg.az-z), db=Math.hypot(sg.bx-x, sg.bz-z);
+    return da<=db ? {d:da, end:'a'} : {d:db, end:'b'};
+  }
+  var used={}, graded={};
+  // Assemble the full segment run through a start segment by
+  // extending it in both directions (shared endpoints match to
+  // 0.00 in the bake; 2.5u tolerance covers the one junction hop
+  // in the Azure chain). Direction continuation breaks ties at
+  // junctions. Returns the segments in walking order, oriented
+  // from `fromEnd` of the start segment to its other end.
+  function buildRun(startSi, inRun){
+    var order=[startSi]; inRun[startSi]=1;
+    // extend from the B end
+    var endV=segEnds[startSi].b, prevV=segEnds[startSi].a, guard=0;
+    while(guard++<90){
+      var nx=-1, nEnd=null, nd=1e9, nScore=-1e9;
+      segs.forEach(function(s2, s2i){
+        if(inRun[s2i] || used[s2i]) return;
+        var ne=nearEnd(s2, endV.x, endV.z);
+        if(ne.d<2.5){
+          var farV=ne.end==='a' ? segEnds[s2i].b : segEnds[s2i].a;
+          var ddx=endV.x-prevV.x, ddz=endV.z-prevV.z, dl=Math.hypot(ddx, ddz)||1;
+          var fx=farV.x-endV.x, fz=farV.z-endV.z, fl=Math.hypot(fx, fz)||1;
+          var score=(ddx*fx+ddz*fz)/(dl*fl)-ne.d;
+          if(score>nScore){ nScore=score; nx=s2i; nEnd=ne.end; nd=ne.d; }
+        }
+      });
+      if(nx<0) break;
+      order.push(nx); inRun[nx]=1;
+      prevV=endV; endV=(nEnd==='a' ? segEnds[nx].b : segEnds[nx].a);
+    }
+    // extend from the A end, prepending
+    endV=segEnds[startSi].a; prevV=segEnds[startSi].b; guard=0;
+    while(guard++<90){
+      var px=-1, pEnd=null, pScore=-1e9;
+      segs.forEach(function(s2, s2i){
+        if(inRun[s2i] || used[s2i]) return;
+        var ne=nearEnd(s2, endV.x, endV.z);
+        if(ne.d<2.5){
+          var farV=ne.end==='a' ? segEnds[s2i].b : segEnds[s2i].a;
+          var ddx=endV.x-prevV.x, ddz=endV.z-prevV.z, dl=Math.hypot(ddx, ddz)||1;
+          var fx=farV.x-endV.x, fz=farV.z-endV.z, fl=Math.hypot(fx, fz)||1;
+          var score=(ddx*fx+ddz*fz)/(dl*fl)-ne.d;
+          if(score>pScore){ pScore=score; px=s2i; pEnd=ne.end; }
+        }
+      });
+      if(px<0) break;
+      order.unshift(px); inRun[px]=1;
+      prevV=endV; endV=(pEnd==='a' ? segEnds[px].b : segEnds[px].a);
+    }
+    // Order the vertices along the run, island end (min radius) first.
+    var verts=[], seen={};
+    function pushV(v){ var k=Math.round(v.x*10)+','+Math.round(v.z*10); if(!seen[k]){ seen[k]=1; verts.push(v); } }
+    // Walk the run segment by segment, tracking connectivity:
+    // start from the first segment's end that does NOT touch the second.
+    var first=order[0];
+    var a0=segEnds[first].a, b0=segEnds[first].b, startAtA=true;
+    if(order.length>1){
+      var s1e=segEnds[order[1]];
+      if(Math.hypot(a0.x-s1e.a.x, a0.z-s1e.a.z)<2.5 || Math.hypot(a0.x-s1e.b.x, a0.z-s1e.b.z)<2.5) startAtA=false;
+    }
+    var curV=startAtA ? a0 : b0;
+    pushV(curV);
+    order.forEach(function(si2){
+      var e=segEnds[si2];
+      var da=Math.hypot(e.a.x-curV.x, e.a.z-curV.z), db=Math.hypot(e.b.x-curV.x, e.b.z-curV.z);
+      var far=da<=db ? e.b : e.a;
+      pushV(far); curV=far;
+    });
+    if(verts.length>1){
+      var rFirst=Math.hypot(verts[0].x, verts[0].z), rLast=Math.hypot(verts[verts.length-1].x, verts[verts.length-1].z);
+      if(rLast<rFirst) verts.reverse();
+    }
+    return verts;
+  }
+  NW.gates.forEach(function(g){
+    var head=-1, hd=1e9;
+    segs.forEach(function(sg, si){ if(used[si]) return; var ne=nearEnd(sg, g.x, g.z); if(ne.d<hd){ hd=ne.d; head=si; } });
+    if(head<0 || hd>7) return;
+    var inRun={};
+    var verts=buildRun(head, inRun);
+    Object.keys(inRun).forEach(function(k){ used[k]=1; });
+    if(verts.length<2) return;
+    // Arc lengths from the island end.
+    var chain=[{v:verts[0], s:0}], sAcc=0;
+    for(var vi=1; vi<verts.length; vi++){
+      sAcc+=Math.hypot(verts[vi].x-verts[vi-1].x, verts[vi].z-verts[vi-1].z);
+      chain.push({v:verts[vi], s:sAcc});
+    }
+    // Landing: first vertex past the island (r>150, s>20) whose
+    // ORIGINAL deck height already meets the ORIGINAL ground —
+    // the ramp must reach the original profile exactly there and
+    // never dip below it.
+    var li=-1;
+    for(var vi2=1; vi2<chain.length; vi2++){ var cv2=chain[vi2]; if(cv2.s>20 && Math.hypot(cv2.v.x, cv2.v.z)>150 && cv2.v.oy<=g0(cv2.v.x, cv2.v.z)+0.35){ li=vi2; break; } }
+    var grade;
+    if(li>0) grade=Math.max(0.10, (PLAT-chain[li].v.oy)/chain[li].s);
+    else { var last=chain[chain.length-1]; grade=Math.max(0.05, (PLAT-last.v.oy)/Math.max(1, last.s)); }
+    chain.forEach(function(cv, ci){
+      var ny=Math.max(cv.v.oy, PLAT-grade*cv.s, gN(cv.v.x, cv.v.z));
+      if(ci===0) ny=PLAT;
+      if(ny>cv.v.ny) cv.v.ny=ny;
+    });
+    // Head extension: an island end outside r=120 is pulled in to
+    // r=118 at plateau height, so the deck surface overlaps the
+    // flat island floor and the threshold has no seam at all.
+    var hv=chain[0].v, hr=Math.hypot(hv.x, hv.z);
+    if(hr>120 && chain.length>1){
+      var nv2=chain[1].v, dx=hv.x-nv2.x, dz=hv.z-nv2.z, dl=Math.hypot(dx, dz)||1;
+      hv.x+=dx/dl*(hr-118); hv.z+=dz/dl*(hr-118); hv.ny=PLAT;
+    }
+    graded[g.region]={verts:chain.length, grade:Math.round(grade*1000)/1000, landing:li>0 ? Math.round(chain[li].s) : -1};
   });
-  return best;
+  segs.forEach(function(sg, si){
+    var va=segEnds[si].a, vb=segEnds[si].b;
+    sg.ax=va.x; sg.az=va.z; sg.yA=va.ny;
+    sg.bx=vb.x; sg.bz=vb.z; sg.yB=vb.ny;
+  });
+  window.__nwRegrade={plateau:Math.round(PLAT*100)/100, gates:graded};
+})();
+function nwNode(x, z){
+  var GN=NW.GN, i=Math.round((x+1180)/NW.GCELLW), j=Math.round((z+1180)/NW.GCELLW);
+  return [Math.max(0,Math.min(GN-1,i)), Math.max(0,Math.min(GN-1,j))];
 }
-// Distance to a road's centre LINE through Crosshaven (used inside the
-// city, where the road itself now stops at the gate, to keep houses
-// and facilities clear of the gate approaches).
+function nwH(x, z){ // bilinear height — the prototype's sampleGrid
+  var GN=NW.GN;
+  var fi=Math.max(0, Math.min(GN-1.001, (x+1180)/NW.GCELLW)), fj=Math.max(0, Math.min(GN-1.001, (z+1180)/NW.GCELLW));
+  var i=Math.floor(fi), j=Math.floor(fj), tx=fi-i, tz=fj-j;
+  var a=NW.H[j*GN+i], b=NW.H[j*GN+i+1], c=NW.H[(j+1)*GN+i], d=NW.H[(j+1)*GN+i+1];
+  return a*(1-tx)*(1-tz)+b*tx*(1-tz)+c*(1-tx)*tz+d*tx*tz;
+}
+function nwSurfH(x, z){ // triangulated surface height — the ground mesh's own diagonal (draping)
+  var GN=NW.GN;
+  var fi=Math.max(0, Math.min(GN-1.001, (x+1180)/NW.GCELLW)), fj=Math.max(0, Math.min(GN-1.001, (z+1180)/NW.GCELLW));
+  var i=Math.floor(fi), j=Math.floor(fj), tx=fi-i, tz=fj-j;
+  var Ha=NW.H[j*GN+i], Hb=NW.H[j*GN+i+1], Hc=NW.H[(j+1)*GN+i], Hd=NW.H[(j+1)*GN+i+1];
+  if(tx+tz<=1) return Ha*(1-tx-tz)+Hb*tx+Hc*tz;
+  return Hb*(1-tz)+Hc*(1-tx)+Hd*(tx+tz-1);
+}
+function nwWL(x, z){ var n=nwNode(x,z), v=NW.WL[n[1]*NW.GN+n[0]]; return v===-9999 ? null : v/100; }
+function nwRD(x, z){ var n=nwNode(x,z); return NW.RD[n[1]*NW.GN+n[0]]/10; }
+function nwRG(x, z){ var n=nwNode(x,z); return NW.RG[n[1]*NW.GN+n[0]]; }
+function nwPip(x, z, poly){
+  var inside=false;
+  for(var i=0, j=poly.length-1; i<poly.length; j=i++){
+    var xi=poly[i][0], zi=poly[i][1], xj=poly[j][0], zj=poly[j][1];
+    if(((zi>z)!==(zj>z)) && (x < (xj-xi)*(z-zi)/(zj-zi)+xi)) inside=!inside;
+  }
+  return inside;
+}
+/* A point at fraction t along a region's surveyed route from
+   Crosshaven (roads+paths+bridges chained in the bake), offset
+   sideways by off — the road slots' home since the roads stopped
+   being straight spokes. */
+function routePoint(regionId, t, off){
+  var pts=(NW && NW.routes) ? NW.routes[regionId] : null;
+  if(!pts || pts.length<2){
+    var r=regionById(regionId), l=Math.hypot(r.x, r.z)||1;
+    return [r.x*t + (-r.z/l)*off, r.z*t + (r.x/l)*off];
+  }
+  var total=0, i;
+  for(i=1;i<pts.length;i++) total+=Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
+  var want=t*total, acc=0;
+  for(i=1;i<pts.length;i++){
+    var d=Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]);
+    if(acc+d>=want || i===pts.length-1){
+      var f=d? (want-acc)/d : 0;
+      var x=pts[i-1][0]+(pts[i][0]-pts[i-1][0])*f, z=pts[i-1][1]+(pts[i][1]-pts[i-1][1])*f;
+      var dx=(pts[i][0]-pts[i-1][0])/(d||1), dz=(pts[i][1]-pts[i-1][1])/(d||1);
+      return [x + (-dz)*off, z + dx*off];
+    }
+    acc+=d;
+  }
+  var lp=pts[pts.length-1]; return [lp[0], lp[1]];
+}
+function wildBad(x, z){ // nowhere a wild Kinari (or gather node) may stand
+  return isWet(x, z, 2) || Math.hypot(x-472, z-446)<198; // water, or inside the volcano clearance
+}
+function distToRoad(x, z){ return NW ? nwRD(x, z) : 1e9; }
+// Distance to a gate sightline through Crosshaven's centre (used
+// inside the castle island to keep the eight gate views clear).
 function distToRoadLine(x, z){
   var best=1e9;
-  REGIONS.forEach(function(r){
-    var rl=Math.hypot(r.x, r.z); if(!rl) return;
-    var d=Math.abs(x*(r.z/rl) - z*(r.x/rl));
-    if(d<best) best=d;
-  });
+  if(NW){ for(var i=0;i<NW.gates.length;i++){ var g=NW.gates[i], gl=Math.hypot(g.x,g.z)||1;
+    var d=Math.abs(x*g.z - z*g.x)/gl; if(d<best) best=d; } }
   return best;
 }
 /* ---------- TERRAIN ----------
@@ -2593,26 +2823,7 @@ function distToRoadLine(x, z){
    (the shore patches and the height-banded sand vertex colour). */
 var LAND_LIFT=2.3;
 function smoothstep(a, b, x){ var t=Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); }
-var WATER_BASINS=[
-  {x:102,  z:516, s:52, d:1.05},  // Sapphire Bay, Azure Reach
-  {x:225,  z:555, s:48, d:1.0},   // Azure archipelago channels — the Reach is
-  {x:-135, z:585, s:48, d:1.0},   // mostly open water between its isles
-  {x:30,   z:744, s:52, d:1.0},
-  {x:114,  z:378, s:42, d:1.0},
-  {x:150,  z:470, s:44, d:1.0},
-  {x:-90,  z:470, s:44, d:1.0},
-  {x:180,  z:660, s:44, d:1.0},
-  {x:-120, z:690, s:42, d:1.0},
-  {x:-498, z:-42, s:27, d:.8},    // Greenhollow pond at Willowmere
-  {x:663,  z:-693, s:57, d:.5},   // Frostmere's Aurora Lake (frozen, shallow)
-  {x:-450, z:540, s:19, d:.55},   // Duskmire bog pools — the Mire is
-  {x:-567, z:447, s:19, d:.55},   // threaded with swamp water throughout
-  {x:-420, z:423, s:19, d:.55},
-  {x:-435, z:455, s:21, d:.55},
-  {x:-565, z:555, s:21, d:.55},
-  {x:-465, z:575, s:19, d:.55},
-  {x:-535, z:405, s:19, d:.55}
-];
+var WATER_BASINS=[]; // retired in the integration build: water bodies live in the baked water-level grid (nwWL)];
 var SKY_R = null; // filled lazily (regionById lives in the first script)
 /* ---------- ORGANIC REGION BORDERS ----------
    Regions are not circles. A gentle warp bends every distance field,
@@ -2622,108 +2833,28 @@ var SKY_R = null; // filled lazily (regionById lives in the first script)
    nearest-region rule, the three always agree, with no gaps. */
 function warpX(x, z){ return x + 90*Math.sin(z*0.007+1.3) + 48*Math.sin(z*0.0157-0.6) + 36*Math.sin((x+z)*0.0037); }
 function warpZ(x, z){ return z + 90*Math.cos(x*0.0063-0.7) + 48*Math.cos(x*0.0143+2.0) + 36*Math.cos((x-z)*0.0043); }
-function regionAt(x, z){ // nearest region in warped space — borders bend, never gap
-  var wx=warpX(x, z), wz=warpZ(x, z), best=null, bd=1e18;
-  for(var i=0; i<REGIONS.length; i++){
-    var d=(wx-REGIONS[i].x)*(wx-REGIONS[i].x) + (wz-REGIONS[i].z)*(wz-REGIONS[i].z);
-    if(d<bd){ bd=d; best=REGIONS[i]; }
+function regionAt(x, z){ // the rebuilt continent's surveyed polygons; nearest town heart outside them
+  if(NW){
+    for(var i=0; i<NW.regions.length; i++){
+      var rg=NW.regions[i]; if(rg.id==='crosshaven') continue;
+      if(nwPip(x, z, rg.poly)) return regionById(rg.id);
+    }
+  }
+  var best=null, bd=1e18;
+  for(var k=0; k<REGIONS.length; k++){
+    var d=(x-REGIONS[k].x)*(x-REGIONS[k].x) + (z-REGIONS[k].z)*(z-REGIONS[k].z);
+    if(d<bd){ bd=d; best=REGIONS[k]; }
   }
   return best;
 }
 function groundY(x, z){
-  var r=Math.hypot(x, z);
-  var mask=smoothstep(114, 192, r); // Crosshaven plaza stays level
-  for(var i=0; i<REGIONS.length; i++){
-    var rd2=Math.hypot(x-REGIONS[i].x, z-REGIONS[i].z);
-    mask*=smoothstep(132, 222, rd2); // region hearts (sanctuaries, houses, spawn) stay level
-  }
-  var rd=distToRoad(x, z);
-  mask*=smoothstep(9, 22, rd); // roads stay level
-  mask*=1-smoothstep(918, 1008, r); // calm, smooth shoreline
-  var n=Math.sin(x*.007+1.7)*Math.cos(z*.0057-.6)*1.9
-      + Math.sin(x*.0157-.8)*Math.sin(z*.013+2.1)*.85
-      + Math.sin((x-z)*.0043+.4)*.7;
-  var h=n*mask;
-  h+=smoothstep(798, 948, r)*3.6*(1-smoothstep(942, 1014, r))*Math.max(mask, .15); // rim hills…
-  h-=smoothstep(960, 1032, r)*4.2; // …falling away to the shore and under the sea
-  var bf=.3+.7*smoothstep(5, 15, rd); // basins stay shallow where a road passes
-  for(var j=0; j<WATER_BASINS.length; j++){
-    var b=WATER_BASINS[j], bd=Math.hypot(x-b.x, z-b.z);
-    var bt=bd/(b.s*1.3);
-    h-=b.d*bf*Math.exp(-(bt*bt*bt)); // super-gaussian: flat floor, steep bank, no long shallow tail
-  }
-  // Greenhollow's river gets a real carved channel, so its water sits
-  // in a bed with banks instead of draping the hills as a blue strip.
-  if(typeof STREAM_PTS!=='undefined'){
-    var sd=1e9;
-    for(var s2=0;s2<STREAM_PTS.length-1;s2++){
-      var ax=STREAM_PTS[s2][0], az=STREAM_PTS[s2][1], bx=STREAM_PTS[s2+1][0], bz=STREAM_PTS[s2+1][1];
-      var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
-      var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
-      var dd=Math.hypot(wx-vx*tt, wz-vz*tt); if(dd<sd) sd=dd;
-    }
-    // (V2.4.0: the channel profile is applied after the land lift
-    // below, so bed depth is consistent along the whole course.)
-  }
-  // Crosshaven is an island city: a ring of lake water (the moat) around
-  // the plaza, held back only where a road bridge crosses it.
-  var moat=Math.exp(-Math.pow((r-177)/22.5, 2));
-  h-=moat*1.6*smoothstep(4.2, 9.5, rd);
-  // Skyridge rides high — a sky terrace above the northern approach;
-  // the road climbs its southern slope like a land bridge.
-  if(!SKY_R) SKY_R=regionById('skyridge');
-  h+=11*smoothstep(174, 90, Math.hypot(x-SKY_R.x, z-SKY_R.z));
-  // Frostmere is the highest ground on the continent.
-  h+=2.6*smoothstep(360, 135, Math.hypot(x-615, z+615));
-  // Stonefall is a cliff mesa — its heart rises in one tall bench, and
-  // the road climbs the bench face to Terrace Fields and the Quarry.
-  h+=6.5*smoothstep(190, 80, Math.hypot(x-600, z-30));
-  // Ashen Crown — Embercrag's volcano cone stands on a broad rise
-  // south-east of Cinderhold (the cone mesh itself sits on top).
-  h+=7*smoothstep(170, 60, Math.hypot(x-705, z-669));
-  // Horizon curvature — past the region hearts the land falls away
-  // in a long, gentle arc, the shoulder of a round world: the rim
-  // dips below the sightline into haze, so the continent's edge is
-  // never a flat line ruled against the sky. Everything that stands
-  // on the ground reads groundY(), so the whole world curves as one.
-  var droopT=smoothstep(760, 1030, r); h-=6.0*droopT*droopT;
-  // === Raised land / sharp banks ===
-  // Dry land stands LAND_LIFT above the water. The lift fades out
-  // inside every water body over a short run, so each shoreline is a
-  // steep bank: full height on the bank top, water level at the
-  // waterline, the basin floor below. The sea rim fades over
-  // 898–952 (with the rim falloff and droop above, the coast drops
-  // ~4 units in ~60), each basin over ~1.45× its radius, the moat
-  // over ~22 units either side of its centreline, and the stream
-  // over ~5–13 units from its centreline (kept partial, so the road
-  // ford stays a shallow ford, not a gorge).
-  var lift=LAND_LIFT;
-  lift*=1-smoothstep(898, 952, r);
-  var maxInf=0;
-  for(var j2=0; j2<WATER_BASINS.length; j2++){
-    var bb2=WATER_BASINS[j2], bd2=Math.hypot(x-bb2.x, z-bb2.z);
-    var inf2=Math.exp(-Math.pow(bd2/(bb2.s*1.45), 2));
-    if(inf2>maxInf) maxInf=inf2;
-  }
-  lift*=1-maxInf*.97;
-  lift*=1-Math.exp(-Math.pow((r-177)/22, 2))*.97; // the moat ring
-  if(typeof sd==='number' && isFinite(sd) && sd<1e8) lift*=.55+.45*smoothstep(6, 14, sd); // stream banks keep most of their lift
-  h+=lift;
-  // V2.4.0 river channel: one consistent profile along the whole
-  // Greenhollow river — flat bed at y=-0.85 (water surface y=0.06,
-  // so ~0.9 deep everywhere), banks rising through the waterline
-  // at sd=4.8 (the 9.6-wide water ribbon and the 9.6-wide map
-  // stroke now agree), up to the natural bank by sd=8.2. The old
-  // carve left the eastern reach with its bed at y=+0.45, above
-  // the water: a shallow sheet that the minimap drew as a river.
-  // Where the Greenhollow road crosses (near -236,16) the bed
-  // rises to a shallow ford at y=+0.15 with stepping stones.
-  if(typeof sd==='number' && isFinite(sd) && sd<14){
-    var fordD=Math.hypot(x+236,z-16);
-    var bed=-0.85+1.0*Math.exp(-(fordD*fordD)/(11*11));
-    var prof=bed+(2.05-bed)*Math.pow(smoothstep(3.6,8.2,sd),0.7);
-    if(prof<h) h=prof;
-  }
+  if(!NW) return 0;
+  var h=nwH(x, z);
+  if(h < -1.4) h = -1.4; // wading depth, never the seabed (the prototype's rule)
+  /* Aurora Lake is frozen solid (Phil, 2026-12-29): inside its
+     outline the ice sheet at 21.0 is the floor; shores that rise
+     above the ice still win. */
+  if(h < NW.aurora.level && nwPip(x, z, NW.aurora.outline)) h = NW.aurora.level;
   return h;
 }
 window.__groundY=groundY;
@@ -2737,33 +2868,38 @@ window.__groundY=groundY;
    point (bridge decks, harbour docks), or -Infinity on open ground;
    standY() is the height feet should actually be at. The ends ramp
    down over ~3 units so stepping on and off has no visible pop. */
-var BRIDGE_TOP=LAND_LIFT+0.53; // the deck rides .53 above the raised plaza (plaza ground is now LAND_LIFT)
+var BRIDGE_TOP=0; // retired: decks are baked segments now (NW.decks); kept for the old test hook
 function deckY(x, z){
   var best=-Infinity;
-  for(var i=0; i<REGIONS.length; i++){
-    var r=REGIONS[i], rl=Math.hypot(r.x, r.z); if(!rl) continue;
-    var ux=r.x/rl, uz=r.z/rl;
-    var rad=x*ux + z*uz;            // distance along the road, from Crosshaven
-    var lat=-x*uz + z*ux;           // sideways offset from the road centre
-    if(rad>118.5 && rad<235.5 && Math.abs(lat)<=4.3){
-      // Full deck height across the whole deck (rad 123–231); the stand
-      // height ramps up over the last few units of road approach and
-      // back down after the far end, so feet are never below the planks
-      // while on the bridge and there's no pop stepping on or off.
-      var h=BRIDGE_TOP * smoothstep(118.5, 123, rad) * (1 - smoothstep(231, 235.5, rad));
-      if(h>best) best=h;
+  if(NW){
+    var segs=NW.decks;
+    for(var i=0; i<segs.length; i++){
+      var sg=segs[i];
+      var vx=sg.bx-sg.ax, vz=sg.bz-sg.az, wx=x-sg.ax, wz=z-sg.az;
+      var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
+      var dx=wx-vx*t, dz=wz-vz*t;
+      if(dx*dx+dz*dz <= (sg.halfW+0.3)*(sg.halfW+0.3)){
+        var y=sg.yA+(sg.yB-sg.yA)*t;
+        if(y>best) best=y;
+      }
     }
   }
-  // Sapphire Bay's harbour platform — a timber deck over the bay;
-  // feet belong on its top (.5), never at water level on its edge.
-  var sbd=Math.hypot(x-78, z-537); if(sbd<15 && .5>best) best=.5;
-  // Harbour docks — two wooden jetties on Crosshaven's south shore
-  if(Math.abs(x+18)<=1.6 && Math.abs(z-198)<=10 && 0.475>best) best=0.475;
-  if(Math.abs(x-21)<=1.6 && Math.abs(z-195)<=8 && 0.475>best) best=0.475;
-  // V2.6.35: flight dock decks + stair ramps (flight-dock-v4.js
-  // registers window.__dockDeckY once the docks are placed).
+  // flight dock decks + stair ramps (flight-dock-v4.js registers this)
   if(window.__dockDeckY){ var dk=window.__dockDeckY(x, z); if(dk>best) best=dk; }
   return best;
+}
+/* The explorer's own floor — the prototype's v6.34 carry rule: a
+   deck carries him only while he is travelling on it, or when he
+   boards at a landed end (deck within a 1.15 step of the height he
+   already stands at). Passing underneath stays at ground level.
+   NPCs, Kinari and placement keep standY (the world's top surface). */
+var playerOnDeck=false;
+function playerHeightY(x, z, curY){
+  var g=groundY(x, z), dy=deckY(x, z);
+  if(dy===-Infinity || dy<=g){ playerOnDeck=false; return g; }
+  if(playerOnDeck) return dy;
+  if(dy-curY<=1.15){ playerOnDeck=true; return dy; }
+  return g;
 }
 function standY(x, z){
   var g=groundY(x, z), d=deckY(x, z);
@@ -2774,60 +2910,56 @@ window.__standY=standY;
 // Test hook: reports the standing height at a bridge mid-span vs the
 // terrain beneath it — feet belong at standY, on top of the deck.
 window.__testBridge=function(){
-  var r=regionById('greenhollow'), rl=Math.hypot(r.x, r.z), ux=r.x/rl, uz=r.z/rl;
-  var bx=ux*177, bz=uz*177;
+  var best=null, bl=-1;
+  NW.decks.forEach(function(sg){ var l=Math.hypot(sg.bx-sg.ax, sg.bz-sg.az); if(l>bl){ bl=l; best=sg; } });
+  var bx=(best.ax+best.bx)/2, bz=(best.az+best.bz)/2;
   return { bridgeX:Math.round(bx), bridgeZ:Math.round(bz),
     ground:groundY(bx,bz), deck:deckY(bx,bz), stand:standY(bx,bz),
-    onDeck: standY(bx,bz) >= BRIDGE_TOP-0.01 && standY(bx,bz) > groundY(bx,bz)+0.3,
-    offBridgeDeck: deckY(ux*60, uz*60) };
+    onDeck: standY(bx,bz) > groundY(bx,bz)+0.3,
+    offBridgeDeck: deckY(0, 40) };
 };
-// Test hook: the castle — gates on every road, the wall solid
-// between gates and open at them, the keep standing inside.
+// Test hook: the castle — 8 gates on the surveyed wall outline, the
+// wall solid between gates and open at them, sight and solidity in
+// agreement along the outline, the keep standing inside.
 window.__testCastle=function(){
-  var WR=window.__wallR||121, gs=window.__gatePts||[];
-  var gate=null; gs.forEach(function(g){ if(g.id==='greenhollow') gate=g; }); gate=gate||gs[0];
-  var wax=Math.cos(2.0)*WR, waz=Math.sin(2.0)*WR; // a wedge midpoint — wall, not a gate
+  var gs=window.__gatePts||[], chain=window.__wallChain||[], segs=window.__wallSegPts||[];
+  var towers=window.__castleTowers||[];
+  function chainNear(x, z){ var bi=0, bd=1e18; for(var i=0;i<chain.length;i++){ var d=(chain[i][0]-x)*(chain[i][0]-x)+(chain[i][1]-z)*(chain[i][1]-z); if(d<bd){bd=d;bi=i;} } return bi; }
+  function chainAt(i, off){ var dir=off<0?-1:1, rem=Math.abs(off), ci=i;
+    while(rem>0){ var ni=(ci+dir+chain.length)%chain.length; var sg=Math.hypot(chain[ni][0]-chain[ci][0], chain[ni][1]-chain[ci][1]);
+      if(sg>=rem){ var f=rem/sg; return [chain[ci][0]+(chain[ni][0]-chain[ci][0])*f, chain[ci][1]+(chain[ni][1]-chain[ci][1])*f]; } rem-=sg; ci=ni; }
+    return chain[ci]; }
   var wallBlocked=false, gateBlocked=false, keepOk=false;
+  var midPt=chainAt(chainNear(-130, -60), 0); // a wedge point on the west wall
   colliders.forEach(function(c){
-    if(Math.hypot(wax-c.x, waz-c.z)<c.r+1) wallBlocked=true;
-    if(gate && Math.hypot(gate.x-c.x, gate.z-c.z)<c.r+0.5) gateBlocked=true;
-    if(Math.hypot(27-c.x, -27-c.z)<2 && c.r>=10) keepOk=true;
+    if(Math.hypot(midPt[0]-c.x, midPt[1]-c.z)<c.r+1) wallBlocked=true;
+    gs.forEach(function(g){ if(Math.hypot(g.x-c.x, g.z-c.z)<c.r+0.5) gateBlocked=true; });
+    if(Math.hypot(-43.9-c.x, -16.8-c.z)<2 && c.r>=10) keepOk=true;
   });
-  // Visual gap check — the reported bug was SEE-THROUGH slits beside
-  // the gates: the collider chain was solid but the wall MESH wasn't.
-  // For every gate, walk the wall circle on both sides of the opening
-  // (arc offsets 5→20 units) and require every sample to be covered
-  // by a visible wall piece (a curtain segment or a gate cheek,
-  // within its half-length) or by the gate tower itself. Also
-  // require a collider near every covered sample, so sight and
-  // solidity agree, and no collider inside the clear opening.
-  var segs=window.__wallSegPts||[];
   var visualGaps=[], colliderGaps=[];
   gs.forEach(function(g){
-    var ga=Math.atan2(g.z, g.x), s=(g.id==='azure')? 1.25 : 1;
-    var ux=Math.cos(ga), uz=Math.sin(ga), tx=-uz, tz=ux;
+    var gi=chainNear(g.x, g.z);
     [-1,1].forEach(function(sd){
       for(var off=5; off<=20.01; off+=1){
-        var a2=ga + sd*off/WR, px=Math.cos(a2)*WR, pz=Math.sin(a2)*WR;
-        var covered=false;
+        var pp=chainAt(gi, sd*off), covered=false;
         for(var si=0; si<segs.length && !covered; si++){
-          if(Math.hypot(px-segs[si].x, pz-segs[si].z) < segs[si].len/2 + 1.3) covered=true;
+          if(Math.hypot(pp[0]-segs[si].x, pp[1]-segs[si].z) < segs[si].len/2 + 1.3) covered=true;
         }
-        if(!covered){ // the gate tower: centre at tangent ±7.8·s, rim reaches ~3.3·s
-          var twx=g.x+tx*sd*7.8*s, twz=g.z+tz*sd*7.8*s;
-          if(Math.hypot(px-twx, pz-twz) < 3.3*s + .6) covered=true;
+        if(!covered) for(var ti=0; ti<towers.length && !covered; ti++){
+          if(Math.hypot(pp[0]-towers[ti].x, pp[1]-towers[ti].z) < 4.2) covered=true;
         }
-        if(!covered) visualGaps.push(g.id+(sd<0?'L':'R')+'@'+off);
+        if(!covered){ visualGaps.push(g.id+(sd<0?'L':'R')+'@'+off); }
         else {
           var solid=false;
           for(var ci=0; ci<colliders.length && !solid; ci++){
-            if(Math.hypot(px-colliders[ci].x, pz-colliders[ci].z) < colliders[ci].r + 1.2) solid=true;
+            if(Math.hypot(pp[0]-colliders[ci].x, pp[1]-colliders[ci].z) < colliders[ci].r + 1.2) solid=true;
           }
           if(!solid) colliderGaps.push(g.id+(sd<0?'L':'R')+'@'+off);
         }
       }
     });
   });
+  var gate=gs.filter(function(g){ return g.id==='greenhollow'; })[0]||gs[0];
   return { gates:gs.length, gatePts:gs, wallStats:window.__wallStats||null,
     wallBlocked:wallBlocked, gateOpen:!!gate && !gateBlocked,
     visualGaps:visualGaps.length, visualGapList:visualGaps.slice(0,12),
@@ -2842,34 +2974,11 @@ window.__testCastle=function(){
    and Duskmire's bog pools. Any placement (trees, rocks, Kinari,
    gather nodes, shades, landmarks, fences, flowers, dressing) must
    pass isWet() first; findDry() nudges a wet spot to dry land. */
-var WATER_SPOTS=[
-  {x:102,  z:516, r:76},   // Sapphire Bay (disc mesh, r84)
-  {x:225,  z:555, r:72},   // Azure archipelago channels & bays
-  {x:-135, z:585, r:72},
-  {x:30,   z:744, r:78},
-  {x:114,  z:378, r:62},
-  {x:150,  z:470, r:66},
-  {x:-90,  z:470, r:66},
-  {x:180,  z:660, r:66},
-  {x:-120, z:690, r:62},
-  {x:663,  z:-693, r:84},  // Frostmere frozen lake (disc mesh, r78)
-  {x:-498, z:-42, r:45},   // Greenhollow grove pond (disc mesh, r39)
-  {x:-450, z:540, r:32},   // Duskmire bog pools
-  {x:-567, z:447, r:28},
-  {x:-420, z:423, r:30},
-  {x:-435, z:455, r:30},
-  {x:-565, z:555, r:30},
-  {x:-465, z:575, r:28},
-  {x:-535, z:405, r:28},
-  {x:687,  z:693, r:76}    // Embercrag lava — nothing stands in it either
-];
-var STREAM_PTS=[[-498,-42],[-420,-18],[-336,0],[-258,12],[-222,18]]; // Greenhollow's river, running east to Crosshaven
-// Crosshaven's canals — proper banked water channels cut across the
-// plaza island (see buildLayout). Their centrelines, for isWet().
-var CANAL_SEGS=[
-  {ax:-28.9, az:72.8, bx:28.9, bz:41.2},   // Canal Walk channel
-  {ax:-72.4, az:-48.8, bx:-11.6, bz:-23.2} // Upper Terrace channel
-];
+var WATER_SPOTS=[]; // retired: water is the baked level grid now (nwWL/isWet)
+/* The Mosslight river — the world's only river (Phil's ruling):
+   its centreline drives the minimap stroke and the wet corridor. */
+var STREAM_PTS=(window.EOU_NW && EOU_NW.river) ? EOU_NW.river : [];
+var CANAL_SEGS=[]; // Crosshaven's canals are retired with the moat
 function distToSeg(x, z, ax, az, bx, bz){
   var vx=bx-ax, vz=bz-az, wx=x-ax, wz=z-az;
   var tt=Math.max(0, Math.min(1, (wx*vx+wz*vz)/((vx*vx+vz*vz)||1)));
@@ -2882,88 +2991,39 @@ function distToCanal(x, z){
 }
 function isWet(x, z, pad){
   pad = pad||0;
-  var rr0=Math.hypot(x,z);
-  // Crosshaven's moat. The ONLY dry way across is a bridge deck, and a
-  // deck is 8.6 wide — so the exception is the deck's true half-width
-  // (4.3 from a road centreline), not a wide margin. The old 7.5
-  // margin classified the water beside every bridge as dry land,
-  // which is how roadside Kinari, gather nodes, lanterns and scatter
-  // trees ended up standing in the moat.
-  if(rr0>129-pad && rr0<231+pad && distToRoad(x,z) > 4.3) return true;
-  if(rr0 > 936-pad) return true; // shoreline & sea
-  if(groundY(x,z) < -0.45) return true;       // carved basins sit below this
-  for(var i=0;i<WATER_SPOTS.length;i++){ if(Math.hypot(x-WATER_SPOTS[i].x, z-WATER_SPOTS[i].z) < WATER_SPOTS[i].r+pad) return true; }
-  for(var s2=0;s2<STREAM_PTS.length-1;s2++){
-    if(distToSeg(x, z, STREAM_PTS[s2][0], STREAM_PTS[s2][1], STREAM_PTS[s2+1][0], STREAM_PTS[s2+1][1]) < 9.6+pad) return true;
+  if(!NW) return false;
+  // Baked water levels: a point is wet when the terrain at its grid
+  // node sits below the node's water level (sea/lake 0, Duskmire
+  // channels 2.55, bog pools 2.95, Mosslight pool 12, the river's
+  // settled profile, the lava lake 224.6). Aurora Lake has no entry —
+  // it is frozen and walkable. pad widens the test spatially.
+  function wetAt(px, pz){
+    var wl=nwWL(px, pz);
+    return wl!==null && nwH(px, pz) < wl-0.05;
   }
-  if(distToCanal(x, z) < 2.4+pad) return true; // the canals are water too
+  if(wetAt(x, z)) return true;
+  if(pad>0 && (wetAt(x+pad, z) || wetAt(x-pad, z) || wetAt(x, z+pad) || wetAt(x, z-pad))) return true;
+  // The river corridor and the lava flows are wet by rule as well —
+  // sharper than the grid at their banks.
+  for(var s2=0;s2<STREAM_PTS.length-1;s2++){
+    if(distToSeg(x, z, STREAM_PTS[s2][0], STREAM_PTS[s2][1], STREAM_PTS[s2+1][0], STREAM_PTS[s2+1][1]) < 7+pad) return true;
+  }
+  if(NW.lava){
+    if(Math.hypot(x-NW.lava.x, z-NW.lava.z) < NW.lava.lakeR+1+pad) return true;
+    for(var f2=0; f2<NW.lava.flows.length; f2++){
+      var fl=NW.lava.flows[f2];
+      for(var f3=0; f3<fl.length-1; f3++){
+        if(distToSeg(x, z, fl[f3][0], fl[f3][1], fl[f3+1][0], fl[f3+1][1]) < 5+pad) return true;
+      }
+    }
+  }
   return false;
 }
-// If a point lies in the moat annulus but NOT on a bridge deck, slide
-// it along its road to the nearer shore — road content (Kinari,
-// gather nodes, landmarks) belongs on the banks, never in the lake
-// and never perched on a bridge deck edge.
-function offMoat(x, z){
-  var r=Math.hypot(x, z);
-  if(r<=108 || r>=252) return [x, z];
-  if(distToRoad(x, z) <= 4.3) return [x, z]; // on a bridge deck — dry footing
-  var bux=0, buz=0, bd=1e9;
-  REGIONS.forEach(function(rg){
-    var rl=Math.hypot(rg.x, rg.z); if(!rl) return;
-    var ux=rg.x/rl, uz=rg.z/rl;
-    var ax=ux*ROAD_START, az=uz*ROAD_START, vx=rg.x-ax, vz=rg.z-az, wx=x-ax, wz=z-az;
-    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
-    var d=Math.hypot(wx-vx*t, wz-vz*t);
-    if(d<bd){ bd=d; bux=ux; buz=uz; }
-  });
-  if(!bux && !buz) return [x, z];
-  var rad=x*bux + z*buz, lat=-x*buz + z*bux;
-  var nr = rad<177 ? 100 : 256; // the nearer shore
-  return [bux*nr - buz*lat, buz*nr + bux*lat];
-}
-// V3.2.17 placement fix: offMoat's deck exception ("on a bridge deck —
-// dry footing") also kept roadside content that findDry had dragged
-// onto the deck's EDGE strip (|lat| ~4.1 against the deck's 4.3
-// half-width) — gather nodes and wild Kinari standing on the bridge
-// itself. Any roadside point in the moat annulus within 5.2 of a road
-// line belongs on a shore instead: slide it along its road to the
-// nearer bank (offMoat's own shore radii), keeping its side offset.
-function offDeck(x, z){
-  ensureSolids();
-  var r=Math.hypot(x, z);
-  if(r<=108 || r>=252) return [x, z];
-  if(distToRoad(x, z) > 5.2) return [x, z];
-  var bux=0, buz=0, bd=1e9;
-  REGIONS.forEach(function(rg){
-    var rl=Math.hypot(rg.x, rg.z); if(!rl) return;
-    var ux=rg.x/rl, uz=rg.z/rl;
-    var ax=ux*ROAD_START, az=uz*ROAD_START, vx=rg.x-ax, vz=rg.z-az, wx=x-ax, wz=z-az;
-    var t=Math.max(0, Math.min(1, (wx*vx+wz*vz)/(vx*vx+vz*vz)));
-    var d=Math.hypot(wx-vx*t, wz-vz*t);
-    if(d<bd){ bd=d; bux=ux; buz=uz; }
-  });
-  if(!bux && !buz) return [x, z];
-  var rad=x*bux + z*buz, lat=-x*buz + z*bux;
-  function shoreOk(cx, cz){
-    return !isWet(cx, cz, 2) && solidClear(cx, cz, 1.5) && !inTownPlan(cx, cz, 1) && deckY(cx, cz) <= groundY(cx, cz) + 0.25;
-  }
-  var shores = rad<177 ? [100, 256] : [256, 100];
-  for(var si=0; si<2; si++){
-    var cx=bux*shores[si] - buz*lat, cz=buz*shores[si] + bux*lat;
-    if(shoreOk(cx, cz)) return [cx, cz];
-  }
-  /* Last resort (one Greenhollow road slot: both banks are river
-     basin or gate solids): walk along the road, out of the annulus
-     in whichever direction first finds dry, clear, deck-free
-     ground at the same side offset. */
-  for(var wk=0; wk<48; wk++){
-    var wr8 = rad + (wk%2 ? -1 : 1) * Math.ceil((wk+1)/2) * 6;
-    if(wr8 < 70 || wr8 > 320) continue;
-    var wx8=bux*wr8 - buz*lat, wz8=buz*wr8 + bux*lat;
-    if(shoreOk(wx8, wz8)) return [wx8, wz8];
-  }
-  return [x, z];
-}
+// The moat is gone and the decks are walkable surfaces, so the two
+// old shore-slide nudges are identities now. Their call sites keep
+// working unchanged; findDry() + isWet() do the real placement work.
+function offMoat(x, z){ return [x, z]; }
+function offDeck(x, z){ return [x, z]; }
 function findDry(x, z, towardX, towardZ){
   if(!isWet(x,z,1.5)) return [x,z];
   // Walk toward a known-dry anchor (road centre / region heart) until dry
@@ -3032,8 +3092,8 @@ function townSlotWorld(plan,def,doorDist){
 function townFixedObstacles(sid){
   var obs=[];
   if(sid==='crosshaven'){
-    obs=[[0,0,9],[27,-27,15],[52,-14,7],[72,78,6],[-81,-87,4.5],[-70,-66,3.5],[-70,-74,3.5],
-         [-24,-20,4.5],[0,-58,4.5],[15,18,2.5],[-18,-15,2.5],[58,-38,3.5]];
+    obs=[[60.2,-9.5,12],[-43.9,-16.8,15],[0,0,6.5],[90.4,40.3,6],[-38.2,85.9,4.5],[-102.4,-27.4,5],
+         [15.4,40.1,4.5],[-30.1,-67.6,21],[-14,52,3],[51.2,-2.5,2],[-35.5,13.6,2]];
     return obs;
   }
   var r=regionById(sid);
@@ -3047,7 +3107,7 @@ function townFixedObstacles(sid){
   var ts=r.subs[r.townSub], tx=r.x+ts[1], tz=r.z+ts[2];
   var dx=tx-r.x, dz=tz-r.z, len=Math.hypot(dx,dz);
   if(len<20) obs.push([tx+26,tz+10,4.5]); else obs.push([tx+dx/len*26,tz+dz/len*26,4.5]);
-  if(sid==='greenhollow'){ obs.push([-426,114,5]); obs.push([r.x+21,r.z+66,3]); obs.push([r.x-27,r.z+90,3]); }
+  if(sid==='greenhollow'){ obs.push([r.x+21,r.z+66,3]); obs.push([r.x-27,r.z+90,3]); }
   else if(sid==='embercrag'){ obs.push([r.x+9,r.z+30,3]); }
   else obs.push([r.x+27,r.z+27,3]);
   return obs;
@@ -3078,6 +3138,11 @@ function townPlanScore(sid,cx,cz,ang,mirror,obs){
     }
     if(isWet(x,z,1.5)){ score+=600; viol++; }
     if(Math.hypot(x,z)>112 && sid==='crosshaven'){ score+=90; viol++; }
+    // Integration: the kit belongs on the town's levelled pad, not on
+    // a slope — and never inside the volcano's 183u clearance.
+    var slp=Math.abs(groundY(x+3,z)-groundY(x-3,z))+Math.abs(groundY(x,z+3)-groundY(x,z-3));
+    if(slp>2.2){ score+=(slp-2.2)*30+40; viol++; }
+    if(sid==='embercrag'){ var cnd=Math.hypot(x-472,z-446); if(cnd<198){ score+=(198-cnd)*30+200; viol++; } }
   });
   // square corners + street end: paving may cross a road at a
   // junction, but must not sit in water or on a fixed structure
@@ -3094,13 +3159,26 @@ function townPlan(sid){
   if(TOWN_PLANS[sid]) return TOWN_PLANS[sid];
   var plan=null;
   if(sid==='crosshaven'){
-    // Market square in the north-west wedge between the Duskmire
-    // and Greenhollow gate roads; main street runs south-east to
-    // the Great Sanctuary and plaza. Searched offline against the
-    // castle, canals, fountain, road lines and fixed facilities.
-    var ang=325*Math.PI/180;
-    plan={sid:sid,cx:-78,cz:38,ux:Math.cos(ang),uz:Math.sin(ang),mirror:1,
-      angle:ang,arrival:[0,0],sanctuary:[0,0],flight:[-70,-66],streetLen:80,score:0,viol:0};
+    // The market square is searched like every other town's — in the
+    // wedges between the eight gate sightlines (townPlanScore keeps
+    // every slot off the sightlines via distToRoadLine), clear of
+    // the keep, sanctuary, fountain, dock and Project Unity.
+    var obsCH=townFixedObstacles('crosshaven'), bestCH=null;
+    for(var cr=34; cr<=80; cr+=7){
+      for(var cb=0; cb<360; cb+=9){
+        var bx2=Math.sin(cb*Math.PI/180)*cr, bz2=-Math.cos(cb*Math.PI/180)*cr;
+        for(var ca2=0; ca2<360; ca2+=15){
+          [1,-1].forEach(function(mirror){
+            var ang=ca2*Math.PI/180;
+            var res=townPlanScore('crosshaven',bx2,bz2,ang,mirror,obsCH);
+            var total=res.score+cr*0.4;
+            if(!bestCH||total<bestCH.total) bestCH={total:total,score:res.score,viol:res.viol,cx:bx2,cz:bz2,ang:ang,mirror:mirror};
+          });
+        }
+      }
+    }
+    plan={sid:sid,cx:bestCH.cx,cz:bestCH.cz,ux:Math.cos(bestCH.ang),uz:Math.sin(bestCH.ang),mirror:bestCH.mirror,
+      angle:bestCH.ang,arrival:[0,0],sanctuary:[60.2,-9.5],flight:[-102.4,-27.4],streetLen:56,score:bestCH.score,viol:bestCH.viol};
   } else {
     var r=regionById(sid), centre=settlementCentre(sid);
     var cx0=centre[0], cz0=centre[1];
@@ -3200,8 +3278,9 @@ function ensureSolids(){
     plan.signs.forEach(function(s){ addSolid(s.x,s.z,0.6,'sign'); });
     addSolid(plan.sanctuary[0],plan.sanctuary[1],7,'sanctuary');
   });
-  addSolid(27,-27,12.5,'castle'); addSolid(52,-14,5.3,'fountain');
-  addSolid(72,78,8.5,'research'); addSolid(-81,-87,2.6,'airship');
+  addSolid(-43.9,-16.8,12.5,'castle'); addSolid(0,0,5.3,'fountain');
+  addSolid(90.4,40.3,8.5,'research'); addSolid(-38.2,85.9,2.6,'airship');
+  addSolid(-30.1,-67.6,19,'arena');
   addSolid(0,-58,19,'arena'); addSolid(-24,-20,2.8,'desk');
   if(typeof TRIAL_DEFS!=='undefined') REGIONS.forEach(function(r){ var td=TRIAL_DEFS[r.id];
     if(td) addSolid(r.x+td.arena[0],r.z+td.arena[1],19,'arena'); });
@@ -4496,7 +4575,6 @@ function buildWorldDetail(){
     [-4, 0, 4].forEach(function(px){ cy(dg, woodDk, .12, .12, .8, 6, px, -.1, .8); cy(dg, woodDk, .12, .12, .8, 6, px, -.1, -.8); });
   })();
   // Mosslight Falls — a second, wider animated fall beside the original
-  waterfall(-279, 13.5, 4.6, 7.6, Math.PI/2);
   P = subPos(GH, 'Meadow Trail'); g = put('Meadow Trail trailhead', P[0]+10, P[1]-12, GH.x, GH.z);
   (function(){ // trailhead arch where the journey begins
     [-2.2, 2.2].forEach(function(px){ cy(g, woodDk, .16, .2, 3.6, 7, px, 1.8, 0); });
@@ -4557,7 +4635,7 @@ function buildWorldDetail(){
     cn(g, coralM, 2.4, 1.4, 4, 4.6, 2.7, 2.2, .4+Math.PI/4);
     collide(g.position.x, g.position.z, 3.2);
   })();
-  P = subPos(AZ, 'Sapphire Bay'); g = put('Sapphire Bay', P[0], P[1], AZ.x, AZ.z, 'water');
+  g = put('Sapphire Bay', 154.1, 647.8, AZ.x, AZ.z, 'water');
   (function(){ // harbour town on a timber platform over the bay: piers, boats, lighthouse, coral roofs
     var plat = cy(g, woodM, 15, 16, .8, 18, 0, .1, 0); plat.name = 'ground';
     // Timber piles under the platform, down into the bay, with cross-bracing — the harbour stands ON something
@@ -4791,7 +4869,7 @@ function buildWorldDetail(){
     });
     collide(g.position.x, g.position.z, 4.6);
   })();
-  P = subPos(FM, 'Glacierpoint'); g = put('Glacierpoint', P[0], P[1], FM.x, FM.z, 'float');
+  P = subPos(FM, 'Glacierpoint'); g = put('Glacierpoint', P[0], P[1], FM.x, FM.z, 'crag');
   (function(){ // an ice floe of towering glacier spires at the continent's edge
     var floe = cy(g, iceM, 13, 15, .8, 16, 0, -.3, 0); floe.name = 'ground';
     [[0,0,11],[4.6,2.4,7.6],[-4.2,3.4,8.4],[2,-4.8,6.2],[-3.8,-3.6,5.4]].forEach(function(sp2){
@@ -5258,95 +5336,61 @@ async function initWorld(){
   // ground mesh displaced by groundY() and coloured per-vertex, so the
   // land rolls, each region's biome tints its ground, meadows vary
   // patch by patch, and the rim runs down to a real shoreline.
-  var sea=new THREE.Mesh(new THREE.RingGeometry(0.5, 2700, 128, 18), waterMat(0x2f9fd0, .96, 12, 12, .006, .004, {mode:1, x:0, z:0, r:933, w:30, foam:.85, glint:1}));
-  sea.rotation.x=-Math.PI/2; sea.position.y=-.35; sea.name='sea'; scene.add(sea);
+  var sea=new THREE.Mesh(new THREE.RingGeometry(0.5, 2700, 128, 18), waterMat(0x2f9fd0, .96, 12, 12, .006, .004, {mode:1, x:0, z:0, r:0, w:0, foam:0, glint:1}));
+  sea.rotation.x=-Math.PI/2; sea.position.y=-.02; sea.name='sea'; scene.add(sea);
   regWaterSurf(sea, .16, .011); // the open sea swells gently on its vertices
   // Batch D: the flat sea foam ring is retired — the foam band now
   // lives in the sea's shader, hugging the r=933 shoreline.
   await buildStep(9, 'Shaping the continent…');
-  var gGeo=new THREE.PlaneGeometry(2340, 2340, 250, 250);
+  var gGeo=new THREE.PlaneGeometry(2360, 2360, 320, 320);
   gGeo.rotateX(-Math.PI/2);
   (function paintTerrain(){
     var pos=gGeo.attributes.position, cols=[];
     var cGrassA=new THREE.Color(0x55803f), cGrassB=new THREE.Color(0x3d6b35), cRock=new THREE.Color(0x7d7a6d),
-        cSand=new THREE.Color(0xcbb489), cDeep=new THREE.Color(0x2c5a4a), tmp=new THREE.Color(), bc=new THREE.Color(), rc=new THREE.Color(),
-        cSnow=new THREE.Color(0xe8eef2), cSkyG=new THREE.Color(0x7fae7d), cMeadow=new THREE.Color(0x6d8a3f);
+        cSand=new THREE.Color(0xcbb489), cDeep=new THREE.Color(0x2c5a4a), tmp=new THREE.Color(), bc=new THREE.Color(),
+        cSnow=new THREE.Color(0xe8eef2), cSkyG=new THREE.Color(0x7fae7d), cMeadow=new THREE.Color(0x6d8a3f),
+        cMud=new THREE.Color(0x4a3d2c), chCol=new THREE.Color(0x6f7f4c);
+    var regGround=REGIONS.map(function(r){ return new THREE.Color(r.ground); });
     for(var vi=0; vi<pos.count; vi++){
-      var vx=pos.getX(vi), vz=pos.getZ(vi), vr=Math.hypot(vx, vz), vh=groundY(vx, vz);
+      var vx=pos.getX(vi), vz=pos.getZ(vi), vh=groundY(vx, vz);
       pos.setY(vi, vh);
       var patch=.5+.5*Math.sin(vx*.018+2.0)*Math.cos(vz*.016-1.0)+.25*Math.sin(vx*.0043)*Math.sin(vz*.0057+3.0);
       tmp.copy(cGrassB).lerp(cGrassA, Math.max(0, Math.min(1, patch)));
-      // Large-scale variation that reads at PLAY zoom, not just up
-      // close: broad meadow/dry patches tens of units across drift
-      // over the small detail.
       var bigPatch=.5+.5*Math.sin(vx*.0031+1.2)*Math.cos(vz*.0027-.4)+.3*Math.sin((vx+vz)*.0016+2.2);
       tmp.lerp(cMeadow, Math.max(0, Math.min(1, (bigPatch-.45)*.8))*.38);
-      // Organic biome blend: every vertex takes a distance-weighted
-      // mix of ALL regions in warped space (regionAt's warp), so the
-      // biome colours bend and flow into each other across shared,
-      // wavy borders — no circles, and no unclaimed gaps between them.
-      var wx=warpX(vx, vz), wz=warpZ(vx, vz), wr2=0, wg2=0, wb2=0, wsum=0;
-      for(var ri2=0; ri2<REGIONS.length; ri2++){
-        var rg=REGIONS[ri2], dd=Math.hypot(wx-rg.x, wz-rg.z), w=1/Math.pow(dd+60, 4);
-        rc.setHex(rg.ground); wr2+=rc.r*w; wg2+=rc.g*w; wb2+=rc.b*w; wsum+=w;
-      }
-      var cd0=Math.hypot(wx, wz), w0=1/Math.pow(cd0+60, 4); // Crosshaven's hub green
-      rc.setHex(0x6f7f4c); wr2+=rc.r*w0; wg2+=rc.g*w0; wb2+=rc.b*w0; wsum+=w0;
-      bc.setRGB(wr2/wsum, wg2/wsum, wb2/wsum);
+      // Biome colour from the baked region grid (the surveyed polygons)
+      var rgi=nwRG(vx, vz);
+      if(rgi<8) bc.copy(regGround[rgi]); else if(rgi===8) bc.copy(chCol); else bc.copy(cDeep);
       tmp.lerp(bc, .78);
-      // Frostmere wears real snow — bright, slightly blue-white ground
-      // with the biome tint only ghosting through — and Skyridge's
-      // isles get pale sky-meadow variation instead of flat sage.
-      var fmd=Math.hypot(wx-615, wz+615);
-      if(fmd<460) tmp.lerp(cSnow, smoothstep(460, 190, fmd)*.82*(0.75+0.25*Math.sin(vx*.05)*Math.cos(vz*.045)));
-      var skd=Math.hypot(wx, wz+450);
-      if(skd<340) tmp.lerp(cSkyG, smoothstep(340, 150, skd)*.4);
-      // Azure Reach beaches: low ground in the Reach turns to sand, so
-      // every isle and bay wears a pale beach rim above the waterline.
-      var azr=regionById('azure');
-      if(Math.hypot(wx-azr.x, wz-azr.z)<430 && vh<0.65) tmp.lerp(cSand, smoothstep(.65, .05, vh)*.85);
-      if(vh>4.4) tmp.lerp(cRock, smoothstep(4.4, 7.5, vh)*.45); // only true high ground reads as rock now the land itself is raised
-      if(vr>900) tmp.lerp(cSand, smoothstep(900, 978, vr)*.75);
-      // The waterline sand strip — a SHORT flat band right at the
-      // water's edge wherever land actually meets water (coast,
-      // basins, the moat ring, the stream): sand by height, gated by
-      // proximity to real water so inland hollows stay grass.
-      if(vh<1.15 && vh>-.55){
-        var prox=0;
-        if(vr>845) prox=1;
-        else if(Math.abs(vr-177)<48) prox=1;
-        else { for(var bi2=0; bi2<WATER_BASINS.length; bi2++){ var bb3=WATER_BASINS[bi2]; if(Math.hypot(vx-bb3.x, vz-bb3.z) < bb3.s*2.6){ prox=1; break; } } }
-        if(!prox && typeof STREAM_PTS!=='undefined'){ for(var si3=0; si3<STREAM_PTS.length-1; si3++){ if(distToSeg(vx, vz, STREAM_PTS[si3][0], STREAM_PTS[si3][1], STREAM_PTS[si3+1][0], STREAM_PTS[si3+1][1])<26){ prox=1; break; } } }
-        if(prox) tmp.lerp(cSand, smoothstep(1.15, .3, vh)*.8);
-      }
+      if(rgi===7 && vh>20) tmp.lerp(cSnow, .85*smoothstep(20, 30, vh)); // Frostmere's high country is snow
+      if(rgi===6) tmp.lerp(cSkyG, .3); // Skyridge's pale sky-meadow
+      // Sand at the waterline wherever land actually meets water
+      var wl=nwWL(vx, vz);
+      if(wl!==null && vh>wl-0.6 && vh<wl+1.15) tmp.lerp(cSand, .8*smoothstep(wl+1.15, wl+0.25, vh));
+      if(rgi===1 && wl!==null && vh<wl+0.4 && vh>wl-1.6) tmp.lerp(cMud, .55); // Duskmire beds are mud
+      if(vh>4.4) tmp.lerp(cRock, smoothstep(4.4, 7.5, vh)*.30);
       if(vh<-.4) tmp.lerp(cDeep, Math.min(1, (-vh-.4)/2.2)*.6);
       cols.push(tmp.r, tmp.g, tmp.b);
     }
     gGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
     gGeo.computeVertexNormals();
-    // Slope pass (materials stage): steep faces read as bare rock,
-    // gentle high ground in the north keeps its snow — landform
-    // detail from the normals themselves, no extra geometry.
+    // Slope pass: rock from 50 degrees up (Phil's ruling, v6.27) with
+    // the feather from 45; snow and dressing keyed to the region grid.
     (function slopeTint(){
       var nrm=gGeo.attributes.normal, col=gGeo.attributes.color, tc=new THREE.Color(), rock=new THREE.Color(0x6f6a5e), snow=new THREE.Color(0xeef4f8);
       for(var vi2=0; vi2<pos.count; vi2++){
         var ny=nrm.getY(vi2), hx=pos.getX(vi2), hz=pos.getZ(vi2), hy=pos.getY(vi2);
         tc.setRGB(col.getX(vi2), col.getY(vi2), col.getZ(vi2));
-        if(ny<.86){ // cliff strata: banded rock by height on steep faces
+        if(ny<.707){ // steeper than 45 degrees: rock, full by 50
           var strata=.5+.5*Math.sin(hy*2.6+Math.sin(hx*.02)*1.5);
-          tc.lerp(rock.clone().offsetHSL(0,0,(strata-.5)*.14), Math.min(.8, (.86-ny)*2.6));
+          tc.lerp(rock.clone().offsetHSL(0,0,(strata-.5)*.14), Math.min(.9, (.707-ny)*7));
         }
-        var fmd2=Math.hypot(hx-615, hz+615);
-        if(fmd2<420 && ny>.9 && hy>1.2) tc.lerp(snow, .45*smoothstep(420, 200, fmd2));
-        // snow sparkle: sparse bright glints in Frostmere
-        if(fmd2<400 && hy>.8 && Math.sin(hx*12.9898+hz*78.233)>0.986) tc.lerp(new THREE.Color(0xffffff), .8);
-        // wet band: darkened damp earth just above the waterline
-        if(hy>-.2 && hy<.55) tc.multiplyScalar(.82+.18*smoothstep(-.2,.55,hy));
-        // ash drifts in Embercrag, bog-dark hollows in Duskmire
-        var ecd=Math.hypot(hx-615, hz-615);
-        if(ecd<380 && ny>.92) tc.lerp(new THREE.Color(0x8a8078), .3*smoothstep(380,170,ecd)*(.5+.5*Math.sin(hx*.03)*Math.cos(hz*.026)));
-        var dmd=Math.hypot(hx+480, hz-500);
-        if(dmd<360 && hy<1.4) tc.lerp(new THREE.Color(0x3d4a38), .35*smoothstep(360,160,dmd));
+        var rgi2=nwRG(hx, hz);
+        if(rgi2===7 && ny>.9 && hy>20) tc.lerp(snow, .45*smoothstep(20, 30, hy));
+        if(rgi2===7 && hy>20 && Math.sin(hx*12.9898+hz*78.233)>0.986) tc.lerp(new THREE.Color(0xffffff), .8); // snow sparkle
+        if(hy>-.2 && hy<.55) tc.multiplyScalar(.82+.18*smoothstep(-.2,.55,hy)); // damp band at the sea/lake waterline
+        if(rgi2===5 && ny>.92) tc.lerp(new THREE.Color(0x8a8078), .3*(.5+.5*Math.sin(hx*.03)*Math.cos(hz*.026))); // Embercrag ash drifts
+        if(rgi2===1 && hy<3.4) tc.lerp(new THREE.Color(0x3d4a38), .3); // Duskmire bog-dark hollows
         col.setXYZ(vi2, tc.r, tc.g, tc.b);
       }
       col.needsUpdate=true;
@@ -5384,11 +5428,16 @@ async function initWorld(){
   // Region signature features — the biome tint now lives in the
   // terrain's vertex colours; these are the landmark waters & wonders.
   REGIONS.forEach(function(r){
-    if(r.id==='azure'){ [[72,-39,84],[195,0,66],[-165,30,66],[0,189,72],[84,-177,60],[120,-85,58],[-120,-85,58],[150,105,58],[-150,135,56]].forEach(function(d){ var w=new THREE.Mesh(new THREE.CircleGeometry(d[2], 30), waterMat(0x35a3d4, .84, 3, 3, .009, .006, {mode:2, x:r.x+d[0], z:r.z+d[1], r:d[2], w:9, foam:.8, glint:.9})); w.rotation.x=-Math.PI/2; w.position.set(r.x+d[0],.03,r.z+d[1]); w.name='ground'; scene.add(w); }); }
-    if(r.id==='embercrag'){ var lavaTex=ART.texRepeat(ART.rockTex, 8, 8); WATER_TEXS.push({t:lavaTex, sx:.008, sy:.005}); var lv=new THREE.Mesh(new THREE.CircleGeometry(66, 28), ART.std(0xe06a24, {rough:.4, map:lavaTex, emissive:0xb84a08, emissiveIntensity:1.5, env:.6})); lv.rotation.x=-Math.PI/2; lv.position.set(r.x+72,.06,r.z+78); lv.name='lava-lake'; scene.add(lv); foamRing(r.x+72, r.z+78, 52, 66, .1, .28);
-      // Batch D: lava keeps its crust + foam ring, gains the normal layer only.
+    // Azure: no water discs — the archipelago's channels are real terrain under the sea plane.
+
+    if(r.id==='embercrag'){ var lavaTex=ART.texRepeat(ART.rockTex, 8, 8); WATER_TEXS.push({t:lavaTex, sx:.008, sy:.005});
+      var lv=new THREE.Mesh(new THREE.CircleGeometry(NW.lava.lakeR, 30), ART.std(0xe06a24, {rough:.4, map:lavaTex, emissive:0xb84a08, emissiveIntensity:1.5, env:.6}));
+      lv.rotation.x=-Math.PI/2; lv.position.set(NW.lava.x, NW.lava.lakeLevel+.05, NW.lava.z); lv.name='lava-lake'; scene.add(lv);
       if(window.LivingWorld){ var lvn=window.LivingWorld.normalTex(8, 8); lv.material.normalMap=lvn; lv.material.normalScale=new THREE.Vector2(.7,.7); WATER_TEXS.push({t:lvn, sx:.006, sy:.004}); } }
-    if(r.id==='frostmere'){ var lk=new THREE.Mesh(new THREE.CircleGeometry(78, 28), ART.std(0xd8ecf5, {rough:.16, map:ART.texRepeat(ART.snowTex, 10, 10), env:1.15})); lk.rotation.x=-Math.PI/2; lk.position.set(r.x+48, groundY(r.x+48, r.z-78)+.06, r.z-78); lk.name='ground'; scene.add(lk); }
+    if(r.id==='frostmere'){ var iceShape=new THREE.Shape();
+      NW.aurora.outline.forEach(function(p, pi){ if(pi===0) iceShape.moveTo(p[0], -p[1]); else iceShape.lineTo(p[0], -p[1]); });
+      var lk=new THREE.Mesh(new THREE.ShapeGeometry(iceShape), ART.std(0x8ec9e8, {rough:.22, env:1.15}));
+      lk.rotation.x=-Math.PI/2; lk.position.set(0, NW.aurora.level+.03, 0); lk.name='ground'; scene.add(lk); }
     // sub-location labels
     r.subs.forEach(function(s){
       var lb=labelSprite(s[0], '#ffffff', 8.5);
@@ -5399,62 +5448,45 @@ async function initWorld(){
     });
   });
 
-  // Greenhollow's grove pond, Duskmire's bog pools, and the stream that
-  // runs from the pond down past the Meadow Trail — all sitting in the
-  // basins groundY() carves for them, so the water meets a real shore.
-  var pond=new THREE.Mesh(new THREE.CircleGeometry(39, 26), waterMat(0x3f8fc4, .87, 3, 3, .011, .007, {mode:1, x:-498, z:-42, r:23.5, w:7, foam:.8, glint:.7}));
-  pond.rotation.x=-Math.PI/2; pond.position.set(-498, .03, -42); pond.name='ground'; scene.add(pond);
-  // Batch D: pond foam ring retired — shader band at the true
-  // waterline (r≈23.5, where the banks cross the surface).
-  [[-450,540,27],[-567,447,22.5],[-420,423,25.5],[-435,455,24],[-565,555,24],[-465,575,22],[-535,405,22]].forEach(function(p){
-    var pool=new THREE.Mesh(new THREE.CircleGeometry(p[2], 20), waterMat(0x3d5a52, .9, 2, 2, .004, .003, {mode:2, x:p[0], z:p[1], r:p[2], w:6, foam:.55, glint:.5}));
-    pool.rotation.x=-Math.PI/2; pool.position.set(p[0], .03, p[1]); pool.name='ground'; scene.add(pool);
-  });
+  // The Mosslight pool, the river, and Duskmire's waters — all from
+  // the surveyed data. The river wears the prototype's settled water
+  // profile (its own level at every point, falls included) and the
+  // v6.28 translucent tint so the bed shows through.
   (function(){
-    // V2.4.0: subdivided ribbon at the true channel width (9.6,
-    // half-width 4.8 — the same width the minimap/full map stroke)
-    // on one flat water level (y=0.06) over the carved bed, instead
-    // of a 7.8-wide sheet draped over the terrain at five points.
-    var pts=STREAM_PTS, verts=[], idx=[], uvs=[], vi=0, dist=0;
-    for(var si2=0; si2<pts.length-1; si2++){
-      var a2=pts[si2], b2=pts[si2+1];
-      var segLen=Math.hypot(b2[0]-a2[0],b2[1]-a2[1]);
-      var steps=Math.max(2,Math.round(segLen/6));
-      for(var st2=(si2===0?0:1); st2<=steps; st2++){
-        var f=st2/steps;
-        var px=a2[0]+(b2[0]-a2[0])*f, pz=a2[1]+(b2[1]-a2[1])*f;
-        var dx=b2[0]-a2[0], dz=b2[1]-a2[1], dl=Math.hypot(dx,dz)||1;
-        var nx=-dz/dl*4.8, nz=dx/dl*4.8;
-        verts.push(px+nx,0.06,pz+nz, px-nx,0.06,pz-nz);
-        uvs.push((dist+segLen*f)/9,0,(dist+segLen*f)/9,1);
-        if(vi>0){ var a3=(vi-1)*2; idx.push(a3,a3+1,a3+2,a3+1,a3+3,a3+2); }
+    var poolMat=waterMat(0x3a86c8, .66, 3, 3, .011, .007, {mode:2, x:NW.pool.centre[0], z:NW.pool.centre[1], r:NW.pool.r, w:6, foam:.5, glint:.7});
+    var pool=new THREE.Mesh(new THREE.CircleGeometry(NW.pool.r, 26), poolMat);
+    pool.rotation.x=-Math.PI/2; pool.position.set(NW.pool.centre[0], NW.pool.level-.02, NW.pool.centre[1]); pool.name='ground'; scene.add(pool);
+    function ribbonY(pts, halfW, mat, yOf){
+      var verts=[], idx=[], uvs=[], vi=0, dist=0;
+      for(var si2=0; si2<pts.length; si2++){
+        var p=pts[si2], q=pts[Math.min(si2+1, pts.length-1)], o=pts[Math.max(si2-1, 0)];
+        var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx,dz)||1;
+        var nx=-dz/dl*halfW, nz=dx/dl*halfW, y=yOf(p, si2);
+        verts.push(p[0]+nx, y, p[1]+nz, p[0]-nx, y, p[1]-nz);
+        uvs.push(dist/9, 0, dist/9, 1);
+        if(vi>0){ var a3=(vi-1)*2; idx.push(a3,a3+1,a3+2, a3+1,a3+3,a3+2); }
         vi++;
+        if(si2>0) dist+=Math.hypot(p[0]-pts[si2-1][0], p[1]-pts[si2-1][1]);
       }
-      dist+=segLen;
+      var g2=new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      g2.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g2.setIndex(idx); g2.computeVertexNormals();
+      var m2=new THREE.Mesh(g2, mat); m2.name='ground'; scene.add(m2);
+      return m2;
     }
-    var sg=new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    sg.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    sg.setIndex(idx); sg.computeVertexNormals();
-    var streamMat=waterMat(0x4aa3c7, .84, 1, 1, -.32, 0, {mode:0, foam:0, glint:.5}); // fast u-scroll — the stream flows from the pond toward Crosshaven
-    streamMat.side=THREE.DoubleSide;
-    var stream=new THREE.Mesh(sg, streamMat);
-    stream.name='ground'; scene.add(stream);
-    // Ford stepping stones where the Greenhollow road crosses, and
-    // a small pool disc where the river ends east of the ford.
-    var stoneM=ART.stoneMat(0xb8ab90,.95);
-    [[-240,13.5],[-237.5,15],[-235,16.5],[-232.5,18]].forEach(function(sp){
-      var stn=new THREE.Mesh(new THREE.CylinderGeometry(1.05,1.25,.5,9),stoneM);
-      stn.position.set(sp[0],0.18,sp[1]); stn.castShadow=true; stn.receiveShadow=true;
-      scene.add(stn);
+    if(NW.riverProfile){
+      var riverMat=waterMat(0x3a86c8, .52, 1, 1, -.32, 0, {mode:0, foam:0, glint:.5});
+      riverMat.side=THREE.DoubleSide; riverMat.transparent=true; riverMat.opacity=.52;
+      ribbonY(NW.riverProfile, 4.2, riverMat, function(p){ return p[2]-.04; });
+    }
+    var marshMat=waterMat(0x3d5a52, .92, 2, 2, .004, .003, {mode:2, x:-435, z:484, r:60, w:8, foam:.4, glint:.4});
+    NW.marsh.channels.forEach(function(ch){ ribbonY(ch.pts, ch.w/2, marshMat, function(){ return 2.53; }); });
+    NW.marsh.pools.forEach(function(p){
+      var pm=new THREE.Mesh(new THREE.CircleGeometry(p.r, 18), waterMat(0x3d5a52, .92, 2, 2, .004, .003, {mode:2, x:p.at[0], z:p.at[1], r:p.r, w:5, foam:.45, glint:.4}));
+      pm.rotation.x=-Math.PI/2; pm.position.set(p.at[0], 2.93, p.at[1]); pm.name='ground'; scene.add(pm);
     });
-    var endPool=new THREE.Mesh(new THREE.CircleGeometry(5.2,20),streamMat);
-    endPool.rotation.x=-Math.PI/2; endPool.position.set(-222,0.06,18); endPool.name='ground';
-    scene.add(endPool);
-    var fordLab=labelSprite('River Ford','#dff5e9',6);
-    fordLab.position.set(-236,3.4,16); scene.add(fordLab);
   })();
-
 
   // ---- Prototype-map layout: island Crosshaven, sky isles, islets ----
   (function buildLayout(){
@@ -5463,29 +5495,37 @@ async function initWorld(){
     var woodD=ART.woodMat(0xa87f52, .82);
     var deckM=ART.std(0xcfa878, {rough:.78, map:ART.texRepeat(ART.plankTex, 1, 9)}); // bridge decks: plank run along the span
     var stoneM2=ART.stoneMat(0xe6dfd2, .92);
-    // The moat — Crosshaven's lake RING (the plaza island sits inside
-    // it). A ring, not a disc: the old full disc also painted a blue
-    // annulus across the island's dry shore inside the waterline.
-    var moat=new THREE.Mesh(new THREE.RingGeometry(130, 224, 144, 5), waterM); // finer segments — no hard faceted polygon edges
-    moat.rotation.x=-Math.PI/2; moat.position.y=.02; moat.name='ground'; scene.add(moat);
-    regWaterSurf(moat, .05, .05); // the moat ripples gently on its vertices too
-    // Batch D: both moat foam rings retired — shader bands at the
-    // two revetment waterlines (r≈160.5 and r≈196).
-    // Bridges on every road out of the island (N/E/W/S and the diagonals)
-    REGIONS.forEach(function(r){
-      var ang=Math.atan2(r.x, r.z);
-      var bg=new THREE.Group();
-      var deck=new THREE.Mesh(new THREE.BoxGeometry(8.6,.5,108), deckM); deck.position.y=.28; bg.add(deck);
-      [-4.1,4.1].forEach(function(off){ var rail=new THREE.Mesh(new THREE.BoxGeometry(.28,.8,108), woodD); rail.position.set(off,.85,0); bg.add(rail); });
-      for(var bp2=-48; bp2<=48; bp2+=12){ var post=new THREE.Mesh(new THREE.BoxGeometry(8.2,1.1,.5), woodD); post.position.set(0,-.3,bp2); bg.add(post); }
-      // Rail posts along both handrails, and stone piers dropping
-      // into the moat — the deck is carried, not a floating slab.
-      for(var rp3=-48; rp3<=48; rp3+=8){ [-4.1,4.1].forEach(function(off){ var rpost=new THREE.Mesh(new THREE.BoxGeometry(.22,1.05,.22), woodD); rpost.position.set(off,.95,rp3); bg.add(rpost); }); }
-      [-38,-13,13,38].forEach(function(pz3){ var pier=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.5,3.6,8), stoneM2); pier.position.set(0,-1.5,pz3); bg.add(pier); });
-      archTag(bg);
-      bg.position.set(Math.sin(ang)*177, LAND_LIFT, Math.cos(ang)*177); bg.rotation.y=ang; scene.add(bg);
-      foamDisc(Math.sin(ang)*177, Math.cos(ang)*177, 6.4, .07, .5); // foam swirling where the bridge crosses the moat
-    });
+    // The lake needs no mesh of its own: the sea plane at level 0
+    // fills it, and the island's shore is real terrain now.
+    // Bridge decks — built from the baked deck segments (every road
+    // or path span over water: the lake causeways, the Azure bridge
+    // chain, the Duskmire boardwalks, the river crossings).
+    (function buildDecks(){
+      var stoneDeckM=ART.stoneMat(0xb8ab90, .95);
+      NW.decks.forEach(function(sg){
+        var dx=sg.bx-sg.ax, dz=sg.bz-sg.az, len=Math.hypot(dx, dz), ang=Math.atan2(dx, dz);
+        var mx=(sg.ax+sg.bx)/2, mz=(sg.az+sg.bz)/2, my=(sg.yA+sg.yB)/2;
+        var g=new THREE.Group();
+        g.position.set(mx, my, mz); g.rotation.order='YXZ'; g.rotation.y=ang;
+        g.rotation.x=-Math.atan2(sg.yB-sg.yA, len);
+        var dk=new THREE.Mesh(new THREE.BoxGeometry(sg.halfW*2, .45, len+.6), sg.halfW>=3 ? stoneDeckM : deckM);
+        dk.position.y=-.22; dk.name='ground'; g.add(dk);
+        [-1,1].forEach(function(sd){
+          var rail=new THREE.Mesh(new THREE.BoxGeometry(.18, .5, len+.4), woodD);
+          rail.position.set(sd*(sg.halfW-.12), .42, 0); g.add(rail);
+        });
+        [.22,.5,.78].forEach(function(t){
+          [-1,1].forEach(function(sd){
+            var wx=sg.ax+dx*t+(-dz/len)*sd*(sg.halfW-.45), wz=sg.az+dz*t+(dx/len)*sd*(sg.halfW-.45);
+            var wy=sg.yA+(sg.yB-sg.yA)*t, gy=groundY(wx, wz);
+            var depth=Math.min(30, Math.max(1, wy-gy+.4));
+            var post=new THREE.Mesh(new THREE.BoxGeometry(.42, depth, .42), woodD);
+            post.position.set(sd*(sg.halfW-.45), -.45-depth/2, (t-.5)*len); g.add(post);
+          });
+        });
+        archTag(g); scene.add(g);
+      });
+    })();
     // ---- THE CASTLE — walls, gates, a true moat, and the keep ----
     // Crosshaven is a castle now, not an open plaza town: a stone
     // curtain wall rings the island at WALL_R, with battlements, a
@@ -5503,17 +5543,9 @@ async function initWorld(){
     var slateMat=new THREE.MeshLambertMaterial({color:0x2e4a6b});
     var goldMat=new THREE.MeshLambertMaterial({color:0xd9a441, emissive:0x6a4a08});
     var unitBox=new THREE.BoxGeometry(1,1,1);
-    var gateDirs=REGIONS.map(function(r){ var l=Math.hypot(r.x, r.z); return {ux:r.x/l, uz:r.z/l, id:r.id, name:r.name}; });
-    window.__gatePts=gateDirs.map(function(gd){ return {id:gd.id, x:+(gd.ux*WALL_R).toFixed(1), z:+(gd.uz*WALL_R).toFixed(1)}; });
-    // Moat revetment — vertical stone faces at both true waterlines
-    // (foam rings already lap there), so the moat reads as a
-    // channelled ring: an inner bank under the walls, an outer bank
-    // on the far shore, water held between them.
-    [159.5, 198.5].forEach(function(rr9){
-      var revMat=ART.stoneMat(0xbfb49c, .97); revMat.side=THREE.DoubleSide;
-      var rev=new THREE.Mesh(new THREE.CylinderGeometry(rr9, rr9, 2.3, 128, 1, true), revMat);
-      rev.position.y=-.15; rev.name='ground'; scene.add(rev);
-    });
+    var gateDirs=NW.gates.map(function(g){ var l=Math.hypot(g.x, g.z)||1, r=regionById(g.region); return {ux:g.x/l, uz:g.z/l, id:g.region, name:r.name, gx:g.x, gz:g.z}; });
+    window.__gatePts=gateDirs.map(function(gd){ return {id:gd.id, x:gd.gx, z:gd.gz}; });
+    // (The moat revetment rings are retired — the lake's shores are natural terrain now.)
     // Curtain wall — chord segments with a parapet, instanced
     // merlons along the outer lip, and a chain of colliders so the
     // wall is solid: the gates (and their bridges) are the only
@@ -5523,41 +5555,69 @@ async function initWorld(){
     window.__wallSegPts=wallSegPts;
     var wallGroup=new THREE.Group(); archTag(wallGroup); scene.add(wallGroup);
     window.__castleWallGroup=wallGroup; // V2.5.16 castle kit swap registration
+    // The wall line, resampled from the surveyed shore outline
+    // (0.93 of the island outline, ~4.5u steps), with helpers the
+    // gatehouse build uses to stay on the line.
+    var wallChain=[];
+    (function(){
+      var pts=NW.wallOutline;
+      for(var e=0;e<pts.length;e++){
+        var a=pts[e], b=pts[(e+1)%pts.length];
+        var el=Math.hypot(b[0]-a[0], b[1]-a[1]), steps=Math.max(1, Math.round(el/4.5));
+        for(var st=0; st<steps; st++) wallChain.push([a[0]+(b[0]-a[0])*st/steps, a[1]+(b[1]-a[1])*st/steps]);
+      }
+    })();
+    window.__wallChain=wallChain;
+    function outlineNear(x, z){ var bi=0, bd=1e18; for(var oi=0;oi<wallChain.length;oi++){ var d=(wallChain[oi][0]-x)*(wallChain[oi][0]-x)+(wallChain[oi][1]-z)*(wallChain[oi][1]-z); if(d<bd){bd=d;bi=oi;} } return {i:bi, x:wallChain[bi][0], z:wallChain[bi][1]}; }
+    function outlineAng(i){ var a=wallChain[(i+wallChain.length-1)%wallChain.length], b=wallChain[(i+1)%wallChain.length]; return Math.atan2(b[0]-a[0], b[1]-a[1]); }
+    function outlineAt(i, off){
+      var dir=off<0?-1:1, rem=Math.abs(off), ci=i;
+      while(rem>0){ var ni=(ci+dir+wallChain.length)%wallChain.length;
+        var seg=Math.hypot(wallChain[ni][0]-wallChain[ci][0], wallChain[ni][1]-wallChain[ci][1]);
+        if(seg>=rem){ var f=rem/seg; return [wallChain[ci][0]+(wallChain[ni][0]-wallChain[ci][0])*f, wallChain[ci][1]+(wallChain[ni][1]-wallChain[ci][1])*f]; }
+        rem-=seg; ci=ni; }
+      return wallChain[ci];
+    }
     (function buildWall(){
-      var step=0.098, WALL_H=6.4;
-      for(var a=0; a<Math.PI*2-0.001; a+=step){
-        var mid=a+step/2, mx=Math.cos(mid)*WALL_R, mz=Math.sin(mid)*WALL_R;
-        if(distToRoadLine(mx, mz)<8.6) continue; // a gate opening
-        var segLen=2*WALL_R*Math.sin(step/2)+0.7, gy=groundY(mx, mz);
-        var seg=new THREE.Mesh(unitBox, wallMat);
-        seg.scale.set(segLen, WALL_H, 2.4); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=-mid-Math.PI/2; wallGroup.add(seg);
-        var par=new THREE.Mesh(unitBox, trimMat);
-        par.scale.set(segLen, .8, 3.1); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=-mid-Math.PI/2; wallGroup.add(par);
-        wallSegPts.push({x:mx, z:mz, len:segLen});
-        (window.__castleWallPieces=window.__castleWallPieces||[]).push({x:mx, z:mz, len:segLen, y:gy-.5, rot:-mid-Math.PI/2, kind:'seg'});
-        wallSegCount++;
+      var WALL_H=6.4;
+      var merlonPts=[];
+      for(var i2=0; i2<wallChain.length; i2+=2){
+        var a=wallChain[i2], b=wallChain[(i2+2)%wallChain.length];
+        var mx=(a[0]+b[0])/2, mz=(a[1]+b[1])/2;
+        var dx=b[0]-a[0], dz=b[1]-a[1], segLen=Math.hypot(dx,dz)+0.7, ang=Math.atan2(dx, dz);
+        if(distToRoadLine(mx, mz)>=8.6){ // not a gate opening
+          var gy=groundY(mx, mz);
+          var seg=new THREE.Mesh(unitBox, wallMat);
+          seg.scale.set(2.4, WALL_H, segLen); seg.position.set(mx, gy+WALL_H/2-.5, mz); seg.rotation.y=ang; wallGroup.add(seg);
+          var par=new THREE.Mesh(unitBox, trimMat);
+          par.scale.set(3.1, .8, segLen); par.position.set(mx, gy+WALL_H-.1, mz); par.rotation.y=ang; wallGroup.add(par);
+          wallSegPts.push({x:mx, z:mz, len:segLen});
+          (window.__castleWallPieces=window.__castleWallPieces||[]).push({x:mx, z:mz, len:segLen, y:gy-.5, rot:ang, kind:'seg'});
+          wallSegCount++;
+        }
       }
-      var merlonAngs=[];
-      for(var ma=0; ma<Math.PI*2; ma+=0.0182){
-        if(distToRoadLine(Math.cos(ma)*WALL_R, Math.sin(ma)*WALL_R)<8.8) continue;
-        merlonAngs.push(ma);
+      for(var mi=0; mi<wallChain.length; mi++){
+        var mp=wallChain[mi];
+        if(distToRoadLine(mp[0], mp[1])<8.8) continue;
+        merlonPts.push(mp);
       }
-      var merlonIM=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,.95,.55), trimMat, merlonAngs.length);
+      var merlonIM=new THREE.InstancedMesh(new THREE.BoxGeometry(1.15,.95,.55), trimMat, merlonPts.length);
       var dummy=new THREE.Object3D();
-      merlonAngs.forEach(function(ma2, mi2){
-        dummy.position.set(Math.cos(ma2)*(WALL_R+1.05), groundY(Math.cos(ma2)*WALL_R, Math.sin(ma2)*WALL_R)+6.78, Math.sin(ma2)*(WALL_R+1.05));
-        dummy.rotation.set(0, -ma2-Math.PI/2, 0); dummy.updateMatrix();
+      merlonPts.forEach(function(mp2, mi2){
+        var ml=Math.hypot(mp2[0], mp2[1])||1, ox=mp2[0]/ml*1.05, oz=mp2[1]/ml*1.05;
+        dummy.position.set(mp2[0]+ox, groundY(mp2[0], mp2[1])+6.78, mp2[1]+oz);
+        dummy.rotation.set(0, Math.atan2(ox, oz), 0); dummy.updateMatrix();
         merlonIM.setMatrixAt(mi2, dummy.matrix);
       });
-      merlonIM.count=merlonAngs.length; scene.add(merlonIM);
+      merlonIM.count=merlonPts.length; scene.add(merlonIM);
       window.__castleMerlonIM=merlonIM;
       var colCount=0;
-      for(var ca=0; ca<Math.PI*2; ca+=0.038){
-        var cx=Math.cos(ca)*WALL_R, cz=Math.sin(ca)*WALL_R;
-        if(distToRoadLine(cx, cz)<7.6) continue; // the gate gaps stay open
-        colliders.push({x:cx, z:cz, r:2.9}); colCount++;
+      for(var ci=0; ci<wallChain.length; ci++){
+        var cp=wallChain[ci];
+        if(distToRoadLine(cp[0], cp[1])<7.6) continue; // the gate gaps stay open
+        colliders.push({x:cp[0], z:cp[1], r:2.9}); colCount++;
       }
-      window.__wallStats={segments:wallSegCount, merlons:merlonAngs.length, colliders:colCount};
+      window.__wallStats={segments:wallSegCount, merlons:merlonPts.length, colliders:colCount};
     })();
     // Wall towers — shared geometry, slate roofs, gold finials.
     var towerBodyGeo=new THREE.CylinderGeometry(1, 1.18, 1, 10);
@@ -5574,12 +5634,13 @@ async function initWorld(){
       (window.__castleTowers=window.__castleTowers||[]).push({g:g, x:x, z:z, h:h, rr:rr});
       return g;
     }
-    // A tower at every wedge midpoint between gates.
-    var gateAngles=gateDirs.map(function(gd){ return Math.atan2(gd.uz, gd.ux); }).sort(function(a,b){ return a-b; });
+    // A tower at every wedge midpoint between gates, on the outline.
+    var gateAngles=gateDirs.map(function(gd){ return Math.atan2(gd.gz, gd.gx); }).sort(function(a,b){ return a-b; });
     for(var wi=0; wi<gateAngles.length; wi++){
       var wa1=gateAngles[wi], wa2=gateAngles[(wi+1)%gateAngles.length]+(wi===gateAngles.length-1? Math.PI*2 : 0);
       var midA=(wa1+wa2)/2;
-      wallTower(Math.cos(midA)*WALL_R, Math.sin(midA)*WALL_R, 10, 2.7);
+      var tp=outlineNear(Math.cos(midA)*130, Math.sin(midA)*130);
+      wallTower(tp.x, tp.z, 10, 2.7);
     }
     // Gatehouses — one per road: twin towers flanking the wall gap,
     // a battlemented lintel over the bridge deck (opening 9+ wide
@@ -5599,7 +5660,7 @@ async function initWorld(){
     gateDirs.forEach(function(gd, gi){
       var grand=gd.id==='azure';
       var s=grand? 1.25 : 1;
-      var gx=gd.ux*WALL_R, gz=gd.uz*WALL_R, gy=groundY(gx, gz);
+      var gx=gd.gx, gz=gd.gz, gy=groundY(gx, gz);
       var tx=-gd.uz, tz=gd.ux; // the wall's tangent at this gate
       wallTower(gx+tx*7.8*s, gz+tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
       wallTower(gx-tx*7.8*s, gz-tz*7.8*s, grand? 12.5 : 10.5, grand? 3.1 : 2.7);
@@ -5618,26 +5679,29 @@ async function initWorld(){
       // thickness 2.55 vs 2.4) so it reads as a reinforced gate cheek
       // and never z-fights the segments it overlaps. Its colliders
       // sit on the same span, so sight and solidity agree exactly.
-      var gateAng=Math.atan2(gd.uz, gd.ux);
       [-1,1].forEach(function(sd){
-        var cOff=sd*12.8*s, cLen=16.4*s;
-        var ca=gateAng + cOff/WALL_R;
-        var cx2=Math.cos(ca)*(WALL_R+.06), cz2=Math.sin(ca)*(WALL_R+.06);
-        var cgy=groundY(cx2, cz2);
+        // WALL CHEEKS on the outline: a full-height wall piece ~13u of
+        // arc from the gate, so no see-through slit survives between
+        // the gate towers and the curtain wall (the v6-era gap fix,
+        // re-based from the circle to the surveyed outline).
+        var cLen=16.4*s;
+        var cp=outlineNear(gx+tx*sd*12.8*s, gz+tz*sd*12.8*s), ca2=outlineAng(cp.i);
+        var cgy=groundY(cp.x, cp.z);
         var cheek=new THREE.Mesh(unitBox, wallMat);
-        cheek.scale.set(cLen, 6.4, 2.55); cheek.position.set(cx2, cgy+6.4/2-.5, cz2); cheek.rotation.y=-ca-Math.PI/2; wallGroup.add(cheek);
+        cheek.scale.set(2.55, 6.4, cLen); cheek.position.set(cp.x, cgy+6.4/2-.5, cp.z); cheek.rotation.y=ca2; wallGroup.add(cheek);
         var cpar=new THREE.Mesh(unitBox, trimMat);
-        cpar.scale.set(cLen, .8, 3.25); cpar.position.set(cx2, cgy+6.4-.1, cz2); cpar.rotation.y=-ca-Math.PI/2; wallGroup.add(cpar);
-        wallSegPts.push({x:cx2, z:cz2, len:cLen});
-        (window.__castleWallPieces=window.__castleWallPieces||[]).push({x:cx2, z:cz2, len:cLen, y:cgy-.5, rot:-ca-Math.PI/2, kind:'cheek'});
+        cpar.scale.set(3.25, .8, cLen); cpar.position.set(cp.x, cgy+6.4-.1, cp.z); cpar.rotation.y=ca2; wallGroup.add(cpar);
+        wallSegPts.push({x:cp.x, z:cp.z, len:cLen});
+        (window.__castleWallPieces=window.__castleWallPieces||[]).push({x:cp.x, z:cp.z, len:cLen, y:cgy-.5, rot:ca2, kind:'cheek'});
         [-cLen/4, 0, cLen/4].forEach(function(off){
-          var a2=ca + off/WALL_R;
-          colliders.push({x:Math.cos(a2)*WALL_R, z:Math.sin(a2)*WALL_R, r:2.9});
+          var pp=outlineAt(cp.i, off);
+          colliders.push({x:pp[0], z:pp[1], r:2.9});
         });
         cheekCount++;
         // A flower planter just inside the wall beside each gate
         // tower — the gate every traveller passes, dressed.
-        var px=gd.ux*(WALL_R-6)+tx*sd*7.6*s, pz=gd.uz*(WALL_R-6)+tz*sd*7.6*s;
+        var gLen=Math.hypot(gx, gz)||1;
+        var px=gx*(gLen-6)/gLen+tx*sd*7.6*s, pz=gz*(gLen-6)/gLen+tz*sd*7.6*s;
         var pgy=groundY(px, pz);
         var pg=new THREE.Group();
         var pbox=new THREE.Mesh(planterBoxGeo, trimMat); pbox.position.y=.31; pg.add(pbox);
@@ -5720,9 +5784,9 @@ async function initWorld(){
       var ban2=new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.6), bannerMats[sd3<0? 0 : 1]);
       ban2.position.set(sd3*1.9, 3.6, 12.24); cit.add(ban2);
     });
-    archTag(cit); cit.position.set(27, groundY(27,-27), -27); cit.rotation.y=-Math.PI/4; scene.add(cit);
+    archTag(cit); cit.position.set(-43.9, groundY(-43.9,-16.8), -16.8); cit.rotation.y=Math.atan2(43.9, 16.8); scene.add(cit);
     window.__castleKeep=cit;
-    colliders.push({x:27, z:-27, r:12.5});
+    colliders.push({x:-43.9, z:-16.8, r:12.5});
     // The plaza fountain — the board reference's centrepiece (a
     // circular fountain plaza): a dressed-stone basin ring with a
     // raised rim, still water, a two-tier centrepiece and the gold
@@ -5730,7 +5794,7 @@ async function initWorld(){
     // east and south-east gate roads, clear of roads, canals, the
     // keep and the sanctuary.
     (function buildFountain(){
-      var fx=52, fz=-14, fgy=groundY(fx, fz);
+      var fx=0, fz=0, fgy=groundY(fx, fz);
       var fg=new THREE.Group();
       var basin=new THREE.Mesh(new THREE.CylinderGeometry(4.7, 5.0, .95, 24, 1, true), wallMat); basin.position.y=.48; fg.add(basin);
       var rim=new THREE.Mesh(new THREE.TorusGeometry(4.7, .3, 10, 28), trimMat); rim.rotation.x=Math.PI/2; rim.position.y=.98; fg.add(rim);
@@ -5744,54 +5808,19 @@ async function initWorld(){
       colliders.push({x:fx, z:fz, r:5.3});
       var flab=labelSprite('Compass Fountain', '#dff5e9', 6.5); flab.position.set(fx, fgy+6.4, fz); scene.add(flab);
     })();
-    var citLab=labelSprite('Crosshaven Castle', '#bff0dd', 10); citLab.position.set(27, groundY(27,-27)+24.5, -27); scene.add(citLab);
+    var citLab=labelSprite('Crosshaven Castle', '#bff0dd', 10); citLab.position.set(-43.9, groundY(-43.9,-16.8)+24.5, -16.8); scene.add(citLab);
     // Harbour on the south shore — docks reaching into the moat, two boats
-    var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,20), woodM); dock.position.set(-18,.3,198); scene.add(dock);
-    var dock2=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,16), woodM); dock2.position.set(21,.3,195); scene.add(dock2);
-    [[-18,206],[21,202]].forEach(function(bp3){
+    var dock=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,20), woodM); dock.position.set(-14,.3,150); scene.add(dock);
+    var dock2=new THREE.Mesh(new THREE.BoxGeometry(3.2,.35,16), woodM); dock2.position.set(16,.3,148); scene.add(dock2);
+    [[-14,158],[16,155]].forEach(function(bp3){
       var boat=new THREE.Group();
       var hull=new THREE.Mesh(new THREE.BoxGeometry(1.7,.7,4.4), woodD); hull.position.y=.15; boat.add(hull);
       var mast=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,6), woodD); mast.position.y=2; boat.add(mast);
       var sail=new THREE.Mesh(new THREE.PlaneGeometry(1.7,2.2), new THREE.MeshLambertMaterial({color:0xf2ead6, side:THREE.DoubleSide})); sail.position.set(.45,2.1,0); boat.add(sail);
       boat.userData.woType='sailboat'; (window.__woSpots=window.__woSpots||[]).push(boat); archTag(boat); boat.position.set(bp3[0], .05, bp3[1]); boat.rotation.y=.4; scene.add(boat);
     });
-    var harLab=labelSprite('Crosshaven Harbour', '#bff0dd', 9); harLab.position.set(0, 4.5, 200); scene.add(harLab);
-    // Canals — real channels cut across the plaza island, not flat
-    // blue strips: each is a recessed water ribbon flanked by raised
-    // stone banks with end caps, and CANAL_SEGS (above) keeps every
-    // spawn out of the water. These were the "random blue strips".
-    [[0,57,.5],[-42,-36,-.4]].forEach(function(cn2){
-      var cg=new THREE.Group();
-      var cwat=new THREE.Mesh(new THREE.BoxGeometry(66,.07,2.4), waterM); cwat.position.y=.05; cwat.name='ground'; cg.add(cwat);
-      [-1.5,1.5].forEach(function(boff){
-        var bank=new THREE.Mesh(new THREE.BoxGeometry(66,.17,.55), stoneM2); bank.position.set(0,.1,boff); cg.add(bank);
-      });
-      // Stone balustrade along both banks (the reference's canal-side
-      // dressing): one InstancedMesh of balusters per canal plus a
-      // smooth top rail each side, with a gap at the midpoint where
-      // the paths cross the channel.
-      var balIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.72,.13), trimMat, 40);
-      var bdum=new THREE.Object3D(), bidx=0;
-      for(var bx2=-31.5; bx2<=31.5; bx2+=3.15){
-        if(Math.abs(bx2)<2.6) continue; // the crossing gap
-        [-1.92,1.92].forEach(function(boff2){
-          if(bidx>=40) return;
-          bdum.position.set(bx2, .55, boff2); bdum.rotation.set(0,0,0); bdum.updateMatrix();
-          balIM.setMatrixAt(bidx++, bdum.matrix);
-        });
-      }
-      balIM.count=bidx; cg.add(balIM);
-      [-1.92,1.92].forEach(function(boff3){
-        [-17.6,17.6].forEach(function(rcx){
-          var rail=new THREE.Mesh(unitBox, trimMat);
-          rail.scale.set(29.5, .11, .2); rail.position.set(rcx, .95, boff3); cg.add(rail);
-        });
-      });
-      [-33,33].forEach(function(eoff){
-        var cap=new THREE.Mesh(new THREE.BoxGeometry(.55,.17,3.55), stoneM2); cap.position.set(eoff,.1,0); cg.add(cap);
-      });
-      archTag(cg); cg.position.set(cn2[0], groundY(cn2[0], cn2[1]), cn2[1]); cg.rotation.y=cn2[2]; scene.add(cg);
-    });
+    var harLab=labelSprite('Crosshaven Harbour', '#bff0dd', 9); harLab.position.set(0, 4.5, 152); scene.add(harLab);
+    // (The canals are retired with the moat — the island is a castle green now.)
     // Crosshaven facilities — the places the key art names: market
     // stalls on Market Street and the Research Hub tower.
     /* V3.2.17 placement fix: the stalls stood at (15.5,±8.6) — inside
@@ -5812,19 +5841,19 @@ async function initWorld(){
     var hubBase=new THREE.Mesh(new THREE.BoxGeometry(5,6.5,5), stoneM2); hubBase.position.y=3.25; hub.add(hubBase);
     var hubRoof=new THREE.Mesh(new THREE.ConeGeometry(3.9,2.4,4), new THREE.MeshLambertMaterial({color:0x2e4a6b})); hubRoof.position.y=7.7; hubRoof.rotation.y=Math.PI/4; hub.add(hubRoof);
     var hubOrb=new THREE.Mesh(new THREE.OctahedronGeometry(.55), new THREE.MeshLambertMaterial({color:0x9fd8e8, emissive:0x2c5a74})); hubOrb.position.y=9.6; hubOrb.userData.baseY=9.6; hub.add(hubOrb); sanctuaryCrystals.push(hubOrb);
-    archTag(hub); hub.position.set(72, groundY(72,78), 78); scene.add(hub);
+    archTag(hub); hub.position.set(90.4, groundY(90.4,40.3), 40.3); scene.add(hub);
     /* V2.5.4: Blender research centre swaps into this group;
        research UI/topics/interact (v220.js near 72,78) unchanged.
        Main collider matches rotunda plinth; benches, crates and
        lamp posts solid. Local [px,pz,r], front +z, rotated to
        face Crosshaven centre. */
-    (window.__researchSpot = {group:hub, x:72, z:78});
-    colliders.push({x:72, z:78, r:4.7, kind:'research'});
-    var hubRy=Math.atan2(-72,-78);
+    (window.__researchSpot = {group:hub, x:90.4, z:40.3});
+    colliders.push({x:90.4, z:40.3, r:4.7, kind:'research'});
+    var hubRy=Math.atan2(-90.4,-40.3);
     [[-3.1,5.7,.85],[3.1,5.7,.85],[-2.35,5.15,.5],[2.35,5.15,.5],
      [-3.4,6.6,.35],[3.4,6.6,.35],[0,5.6,1.1]].forEach(function(off){
-      colliders.push({x:72+Math.cos(hubRy)*off[0]+Math.sin(hubRy)*off[1],
-                      z:78-Math.sin(hubRy)*off[0]+Math.cos(hubRy)*off[1],
+      colliders.push({x:90.4+Math.cos(hubRy)*off[0]+Math.sin(hubRy)*off[1],
+                      z:40.3-Math.sin(hubRy)*off[0]+Math.cos(hubRy)*off[1],
                       r:off[2],kind:'researchprop'});
     });
     /* V2.6.38: the old procedural moored skyship (sphere balloon +
@@ -5845,103 +5874,68 @@ async function initWorld(){
       var lx=cs[1], lz=cs[2];
       if(cs[0]==='Canal Walk' && typeof CANAL_SEGS!=='undefined' && CANAL_SEGS[0]){ lx=(CANAL_SEGS[0].ax+CANAL_SEGS[0].bx)/2; lz=(CANAL_SEGS[0].az+CANAL_SEGS[0].bz)/2; }
       if(cs[0]==='Upper Terrace' && typeof CANAL_SEGS!=='undefined' && CANAL_SEGS[1]){ lx=(CANAL_SEGS[1].ax+CANAL_SEGS[1].bx)/2; lz=(CANAL_SEGS[1].az+CANAL_SEGS[1].bz)/2; }
-      var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(lx, cs[0]==='Grand Gate' ? groundY(lx, lz)+11.2 : cs[0]==='Research Hub' ? groundY(lx, lz)+9.2 : 4.6, lz); scene.add(lb);
+      var lb=labelSprite(cs[0], '#dff5e9', 7.5); lb.position.set(lx, cs[0]==='Grand Gate' ? groundY(lx, lz)+11.2 : cs[0]==='Research Hub' ? groundY(lx, lz)+9.2 : groundY(lx, lz)+4.6, lz); scene.add(lb);
       (window.__placeLabels = window.__placeLabels || []).push({sp:lb, name:cs[0], x:lx, z:lz});
     });
-    // Skyridge — floating islands above the northern approach, bobbing gently
-    var sky=regionById('skyridge');
-    [[-96,-24,12.5],[84,-66,15],[18,-120,13],[-54,48,16.5],[108,36,11.5],[-132,78,14]].forEach(function(isl){
+    // Skyridge — the five surveyed floating islands (3 big, 2 small,
+    // Phil's ruling), dressed as land clumps: grass tops with the
+    // prototype's own tuft/rock/tree counts, rocky undersides.
+    NW.floating.forEach(function(isl){
+      var ft=NW.floatTops[isl.id]||{tufts:0, rocks:0, trees:0};
+      var cx=0, cz=0; isl.outline.forEach(function(p){ cx+=p[0]; cz+=p[1]; }); cx/=isl.outline.length; cz/=isl.outline.length;
+      var seed=7; for(var ci=0; ci<isl.id.length; ci++) seed=(seed*31+isl.id.charCodeAt(ci))>>>0;
+      function rnd(){ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; }
       var ig=new THREE.Group();
-      var top=new THREE.Mesh(new THREE.CylinderGeometry(6.5,5.2,.9,9), ART.std(0x86b877, {rough:1, map:ART.grassTex})); top.position.y=0; ig.add(top);
-      var under=new THREE.Mesh(new THREE.ConeGeometry(5.2,7,9), new THREE.MeshLambertMaterial({color:0x7d7a6d})); under.rotation.x=Math.PI; under.position.y=-3.9; ig.add(under);
-      if(isl[0]%2===0){ var tt2=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,1.6,6), woodD); tt2.position.set(1.5,1.2,1); ig.add(tt2); var tc=new THREE.Mesh(new THREE.ConeGeometry(1.4,3.2,7), new THREE.MeshLambertMaterial({color:0x4d8a5f})); tc.position.set(1.5,3.4,1); ig.add(tc); }
-      ig.position.set(sky.x+isl[0], isl[2], sky.z+isl[1]); ig.userData.baseY=isl[2];
+      var shape=new THREE.Shape();
+      isl.outline.forEach(function(p, pi){ var lx=p[0]-cx, lz=p[1]-cz; if(pi===0) shape.moveTo(lx, -lz); else shape.lineTo(lx, -lz); });
+      var top=new THREE.Mesh(new THREE.ShapeGeometry(shape), ART.std(0x86b877, {rough:1, map:ART.grassTex}));
+      top.rotation.x=-Math.PI/2; top.name='ground'; ig.add(top);
+      var meanR=0; isl.outline.forEach(function(p){ meanR+=Math.hypot(p[0]-cx, p[1]-cz); }); meanR/=isl.outline.length;
+      var under=new THREE.Mesh(new THREE.ConeGeometry(meanR*.92, Math.min(26, meanR*1.1), 9), new THREE.MeshLambertMaterial({color:0x7d7a6d}));
+      under.rotation.x=Math.PI; under.position.y=-Math.min(26, meanR*1.1)/2-.2; ig.add(under);
+      function onTop(){ for(var t=0;t<24;t++){ var a=rnd()*Math.PI*2, rr=Math.sqrt(rnd())*meanR*.82; var lx=Math.cos(a)*rr, lz=Math.sin(a)*rr; if(nwPip(cx+lx, cz+lz, isl.outline)) return [lx, lz]; } return [0,0]; }
+      for(var tf2=0; tf2<(ft.tufts||0); tf2++){ var tp2=onTop(); var tuft=new THREE.Mesh(new THREE.ConeGeometry(.3, .8, 5), new THREE.MeshLambertMaterial({color:0x5da24e})); tuft.position.set(tp2[0], .35, tp2[1]); ig.add(tuft); }
+      for(var rk=0; rk<(ft.rocks||0); rk++){ var rp2=onTop(); var rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.5+rnd()*.5), new THREE.MeshLambertMaterial({color:0x8a8578})); rock.position.set(rp2[0], .3, rp2[1]); ig.add(rock); }
+      for(var tr=0; tr<(ft.trees||0); tr++){ var tp3=onTop(); var tg=new THREE.Group();
+        var trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.8,6), woodD); trunk.position.y=.9; tg.add(trunk);
+        var can=new THREE.Mesh(new THREE.ConeGeometry(1.3, 2.8, 7), new THREE.MeshLambertMaterial({color:0x4d8a5f})); can.position.y=3.1; tg.add(can);
+        tg.position.set(tp3[0], 0, tp3[1]); ig.add(tg); }
+      ig.position.set(cx, isl.alt, cz); ig.userData.baseY=isl.alt;
       scene.add(ig); sanctuaryCrystals.push(ig);
     });
-    // Azure Reach — tiny offshore islets (a tree or two is allowed here)
-    var az=regionById('azure');
-    [[144,-90,11],[-120,120,9],[60,138,8]].forEach(function(isl, ii){
-      var disc=new THREE.Mesh(new THREE.CylinderGeometry(isl[2], isl[2]*.8, 1.1, 12), new THREE.MeshLambertMaterial({color:0x77b06a}));
-      disc.position.set(az.x+isl[0], .1, az.z+isl[1]); disc.name='ground'; scene.add(disc);
-      if(ii<2){ var pg=new THREE.Group(); var pt=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,2.2,6), woodD); pt.rotation.z=.18; pt.position.y=1.1; pg.add(pt); for(var lf=0; lf<4; lf++){ var fr=new THREE.Mesh(new THREE.ConeGeometry(.32,2.0,5), new THREE.MeshLambertMaterial({color:0x3f9e57})); var fa3=lf/4*Math.PI*2; fr.position.set(Math.cos(fa3)*.8, 2.5, Math.sin(fa3)*.8); fr.rotation.set(Math.sin(fa3)*.9, 0, Math.cos(fa3)*.9); pg.add(fr); } pg.position.set(az.x+isl[0]+2, .6, az.z+isl[1]-1); scene.add(pg); }
-    });
-    // Waterfalls — Mosslight Falls on Greenhollow's river, and Stonefall's cliff fall.
-    // Batch D: the old static flat planes are now the same layered
-    // sheets as the animated falls, without scroll (proof §3).
-    waterfall(-279, 6, 3.0, 6.5, Math.PI/2, false, -1.05);
-    var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-279, groundY(-279,6)+6.4, 6); scene.add(fallLab);
-    var sf=regionById('stonefall');
-    waterfall(sf.x+120, sf.z+24, 3.4, 11, -Math.PI/2, false, -2.1);
-    // Stonefall's cliffs — a wall of tall rock pillars along the
-    // mesa's southern face, so the region reads as big tall cliffs
-    // from the road, not gentle hills.
-    var cliffM=new THREE.MeshLambertMaterial({color:0x8a7f6d});
-    var cliffD=new THREE.MeshLambertMaterial({color:0x6e6355});
-    [[-40,120,26],[30,132,32],[100,118,24],[-110,96,20],[170,90,28],[60,150,22],[-150,20,24],[-130,-50,20]].forEach(function(cf, ci3){
-      var pillar=new THREE.Mesh(new THREE.CylinderGeometry(cf[2]*.62, cf[2], cf[2]*1.15, 7), ci3%2? cliffD : cliffM);
-      var cx2=sf.x+cf[0], cz2=sf.z+cf[1];
-      pillar.position.set(cx2, groundY(cx2,cz2)+cf[2]*.42, cz2);
-      pillar.rotation.y=ci3*1.3; scene.add(pillar);
-      colliders.push({x:cx2, z:cz2, r:cf[2]*.8});
-    });
-    // Embercrag's volcano — Ashen Crown: a broad dark cone with a
-    // glowing crater, and two lava flows running down its flanks as
-    // proper emissive rivers ending in the lava lake.
-    var ecR=regionById('embercrag');
-    var vx2=ecR.x+90, vz2=ecR.z+54, vBase=groundY(vx2, vz2);
-    var vGeo=new THREE.CylinderGeometry(8.5, 30, 24, 28, 6);
-    (function(){ // strata: each height band of the cone is pushed in/out, so the flanks read as layered rock shelves, not a smooth cone
-      var vp=vGeo.attributes.position;
-      for(var vpi=0; vpi<vp.count; vpi++){
-        var vy=vp.getY(vpi), vx3=vp.getX(vpi), vz3=vp.getZ(vpi), vl=Math.hypot(vx3, vz3)||1;
-        var push=1 + (Math.sin(vy*1.35)*1.15 + Math.sin(vy*.5+2)*.8)*.045 + Math.sin(Math.atan2(vz3, vx3)*5+vy)*.03;
-        vp.setX(vpi, vx3*push); vp.setZ(vpi, vz3*push);
-      }
-      vGeo.computeVertexNormals();
-    })();
-    var cone=new THREE.Mesh(vGeo, ART.std(0x4a382e, {rough:.97, map:ART.rockTex, flat:true}));
-    cone.position.set(vx2, vBase+10.5, vz2); scene.add(cone);
-    var crater=new THREE.Mesh(new THREE.CircleGeometry(8.5, 18), new THREE.MeshLambertMaterial({color:0xff7a2c, emissive:0xa83c00}));
-    crater.rotation.x=-Math.PI/2; crater.position.set(vx2, vBase+22.6, vz2); scene.add(crater);
-    // A jagged crater rim you can see from the ground, and glowing
-    // cracks running down the flanks from it.
-    var vrim=new THREE.Mesh(new THREE.TorusGeometry(8.4, 1.0, 8, 26), cone.material);
-    vrim.rotation.x=Math.PI/2; vrim.position.set(vx2, vBase+22.3, vz2); vrim.scale.set(1, 1, .72); scene.add(vrim);
-    var crackM=new THREE.MeshStandardMaterial({color:0xff6a1e, roughness:.4, emissive:0xff4400, emissiveIntensity:1.5});
-    for(var ci2=0; ci2<5; ci2++){
-      var ca2=ci2/5*Math.PI*2+.7;
-      var crack=new THREE.Mesh(new THREE.BoxGeometry(.5, 13, .18), crackM);
-      crack.position.set(vx2+Math.cos(ca2)*16.5, vBase+13.5, vz2+Math.sin(ca2)*16.5);
-      crack.rotation.y=-ca2+Math.PI/2; crack.rotation.x=Math.sin(ca2)*.42; crack.rotation.z=-Math.cos(ca2)*.42;
-      scene.add(crack);
-    }
+    // (The fake Azure islet discs are gone — the archipelago is real terrain.)
+    // Mosslight Falls — the world's only waterfall: a 52-unit drop
+    // from the cliff lip (-725,-80) to the plunge pool at level 12.
+    waterfall(-725, -80, 7, 52, Math.PI/2, true, 12-groundY(-725,-80));
+    var fallLab=labelSprite('Mosslight Falls', '#dff5e9', 8); fallLab.position.set(-700, 26, -76); scene.add(fallLab);
+    // (Stonefall's old cliff fall is retired — the new map has no
+    // Stonefall waterfall; the ring range is real terrain now, and
+    // its pillar set went with the mesa it decorated.)
+    // Ashen Crown — the cone itself is terrain now (the surveyed
+    // volcano, 20% smaller, SW of Cinderhold). What stands here is
+    // the dressing: smoke over the crater, the crater collider, and
+    // the three surveyed lava flows as emissive ribbons draped on
+    // the triangulated surface.
     var smoke=new THREE.Mesh(new THREE.SphereGeometry(3.4,10,8), new THREE.MeshLambertMaterial({color:0x9a958c, transparent:true, opacity:.5}));
-    smoke.position.set(vx2, vBase+27, vz2); smoke.userData.baseY=vBase+27; scene.add(smoke); sanctuaryCrystals.push(smoke);
-    colliders.push({x:vx2, z:vz2, r:27});
-    [[[vx2,vz2],[ecR.x+55,ecR.z+40],[ecR.x+20,ecR.z+30],[ecR.x-15,ecR.z+38]],
-     [[vx2,vz2],[ecR.x+120,ecR.z+80],[ecR.x+90,ecR.z+130],[ecR.x+72,ecR.z+78]]].forEach(function(flow){
+    smoke.position.set(NW.lava.x, NW.lava.lakeLevel+8, NW.lava.z); smoke.userData.baseY=NW.lava.lakeLevel+8; scene.add(smoke); sanctuaryCrystals.push(smoke);
+    colliders.push({x:NW.lava.x, z:NW.lava.z, r:34});
+    NW.lava.flows.forEach(function(flow){
       var fv=[], fi=[];
       for(var fvi=0; fvi<flow.length; fvi++){
         var fp=flow[fvi], fq=flow[Math.min(fvi+1, flow.length-1)], fo=flow[Math.max(fvi-1, 0)];
-        var fdx=fq[0]-fo[0], fdz=fq[1]-fo[1], fdl=Math.hypot(fdx, fdz)||1, fnx=-fdz/fdl*3.1, fnz=fdx/fdl*3.1; // a wider river of lava, not a painted stripe
-        fv.push(fp[0]+fnx, groundY(fp[0]+fnx, fp[1]+fnz)+.09, fp[1]+fnz, fp[0]-fnx, groundY(fp[0]-fnx, fp[1]-fnz)+.09, fp[1]-fnz);
+        var fdx=fq[0]-fo[0], fdz=fq[1]-fo[1], fdl=Math.hypot(fdx, fdz)||1, fnx=-fdz/fdl*3.1, fnz=fdx/fdl*3.1;
+        fv.push(fp[0]+fnx, nwSurfH(fp[0]+fnx, fp[1]+fnz)+.12, fp[1]+fnz, fp[0]-fnx, nwSurfH(fp[0]-fnx, fp[1]-fnz)+.12, fp[1]-fnz);
         if(fvi>0){ var fa=(fvi-1)*2; fi.push(fa, fa+1, fa+2, fa+1, fa+3, fa+2); }
       }
       var fg=new THREE.BufferGeometry();
       fg.setAttribute('position', new THREE.Float32BufferAttribute(fv, 3));
       fg.setIndex(fi); fg.computeVertexNormals();
       var fm=new THREE.Mesh(fg, new THREE.MeshStandardMaterial({color:0xd94f12, roughness:.32, emissive:0xff5a00, emissiveIntensity:1.2, side:THREE.DoubleSide}));
-      scene.add(fm);
+      fm.name='ground'; scene.add(fm);
     });
     // Duskmire — bare dead trees standing in the bog (on dry ground only)
     var dm=regionById('duskmire');
-    // A boardwalk over the boggiest ground by Mirelight Bog — planks
-    // following the terrain from the sanctuary toward Reedhollow.
-    for(var bw=0; bw<12; bw++){
-      var bwx=dm.x+14+bw*4.4, bwz=dm.z-6-bw*2.6;
-      var plank=new THREE.Mesh(new THREE.BoxGeometry(4.6,.22,2.6), woodM);
-      plank.position.set(bwx, groundY(bwx,bwz)+.35, bwz); plank.rotation.y=.53; scene.add(plank);
-    }
+    // (The plank boardwalk is gone — the surveyed boardwalk is deck geometry now.)
     [[-42,90],[66,48],[-90,-12],[36,-90],[102,102]].forEach(function(off){
       var dp=findDry(dm.x+off[0], dm.z+off[1], dm.x, dm.z);
       var dg=new THREE.Group();
@@ -5973,40 +5967,75 @@ async function initWorld(){
   // and the Stonefall mesa with the land instead of vanishing under
   // the hills on a flat plane.
   var roadTints={greenhollow:0xffffff, duskmire:0xd8cfe0, azure:0xf5e6c4, stonefall:0xddd6c8, stormvale:0xccd0da, embercrag:0xc4a184, skyridge:0xefe9dc, frostmere:0xf6f9fb};
-  REGIONS.forEach(function(r){
-    var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len;
-    var segLen=len-ROAD_START;
-    var geo=new THREE.PlaneGeometry(7, segLen, 1, Math.max(8, Math.round(segLen/6)));
-    geo.rotateX(-Math.PI/2);
-    var rm;
+  function resample(pts, step){
+    var out=[pts[0]];
+    for(var i=1;i<pts.length;i++){
+      var a=pts[i-1], b=pts[i], d=Math.hypot(b[0]-a[0], b[1]-a[1]), n=Math.max(1, Math.ceil(d/step));
+      for(var k=1;k<=n;k++) out.push([a[0]+(b[0]-a[0])*k/n, a[1]+(b[1]-a[1])*k/n]);
+    }
+    return out;
+  }
+  function groundRibbon(pts, halfW, mat, lift, uDiv, vRep){
+    /* V3.3.1: the tiling lives in the UVs (u = dist/uDiv, v spans
+       0..vRep), NOT in the material's texture repeat. It used to
+       ride in the repeat (7/9, totalLen/9), which made every road's
+       repeat unique — and a texture clone's pixels upload once per
+       distinct repeat, so the road set (1024px albedo + 512px
+       normal + 512px roughness ≈ 8 MB) was uploaded once per road:
+       the largest single term in the phone's 223 MB of 'other'
+       uploads (fix331 census: 23 distinct 1024x1024 canvas textures,
+       122.7 MB, all duplicates of a handful of canvases). With the
+       repeat fixed at (1,1) every road shares ONE clone triple;
+       the sampled UVs are arithmetically identical to before. */
+    var rp=resample(pts, 6), verts=[], idx=[], uvs=[], vi=0, dist=0;
+    for(var si2=0; si2<rp.length; si2++){
+      var p=rp[si2], q=rp[Math.min(si2+1, rp.length-1)], o=rp[Math.max(si2-1, 0)];
+      var dx=q[0]-o[0], dz=q[1]-o[1], dl=Math.hypot(dx,dz)||1;
+      var nx=-dz/dl*halfW, nz=dx/dl*halfW;
+      verts.push(p[0]+nx, nwSurfH(p[0]+nx, p[1]+nz)+lift, p[1]+nz, p[0]-nx, nwSurfH(p[0]-nx, p[1]-nz)+lift, p[1]-nz);
+      uvs.push(dist/uDiv,0, dist/uDiv,vRep);
+      if(vi>0){ var a3=(vi-1)*2; idx.push(a3,a3+1,a3+2, a3+1,a3+3,a3+2); }
+      vi++;
+      if(si2>0) dist+=Math.hypot(p[0]-rp[si2-1][0], p[1]-rp[si2-1][1]);
+    }
+    var g2=new THREE.BufferGeometry();
+    g2.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    g2.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    g2.setIndex(idx); g2.computeVertexNormals();
+    var m2=new THREE.Mesh(g2, mat); m2.receiveShadow=true; m2.name='ground'; scene.add(m2);
+    return m2;
+  }
+  function EoUTerrainScaleRoad(){ return (window.EoUTerrain && EoUTerrain.config && EoUTerrain.config.scale) ? EoUTerrain.config.scale.road : 9; }
+  function roadMaterial(tint){
     if(window.EoUTerrain){
-      rm=EoUTerrain.material('road',roadTints[r.id]||0xffffff,
-        7/EoUTerrain.config.scale.road,segLen/EoUTerrain.config.scale.road,
-        {featherU:true,boost:[1.16,1.13,1.09]});
-    } else {
-      var rt=ART.roadTex.clone(); rt.needsUpdate=true; rt.userData.artKey='road'; rt.anisotropy=8; rt.repeat.set(1, Math.max(1, Math.round(segLen/7)));
-      rm=ART.std(roadTints[r.id]||0xffffff, {rough:1, map:rt, transparent:true});
-      rm.polygonOffset=true; rm.polygonOffsetFactor=-2; rm.polygonOffsetUnits=-2;
+      // Repeat (1,1): groundRibbon's UVs carry the tiling now, so
+      // every road material references the same shared clone triple
+      // (see the V3.3.1 note in groundRibbon).
+      return EoUTerrain.material('road', tint, 1, 1, {featherU:true, boost:[1.16,1.13,1.09]});
     }
-    var road=new THREE.Mesh(geo, rm);
-    var mx=(ux*ROAD_START+r.x)/2, mz=(uz*ROAD_START+r.z)/2, rot=Math.atan2(-ux, -uz);
-    var rp2=geo.attributes.position, cs=Math.cos(rot), sn=Math.sin(rot);
-    for(var rvi=0; rvi<rp2.count; rvi++){
-      var lx=rp2.getX(rvi), lz=rp2.getZ(rvi);
-      var wx=mx + lx*cs + lz*sn, wz=mz - lx*sn + lz*cs;
-      rp2.setY(rvi, groundY(wx, wz)+.055);
-    }
-    geo.computeVertexNormals();
-    road.position.set(mx, 0, mz);
-    road.rotation.y=rot;
-    road.receiveShadow=true;
-    road.name='ground'; scene.add(road);
+    var rt=ART.roadTex.clone(); rt.needsUpdate=true; rt.userData.artKey='road'; rt.anisotropy=8;
+    var rm=ART.std(tint, {rough:1, map:rt, transparent:true});
+    rm.polygonOffset=true; rm.polygonOffsetFactor=-2; rm.polygonOffsetUnits=-2;
+    return rm;
+  }
+  NW.roads.forEach(function(rd){
+    var tint=0xffffff;
+    Object.keys(roadTints).forEach(function(k){ if(rd.id.indexOf(k)>=0) tint=roadTints[k]; });
+    var total=0; for(var i=1;i<rd.pts.length;i++) total+=Math.hypot(rd.pts[i][0]-rd.pts[i-1][0], rd.pts[i][1]-rd.pts[i-1][1]);
+    // UVs identical to the old (dist/7, v) x repeat (7/9, total/9):
+    // u = dist/9, v spans total/9 across the ribbon.
+    groundRibbon(rd.pts, 3.5, roadMaterial(tint), .055, EoUTerrainScaleRoad(), Math.max(1,total)/EoUTerrainScaleRoad());
+  });
+  NW.paths.forEach(function(pt){
+    // Paths used a fixed virtual length of 60 in the old repeat;
+    // the same constant is baked into their UVs now.
+    groundRibbon(pt.pts, 1.7, roadMaterial(0xcbb489), .05, EoUTerrainScaleRoad(), 60/EoUTerrainScaleRoad());
   });
 
   await buildStep(42, 'Raising the sanctuaries…');
   // Sanctuaries — Crosshaven's great sanctuary + one per region
-  makeSanctuary(0, 0, 0x8ad9c2, true, 'Crosshaven', 'crosshaven');
-  var hubLight=new THREE.PointLight(0x8ad9c2, 1.1, 26); hubLight.position.set(0,3,0); scene.add(hubLight);
+  makeSanctuary(60.2, -9.5, 0x8ad9c2, true, 'Crosshaven', 'crosshaven');
+  var hubLight=new THREE.PointLight(0x8ad9c2, 1.1, 26); hubLight.position.set(60.2,3,-9.5); scene.add(hubLight);
   REGIONS.forEach(function(r){ makeSanctuary(r.x, r.z, KINARI[r.kinari].color, false, r.name+' Sanctuary', r.id); });
 
   // Houses — Crosshaven ring + a few per region
@@ -6352,6 +6381,7 @@ async function initWorld(){
       var a=Math.random()*Math.PI*2, rr=54+Math.random()*132;
       var x=r.x+Math.cos(a)*rr, z=r.z+Math.sin(a)*rr;
       if(distToRoad(x,z)<5) continue;
+      if(Math.hypot(x-472, z-446)<198) continue; // volcano clearance
       if(isWet(x,z,3.5)) continue;
       if(inTownPlan(x,z,2)||!solidClear(x,z,1.5)) continue;
       if(placedN<6) makeTreeNode(x, z, TREE_NAMES[r.id], false);
@@ -6369,8 +6399,8 @@ async function initWorld(){
     }
     return [x,z];
   }
-  [[-408,96,'tree'],[-447,102,'tree'],[-387,123,'tree'],[-468,135,'tree'],
-   [-444,132,'rock'],[-390,93,'rock'],[-459,90,'rock']].forEach(function(gd){
+  [[-302,60,'tree'],[-320,66,'tree'],[-284,74,'tree'],[-332,82,'tree'],
+   [-316,80,'rock'],[-286,56,'rock'],[-324,54,'rock']].forEach(function(gd){
     var gp=gatherSpot(gd[0],gd[1]);
     if(gd[2]==='tree') makeTreeNode(gp[0],gp[1],'Meadow Oak',false);
     else makeRockNode(gp[0],gp[1],'Field Stone',false,null);
@@ -6380,7 +6410,7 @@ async function initWorld(){
   // ---- Road content: a named landmark, roadside gathering, wild Kinari and roaming shades on every road ----
   REGIONS.forEach(function(r){
     var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
-    function rp(t, off){ return [ux*len*t + px*off, uz*len*t + pz*off]; }
+    function rp(t, off){ return routePoint(r.id, t, off); }
     // Named landmark beside the road's midpoint (never in water)
     var lp=rp(.52, 10);
     if(isWet(lp[0], lp[1], 3)){ var lp2=rp(.52, -10); if(!isWet(lp2[0], lp2[1], 3)) lp=lp2; else lp=findDry(lp[0], lp[1], ux*len*.52, uz*len*.52); }
@@ -6457,7 +6487,7 @@ async function initWorld(){
          but not solids — anchors could land inside a tree cluster or
          a building disc. Step around the region heart until clear. */
       ensureSolids();
-      for(var wt=0; wt<10 && !solidClear(wx, wz, 1.2); wt++){
+      for(var wt=0; wt<10 && (!solidClear(wx, wz, 1.2) || wildBad(wx, wz)); wt++){
         var wa2=Math.atan2(wz-r.z, wx-r.x)+0.35, wr3=Math.hypot(wx-r.x, wz-r.z);
         wx=r.x+Math.cos(wa2)*wr3; wz=r.z+Math.sin(wa2)*wr3;
         if(isWet(wx, wz, 2) || distToRoad(wx, wz)<5){ var dry5=findDry(wx, wz, r.x, r.z); wx=dry5[0]; wz=dry5[1]; }
@@ -6771,8 +6801,8 @@ async function initWorld(){
     {name:'Warden Tila', role:'warden', x:gh.x+21, z:gh.z+66, skin:0xa06a42, tunic:0x2e6b4f, hair:0x201612},
     {name:'Sella the Herbalist', role:'sella', x:gh.x-27, z:gh.z+90, skin:0xf2c9a0, tunic:0x33565e, hair:0x8a5a2b},
     {name:'Crosshaven Keeper', role:'keeper', x:15, z:18, skin:0xe0ac7e, tunic:0x6b4a8a, hair:0xb8b0a4},
-    {name:'Unity Trials Herald', role:'herald', x:-18, z:-15, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d},
-    {name:'Elder Kaen', role:'kaen', hero:'kaen', x:ec.x+9, z:ec.z+30, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
+    {name:'Unity Trials Herald', role:'herald', x:-26, z:-4, skin:0xc9976f, tunic:0x8a6a2a, hair:0x4a2f1d},
+    {name:'Elder Kaen', role:'kaen', hero:'kaen', x:274, z:362, skin:0xe0ac7e, tunic:0x7a2e2e, hair:0xb8b0a4}
   ];
   REGIONS.forEach(function(r){
     if(r.id==='greenhollow' || r.id==='embercrag') return;
@@ -6891,6 +6921,41 @@ async function initWorld(){
   }
   if(typeof syncBatch4Visuals==='function') syncBatch4Visuals(true);
   bindWorldInput();
+  /* V3.3.2 — ENTRY STAGING (phones, governor on). World entry
+     used to be the one arrival with no staging: the streamed
+     build runs with the loading overlay up and the game loop
+     stopped, the pre-warmer cannot focus until playerMesh
+     exists (the end of the build), and rendering then starts
+     in a neighbourhood whose textures have never uploaded —
+     so the whole spawn view first-rendered in the opening
+     seconds (catch on 3.3.1: 165 MB of uploads inside one
+     10 s window, warmer share 0 MB — every burst item a
+     first-render bind). The teleport machinery (V3.2.7) exists
+     for exactly this shape of arrival, so entry now uses it:
+     hold the overlay, point the warmer at the spawn (boost
+     class, cap-exempt while staged), and lift the overlay only
+     when the inner 200 m set is resident or the fail-open hold
+     expires — it can never hang. The wider 400 m disc keeps
+     warming under the normal player-focus warmer afterwards;
+     nothing is skipped, deferred items still land. Desktop is
+     untouched (governor off => __eouStagePhone() false). */
+  if(__eouStagePhone() && playerMesh){
+    try {
+      var esX = playerMesh.position.x, esZ = playerMesh.position.z;
+      window.__eouStageWarm(esX, esZ, 400);
+      var esT0 = Date.now();
+      var esFirst = window.__eouStagePending(200);
+      setBuildProgress(96, 'Waking the town…');
+      while(Date.now() - esT0 < 15000){
+        var esPend = window.__eouStagePending(200);
+        if((esPend.n === 0 || esPend.mb <= EOU_STAGE_READY_MB) && Date.now() - esT0 >= EOU_STAGE_MIN_MS) break;
+        await new Promise(function(r){ setTimeout(r, 250); });
+      }
+      window.__entryStage = { x: esX, z: esZ, inner0: esFirst,
+        innerEnd: window.__eouStagePending(200), ms: Date.now() - esT0 };
+      window.__eouStageClear();
+    } catch(e) { try { window.__eouStageClear(); } catch(e2) {} }
+  }
   setBuildProgress(100, 'Welcome to Continent 1');
   if(wlEl) wlEl.classList.remove('on');
   startGameLoop();
@@ -7278,6 +7343,7 @@ function wildRegionAnchor(r){
     if(inTownPlan(x, z, 2)) continue;
     if(isWet(x, z, 2) || distToRoad(x, z)<5){ var dry=findDry(x, z, r.x, r.z); x=dry[0]; z=dry[1]; }
     if(isWet(x, z, 2) || inTownPlan(x, z, 2)) continue;
+    if(Math.hypot(x-472, z-446)<198) continue; // volcano clearance
     if(!solidClear(x, z, 1.2)) continue; // V3.2.17: never inside a solid footprint
     return [x, z];
   }
@@ -7289,7 +7355,7 @@ function wildRegionAnchor(r){
    checked with the same helpers as placement. */
 function wildRoadAnchor(r){
   var len=Math.hypot(r.x, r.z), ux=r.x/len, uz=r.z/len, px=-uz, pz=ux;
-  function rp(t, off){ return [ux*len*t + px*off, uz*len*t + pz*off]; }
+  function rp(t, off){ return routePoint(r.id, t, off); }
   var t=.24+Math.random()*.62, off=(Math.random()<.5 ? -7 : 7);
   var wp=rp(t, off);
   if(isWet(wp[0], wp[1], 2)){ var alt=rp(t, -off); wp = isWet(alt[0], alt[1], 2) ? findDry(wp[0], wp[1], ux*len*t, uz*len*t) : alt; }
@@ -9173,7 +9239,7 @@ function loop(){
   if(distF>0.0001) walkPhase += phaseForDistance(distF, Math.max(speedSm,.8));
   if(charAction.name){ charAction.t+=dt; if(charAction.t>=charAction.dur){ charAction.name=null; charAction.t=0; charAction.dur=0; } }
   animateHumanoid(playerMesh, dt, {time:t, move:animMove, phase:walkPhase, speed:speedSm, seated:(typeof mountState!=='undefined'&&mountState.mounted), action: charAction.name? charAction : null});
-  playerMesh.position.y=(typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():standY(playerMesh.position.x, playerMesh.position.z);
+  playerMesh.position.y=(typeof b6FloorY==='function'&&b6FloorY()!=null)?b6FloorY():playerHeightY(playerMesh.position.x, playerMesh.position.z, playerMesh.position.y);
   npcs.forEach(function(n, ni){
     if(n.wander){
       var __wdx = n.mesh.position.x - playerMesh.position.x, __wdz = n.mesh.position.z - playerMesh.position.z;
@@ -9583,16 +9649,19 @@ function biomeLayer(size, cell, alpha, pad){
   var img=og.createImageData(size, size), data=img.data;
   var ids=new Int16Array(size*size);
   var regionRGB=REGIONS.map(function(rg){ return [(rg.ground>>16)&255, (rg.ground>>8)&255, rg.ground&255]; });
-  var HUB=[111,127,76], MOAT=[63,143,196]; // Crosshaven hub green / moat water — same colours as the terrain & full map
+  var HUB=[111,127,76], SEA=[63,143,196], ICE=[142,201,232], SWAMP=[74,96,80], LAVA=[224,106,36];
   for(var py=0; py<size; py++){
     for(var px=0; px<size; px++){
       var wx2=(px+.5-C)/sc, wz2=(py+.5-C)/sc, rr=Math.hypot(wx2, wz2);
       var idx=py*size+px, o=idx*4;
-      if(rr>WORLD_R){ ids[idx]=-1; data[o+3]=0; continue; }
-      var rgb;
-      if(rr>147 && rr<211){ ids[idx]=-2; rgb=MOAT; }        // Crosshaven's moat — the true water band, hugging the castle walls (the wall ring itself is drawn over this by both map renderers)
-      else if(rr<=147){ ids[idx]=-3; rgb=HUB; }             // the island city and its banks
-      else { var ri=REGIONS.indexOf(regionAt(wx2, wz2)); ids[idx]=ri; rgb=regionRGB[ri]; }
+      if(rr>WORLD_R || Math.abs(wx2)>1180 || Math.abs(wz2)>1180){ ids[idx]=-1; data[o+3]=0; continue; }
+      var rgb, hh=nwH(wx2, wz2), wl=nwWL(wx2, wz2), rgi=nwRG(wx2, wz2);
+      if(wl!==null && wl>200){ ids[idx]=-4; rgb=LAVA; }
+      else if(nwPip(wx2, wz2, NW.aurora.outline) && hh<NW.aurora.level){ ids[idx]=-5; rgb=ICE; }
+      else if(wl!==null && hh<wl-0.05){ ids[idx]=-2; rgb=(wl>2&&wl<3.2)?SWAMP:SEA; }
+      else if(rgi<8){ ids[idx]=rgi; rgb=regionRGB[rgi]; }
+      else if(rgi===8){ ids[idx]=-3; rgb=HUB; }
+      else { ids[idx]=-1; rgb=SEA; }
       data[o]=rgb[0]; data[o+1]=rgb[1]; data[o+2]=rgb[2]; data[o+3]=255;
     }
   }
@@ -9825,30 +9894,20 @@ function drawMinimap(){
   g.beginPath();
   STREAM_PTS.forEach(function(p, i){ if(i===0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); });
   g.stroke(); g.globalAlpha=1;
-  // Skyridge floats: a pale halo of isles around its heart
-  var skr=regionById('skyridge');
-  if(near(skr.x, skr.z, 90)){
-    g.fillStyle='rgba(234,246,255,.5)';
-    [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(skr.x+o[0], skr.z+o[1], 26, 0, 7); g.fill(); });
-  }
-  // Bridges across the moat at their true deck width, then the roads
-  // at their true 7-unit width — at this zoom they read as roads,
-  // not hairlines. Both start at Crosshaven's edge, never the centre.
-  g.strokeStyle='#7a5c38'; g.lineWidth=8.6; g.lineCap='round';
-  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(r.x/rl*118, r.z/rl*118); g.lineTo(r.x/rl*238, r.z/rl*238); g.stroke(); });
-  g.strokeStyle='#b39b6d'; g.lineWidth=7;
-  REGIONS.forEach(function(r){ g.beginPath(); g.moveTo(r.x/Math.hypot(r.x, r.z)*120, r.z/Math.hypot(r.x, r.z)*120); g.lineTo(r.x, r.z); g.stroke(); });
-  // Crosshaven's castle — the wall ring with a gap at every gate,
-  // gold gate markers, and the keep, drawn as they stand in the world.
+  // Skyridge floats: the five real islands
+  g.fillStyle='rgba(234,246,255,.5)';
+  NW.floating.forEach(function(isl){ var cx=0, cz=0, mr=0; isl.outline.forEach(function(p){ cx+=p[0]; cz+=p[1]; }); cx/=isl.outline.length; cz/=isl.outline.length; isl.outline.forEach(function(p){ mr+=Math.hypot(p[0]-cx, p[1]-cz); }); mr/=isl.outline.length; if(near(cx, cz, mr)) { g.beginPath(); g.arc(cx, cz, mr, 0, 7); g.fill(); } });
+  // The surveyed routes at their true 7-unit width — at this zoom
+  // they read as roads, not hairlines (bridge spans included).
+  g.strokeStyle='#b39b6d'; g.lineWidth=7; g.lineCap='round';
+  Object.keys(NW.routes).forEach(function(k){ var pts=NW.routes[k]; g.beginPath(); pts.forEach(function(p, i){ if(i===0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }); g.stroke(); });
+  // Crosshaven's castle — the wall along the shore outline, gold
+  // gate markers, and the keep, drawn as they stand in the world.
   g.strokeStyle='#d8d2c6'; g.lineWidth=3.4; g.lineCap='butt';
-  var mgAngs=REGIONS.map(function(r){ return Math.atan2(r.z, r.x); }).sort(function(a,b){ return a-b; });
-  for(var mgi=0; mgi<mgAngs.length; mgi++){
-    var ma1=mgAngs[mgi]+0.075, ma2=(mgi===mgAngs.length-1 ? mgAngs[0]+Math.PI*2 : mgAngs[mgi+1])-0.075;
-    g.beginPath(); g.arc(0, 0, 121, ma1, ma2); g.stroke();
-  }
+  g.beginPath(); NW.wallOutline.forEach(function(p, i){ if(i===0) g.moveTo(p[0], p[1]); else g.lineTo(p[0], p[1]); }); g.closePath(); g.stroke();
   g.fillStyle='#f2c96b';
-  REGIONS.forEach(function(r){ var mrl=Math.hypot(r.x, r.z); g.fillRect(r.x/mrl*121-2.6, r.z/mrl*121-2.6, 5.2, 5.2); });
-  g.fillStyle='#e6dfd2'; g.fillRect(27-4, -27-4, 8, 8);
+  NW.gates.forEach(function(gt){ g.fillRect(gt.x-2.6, gt.z-2.6, 5.2, 5.2); });
+  g.fillStyle='#e6dfd2'; g.fillRect(-43.9-4, -16.8-4, 8, 8);
   // Trees and rocks around the player — the scatter the world itself
   // planted, so the close view shows the actual woodland and stone.
   var tp=window.__treePts||[];
@@ -9962,11 +10021,12 @@ function drawFullMap(){
   g.beginPath(); g.arc(C,C,WORLD_R*scale,0,7); g.clip();
   g.drawImage(biomeLayer(W, 1, 1, 30), 0, 0);
   g.restore();
-  // Roads — from Crosshaven's edge (the Grand Gate shore) to every region
+  // Roads — the surveyed routes from Crosshaven to every region town
+  function strokeRoute(pts){ g.beginPath(); pts.forEach(function(p, i){ if(i===0) g.moveTo(X(p[0]), Y(p[1])); else g.lineTo(X(p[0]), Y(p[1])); }); g.stroke(); }
   g.strokeStyle='#6e5c3e'; g.lineWidth=13; g.lineCap='round';
-  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(X(r.x/rl*120), Y(r.z/rl*120)); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  Object.keys(NW.routes).forEach(function(k){ strokeRoute(NW.routes[k]); });
   g.strokeStyle='#b39b6d'; g.lineWidth=8;
-  REGIONS.forEach(function(r){ var rl=Math.hypot(r.x, r.z); g.beginPath(); g.moveTo(X(r.x/rl*120), Y(r.z/rl*120)); g.lineTo(X(r.x), Y(r.z)); g.stroke(); });
+  Object.keys(NW.routes).forEach(function(k){ strokeRoute(NW.routes[k]); });
   // Collision-aware labels: each label claims a rect (drawn on a soft
   // dark pill so text stays readable over biome colours), and a label
   // whose preferred spot is taken steps up/down until it finds clear
@@ -10058,15 +10118,12 @@ function drawFullMap(){
     [['Tidewatch',pts['Tidewatch']],['Coral Spire',pts['Coral Spire']],['The Blue Grotto',pts['The Blue Grotto']]].forEach(function(rt){
       if(!rt[1]) return; g.beginPath(); g.moveTo(X(bay[0]), Y(bay[1])); g.lineTo(X(rt[1][0]), Y(rt[1][1])); g.stroke();
     });
-    if(pts['Tidewatch']){ g.beginPath(); g.moveTo(X(pts['Tidewatch'][0]), Y(pts['Tidewatch'][1])); g.lineTo(X(0), Y(238)); g.stroke(); }
+    if(pts['Tidewatch']){ g.beginPath(); g.moveTo(X(pts['Tidewatch'][0]), Y(pts['Tidewatch'][1])); g.lineTo(X(0), Y(150)); g.stroke(); }
     g.setLineDash([]);
   })();
   // Skyridge floats — a halo of pale sky isles around its heart
-  var skr2=regionById('skyridge');
   g.fillStyle='rgba(234,246,255,.4)';
-  [[0,0],[46,-20],[-42,-30],[24,34],[-30,26]].forEach(function(o){ g.beginPath(); g.arc(X(skr2.x+o[0]), Y(skr2.z+o[1]), 26*scale, 0, 7); g.fill(); });
-  g.strokeStyle='#7a5c38'; g.lineWidth=5; // bridges across the moat
-  REGIONS.forEach(function(r){ var la=Math.atan2(r.x, r.z); g.beginPath(); g.moveTo(X(Math.sin(la)*118), Y(Math.cos(la)*118)); g.lineTo(X(Math.sin(la)*238), Y(Math.cos(la)*238)); g.stroke(); });
+  NW.floating.forEach(function(isl){ var cx=0, cz=0, mr=0; isl.outline.forEach(function(p){ cx+=p[0]; cz+=p[1]; }); cx/=isl.outline.length; cz/=isl.outline.length; isl.outline.forEach(function(p){ mr+=Math.hypot(p[0]-cx, p[1]-cz); }); mr/=isl.outline.length; g.beginPath(); g.arc(X(cx), Y(cz), mr*scale, 0, 7); g.fill(); });
   // Fog of war — unvisited, unrevealed regions lie under cloud.
   // Activating a region's resonance waypoint reveals it (Batch 4);
   // home and Crosshaven are always known. Sanctuary diamonds stay
@@ -11274,7 +11331,7 @@ function questDefs(){
    {id:'rekindle',kind:'Main',title:'Rekindle the Ember',loc:'Embercrag',status:(q>=3&&q<=5)?'active':(q>5?'completed':'locked'),
     desc:'Elder Kaen guards a sanctuary gone dark at the Ashen Plateau. Find 3 Ember Shards and restore the heart-fire.',
     objectives:[{t:'Speak to Elder Kaen at Ashen Plateau',n:q>=4?1:0,of:1},{t:'Find Ember Shards',n:Math.min(3,player.shards),of:3},{t:'Report back to Elder Kaen',n:q>5?1:0,of:1}],
-    rewards:'120 Coins · 80 XP · Flame Charm · Ember segment lit',target:{x:regionById('embercrag').x+9,z:regionById('embercrag').z+30,label:'Elder Kaen'},related:['embercrag'],quote:'“The heart-fire died when Severance broke our sanctuary.” — Elder Kaen'},
+    rewards:'120 Coins · 80 XP · Flame Charm · Ember segment lit',target:{x:274,z:362,label:'Elder Kaen'},related:['embercrag'],quote:'“The heart-fire died when Severance broke our sanctuary.” — Elder Kaen'},
    {id:'reconnecting',kind:'Main',title:'The Reconnecting',loc:'Continent 1',status:q>=6?(bandCount()>=8?'completed':'active'):'locked',
     desc:'Attune all eight sanctuaries and light every Unity Band segment. Connection does not mean becoming the same.',
     objectives:[{t:'Sanctuaries attuned',n:bandCount(),of:8}],rewards:'Unity restored, region by region',target:null,related:REGIONS.map(function(r){return r.id;})}
@@ -12547,8 +12604,8 @@ if(!window.__b3BondDelegated){
    it on Continue. No new point lights anywhere in this section. */
 
 var B4_ACCENT={greenhollow:0x4caf50,duskmire:0x8e6cc8,azure:0x2196c9,stonefall:0xb07a3c,stormvale:0xf2c230,embercrag:0xe4572e,skyridge:0x7fd4e8,frostmere:0xa8d8f0,crosshaven:0xd9a441};
-var B4_WAYPOINT_OFFSET={greenhollow:[42,-38],duskmire:[52,28],azure:[-58,-52],stonefall:[-64,-34],stormvale:[58,54],embercrag:[-52,-58],skyridge:[46,52],frostmere:[-58,44]};
-var B4_FLIGHT_OFFSET={greenhollow:[30,44],duskmire:[66,-30],azure:[66,6],stonefall:[-84,44],stormvale:[44,52],embercrag:[-64,84],skyridge:[16,26],frostmere:[-44,58]};
+var B4_WAYPOINT_OFFSET={greenhollow:[16.2,-11.8],duskmire:[0,-20],azure:[4.2,-19.6],stonefall:[0,-20],stormvale:[18.3,-8.1],embercrag:[-18.7,-20.8],skyridge:[0,-20],frostmere:[0,-20]};
+var B4_FLIGHT_OFFSET={greenhollow:[33.3,-7.1],duskmire:[0,-34],azure:[7.1,-33.3],stonefall:[0,-34],stormvale:[25.3,-22.8],embercrag:[0,-34],skyridge:[0,-34],frostmere:[0,-34]};
 var RESTORATION_DEFS=[
  {id:'embercrag-water',region:'embercrag',name:'Bring Water Back',off:[-38,-30],need:'Tide',talent:'Water Jet',
   steps:['Clear the blocked channel','Ask a Tide Kinari to call the water','Restore the terrace garden'],
@@ -12559,7 +12616,7 @@ var RESTORATION_DEFS=[
  {id:'azure-tidepools',region:'azure',name:'Mend the Tide Pools',off:[-30,44],need:'Verdant',talent:'Grow',
   steps:['Clear the storm wrack','Ask a Verdant Kinari to root the banks','Restore the coral nursery'],
   done:'Clear pools mirror the sky, and young coral glows at the edges.'},
- {id:'stonefall-quarry',region:'stonefall',name:'Green the Old Quarry',off:[58,34],need:'Verdant',talent:'Grow',
+ {id:'stonefall-quarry',region:'stonefall',name:'Green the Old Quarry',off:[304,-139],need:'Verdant',talent:'Grow',
   steps:['Shift the loose rubble','Ask a Verdant Kinari to seed the ledges','Restore the quarry garden'],
   done:'Grass and wildflowers soften the quarry ledges.'},
  {id:'stormvale-moor',region:'stormvale',name:'Calm the Scorched Moor',off:[30,-16],need:'Frost',talent:'Freeze',
@@ -12576,19 +12633,19 @@ var RESTORATION_DEFS=[
   done:'Warm lantern light pools on the boardwalk and mooncaps glow.'}
 ];
 var SEA_PORTS=[
- {id:'crosshaven-harbour',name:'Crosshaven Harbour',region:null,x:0,z:148,icon:'⛵'},
- {id:'sapphire-bay',name:'Sapphire Bay',region:'azure',x:82,z:534,icon:'⛵'},
- {id:'tidewatch',name:'Tidewatch',region:'azure',x:30,z:452,icon:'⛵'},
- {id:'coral-spire',name:'Coral Spire',region:'azure',x:116,z:612,icon:'⛵'},
- {id:'blue-grotto',name:'The Blue Grotto',region:'azure',x:-38,z:642,icon:'⛵'}
+ {id:'crosshaven-harbour',name:'Crosshaven Harbour',region:null,x:0,z:150,icon:'⛵'},
+ {id:'sapphire-bay',name:'Sapphire Bay',region:'azure',x:154,z:648,icon:'⛵'},
+ {id:'tidewatch',name:'Tidewatch',region:'azure',x:-162,z:712,icon:'⛵'},
+ {id:'coral-spire',name:'Coral Spire',region:'azure',x:-406,z:880,icon:'⛵'},
+ {id:'blue-grotto',name:'The Blue Grotto',region:'azure',x:196,z:752,icon:'⛵'}
 ];
 var AIRSHIP_PORTS=[
- {id:'crosshaven-airship',name:'Crosshaven Airship Port',region:null,x:-70,z:-74,icon:'🎈'},
- {id:'aerlith-airship',name:'Aerlith Sky Docks',region:'skyridge',x:24,z:-424,icon:'🎈'},
- {id:'sapphire-airship',name:'Sapphire Bay Airship Mast',region:'azure',x:96,z:520,icon:'🎈'},
- {id:'stonebridge-airship',name:'Stonebridge Airship Mast',region:'stonefall',x:486,z:66,icon:'🎈'},
- {id:'cinderhold-airship',name:'Cinderhold Airship Mast',region:'embercrag',x:526,z:694,icon:'🎈'},
- {id:'pinewhite-airship',name:'Pinewhite Airship Mast',region:'frostmere',x:580,z:-572,icon:'🎈'}
+ {id:'crosshaven-airship',name:'Crosshaven Airship Port',region:null,x:-38.2,z:85.9,icon:'🎈'},
+ {id:'aerlith-airship',name:'Aerlith Sky Docks',region:'skyridge',x:45,z:-675,icon:'🎈'},
+ {id:'sapphire-airship',name:'Sapphire Bay Airship Mast',region:'azure',x:102,z:640,icon:'🎈'},
+ {id:'stonebridge-airship',name:'Stonebridge Airship Mast',region:'stonefall',x:283,z:48,icon:'🎈'},
+ {id:'cinderhold-airship',name:'Cinderhold Airship Mast',region:'embercrag',x:341,z:273,icon:'🎈'},
+ {id:'pinewhite-airship',name:'Pinewhite Airship Mast',region:'frostmere',x:227,z:-310,icon:'🎈'}
 ];
 
 function ensureBatch4(p){
@@ -12834,7 +12891,7 @@ function ensureFmTravelBtn(){
 
 /* ---- 20. Flight network ---- */
 function flightDefs(){
-  var defs=[{id:'flight-crosshaven',region:null,name:'Crosshaven Airship Port Roost',x:-70,z:-66,keeper:'Flight Guide'}]; // V3.2.15: guides are just "Flight Guide" (Phil, 2026-12-26) — was 'Flight Keeper of Crosshaven'
+  var defs=[{id:'flight-crosshaven',region:null,name:'Crosshaven Airship Port Roost',x:-102.4,z:-27.4,keeper:'Flight Guide'}]; // V3.2.15: guides are just "Flight Guide" (Phil, 2026-12-26) — was 'Flight Keeper of Crosshaven'
   REGIONS.forEach(function(r){
     var o=B4_FLIGHT_OFFSET[r.id];
     defs.push({id:'flight-'+r.id,region:r.id,name:(r.id==='skyridge'?'Aerlith Sky Docks':r.name+' Flight Roost'),x:r.x+o[0],z:r.z+o[1],keeper:'Flight Guide'}); // V3.2.15: was 'Flight Keeper of '+r.name
@@ -13414,14 +13471,14 @@ window.__testGrowth=function(){
    lights; bosses/trial shades reuse the shade rig + AI.
    ===================================================================== */
 var TRIAL_DEFS={
- greenhollow:{name:'Trial of Patience',motto:'Rooted places. Brighter tomorrows.',keeper:'Keeper Rowan',arena:[-40,62]},
- azure:{name:'Trial of Adaptation',motto:'Oceans connect people.',keeper:'Keeper Maren',arena:[-64,-38]},
- stonefall:{name:'Trial of Strength',motto:'Stronger grounds. Brighter futures.',keeper:'Keeper Bramwell',arena:[58,58]},
- stormvale:{name:'Trial of Momentum',motto:'Power moves us forward.',keeper:'Keeper Sable',arena:[-58,58]},
- embercrag:{name:'Trial of Resolve',motto:'Fiery paths. Stronger souls.',keeper:'Keeper Asha',arena:[52,-52]},
- skyridge:{name:'Trial of Agility',motto:'Higher together.',keeper:'Keeper Wrenna',arena:[-52,-34]},
- frostmere:{name:'Trial of Control',motto:'Still places. Stronger people.',keeper:'Keeper Ilya',arena:[54,40]},
- duskmire:{name:'Trial of Perception',motto:'Deeper roots. Brighter tomorrows.',keeper:'Keeper Odette',arena:[26,-74]} /* V3.2.17: was [58,-52] — 4.2 off the road line, and the siting slide dragged the built arena to 0.7 from the centreline. [26,-74] sits 33.9 clear, same quadrant, same distance out. */
+ greenhollow:{name:'Trial of Patience',motto:'Rooted places. Brighter tomorrows.',keeper:'Keeper Rowan',arena:[50.2,29]},
+ azure:{name:'Trial of Adaptation',motto:'Oceans connect people.',keeper:'Keeper Maren',arena:[316.2,-16]},
+ stonefall:{name:'Trial of Strength',motto:'Stronger grounds. Brighter futures.',keeper:'Keeper Bramwell',arena:[281,-48]},
+ stormvale:{name:'Trial of Momentum',motto:'Power moves us forward.',keeper:'Keeper Sable',arena:[0,-58]},
+ embercrag:{name:'Trial of Resolve',motto:'Fiery paths. Stronger souls.',keeper:'Keeper Asha',arena:[0,-58]},
+ skyridge:{name:'Trial of Agility',motto:'Higher together.',keeper:'Keeper Wrenna',arena:[194,-26.7]},
+ frostmere:{name:'Trial of Control',motto:'Still places. Stronger people.',keeper:'Keeper Ilya',arena:[0,-58]},
+ duskmire:{name:'Trial of Perception',motto:'Deeper roots. Brighter tomorrows.',keeper:'Keeper Odette',arena:[0,-58]} /* V3.2.17: was [58,-52] — 4.2 off the road line, and the siting slide dragged the built arena to 0.7 from the centreline. [26,-74] sits 33.9 clear, same quadrant, same distance out. */
 };
 var CROP_DEFS={
  greenhollow:{id:'heartberry',name:'Heartberry',icon:'🍓',color:0xe2547a,price:9},
@@ -13436,12 +13493,12 @@ var CROP_DEFS={
 var ROLE_NPCS=[
  {region:'greenhollow',name:'Fern the Sanctuary Gardener',role:'Sanctuary Gardener',off:[16,-16],tunic:0x2e6b4f,
   line:'The sanctuary garden feeds half of Fernbridge now. Heartberries grow wild on the Meadow Trail side — gather them kindly, they regrow. I buy forage, and I keep Sweetbloom Berries for travellers.',hint:'Bond a Verdant Kinari here, then try the Garden job at the sanctuary — Good matches earn half as much again.'},
- {region:'azure',name:'Tomas the Harbour Keeper',role:'Harbour Keeper',off:[14,10],tunic:0x2e5f8a,
+ {region:'azure',name:'Tomas the Harbour Keeper',role:'Harbour Keeper',off:[266,-45],tunic:0x2e5f8a,
   line:'Sapphire Bay harbour, at your service. Tidepears ripen along the shore paths, and Azure Bloom Shells wash up after calm tides — the Rangers pay well for those, mind.',hint:'Boats sail the dashed sea routes from here. Meet a flight keeper to open the sky routes too.'},
  {region:'stonefall',name:'Greta the Stonemason',role:'Stonemason',off:[12,-18],tunic:0x7a6a4d,
   line:'Stonefall stone built half of Crosshaven. Pebblenuts grow in the terrace cracks — hard little things, good eating. I buy forage and sell salves to quarry folk.',hint:'A Terra companion can Smash cracked rock at talent spots. The Great Quarry is east of here.'},
  {region:'stormvale',name:'Vessa the Storm Warden',role:'Storm Warden',off:[-16,14],tunic:0x5d6b8a,
-  line:'I keep Voltstead\'s conductor tower drinking the lightning so the town doesn\'t have to. Sparkpods grow where the moor crackles — gather them between storms.',hint:'Storm Kinari glow with Stormlight at night when ridden. The Trial of Momentum arena is south-west of Voltstead.'},
+  line:'I keep Voltstead\'s conductor tower drinking the lightning so the town doesn\'t have to. Sparkpods grow where the moor crackles — gather them between storms.',hint:'Storm Kinari glow with Stormlight at night when ridden. The Trial of Momentum arena is south of Voltstead.'},
  {region:'embercrag',name:'Hollis the Forge Tender',role:'Forge Tender',off:[-14,16],tunic:0x7a2e2e,
   line:'Cinderhold\'s forges never cool on my watch. Emberpods grow in the warm ash — mind your fingers. I buy forage; the forge sells salves and treats.',hint:'Elder Kaen keeps the Ashen Plateau. An Ember companion can walk lava when ridden.'},
  {region:'frostmere',name:'Sanna the Trail Guide',role:'Trail Guide',off:[16,14],tunic:0x9fc3d4,
@@ -13450,11 +13507,11 @@ var ROLE_NPCS=[
   line:'Mooncaps glow in the Mirewoods, dearie. Pick them gentle and they\'ll glow again in a few minutes. I buy forage and sell tonics to the brave.',hint:'Veil barriers hide in Duskmire. An Umbral companion\'s Veil Sense — or Veilwalk while riding — gets you through.'}
 ];
 var SEVERANCE_NPCS=[
- {id:'researcher',name:'Essence Researcher',x:66,z:72,tunic:0x2a2536,
+ {id:'researcher',name:'Essence Researcher',x:84,z:32,tunic:0x2a2536,
   line:'Fascinating. Your Band\'s segments light in sequence, yet the essence readings spike before each attunement — as if something is listening. I study essence for the Trials, Explorer. Purely academic. Purely.'},
  {id:'engineer',name:'Construct Engineer',region:'stonefall',off:[44,44],tunic:0x2a2536,
   line:'Quarry stone, essence cores, resonance frames — hypothetically, a Kinari shape could be built rather than bonded. Hypothetically. You didn\'t hear it from me, and I was never here.'},
- {id:'observer',name:'Trial Observer',x:-34,z:8,tunic:0x2a2536,
+ {id:'observer',name:'Trial Observer',x:-35.5,z:13.6,tunic:0x2a2536,
   line:'I observe the Trials for the Chairman. Every bond you show us is recorded — your Kinari\'s strengths, habits, limits. For fairness, of course. Only for fairness.'},
  {id:'handler',name:'Containment Handler',region:'duskmire',off:[-58,42],tunic:0x2a2536,
   line:'Easy now. The Mire holds things that were made, not born, and my job is keeping them held. If you win the Trial of Perception… well. You\'ll see what gets loose.'}
@@ -13735,16 +13792,16 @@ function buildBatch5World(){
   var dlb=labelSprite('🏅 Unity Trials Registration','#ffe9a3',8); dlb.position.y=4.6; desk.add(dlb);
   scene.add(desk); colliders.push({x:-24,z:-20,r:2.4});
   severanceBanner(scene,-29.5,-16,.5);
-  window.__b5Interact.push({x:-24,z:-13.5,kind:'desk',icon:'🏅',
+  window.__b5Interact.push({x:15.4,z:40.1,kind:'desk',icon:'🏅',
     label:function(){ return b5().registered?'Trials desk':'Register for the Unity Trials'; },
     sub:function(){ return 'Sigils '+sigilCount()+' / 8 · Abominations '+abominationCount()+' / 8'; }});
-  b5NPC({name:'The Chairman',b5kind:'chairman',tunic:0x3a2d5e,skin:0xe0ac7e,hair:0xb8b0a4,ry:.6},-27.5,-23.5);
-  b5NPC({name:'Trials Coordinator',b5kind:'coordinator',tunic:0x8a6a2a,ry:-.4},-20.5,-23.5);
+  b5NPC({name:'The Chairman',b5kind:'chairman',tunic:0x3a2d5e,skin:0xe0ac7e,hair:0xb8b0a4,ry:.6},11.9,30.1);
+  b5NPC({name:'Trials Coordinator',b5kind:'coordinator',tunic:0x8a6a2a,ry:-.4},18.9,30.1);
 
   /* Crosshaven quest + Severance folk */
-  b5NPC({name:'Sanctuary Warden',b5kind:'quest',questId:'q-network',tunic:0x2e6b4f,ry:2.6},8,26);
-  b5NPC({name:'Keeper Lira',b5kind:'quest',questId:'q-drier',tunic:0x2e5f8a,hairStyle:'long',ry:3.1},-8,30);
-  b5NPC({name:'Ranger Bram',b5kind:'quest',questId:'q-scout',tunic:0x4a5a34,ry:-2.8},24,32);
+  b5NPC({name:'Sanctuary Warden',b5kind:'quest',questId:'q-network',tunic:0x2e6b4f,ry:2.6},51.2,-2.5);
+  b5NPC({name:'Keeper Lira',b5kind:'quest',questId:'q-drier',tunic:0x2e5f8a,hairStyle:'long',ry:3.1},9.3,28.5);
+  b5NPC({name:'Ranger Bram',b5kind:'quest',questId:'q-scout',tunic:0x4a5a34,ry:-2.8},35.6,18.2);
   SEVERANCE_NPCS.forEach(function(def){
     var x,z;
     if(def.region){ var r=regionById(def.region); x=r.x+def.off[0]; z=r.z+def.off[1]; }
@@ -13854,8 +13911,8 @@ function buildBatch5World(){
   });
 
   /* Project Unity arena, Crosshaven Upper Terrace, gate facing south */
-  registerArenaSpot('projectunity',null,0,-58,0,1,'◆ Project Unity Arena',0x8a6fc9);
-  var puDiamond=new THREE.Group(); puDiamond.position.set(0,groundY(0,-58)+10.5,-58);
+  registerArenaSpot('projectunity',null,-30.1,-67.6,0,1,'◆ Project Unity Arena',0x8a6fc9);
+  var puDiamond=new THREE.Group(); puDiamond.position.set(-30.1,groundY(-30.1,-67.6)+10.5,-67.6);
   crackedDiamond(puDiamond,0,0,0,2.2); scene.add(puDiamond);
   syncBatch5Visuals();
 }
@@ -14226,7 +14283,7 @@ var B5_QUESTS=[
   rewards:'40 Coins per sanctuary attuned · 300 Coins · 40 Essence · 120 XP on completion',
   offer:'Eight sanctuaries, eight dark crystals, one continent holding its breath. Attune them all, Explorer — each one you light, the network pays you 40 coins, and when all eight burn, there is a Warden\'s reward waiting. Will you rebuild the Sanctuary Network?',
   progress:function(){ return {n:bandCount(),of:8,label:'Sanctuaries attuned'}; },
-  target:function(){ return {x:8,z:26,label:'Sanctuary Warden'}; }},
+  target:function(){ return {x:51.2,z:-2.5,label:'Sanctuary Warden'}; }},
  {id:'q-greener',kind:'Side',title:'A Greener Tomorrow',loc:'Greenhollow',giver:'Poppy',
   desc:'Poppy wants 3 Heartberries for the sanctuary garden\'s new beds.',
   rewards:'80 Coins · Verdant Ranger Top (or 60 Coins) · 40 XP · Greenhollow honour',
@@ -14251,7 +14308,7 @@ var B5_QUESTS=[
   offer:'Scout Fen missed two check-ins from Stonefall — last seen heading east past Stonebridge toward the Great Quarry. Find Fen, make sure that scout is breathing, then report back to me here in Crosshaven.',
   progress:function(){ var q=questRec('q-scout'); return {n:q.found?1:0,of:1,label:'Find Scout Fen in Stonefall'}; },
   target:function(){ var q=questRec('q-scout'); var r=regionById('stonefall');
-    return q.found?{x:24,z:32,label:'Ranger Bram'}:{x:r.x+72,z:r.z-24,label:'Scout Fen (Stonefall)'}; }},
+    return q.found?{x:35.6,z:18.2,label:'Ranger Bram'}:{x:r.x+72,z:r.z-24,label:'Scout Fen (Stonefall)'}; }},
  {id:'q-drier',kind:'Side',title:'A Drier Tomorrow',loc:'Crosshaven',giver:'Keeper Lira',
   desc:'Keeper Lira of the Crosshaven Rangers: the canal gardens are drying out. Choose how to help — divert water with a Tide Kinari, or ration and rebuild with timber.',
   rewards:'Your choice: essence + honour, or coins + supplies',
@@ -14260,7 +14317,7 @@ var B5_QUESTS=[
     if(q.choice==='divert') return {n:(getCompanionDef().element==='Tide'||q.done)?1:0,of:1,label:'Bring a Tide companion to Keeper Lira'};
     if(q.choice==='ration') return {n:Math.min(5,player.wood||0),of:5,label:'Wood for the garden beds'};
     return {n:0,of:1,label:'Choose how to help'}; },
-  target:function(){ return {x:-8,z:30,label:'Keeper Lira'}; }}
+  target:function(){ return {x:9.3,z:28.5,label:'Keeper Lira'}; }}
 ];
 function b5QuestDef(id){ return B5_QUESTS.filter(function(q){ return q.id===id; })[0]; }
 function questReady(id){
@@ -15180,9 +15237,9 @@ function b6PlacementOk(x,z,settlementId){
   if(Math.hypot(x-centre[0],z-centre[1])<15) return false;
   if(settlementId==='crosshaven'){
     if(Math.hypot(x,z)<20) return false;
-    if(Math.hypot(x-27,z+27)<17) return false;
-    if(Math.hypot(x,z+58)<11) return false;
-    if(Math.hypot(x+24,z+20)<10) return false;
+    if(Math.hypot(x+43.9,z+16.8)<17) return false;
+    if(Math.hypot(x+30.1,z+67.6)<23) return false;
+    if(Math.hypot(x-15.4,z-40.1)<9) return false;
     if(Math.hypot(x-72,z-78)<11||Math.hypot(x+81,z+87)<11) return false;
   } else {
     var r=regionById(settlementId);
@@ -15481,10 +15538,16 @@ function paveRect(g,plan,u1,v1,u2,v2,color,yOff){
 function pavePath(g,pts,width,color){
   // ground-following ribbon; wet stretches are skipped, never paved over water
   var verts=[],uvs=[],idx=[],vi=0,dist=0,prev=null;
+  var PS=(window.EoUTerrain&&EoUTerrain.config&&EoUTerrain.config.scale)?EoUTerrain.config.scale.path:7;
   function addPt(x,z,dx,dz){
     var dl=Math.hypot(dx,dz)||1, nx=-dz/dl*width/2, nz=dx/dl*width/2;
     verts.push(x+nx,groundY(x+nx,z+nz)+0.06,z+nz,x-nx,groundY(x-nx,z-nz)+0.06,z-nz);
-    uvs.push(dist/4,0,dist/4,1); vi++;
+    // V3.3.1: tiling baked into the UVs (was (dist/4, 0..1) read
+    // through a per-width texture repeat — one full clone triple
+    // of the 1024px path set per distinct path width; see the
+    // groundRibbon note). Sampled UVs identical: u = dist/PS,
+    // v spans width/PS.
+    uvs.push(dist/PS,0,dist/PS,width/PS); vi++;
   }
   for(var i=0;i<pts.length-1;i++){
     var a=pts[i],b=pts[i+1],seg=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -15505,7 +15568,7 @@ function pavePath(g,pts,width,color){
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
   geo.setIndex(idx); geo.computeVertexNormals();
   var pm=window.EoUTerrain?EoUTerrain.material('path',color,
-      4/EoUTerrain.config.scale.path,width/EoUTerrain.config.scale.path,
+      1,1,
       {featherV:true,boost:[1.34,1.3,1.22]})
     :b6Mat(color,{rough:.96,map:ART.stoneTex});
   var m=new THREE.Mesh(geo,pm);

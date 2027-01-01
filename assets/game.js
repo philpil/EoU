@@ -7,7 +7,7 @@
    ============================================================ */
 
 // ---------- CANONICAL DATA (from the EoU design docs) ----------
-var WORLD_R = 1020; // world radius — the continent at full prototype-map scale
+var WORLD_R = 1180; // world radius — the rebuilt continent (Map Data v6.34) spans the full baked grid
 
 var KINARI = {
   leafkit:   {id:'leafkit',   name:'Leafkit',   species:'Verdant Kinari', element:'Verdant', color:0x7fc97f, css:'#7fc97f', dark:'#4f9e57',
@@ -92,8 +92,8 @@ var WILD_INFO = {
    'Great Sanctuary' is gone — the temple stands at (0,0) and carries its
    own label. The old (-48,-90) anchor was a stale pre-rebuild sanctuary
    position with nothing built under it. */
-var CH_SUBS = [['Grand Gate',7,121],['Market Square',-78,38],['Canal Walk',0,57],['Upper Terrace',-42,-36],['Research Hub',72,78],['Airship Port',-81,-87],['Residential District',-89,56],['Shops',-70,30]];
-var TRANSITIONS = [['Volcanic Shores',321,585],['River Deltas',-210,291],['Cliffside Forests',-501,-261],['Thunder Pass',-120,-285],['Highland Canyons',606,-291],['Windcarved Peaks',306,-531],['Mistbound Cliffs',-246,21],['Sootpath Bog',60,714]];
+var CH_SUBS = [['Grand Gate',1,127],['Market Square',0,0],['Harbour Walk',0,146],['Upper Terrace',-44,-17],['Research Hub',90,40],['Airship Port',-38,86],['Residential District',-64,44],['Shops',15,40]];
+var TRANSITIONS = [['Volcanic Shores',430,630],['River Deltas',-230,-4],['Cliffside Forests',-700,-30],['Thunder Pass',-345,-333],['Highland Canyons',420,110],['Windcarved Peaks',60,-640],['Mistbound Cliffs',-540,330],['Sootpath Bog',-435,484]];
 var LANDMARKS = {greenhollow:'Mossgate Arch', duskmire:'The Lantern Keeper’s Post', azure:'Tidebell Waystone', stonefall:'The Milestone Cairn', stormvale:'The Lightning Spire', embercrag:'Cinderwatch Tower', skyridge:'The Windrose Pylon', frostmere:'The Aurora Beacon'};
 var TREE_NAMES = {greenhollow:'Meadow Oak', duskmire:'Bog Willow', azure:'Driftwood Palm', stonefall:'Highland Pine', stormvale:'Storm Pine', embercrag:'Cinder Pine', skyridge:'Wind Pine', frostmere:'Snow Pine'};
 var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral Rock', stonefall:'Quarry Stone', stormvale:'Copper Ore', embercrag:'Ember Ore', skyridge:'Sky Crystal', frostmere:'Ice Stone'};
@@ -106,30 +106,30 @@ var ROCK_NAMES = {greenhollow:'Field Stone', duskmire:'Bog Stone', azure:'Coral 
 // the start) and Stormvale north-west. Each region's four sub-locations
 // run Early -> Main -> Mid -> Late, outward from Crosshaven.
 var REGIONS = [
-  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', kinari2:'mossfawn', x:-450, z:30, ground:0x3f7a44, townSub:1,
-   subs:[['Fernbridge',108,12],['Meadow Trail',24,84],['Willowmere',-48,-72],["The Ancients' Grove",-114,30]],
-   desc:'Dense ancient forest in the west — a river runs east from Willowmere, past Mosslight Falls, to Crosshaven. Your journey begins on the Meadow Trail.'},
-  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', kinari2:'velvkit', x:-495, z:495, ground:0x3a3348, townSub:1,
-   subs:[['Reedhollow',90,-78],['Mirelight Bog',12,12],['The Mirewoods',-72,-48],['The Sunken Temple',-102,78]],
+  {id:'greenhollow', name:'Greenhollow', affinity:'Verdant', kinari:'leafkit', kinari2:'mossfawn', x:-517, z:-54, ground:0x3f7a44, townSub:2,
+   subs:[['Fernbridge',209,86],['Meadow Trail',227,102],['Willowmere',0,0],["The Ancients' Grove",-162,223],['Mosslight Falls',-208,-26]],
+   desc:'Dense ancient forest in the west — the Mosslight river runs east from the falls, past Willowmere, to the central lake. Your journey begins on the Meadow Trail.'},
+  {id:'duskmire', name:'Duskmire', affinity:'Umbral', kinari:'mirekip', kinari2:'velvkit', x:-360, z:302, ground:0x3a3348, townSub:0,
+   subs:[['Reedhollow',0,0],['Mirelight Bog',-75,182],['The Mirewoods',-162,50],['The Sunken Temple',-82,353]],
    desc:'Misty swamp and bog on the south-west coast — dark water, boardwalks, dead trees, and glowing purple crystals and mushrooms in the gloom.'},
-  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', kinari2:'shoalback', x:30, z:555, ground:0x3d7a8a, townSub:0,
-   subs:[['Tidewatch',0,-108],['Sapphire Bay',48,-18],['Coral Spire',90,60],['The Blue Grotto',-72,90]],
-   desc:'Mostly open water — a bay and archipelago of green islands, cliffs and sand beaches in the southern sea, joined by a bridge and sea routes between the isles.'},
-  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', kinari2:'dustillo', x:600, z:30, ground:0x7a6a4d, townSub:1,
-   subs:[['Stonebridge',-102,24],['Terrace Fields',-30,-48],['The Great Quarry',36,54],['Ruined Bastion',90,-42]],
-   desc:'Towering cliffs, canyons and the Great Quarry in the east, where a waterfall spills off the cliffs and Cragkid never loses its footing.'},
-  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', kinari2:'sparkmew', x:-555, z:-555, ground:0x5d6b8a, townSub:1,
-   subs:[['Thunder Moor',96,90],['Voltstead',24,30],['Stormwatch Tower',-48,-24],['The Conductor Spire',-96,-90]],
+  {id:'azure', name:'Azure Reach', affinity:'Tide', kinari:'ripplekin', kinari2:'shoalback', x:-174, z:699, ground:0x3d7a8a, townSub:0,
+   subs:[['Tidewatch',0,0],['Sapphire Bay',266,-45],['Coral Spire',-240,189],['The Blue Grotto',378,64]],
+   desc:'Mostly open water — a bay and archipelago of green islands, cliffs and sand beaches in the southern sea, joined by bridges and sea routes between the isles.'},
+  {id:'stonefall', name:'Stonefall', affinity:'Terra', kinari:'cragkid', kinari2:'dustillo', x:267, z:38, ground:0x7a6a4d, townSub:1,
+   subs:[['Stonebridge',0,0],['Terrace Fields',281,10],['The Great Quarry',304,-139],['Ruined Bastion',531,-94]],
+   desc:'A ring of towering cliffs around a flat green heart in the east — the Great Quarry, the old bastion, and Cragkid never losing its footing.'},
+  {id:'stormvale', name:'Stormvale', affinity:'Storm', kinari:'rumblecalf', kinari2:'sparkmew', x:-380, z:-276, ground:0x5d6b8a, townSub:0,
+   subs:[['Voltstead',0,0],['Thunder Moor',70,-114],['Stormwatch Tower',42,-360],['The Conductor Spire',-154,-58]],
    desc:'Dark storm highlands in the north-west — jagged peaks, rolling thunder, and Voltstead\u2019s conductor tower drinking the lightning.'},
-  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', kinari2:'warmole', x:615, z:615, ground:0x6e4530, townSub:2,
-   subs:[['Cinder Fields',-96,-90],['Ashen Plateau',0,18],['Cinderhold',-78,66],['Ashen Crown',90,54],['Emberwatch',-60,110]],
+  {id:'embercrag', name:'Embercrag', affinity:'Ember', kinari:'cinderpup', kinari2:'warmole', x:368, z:309, ground:0x6e4530, townSub:0,
+   subs:[['Cinderhold',0,0],['Cinder Fields',-113,-94],['Ashen Plateau',-94,53],['Ashen Crown',104,137],['Emberwatch',-9,302]],
    desc:'A volcanic massif in the far south-east — lava rivers, Cinderhold\u2019s forges, and the smoking cone of Ashen Crown. Elder Kaen keeps the Ashen Plateau.'},
-  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', kinari2:'driftkit', x:0, z:-450, ground:0x6f9a8a, townSub:1,
-   subs:[['Windrest',0,102],['Aerlith',0,12],['Skybridge Flats',72,-42],['Cloudspire Peak',-24,-96]],
-   desc:'Floating islands in the sky above the northern approach, joined by bridges — the city of Aerlith rides the winds, with no ground beneath it but cloud.'},
-  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', kinari2:'chillchick', x:615, z:-615, ground:0xb9cdd6, townSub:1,
-   subs:[['Icetide Ruins',-96,96],['Pinewhite',-24,30],['Aurora Lake',48,-78],['Glacierpoint',90,-96],['Frosthollow',-84,48]],
-   desc:'The highest ground on the continent, far north-east — a snowy mountain range, glaciers and frozen lakes under the aurora.'}
+  {id:'skyridge', name:'Skyridge', affinity:'Gale', kinari:'breezebeak', kinari2:'driftkit', x:15, z:-695, ground:0x6f9a8a, townSub:0,
+   subs:[['Aerlith',0,0],['Windrest',-165,30],['Skybridge Flats',211,75],['Cloudspire Peak',-52,-4]],
+   desc:'One long high hill in the north with Aerlith at its top — and five floating islands drifting in the sky above it.'},
+  {id:'frostmere', name:'Frostmere', affinity:'Frost', kinari:'flurrynx', kinari2:'chillchick', x:390, z:-263, ground:0xb9cdd6, townSub:0,
+   subs:[['Frosthollow',0,0],['Pinewhite',-175,-57],['Icetide Ruins',182,-67],['Aurora Lake',19,-176],['Glacierpoint',63,-360]],
+   desc:'Snowy high ground in the north-east — pinewoods, glaciers and the frozen Aurora Lake under the northern lights.'}
 ];
 function regionById(id){ for(var i=0;i<REGIONS.length;i++) if(REGIONS[i].id===id) return REGIONS[i]; return REGIONS[0]; }
 
@@ -515,7 +515,7 @@ function saveGame(showIndicator){
     else if(pendingSpawn){ pos = {x: pendingSpawn.x, z: pendingSpawn.z}; }
     else if(lastSavedPos){ pos = lastSavedPos; }
     var data = {
-      version: 3, slot: activeSlot, savedAt: Date.now(),
+      version: 4, slot: activeSlot, savedAt: Date.now(),
       draft: { name: draft.name || player.name, gender: draft.gender || 'boy', homeRegion: draft.homeRegion, body: draft.body, face: draft.face,
                accessory: draft.accessory, skin: draft.skin, hairColor: draft.hairColor, hairStyle: draft.hairStyle, tunic: draft.tunic,
                height: draft.height || 1, build: draft.build || 1,
@@ -562,6 +562,15 @@ function continueJourney(slot){
   if(!useSlot){ for(var _i=1;_i<=SLOT_COUNT;_i++) if(readSlot(_i)){ useSlot=_i; break; } }
   var s = useSlot ? readSlot(useSlot) : null;
   if(!s){ refreshMenuSaveUI(); return; }
+  /* V3.3.0 world migration (plan §4, Phil's ruling 2026-12-31): the
+     continent was rebuilt, so a pre-rebuild save (version < 4)
+     respawns at Crosshaven (0, +10) with its waypoint cleared.
+     Everything else in the save carries over untouched. One-shot and
+     idempotent: the next saveGame writes version 4. */
+  if((s.version || 3) < 4){
+    s.position = {x: 0, z: 10};
+    if(s.player) s.player.waypoint = null;
+  }
   draft = { name: s.draft.name, gender: (s.draft.gender==='girl'||s.draft.gender==='boy') ? s.draft.gender : ((s.draft.hairStyle==='long'||s.draft.hairStyle==='ponytail') ? 'girl' : 'boy'), /* old-save backfill: infer from hair, else boy */
             homeRegion: s.draft.homeRegion, body: s.draft.body || 'standard', face: s.draft.face || 'bright',
             accessory: s.draft.accessory || 'pendant', skin: s.draft.skin, hairColor: s.draft.hairColor,

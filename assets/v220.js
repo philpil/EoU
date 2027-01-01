@@ -544,7 +544,7 @@ function weatherLoop(now){
     checkHonourItems(false);
     checkResearchReady();
     var btn=ensureHubBtn();
-    var nearHub=Math.hypot(px-72,pz-78)<16&&rid==='crosshaven'&&!indoors&&!document.body.classList.contains('modal-open');
+    var nearHub=Math.hypot(px-90.4,pz-40.3)<16&&rid==='crosshaven'&&!indoors&&!document.body.classList.contains('modal-open');
     btn.style.display=nearHub?'':'none';
   }
 }

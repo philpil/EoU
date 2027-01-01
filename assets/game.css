@@ -847,8 +847,18 @@ body.fullmap-open #questToggleBtn,body.fullmap-open .quest-mini,body.fullmap-ope
   .fullmap-head h2{font-size:18px;line-height:1.25}
   .fullmap-legend{display:none}
   .fullmap-hintline{display:none}
-  #fullMapCanvas{width:min(calc(100vw - 24px),calc(100dvh - 215px));height:min(calc(100vw - 24px),calc(100dvh - 215px))}
-  .fm-quest-panel{left:8px;top:auto;bottom:8px;width:min(230px,60vw);max-height:24dvh;overflow:hidden}
+  /* V3.3.1: the quest panel joins the flow UNDER the canvas instead
+     of floating over the map's lower-left corner. The wrap is a
+     centred flex row, so an absolutely-positioned bottom:8px panel
+     anchored to the WRAP, not the canvas, and covered the map and
+     the waypoint bar on portrait phones (Phil's playtest shot,
+     2026-12-31). In column flow the panel sits inside the map
+     screen, below the map, over nothing; the canvas gives up
+     vertical room for it (only bites on short screens — at
+     390x844 the width term still wins and the map is unchanged). */
+  .fullmap-wrap{flex-direction:column;gap:8px}
+  #fullMapCanvas{width:min(calc(100vw - 24px),calc(100dvh - 400px));height:min(calc(100vw - 24px),calc(100dvh - 400px))}
+  .fm-quest-panel{position:static;flex:none;width:min(340px,92vw);max-height:20dvh;overflow:auto}
   .fm-quest-panel .fm-q:nth-child(n+3){display:none}
   .fm-quest-panel .fm-goal small{display:none}
 }
